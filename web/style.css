@@ -778,6 +778,10 @@ table.diff .tag { margin-left: 8px; font-family: var(--sans); }
 .me-card.unread { border-style: dashed; }
 .me-card.unread .me-state { color: var(--yellow-ink); }
 .me-card.empty .me-state { color: var(--ink-2); }
+/* The installed VLAN rules: a table as wide as the tab, scrolled sideways on a phone. */
+.me-card.me-wide { grid-column: 1 / -1; }
+.me-scroll { overflow-x: auto; }
+.me-scroll td { white-space: nowrap; }
 .me-note { font-size: 13.5px; color: var(--ink-2); }
 .me-note.bad { color: var(--red-ink); }
 .me-lead { font-size: 15px; }

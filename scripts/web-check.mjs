@@ -194,7 +194,8 @@ globalThis.fetch = async (path) => {
   const [key, qs] = String(path).split('?');
   if (key === '/api/omci') {
     const p = new URLSearchParams(qs || '');
-    const v = p.get('cmd') === 'me' ? (OMCI[p.get('me')] ?? '') : '';
+    const v = p.get('cmd') === 'me' ? (OMCI[p.get('me')] ?? '')
+      : p.get('cmd') === 'services' ? (OMCI.services ?? '') : '';
     OMCI_ASKED.push(p.get('me'));
     /* A string is the dump; an object stands for the other answers of the
        route (a cut dump, an omcicli that timed out). */
@@ -1317,6 +1318,44 @@ const noneText = JSON.stringify(doc.querySelector('#services-cards'),
                                 (k, v) => (k === 'classList' ? undefined : v));
 ok(/The MIB holds none/.test(noneText), 'a good empty read of an OLT-created table says none');
 Object.assign(OMCI, SAVED);
+
+/* `omcicli services`: the rows odi-oss src/omci/services-test.sh expects from
+   its fixture, so the shape is the daemon's own, not one written for this. */
+{
+  const { parseServices } = await import(join(root, 'web', 'services.js'));
+  const SVC = [
+    'service id=1 state=live dir=3 kind=forward uni_mask=1 rule_gen=4 us_gem=20 ds_gem=20 tcont_me=? outer_action=pass inner_action=pass wan_outer=? wan_inner=37 pon_outer=? pon_inner=37 vlan_me=? gem_ctp_me=?',
+    'service id=4 state=pending dir=3 kind=forward uni_mask=1 rule_gen=4 us_gem=? ds_gem=? tcont_me=? outer_action=? inner_action=? wan_outer=? wan_inner=? pon_outer=? pon_inner=? vlan_me=? gem_ctp_me=?',
+    'service id=5 state=live dir=2 kind=forward uni_mask=1 rule_gen=7 us_gem=? ds_gem=20 tcont_me=? outer_action=pop inner_action=pass wan_outer=none wan_inner=tagged pon_outer=81 pon_inner=tagged vlan_me=? gem_ctp_me=?',
+    'summary live=2 pending=1 dry_run=0 rebuild_pending=0', '',
+  ].join('\n');
+  const ps = parseServices(SVC);
+  ok(ps.rows.length === 3 && ps.rows[0].wan_inner === '37' && ps.rows[2].pon_outer === '81' && ps.summary.pending === '1',
+     'services: each line and the summary are read as printed');
+  ok(parseServices('') === null && parseServices('unknown command: services\n') === null,
+     'services: an answer without a summary line is no answer');
+
+  OMCI.services = SVC;
+  await renderServices(true);
+  const host = doc.querySelector('#services-cards');
+  const st = textOf(host.children[0]);
+  ok(host.children.length === 8 && /VLAN rules omcid installed/.test(st), 'services: the card comes first');
+  ok(/\? \/ 37/.test(st) && /none \/ tagged/.test(st) && /81 \/ tagged/.test(st) && /20 \/ 20/.test(st),
+     'services: the tags and GEM ports are shown as omcid printed them, ? included');
+  ok(/both/.test(st) && /downstream/.test(st), 'services: the direction is named');
+  ok(/1 pending: omcid could not remove/.test(st), 'services: a pending rule is called out');
+
+  OMCI.services = 'summary live=0 pending=0 dry_run=0 rebuild_pending=0\n';
+  await renderServices(true);
+  ok(host.children.length === 8 && /has no VLAN rule installed/.test(textOf(host.children[0])),
+     'services: no rule installed says so');
+
+  OMCI.services = { raw: '', ok: false, error: 'services needs the odi-oss omcid' };
+  await renderServices(true);
+  ok(host.children.length === 7 && !/VLAN rules omcid installed/.test(textOf(host)),
+     'services: on an image without the verb the card is not shown');
+  delete OMCI.services;
+}
 
 /* T-CONTs the OLT never assigned carry Alloc-ID 255 (G.988 9.2.2), and a
    live ISP1 stick has eleven of them beside five in use. SYNTHETIC, in the

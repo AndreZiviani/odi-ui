@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- OMCI > Services: a first card lists the VLAN rules omcid installed, from
+  `omcli services`: per service its state, direction, the tags on the router
+  side and on the fibre side (outer / inner) and the GEM ports, as omcid
+  prints them, `?` included. Pending, dry-run and rebuild-pending rules are
+  called out. confd runs it through `/api/omci?cmd=services`, odi-oss only
+  and with no argument from the request. On an image without the command the
+  card is not shown. Refs #120.
+
 - Config > VLAN: the service VLAN ID field offers the VIDs of the OLT's tag
   filters (ME 84) as a list and still takes any other value. It fills in the
   VID only right after you turn the manual tag on, when the key is empty and
