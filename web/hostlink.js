@@ -18,7 +18,7 @@
  * it down. While the mode is not Fiber 1G the image refuses an auto-negotiation
  * trial, and the control says so. The link comes from the script's `status`
  * (which says where it was read from: only the port link in Fiber 1G, the
- * link sync in 2.5G, nothing in HiSGMII), asked for after the page is up so
+ * link sync in 2.5G and HiSGMII), asked for after the page is up so
  * the banner stays a no-fork read.
  *
  * The banner covers the states in which the image changed what runs by
@@ -26,7 +26,7 @@
  *   - the boot fallback: HOST_AUTONEG is off, this boot found no host link
  *     forced and the link came up only with auto-negotiation. It clears by
  *     itself at the next boot that brings the forced link up;
- *   - the SerDes boot fallback: HOST_SERDES is 2.5G, this boot saw no link in
+ *   - the SerDes boot fallback: HOST_SERDES is 2.5G or HiSGMII, this boot saw no link in
  *     it and runs Fiber 1G to stay reachable; the setting is kept;
  *   - a safe-mode boot (odi-oss safe-mode.sh): a run of short power-ups,
  *     watchdog resets in a row or an unusable config partition made this
