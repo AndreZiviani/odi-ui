@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+## v1.20.0 (2026-11-30)
+
 - Config > Network > Host port: the help says a HiSGMII boot that sees no
   link falls back to Fiber 1G, as a 2.5G one does, and no longer that
   HiSGMII has no link signal; odi-oss now watches the HiSGMII sync too
