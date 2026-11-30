@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- Config > Network > Host port: the help says a HiSGMII boot that sees no
+  link falls back to Fiber 1G, as a 2.5G one does, and no longer that
+  HiSGMII has no link signal; odi-oss now watches the HiSGMII sync too
+  (odi-oss #478). The `HOST_SERDES` description says the same.
+
 - OMCI > Services: a first card lists the VLAN rules omcid installed, from
   `omcli services`: per service its state, direction, the tags on the router
   side and on the fibre side (outer / inner) and the GEM ports, as omcid
