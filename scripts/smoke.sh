@@ -2542,6 +2542,12 @@ check "state is refused without the odi-oss driver" 400 \
 check "and says why" yes \
 	"$(err "$(curl -s -u "$AUTH" "http://127.0.0.1:$PORT/api/omci?cmd=state")" 'needs the odi-oss omcid')"
 
+# `omcicli services` is odi-oss only as well, behind the same check.
+check "services is refused without the odi-oss driver" 400 \
+	"$(code -u "$AUTH" "http://127.0.0.1:$PORT/api/omci?cmd=services")"
+check "and says why" yes \
+	"$(err "$(curl -s -u "$AUTH" "http://127.0.0.1:$PORT/api/omci?cmd=services")" 'services needs the odi-oss omcid')"
+
 for bad in 'cmd=me&me=84;reboot' 'cmd=me&me=../../etc/passwd' 'cmd=me&me=-rf' \
            'cmd=me&me=84%20171' 'cmd=me' 'cmd=dump&what=conn;id' 'cmd=dump' \
            'cmd=set&me=84' ''; do

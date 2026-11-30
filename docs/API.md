@@ -179,6 +179,13 @@ Refused regardless of schema: `LAN_SDS_MODE`, `LAN_SPEED_MODE`, `FIBER_MODE`.
                                           only: 400 without /proc/odi_gpon/status,
                                           nothing run. The Status tab's link check
                                           reads it at most once a minute in O5
+                                          `cmd=services`: `omcicli services` (the
+                                          VLAN rules omcid installed, one line per
+                                          service, and a summary line); odi-oss
+                                          only, refused like `cmd=state`. The
+                                          Services tab shows it as its first card
+                                          and leaves the card out on an answer
+                                          without a summary line
 
     GET  /api/voip                       the phone lines the OLT provisioned:
                                           {"raw": `omcicli voip`, "truncated", "ok"},

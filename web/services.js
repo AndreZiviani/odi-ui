@@ -17,7 +17,7 @@
  */
 
 import { $, el, get } from './dom.js';
-import { fetchMe, attr, unavailable } from './omci.js';
+import { fetchMe, fetchOmci, attr, unavailable } from './omci.js';
 
 /*
  * The six tables worth a sentence, in the order someone diagnosing a dead link
@@ -435,6 +435,93 @@ function renderIds(box, dump, card) {
   }
 }
 
+/* --- the installed VLAN rules ---------------------------------------------- */
+
+/*
+ * `omcicli services` of odi-oss omcid (docs/TOOLS.md, Installed VLAN rules):
+ * one `service id=N key=value ...` line per occupied slot, then one `summary`
+ * line. Returns { rows, summary }, or null when the answer has no summary
+ * line, which is how an image without the verb, or an omcid that did not
+ * answer, looks. Values are kept as printed, `?` included.
+ */
+function parseServices(raw) {
+  const kv = (s) => {
+    const out = {};
+    for (const part of s.trim().split(/\s+/)) {
+      const e = part.indexOf('=');
+      if (e > 0) out[part.slice(0, e)] = part.slice(e + 1);
+    }
+    return out;
+  };
+  const rows = [];
+  let summary = null;
+  for (const line of String(raw || '').split('\n')) {
+    if (/^service\s/.test(line)) rows.push(kv(line.slice(8)));
+    else if (/^summary\s/.test(line)) summary = kv(line.slice(8));
+  }
+  return summary ? { rows, summary } : null;
+}
+
+const DIRS = { 1: 'upstream', 2: 'downstream', 3: 'both' };
+const tagPair = (outer, inner) => (outer || '?') + ' / ' + (inner || '?');
+
+/*
+ * The card at the top of the tab: the rules omcid installed, one row per
+ * service, as the daemon prints them. Nothing is mapped or guessed here: a
+ * `?` the daemon could not establish stays a `?`. Returns null, and the tab
+ * shows no card, when the answer is not one an omcid with the verb gives.
+ */
+function servicesCard(dump) {
+  const s = dump.ok ? parseServices(dump.raw) : null;
+  if (!s) return null;
+
+  const card = el('section', 'me-card me-wide');
+  card.append(el('h3', '', 'VLAN rules omcid installed'));
+  card.append(el('p', 'me-src', 'omcli services'));
+  const body = el('div', 'me-body');
+  card.append(body);
+
+  if (!s.rows.length) {
+    card.classList.add('empty');
+    body.append(el('p', 'me-state', 'None'), note('omcid has no VLAN rule installed for any service.'));
+  } else {
+    const t = el('table', 'data');
+    const head = el('tr');
+    for (const h of ['Service', 'State', 'Direction', 'Router side VLAN', 'Fibre side VLAN', 'GEM port'])
+      head.append(el('th', '', h));
+    t.append(head);
+    for (const r of s.rows) {
+      const tr = el('tr');
+      tr.append(el('td', 'mono', r.id || '?'));
+      tr.append(el('td', '', (r.state || '?') + (r.kind === 'drop' ? ', drop' : '')));
+      tr.append(el('td', '', DIRS[r.dir] || r.dir || '?'));
+      tr.append(el('td', 'mono', tagPair(r.wan_outer, r.wan_inner)));
+      tr.append(el('td', 'mono', tagPair(r.pon_outer, r.pon_inner)));
+      tr.append(el('td', 'mono', tagPair(r.us_gem, r.ds_gem)));
+      t.append(tr);
+    }
+    const wrap = el('div', 'me-scroll');
+    wrap.append(t);
+    body.append(wrap);
+    body.append(note('VLANs read outer / inner tag, GEM ports upstream / downstream. A number is a VLAN id, none means no tag, tagged means a tag with a VLAN '
+      + 'the rule does not name, and ? means the stored rule does not say. live means omcid '
+      + 'installed the rule, not that traffic passes.'));
+  }
+  const sm = s.summary;
+  if (Number(sm.pending) > 0)
+    body.append(note(sm.pending + ' pending: omcid could not remove the rule, so it may still be installed.', 'bad'));
+  if (Number(sm.dry_run) > 0)
+    body.append(note(sm.dry_run + ' dry-run: omcid did not send the rule to the switch.'));
+  if (sm.rebuild_pending === '1')
+    body.append(note('A rebuild is pending: this may lag what the OLT provisioned.'));
+
+  const det = el('details', 'me-raw');
+  det.append(el('summary', '', 'Raw'));
+  det.append(el('pre', '', dump.raw));
+  body.append(det);
+  return card;
+}
+
 /* --- the page ------------------------------------------------------------ */
 
 let loaded = false;
@@ -455,6 +542,12 @@ async function renderServices(force) {
   loaded = true;
   const run = ++RUN;
   host.textContent = '';
+
+  /* The installed rules first, when the image has them: they answer the
+     question most people open this tab with, which VLAN the router sends. */
+  const svc = servicesCard(await fetchOmci({ cmd: 'services' }));
+  if (run !== RUN) return;
+  if (svc) host.append(svc);
 
   const slots = CARDS.map((c) => {
     const card = el('section', 'me-card reading');
@@ -518,4 +611,4 @@ function ruleWords(g) {
   return m.what + ' → ' + act.text + (act.pri ? ', ' + act.pri : '');
 }
 
-export { renderServices, ruleWords, filterVids };
+export { renderServices, ruleWords, filterVids, parseServices };

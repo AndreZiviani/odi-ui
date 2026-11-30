@@ -35,8 +35,13 @@ printf 'state 3 (O3)\nprivate synthetic\n' > "$status"
 check "$url/api/pon-state"; [ "$(cat /tmp/confd-pon-body)" = '{"state":"not_registered"}' ]
 printf 'state 5 (O3)\n' > "$status"
 check "$url/api/pon-state"; [ "$(cat /tmp/confd-pon-body)" = '{"state":"unknown"}' ]
-rm -f "$status"
+# With the odi-oss status file, cmd=services gets past the check and runs
+# omcicli; this container has none, which the answer says.
+want=200; check -u admin:synthetic-password "$url/api/omci?cmd=services"
+grep -q '"error":"no omcicli in this image"' /tmp/confd-pon-body
+want=200; rm -f "$status"
 check "$url/api/pon-state"; [ "$(cat /tmp/confd-pon-body)" = '{"state":"unknown"}' ]
+want=400; check -u admin:synthetic-password "$url/api/omci?cmd=services"
 want=403; check -H 'Sec-Fetch-Site: cross-site' "$url/api/pon-state"
 want=200; check -u admin:synthetic-password -X POST -d 'name=login-pon-state.on&on=0' "$url/api/switch"
 [ ! -f "$marker" ]
@@ -46,4 +51,4 @@ rm -f /etc/config/confd.auth
 want=403; check -u admin:admin -X POST -d 'name=login-pon-state.on&on=1' "$url/api/switch"
 [ ! -f "$marker" ]
 want=204; check "$url/api/pon-state"
-echo 'ok: public PON status off/on/missing/malformed; auth, origin and host checks'
+echo 'ok: public PON status off/on/missing/malformed; auth, origin and host checks; services behind the status file'

@@ -201,7 +201,7 @@ void emit_omci_json(int fd, const char *query)
 	 * walks past into `out`, so a query with no `cmd` at all can leave the
 	 * last field's value sitting there. */
 	if (!form_get(query, "cmd", cmd, sizeof(cmd))) {
-		bad(fd, "cmd must be me, state, tables or dump");
+		bad(fd, "cmd must be me, state, services, tables or dump");
 		return;
 	}
 
@@ -264,8 +264,27 @@ void emit_omci_json(int fd, const char *query)
 		return;
 	}
 
+	/*
+	 * `omcicli services`: the VLAN rules omcid installed, one line per
+	 * service, for the card at the top of the Services tab. Read-only and
+	 * odi-oss only, for the same reason and with the same check as state.
+	 * The argv is fixed: no field of the request reaches it. An omcid
+	 * without the verb answers with an error, and the card hides itself.
+	 */
+	if (seq(cmd, "services")) {
+		static char probe[64];
+
+		if (read_file(GPON_STATUS, probe, sizeof(probe)) <= 0) {
+			bad(fd, "services needs the odi-oss omcid");
+			return;
+		}
+		argv[0] = "omcicli"; argv[1] = "services"; argv[2] = 0;
+		emit_omcicli(fd, argv);
+		return;
+	}
+
 	if (!seq(cmd, "me")) {
-		bad(fd, "cmd must be me, state, tables or dump");
+		bad(fd, "cmd must be me, state, services, tables or dump");
 		return;
 	}
 
