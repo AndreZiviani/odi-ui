@@ -1425,6 +1425,16 @@ for bad in '123456789012345' 'a"b' 'a&b' 'a<b'; do
 done
 check "a non-ASCII ONU_HW_VERSION is refused" yes \
 	"$(err "$(curl -s -u "$AUTH" -X POST --data-urlencode "ONU_HW_VERSION=caf$(printf '\303\251')" "http://127.0.0.1:$PORT/api/config")" 'not valid for its type')"
+check "ODI_DEVICE_NAME is written" yes \
+	"$(err "$(post 'ODI_DEVICE_NAME=Garage%202IY3')" '"ok":true,"value":"Garage 2IY3"')"
+check "ODI_DEVICE_NAME needs nothing and does not interrupt" yes \
+	"$(err "$(post 'ODI_DEVICE_NAME=Garage%202IY3')" '"needs":[],"stock":false,"interrupts":false')"
+check "an empty ODI_DEVICE_NAME clears it" yes \
+	"$(err "$(post 'ODI_DEVICE_NAME=')" '"ok":true')"
+for bad in 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' 'a"b' 'a&b' 'a<b'; do
+	check "a bad ODI_DEVICE_NAME is refused: $bad" yes \
+		"$(err "$(curl -s -u "$AUTH" -X POST --data-urlencode "ODI_DEVICE_NAME=$bad" "http://127.0.0.1:$PORT/api/config")" 'not valid for its type')"
+done
 # What the code that reads a key will accept is what the daemon accepts: an
 # address or mask the kernel refuses, a serial number the gponsn verb refuses,
 # a PLOAM password of the wrong length, a string wider than its OLT field.

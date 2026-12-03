@@ -172,18 +172,20 @@ static const char *key_refusal(const char *name, const char *value,
 }
 
 /*
- * Stock keys that can be emptied. Empty is their default in the store
- * template: no LOID for an OLT that asks for none, no PLOAM password for one
- * that authenticates on the serial number alone. The odi-oss flash stores an
- * empty value for a stock key; the stock flash refuses it, and the failed
+ * Keys that can be emptied. Empty is their default in the store template for
+ * the stock ones: no LOID for an OLT that asks for none, no PLOAM password for
+ * one that authenticates on the serial number alone. The odi-oss flash stores
+ * an empty value for a stock key; the stock flash refuses it, and the failed
  * write says so. GPON_SN is not here: a stick without a serial does not
- * range. web/validate.js keeps the same list.
+ * range. ODI_DEVICE_NAME is odi-only and empty removes it, which shows the
+ * fixed header again; it is a str32, which has no clear of its own.
+ * web/validate.js keeps the same list.
  */
 static int empty_ok_key(const char *name)
 {
 	return seq(name, "LOID") || seq(name, "LOID_PASSWD") ||
 	       seq(name, "LOID_OLD") || seq(name, "LOID_PASSWD_OLD") ||
-	       seq(name, "GPON_PLOAM_PASSWD");
+	       seq(name, "GPON_PLOAM_PASSWD") || seq(name, "ODI_DEVICE_NAME");
 }
 
 /*

@@ -2984,6 +2984,35 @@ EDITS.clear();
     }
     renderAll();
     {
+      /* ODI_DEVICE_NAME: the header and the tab title say the name as text,
+         and the fixed words again when it is empty, unset or only spaces. */
+      const head = doc.querySelector('header.top .device');
+      const wasTitle = doc.title;
+      const wasName = S.VALUES.ODI_DEVICE_NAME;
+      doc.title = 'ODI DFP-34X-2C2';
+      delete S.VALUES.ODI_DEVICE_NAME;
+      renderAll();
+      ok(head.textContent === 'ODI DFP-34X-2C2' && doc.title === 'ODI DFP-34X-2C2', 'device name: unset shows the fixed header and title');
+      S.VALUES.ODI_DEVICE_NAME = 'Garage 2IY3';
+      renderAll();
+      ok(head.textContent === 'Garage 2IY3' && doc.title === 'Garage 2IY3', 'device name: a name replaces the header and the title');
+      S.VALUES.ODI_DEVICE_NAME = '<b>x</b>';
+      renderAll();
+      ok(head.textContent === '<b>x</b>' && head.children.every((c) => c.nodeType === 3), 'device name: markup stays text');
+      S.VALUES.ODI_DEVICE_NAME = '   ';
+      renderAll();
+      ok(head.textContent === 'ODI DFP-34X-2C2' && doc.title === 'ODI DFP-34X-2C2', 'device name: only spaces shows the fixed header');
+      S.VALUES.ODI_DEVICE_NAME = 'Garage 2IY3';
+      renderAll();
+      doc.title = 'No answer \u00b7 Garage 2IY3';
+      S.VALUES.ODI_DEVICE_NAME = 'Other';
+      renderAll();
+      ok(doc.title === 'No answer \u00b7 Garage 2IY3', 'device name: the No answer prefix of the title is left alone');
+      if (wasName === undefined) delete S.VALUES.ODI_DEVICE_NAME; else S.VALUES.ODI_DEVICE_NAME = wasName;
+      doc.title = wasTitle;
+      renderAll();
+    }
+    {
       /* The serial number field takes a modem ID and shows the stored form. */
       let sn = null;
       let aside = null;

@@ -398,9 +398,10 @@ function textProblem(raw, max) {
   return null;
 }
 
-/* Stock keys whose empty value is their default: no LOID, no PLOAM password.
+/* Keys whose empty value is their default: no LOID, no PLOAM password (stock
+   keys), no device name (ODI_DEVICE_NAME, odi-only, empty removes it).
    GPON_SN stays required. src/routes.c (empty_ok_key) keeps the same list. */
-const EMPTY_OK_KEYS = ['LOID', 'LOID_PASSWD', 'LOID_OLD', 'LOID_PASSWD_OLD', 'GPON_PLOAM_PASSWD'];
+const EMPTY_OK_KEYS = ['LOID', 'LOID_PASSWD', 'LOID_OLD', 'LOID_PASSWD_OLD', 'GPON_PLOAM_PASSWD', 'ODI_DEVICE_NAME'];
 
 function valueProblem(row, raw, ctx = defaultCtx) {
   /* hostport keys (SYSLOG_SERVER, NTP_SERVER), ascii14 (ONU_HW_VERSION) and

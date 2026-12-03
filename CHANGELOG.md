@@ -6,6 +6,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- Config > Services: a device name, `ODI_DEVICE_NAME`, shown in the page
+  header and the browser tab title in place of the fixed ODI DFP-34X-2C2, for
+  a 2C3, a 2IY3 or several sticks. Up to 32 printable ASCII characters (no
+  quote, `<` or `&`); empty or unset shows the fixed text exactly as before.
+  The page sets it as text, never markup, when it loads and after every save,
+  restore or reset, so a change shows without a reload. It is live: nothing on
+  the stick reads it, so nothing is applied. The sign-in page keeps the fixed
+  text, since it is served before anyone signs in. The key is odi-only (kept
+  in odi.conf, listed in odi-oss `ODI_KEYS`), not the stock `DEVICE_NAME`
+  key. Refs AndreZiviani/odi-oss#562.
+
 ## v1.20.0 (2026-11-30)
 
 - Config > Network > Host port: the help says a HiSGMII boot that sees no

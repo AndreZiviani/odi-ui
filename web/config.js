@@ -39,7 +39,7 @@ const GROUPS = {
   expert: ['OMCI_UNKNOWN_ME_OK', 'OMCI_FIXED_ME', 'OMCI_VEIP', 'OMCI_VEIP_SLOT_ID', 'OMCI_PRIVATE_ME',
     'OMCI_POTS_PORTS', 'OMCI_POTS_SLOT_ID', 'OMCI_VOIP_LINE_REPORT'],
   network: ['LAN_IP_ADDR', 'LAN_SUBNET', 'LAN_ENABLE_IP2', 'LAN_IP_ADDR2', 'LAN_SUBNET2', 'LAN_ROUTES', 'ELAN_MAC_ADDR'],
-  services: ['SYSLOG_SERVER', 'NTP_SERVER', 'IGMP_SNOOPING', 'IGMP_PON_DROP', 'MLD_SNOOPING'],
+  services: ['SYSLOG_SERVER', 'NTP_SERVER', 'IGMP_SNOOPING', 'IGMP_PON_DROP', 'MLD_SNOOPING', 'ODI_DEVICE_NAME'],
 };
 /* Keys with a control of their own on their subtab, not a schema row there:
    HOST_AUTONEG and HOST_SERDES are never written by Save or Restore (hostlink.js
@@ -632,7 +632,26 @@ function markPending() {
   }
 }
 
+/* The header and the tab title carry ODI_DEVICE_NAME when it holds text, and
+   the fixed words of index.html when it is empty, unset or only spaces. Set
+   through textContent, so the value is text and never markup. The title is
+   left alone while status.js shows its "No answer" prefix over it. */
+const DEVICE_TEXT = 'ODI DFP-34X-2C2';
+let shownTitle = null;
+
+function renderDeviceName() {
+  const name = String((S.VALUES || {}).ODI_DEVICE_NAME || '').trim();
+  const text = name || DEVICE_TEXT;
+  const head = document.querySelector('header.top .device');
+  if (head) head.textContent = text;
+  if (document.title === DEVICE_TEXT || document.title === shownTitle) {
+    document.title = text;
+    shownTitle = text;
+  }
+}
+
 function renderAll() {
+  renderDeviceName();
   const filter = $('#filter').value;
   renderLegend();
 
