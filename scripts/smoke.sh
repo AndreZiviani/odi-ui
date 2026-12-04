@@ -2575,6 +2575,14 @@ check "a class id is read" yes \
 	"$(err "$(curl -s -u "$AUTH" "http://127.0.0.1:$PORT/api/omci?cmd=me&me=84")" 'VlanTagFilterData')"
 check "the entity id reaches the command" yes \
 	"$(err "$(curl -s -u "$AUTH" "http://127.0.0.1:$PORT/api/omci?cmd=me&me=84&entity=0x04")" 'ARGV: mib get 84 0x04')"
+# omcicli reads a number without 0x as decimal (101 is 0x65) and ff as no
+# number at all, so a hex id typed bare always goes with its prefix.
+check "an entity id typed without 0x reaches omcicli as hex" yes \
+	"$(err "$(curl -s -u "$AUTH" "http://127.0.0.1:$PORT/api/omci?cmd=me&me=84&entity=101")" 'ARGV: mib get 84 0x101')"
+check "  letters too" yes \
+	"$(err "$(curl -s -u "$AUTH" "http://127.0.0.1:$PORT/api/omci?cmd=me&me=84&entity=ff")" 'ARGV: mib get 84 0xff')"
+check "  and a 0X prefix is left as it is" yes \
+	"$(err "$(curl -s -u "$AUTH" "http://127.0.0.1:$PORT/api/omci?cmd=me&me=84&entity=0X1f")" 'ARGV: mib get 84 0X1f')"
 check "a table name is accepted too" yes \
 	"$(err "$(curl -s -u "$AUTH" "http://127.0.0.1:$PORT/api/omci?cmd=me&me=VlanTagFilterData")" 'ARGV: mib get VlanTagFilterData')"
 # `omcicli get tables` is refused, not proxied. On a stick it returns zero
@@ -3232,6 +3240,16 @@ check "the state reaches the page" yes \
 	"$(err "$r" '"phase":"trial","applied":"1","trial_deadline":"420","prev_ip":"192.168.0.1","new_LAN_IP_ADDR":"10.1.1.1","message":"trying for 90 s: \"quoted\" \\ back"')"
 check "the address the request came in on, from the socket" yes "$(err "$r" '"via":"127.0.0.1","peer":"127.0.0.1"')"
 check "the stick clock is there for the countdown" yes "$(err "$r" '"uptime":"')"
+# Eight routes in the trial: the state file grows past 1 KiB (the keys under
+# trial are kept twice) and the event and message after them must still arrive.
+RT=$(awk 'BEGIN { for (i = 1; i <= 8; i++) printf "%s10.%d.0.0/16 via 192.168.1.%d", (i > 1) ? "," : "", i, i + 1 }')
+printf '%s\n' phase=trial applied=1 "new_LAN_ROUTES=$RT" "prev_LAN_ROUTES=$RT" "tried_LAN_ROUTES=$RT" \
+	"want_LAN_ROUTES=$RT" "old_LAN_ROUTES=$RT" "cur_LAN_ROUTES=$RT" event=applied 'message=eight routes in the trial' > /var/run/mgmt-addr
+r=$(na)
+check "a state file over 1 KiB still carries its last lines" yes \
+	"$(err "$r" '"event":"applied","message":"eight routes in the trial"')"
+printf '%s\n' phase=trial applied=1 trial_deadline=420 prev_ip=192.168.0.1 new_LAN_IP_ADDR=10.1.1.1 \
+	'message=trying for 90 s: "quoted" \ back' > /var/run/mgmt-addr
 check "try runs mgmt-addr.sh try with KEY=VALUE words" yes \
 	"$(err "$(napost 'action=try&LAN_IP_ADDR=10.1.1.1&LAN_SUBNET=255.255.0.0')" '"ok":true,"output":"mgmt-addr.sh: try LAN_IP_ADDR=10.1.1.1 LAN_SUBNET=255.255.0.0')"
 check "the second address keys go through too" yes \
@@ -3266,6 +3284,12 @@ check "all six keys fit one try" yes \
 	"$(err "$(napost "action=try&LAN_IP_ADDR=192.168.1.1&LAN_SUBNET=255.255.255.0&LAN_ENABLE_IP2=1&LAN_IP_ADDR2=172.20.0.1&LAN_SUBNET2=255.255.0.0&LAN_ROUTES=default%20via%20172.20.0.9")" 'LAN_SUBNET2=255.255.0.0 LAN_ROUTES=default via 172.20.0.9')"
 check "a route through a gateway outside the management subnets is refused, nothing run" yes \
 	"$(err "$(napost "action=try&LAN_IP_ADDR=192.168.1.1&LAN_SUBNET=255.255.255.0&LAN_ROUTES=default%20via%208.8.8.8")" 'outside the management subnets')"
+check "a route to the network the stick is on is refused" yes \
+	"$(err "$(napost "action=try&LAN_IP_ADDR=192.168.1.1&LAN_SUBNET=255.255.255.0&LAN_ROUTES=192.168.1.0/24%20via%20192.168.1.254")" 'the network the stick is on')"
+check "a route to the second network is refused while it is on" yes \
+	"$(err "$(napost "action=try&LAN_IP_ADDR=192.168.1.1&LAN_SUBNET=255.255.255.0&LAN_ENABLE_IP2=1&LAN_IP_ADDR2=172.20.0.1&LAN_SUBNET2=255.255.0.0&LAN_ROUTES=172.20.0.0/16%20via%20192.168.1.254")" 'the network the stick is on')"
+check "a longer prefix inside the stick network still passes" yes \
+	"$(err "$(napost "action=try&LAN_IP_ADDR=192.168.1.1&LAN_SUBNET=255.255.255.0&LAN_ROUTES=192.168.1.128/25%20via%20192.168.1.254")" 'LAN_ROUTES=192.168.1.128/25 via 192.168.1.254')"
 check "the second subnet is not a gateway subnet while the second address is off" yes \
 	"$(err "$(napost "action=try&LAN_IP_ADDR=192.168.1.1&LAN_SUBNET=255.255.255.0&LAN_ENABLE_IP2=0&LAN_IP_ADDR2=172.20.0.1&LAN_ROUTES=default%20via%20172.20.0.9")" 'outside the management subnets')"
 check "a gateway that is the stick own address is refused" yes \

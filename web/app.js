@@ -443,7 +443,10 @@ async function resetConfig() {
   if (!(await ask('Reset the service configuration to the image defaults?\n\n'
       + 'The keys in /etc/config_default.xml go back to their defaults: the four '
       + 'LOID keys are emptied, and DEVICE_TYPE, DUAL_MGMT_MODE and the three '
-      + 'OMCI_CUSTOM masks (read only by the stock firmware) are reset. The '
+      + 'OMCI_CUSTOM masks are reset. OMCI_CUSTOM_ME goes back to 65536, which '
+      + 'clears bit 64 (the CTC ONU capability entity) and bit 256 (the VEIP '
+      + 'slot of OMCI_VEIP_SLOT_ID) that the OMCI daemon of this image acts on, '
+      + 'so the ONU can look different to the OLT after OMCI is applied. The '
       + 'management IP, the VLAN, the PLOAM password, the serial number and the '
       + 'MAC keys are NOT touched.\n\nA backup downloads first.', { action: 'Back up and reset', danger: true }))) return;
 
@@ -467,11 +470,12 @@ async function resetConfig() {
     if (!j.ok) { out.append(el('div', 'bad', j.error || 'the reset reported a failure')); return; }
     S.VALUES = await get('/api/values');
     renderAll();
-    /* Of the reset keys, only the LOID ones are read here, by omcid, and
-       they apply the way every omcid key does. */
-    out.append(el('div', 'warn', 'Written. The LOID keys take effect when OMCI is '
-      + 'applied (Apply now, on the Config tab save bar) or at the next reboot; the '
-      + 'rest are read only by the stock firmware.'));
+    /* omcid reads the LOID keys and bits 64 and 256 of OMCI_CUSTOM_ME, and
+       they apply the way every omcid key does; the rest of the reset keys
+       are read only by the stock firmware. */
+    out.append(el('div', 'warn', 'Written. The LOID keys and OMCI_CUSTOM_ME take '
+      + 'effect when OMCI is applied (Apply now, on the Config tab save bar) or at the '
+      + 'next reboot; the other reset keys are read only by the stock firmware.'));
   } catch (e) {
     out.append(el('div', 'bad', String(e.message || e)));
     out.append(el('div', null, 'Nothing was reset.'));

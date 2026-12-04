@@ -87,6 +87,16 @@ static unsigned long quad_num(const char *v)
  * or on a network or broadcast address, so the write is refused here.
  * NULL when fine.
  */
+/* The leading one bits of a netmask, as network.sh counts them. */
+static unsigned long mask_bits(unsigned long mask)
+{
+	unsigned long b = 0;
+
+	while (b < 32 && (mask & (0x80000000UL >> b)))
+		b++;
+	return b;
+}
+
 static const char *lan_routes_refusal(const char *value, const char *body)
 {
 	unsigned long gw[LAN_ROUTES_MAX], dest[LAN_ROUTES_MAX], plen[LAN_ROUTES_MAX];
@@ -114,6 +124,18 @@ static const char *lan_routes_refusal(const char *value, const char *body)
 	if (have2) {
 		mask2 = quad_num(m2);
 		net2 = quad_num(ip2) & mask2;
+	}
+	for (i = 0; i < n; i++) {
+		/* A route to the network the stick is on replaces the kernel
+		 * link route, and the flush that removes the static routes
+		 * then takes the link route with it: the firmware refuses it,
+		 * so this does too. */
+		if (plen[i] && ((dest[i] == net1 && plen[i] == mask_bits(mask1)) ||
+				(have2 && quad_num(ip2) != quad_num(ip1) &&
+				 dest[i] == net2 && plen[i] == mask_bits(mask2))))
+			return "a destination is the network the stick is on: the "
+			       "kernel already routes it, and a route there would "
+			       "cut the stick off when it is removed";
 	}
 	for (i = 0; i < n; i++) {
 		int ok1 = (gw[i] & mask1) == net1 && gw[i] != net1 &&
@@ -2516,7 +2538,8 @@ void serve(int conn)
 	 */
 	if (seq(path, "/api/netaddr")) {
 		if (seq(method, "GET")) {
-			char buf[1024], via[16], peer[16];
+			static char buf[NETADDR_STATE_MAX];
+			char via[16], peer[16];
 			long got;
 
 			conn_addr(conn, 0, via);
