@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- Admin > Reset the service config: the confirmation and the note after it no
+  longer say the OMCI_CUSTOM masks are read only by the stock firmware. The
+  reset sets OMCI_CUSTOM_ME back to 65536, which clears bit 64 (the CTC ONU
+  capability entity) and bit 256 (the VEIP slot of `OMCI_VEIP_SLOT_ID`), and
+  omcid acts on both; they take effect when OMCI is applied. Refs #562.
+
 ## v1.20.0 (2026-11-30)
 
 - Config > Network > Host port: the help says a HiSGMII boot that sees no
