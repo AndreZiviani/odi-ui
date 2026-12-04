@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- Device name: after a rename, an outage showed "No answer" with the name
+  the page had at its first outage, and the recovery left that old name in
+  the tab until a reload. The tab title now has one source, so it always
+  carries the name in force. A restore now reads the stored values back, as
+  a save does, so a restored name shows in the header and the title without
+  a reload. Refs AndreZiviani/odi-oss#562.
+
 - Config > Network > Static routes: a route to the network the stick is on
   (the first address and netmask, or the second while it is on) is refused
   with the reason, as the firmware now does. It replaced the kernel route to

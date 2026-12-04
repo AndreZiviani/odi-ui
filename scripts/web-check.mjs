@@ -3005,12 +3005,56 @@ EDITS.clear();
       S.VALUES.ODI_DEVICE_NAME = '   ';
       renderAll();
       ok(head.textContent === 'ODI DFP-34X-2C2' && doc.title === 'ODI DFP-34X-2C2', 'device name: only spaces shows the fixed header');
-      S.VALUES.ODI_DEVICE_NAME = 'Garage 2IY3';
-      renderAll();
-      doc.title = 'No answer \u00b7 Garage 2IY3';
-      S.VALUES.ODI_DEVICE_NAME = 'Other';
-      renderAll();
-      ok(doc.title === 'No answer \u00b7 Garage 2IY3', 'device name: the No answer prefix of the title is left alone');
+      /* A rename, then an outage and the recovery: the title carries the
+         name in force, never one cached at an earlier outage. */
+      {
+        const { markFresh, markFailed } = await import(join(root, 'web', 'status.js'));
+        const T0 = 9e9;
+        markFresh(T0);
+        S.VALUES.ODI_DEVICE_NAME = 'Garage 2IY3';
+        renderAll();
+        markFailed(T0 + 1000);
+        ok(doc.title === 'No answer \u00b7 Garage 2IY3', 'device name: an outage after a rename shows the new name behind No answer');
+        S.VALUES.ODI_DEVICE_NAME = 'Other';
+        renderAll();
+        ok(doc.title === 'No answer \u00b7 Other' && head.textContent === 'Other',
+           'device name: a rename during an outage keeps the No answer prefix in front of the new name');
+        markFresh(T0 + 2000);
+        ok(doc.title === 'Other', 'device name: the recovery restores the name in force');
+        S.VALUES.ODI_DEVICE_NAME = 'Third';
+        renderAll();
+        ok(doc.title === 'Third', 'device name: and a later rename still reaches the title');
+      }
+      /* A restore reads the stored values back, so the header and the title
+         show a restored name without a reload. */
+      {
+        const { applyAndRefresh } = await import(join(root, 'web', 'restore.js'));
+        const keepFetch = globalThis.fetch;
+        const posted = [];
+        globalThis.fetch = async (path, opts) => {
+          if (opts && opts.method === 'POST' && path === '/api/config') {
+            const body = new URLSearchParams(opts.body);
+            posted.push(body.get('ODI_DEVICE_NAME'));
+            return { ok: true, status: 200, json: async () => ({ results: [{ name: 'ODI_DEVICE_NAME', ok: true, value: body.get('ODI_DEVICE_NAME') }] }) };
+          }
+          if (String(path).startsWith('/api/values'))
+            return { ok: true, status: 200, json: async () => ({ ...S.VALUES, ODI_DEVICE_NAME: 'Restored' }) };
+          return keepFetch(path, opts);
+        };
+        const r = await applyAndRefresh([['ODI_DEVICE_NAME', 'Restored']], false);
+        ok(posted[0] === 'Restored' && r.fresh && r.results.length === 1 && r.results[0].ok,
+           'restore: the pairs are written and the values read back');
+        ok(head.textContent === 'Restored' && doc.title === 'Restored', 'restore: the header and the title show the restored name');
+        globalThis.fetch = async (path, opts) => {
+          if (opts && opts.method === 'POST') return { ok: true, status: 200, json: async () => ({ results: [{ name: 'ODI_DEVICE_NAME', ok: true }] }) };
+          if (String(path).startsWith('/api/values')) throw new Error('network');
+          return keepFetch(path, opts);
+        };
+        const r2 = await applyAndRefresh([['ODI_DEVICE_NAME', 'Lost']], false);
+        ok(!r2.fresh && r2.results.length === 1 && head.textContent === 'Restored',
+           'restore: a failed read-back leaves the page as it was and reports it');
+        globalThis.fetch = keepFetch;
+      }
       if (wasName === undefined) delete S.VALUES.ODI_DEVICE_NAME; else S.VALUES.ODI_DEVICE_NAME = wasName;
       doc.title = wasTitle;
       renderAll();

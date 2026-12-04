@@ -646,6 +646,9 @@ function renderStatus(raw, chip, st) {
 const STALE_MS = 35000;
 let LAST_OK = null;
 let LAST_WALL = 0;
+/* The tab title without the No answer prefix. config.js sets it from the
+   device name through setTitle; until then the first outage takes the title
+   index.html gave. */
 let TITLE = null;
 let AGE = null;   /* the running age in the bar, aria-hidden */
 function ago(ms) {
@@ -683,6 +686,12 @@ function paintStale(old, now) {
   pill.title = 'No answer to the status poll since ' + t;
   if (TITLE === null) TITLE = document.title;
   document.title = 'No answer \u00b7 ' + TITLE;
+}
+/* The title the page shows, with the No answer prefix while the figures are
+   old. The one writer of document.title besides paintStale. */
+function setTitle(base) {
+  TITLE = base;
+  document.title = document.documentElement.dataset.stale ? 'No answer \u00b7 ' + base : base;
 }
 /* A good /api/status answer was drawn at `now` (monotonic ms). */
 function markFresh(now, wall = Date.now()) {
@@ -749,4 +758,4 @@ function renderLinkCheck(r) {
   p.textContent = r.finding.text;
 }
 
-export { markFresh, markFailed, checkStale, STALE_MS, renderStatus, renderLinkCheck, renderPon, sections, upFor, prevBoot, lineFacts, ponLoad, pathLoss, eqd, OPTICS, STATES, tight };
+export { markFresh, markFailed, checkStale, setTitle, STALE_MS, renderStatus, renderLinkCheck, renderPon, sections, upFor, prevBoot, lineFacts, ponLoad, pathLoss, eqd, OPTICS, STATES, tight };
