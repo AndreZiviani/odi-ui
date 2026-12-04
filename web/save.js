@@ -6,7 +6,7 @@
  * table that is one or more of three actions, and the page runs or offers
  * each one according to its class:
  *
- *   LIVE                  network, sfp, and omci for the VLAN keys: applied straight
+ *   LIVE                  network, sfp, pause, mcast, and omci for the VLAN keys: applied straight
  *                         after the save (omcid rebuilds in place on SIGHUP)
  *   SERVICE RESTART       syslog, ntp, igmp: the daemon restarts straight after the save
  *   INTERRUPTS INTERNET   omci: offered as "Apply now", behind a confirmation
@@ -275,6 +275,8 @@ async function followUp(res, written, out) {
     if (needs.includes(what)) await applyService(out, what, daemon);
   }
   if (needs.includes('sfp')) await applySfp(out);
+  if (needs.includes('pause')) await applyLive(out, 'pause', 'PAUSE toward the router is applied now.');
+  if (needs.includes('mcast')) await applyLive(out, 'mcast', 'Applied. The multicast filter of the fibre side is set now.');
   /* A key omcid reports only while the identity switch is on changes
      nothing on the line while it is off: omcid finds no difference, so
      there is nothing to apply and nothing drops. */
@@ -394,6 +396,22 @@ async function applySfp(out) {
     out.append(el('div', res.ok ? 'good' : 'bad', res.ok
       ? 'Applied. The router sees the new setting at its next read of the module.'
       : 'Saved, but it was not applied: ' + (res.error || 'see above')));
+  } catch (e) {
+    out.append(el('div', 'bad', String(e.message || e)));
+  }
+}
+
+/* LIVE: apply.sh pause re-reads HOST_PAUSE and apply.sh mcast re-reads
+   GPON_MCAST_DROP; each writes the kernel or the GPON MAC at once, with no
+   restart, and exits 1 when the write did not take (mcast also when the fibre
+   service has not finished its boot replay). */
+async function applyLive(out, what, done) {
+  try {
+    const r = await fetch('/api/apply', form({ what }));
+    const res = await r.json();
+    if (res.output) out.append(el('pre', null, String(res.output).trim()));
+    out.append(el('div', res.ok ? 'good' : 'bad', res.ok
+      ? done : 'Saved, but it was not applied: ' + (res.error || 'see above')));
   } catch (e) {
     out.append(el('div', 'bad', String(e.message || e)));
   }
