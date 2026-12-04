@@ -315,6 +315,19 @@ void emit_omci_json(int fd, const char *query)
 			bad(fd, "entity must be a hex id");
 			return;
 		}
+		/* omcicli reads a number without 0x as decimal: 101 is 0x65, and
+		 * ff is no number, so it dumps the whole table. The id is hex
+		 * here, so it always goes with the prefix (at most 4 digits, so
+		 * the buffer has room). */
+		if (!(entity[0] == '0' && (entity[1] == 'x' || entity[1] == 'X'))) {
+			unsigned long n = slen(entity);
+
+			entity[n + 2] = 0;
+			while (n--)
+				entity[n + 2] = entity[n];
+			entity[0] = '0';
+			entity[1] = 'x';
+		}
 		argv[4] = entity;
 	}
 

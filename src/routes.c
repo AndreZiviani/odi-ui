@@ -2479,7 +2479,8 @@ void serve(int conn)
 	 */
 	if (seq(path, "/api/netaddr")) {
 		if (seq(method, "GET")) {
-			char buf[1024], via[16], peer[16];
+			static char buf[NETADDR_STATE_MAX];
+			char via[16], peer[16];
 			long got;
 
 			conn_addr(conn, 0, via);

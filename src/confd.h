@@ -189,6 +189,9 @@
  */
 #define NETADDR_SCRIPT    "/etc/scripts/mgmt-addr.sh"
 #define NETADDR_STATE     "/var/run/mgmt-addr"
+/* The state file holds two copies of every key being tried, the routes (up to
+ * VALUE_MAX each) among them, and the event and message after those. */
+#define NETADDR_STATE_MAX 4096
 #define NETADDR_TIMEOUT_MS 30000  /* mgmt-addr.sh: up to 10 s for its lock, then
 				   * flash reads and one network.sh run; the
 				   * confirm writes up to five keys and reads

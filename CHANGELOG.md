@@ -12,6 +12,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   capability entity) and bit 256 (the VEIP slot of `OMCI_VEIP_SLOT_ID`), and
   omcid acts on both; they take effect when OMCI is applied. Refs #562.
 
+- OMCI > MIB browser: an entity id typed without `0x` (`101`, `ff`) is sent to
+  `omcicli` with the prefix. It read a bare number as decimal, so `101` showed
+  entity 0x65 and `ff` dumped the whole table. Refs #562.
+
+- `/api/netaddr` reads the address trial state through a 4 KiB buffer instead
+  of 1 KiB. With eight routes in the trial the state was cut and its `event`
+  and `message` were lost. Refs #562.
+
 ## v1.20.0 (2026-11-30)
 
 - Config > Network > Host port: the help says a HiSGMII boot that sees no
