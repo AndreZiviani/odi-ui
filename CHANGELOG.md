@@ -6,6 +6,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- Config: the odi-oss keys `HOST_PAUSE` (Config > Network, *PAUSE toward the
+  router*) and `GPON_MCAST_DROP` (Config > Services, *Drop all downstream
+  multicast*) are now in the schema, so they can be seen and changed; both
+  are experimental, opt-in and accept only `1` or `0` (off by default).
+  `HOST_PAUSE=1` lets the host port send 802.3x PAUSE to the router, only for
+  a router that honours flow control (some NICs stall their transmit queue);
+  `GPON_MCAST_DROP=1` drops every downstream multicast frame, joined groups
+  too, so nothing multicast arrives and it is for a line without IPTV. Each
+  takes effect at once through a new apply action, `pause` and `mcast`
+  (`apply.sh pause`, `apply.sh mcast`), run straight after the save:
+  `POST /api/config` reports it in `needs` and `POST /api/apply` accepts
+  `what=pause` and `what=mcast`. This also fixes `make check`, which failed
+  the ODI_KEYS cross-check with odi-oss. Refs AndreZiviani/odi-oss#546
+  AndreZiviani/odi-oss#547.
+
 - Config > Network > Static routes: a route to the network the stick is on
   (the first address and netmask, or the second while it is on) is refused
   with the reason, as the firmware now does. It replaced the kernel route to

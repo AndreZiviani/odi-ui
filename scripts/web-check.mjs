@@ -3256,6 +3256,18 @@ EDITS.clear();
     const out6 = new El('div');
     await followUp({ needs: ['omci'], interrupts: true }, ['GPON_SN'], out6);
     ok(sent.length === 5, 'followUp: an identity key is not applied on its own, live or not');
+    /* HOST_PAUSE and GPON_MCAST_DROP are live: each runs its own action
+       straight after the save, and a failure is said, not hidden. */
+    answer = { ok: true, applied: true, output: 'applied' };
+    const outP = new El('div');
+    await followUp({ needs: ['pause', 'mcast'], interrupts: false }, ['HOST_PAUSE', 'GPON_MCAST_DROP'], outP);
+    ok(sent[5] === 'what=pause' && sent[6] === 'what=mcast' && sent.length === 7
+       && /PAUSE toward the router is applied now/.test(textOf(outP)) && /multicast filter/.test(textOf(outP)),
+       'followUp: HOST_PAUSE and GPON_MCAST_DROP each run their live action after the save');
+    answer = { ok: false, applied: false, output: 'apply.sh mcast: boot replay not finished' };
+    const outF = new El('div');
+    await followUp({ needs: ['mcast'], interrupts: false }, ['GPON_MCAST_DROP'], outF);
+    ok(sent.length === 8 && /not applied/.test(textOf(outF)), 'followUp: a failed mcast apply is reported as not applied');
     globalThis.fetch = keepFetch;
   }
 }

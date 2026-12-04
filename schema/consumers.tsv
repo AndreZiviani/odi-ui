@@ -211,3 +211,5 @@ OMCI_VOIP_LINE_REPORT	unknown
 SFP_HOST_DDM	unknown	
 VLAN_EAPOL_UNTAGGED	unknown	
 ODI_DEVICE_NAME	unknown	
+HOST_PAUSE	unknown	
+GPON_MCAST_DROP	unknown	

@@ -1372,6 +1372,14 @@ check "SFP_HOST_DDM needs the sfp action" yes \
 	"$(err "$(post 'SFP_HOST_DDM=0')" '"needs":["sfp"]')"
 check "SFP_HOST_DDM outside 0 and 1 is refused" yes \
 	"$(err "$(post 'SFP_HOST_DDM=2')" 'not one of the values')"
+check "HOST_PAUSE needs the pause action" yes \
+	"$(err "$(post 'HOST_PAUSE=1')" '"needs":["pause"]')"
+check "HOST_PAUSE outside 0 and 1 is refused" yes \
+	"$(err "$(post 'HOST_PAUSE=2')" 'not one of the values')"
+check "GPON_MCAST_DROP needs the mcast action" yes \
+	"$(err "$(post 'GPON_MCAST_DROP=1')" '"needs":["mcast"]')"
+check "GPON_MCAST_DROP outside 0 and 1 is refused" yes \
+	"$(err "$(post 'GPON_MCAST_DROP=2')" 'not one of the values')"
 check "IGMP_PON_DROP needs the igmp action" yes \
 	"$(err "$(post 'IGMP_PON_DROP=1')" '"needs":["igmp"]')"
 check "IGMP_PON_DROP outside 0 and 1 is refused" yes \
@@ -2240,7 +2248,7 @@ cat > /etc/scripts/apply.sh <<'APPLY'
 #!/bin/sh
 # An apply.sh older than omci-live stops at its usage line, doing nothing.
 if [ "$1" = omci-live ] && [ -f /tmp/apply-old ]; then
-	echo "usage: $0 network|omci [--confirm|--revert] [seconds]|syslog|ntp|igmp|sfp" >&2
+	echo "usage: $0 network|omci [--confirm|--revert] [seconds]|syslog|ntp|igmp|sfp|pause|mcast" >&2
 	exit 1
 fi
 echo "apply.sh: $*"
@@ -2262,6 +2270,10 @@ check "apply igmp runs apply.sh igmp" yes \
 	"$(err "$(curl -s -u "$AUTH" -X POST -d 'what=igmp' "http://127.0.0.1:$PORT/api/apply")" 'apply.sh: igmp')"
 check "apply sfp runs apply.sh sfp" yes \
 	"$(err "$(curl -s -u "$AUTH" -X POST -d 'what=sfp' "http://127.0.0.1:$PORT/api/apply")" 'apply.sh: sfp')"
+check "apply pause runs apply.sh pause" yes \
+	"$(err "$(curl -s -u "$AUTH" -X POST -d 'what=pause' "http://127.0.0.1:$PORT/api/apply")" 'apply.sh: pause')"
+check "apply mcast runs apply.sh mcast" yes \
+	"$(err "$(curl -s -u "$AUTH" -X POST -d 'what=mcast' "http://127.0.0.1:$PORT/api/apply")" 'apply.sh: mcast')"
 # omci-live, what the page sends after a save of VLAN keys alone: apply.sh
 # omci-live, and exit 3 (an identity change waiting, nothing applied) is
 # deferred, not a plain failure. It is an action of its own, so a confd

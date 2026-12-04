@@ -212,3 +212,5 @@ OMCI_VOIP_LINE_REPORT	cs	OMCI_VOIP_LINE_REPORT	omci	int	unknown	yes	no
 SFP_HOST_DDM	cs	SFP_HOST_DDM	lan	int	unknown	yes	no
 VLAN_EAPOL_UNTAGGED	cs	VLAN_EAPOL_UNTAGGED	vlan	int	unknown	yes	no
 ODI_DEVICE_NAME	cs	ODI_DEVICE_NAME	other	str32	unknown	yes	no
+HOST_PAUSE	cs	HOST_PAUSE	lan	int	unknown	yes	no
+GPON_MCAST_DROP	cs	GPON_MCAST_DROP	multicast	int	unknown	yes	no

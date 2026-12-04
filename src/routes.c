@@ -284,6 +284,7 @@ static void handle_write(int conn, const char *body)
 	int first = 1, confirm = 0, wrote;
 	int any_omci = 0, any_reboot = 0, any_untraced = 0, omci_interrupts = 0;
 	int need_net = 0, any_stock = 0, need_syslog = 0, need_ntp = 0, need_igmp = 0, need_sfp = 0;
+	int need_pause = 0, need_mcast = 0;
 
 	if (read_file(SCHEMA_PATH_OVR, schema, sizeof(schema)) <= 0 &&
 	    read_file(SCHEMA_PATH, schema, sizeof(schema)) <= 0) {
@@ -474,6 +475,10 @@ static void handle_write(int conn, const char *body)
 						need_igmp = 1;
 					else if (seq(derived, "sfp"))
 						need_sfp = 1;
+					else if (seq(derived, "pause"))
+						need_pause = 1;
+					else if (seq(derived, "mcast"))
+						need_mcast = 1;
 					else if (seq(derived, "omci")) {
 						char cls[16];
 
@@ -570,6 +575,14 @@ next:
 		}
 		if (need_sfp) {
 			put_fd(conn, first_need ? "\"sfp\"" : ",\"sfp\"");
+			first_need = 0;
+		}
+		if (need_pause) {
+			put_fd(conn, first_need ? "\"pause\"" : ",\"pause\"");
+			first_need = 0;
+		}
+		if (need_mcast) {
+			put_fd(conn, first_need ? "\"mcast\"" : ",\"mcast\"");
 			first_need = 0;
 		}
 		if (any_omci && sett[0]) {
@@ -2329,7 +2342,7 @@ void serve(int conn)
 
 	/*
 	 * Apply saved settings, when the caller asks. `what` names the action
-	 * the write response listed: network or sfp (live), or omci (interrupts the
+	 * the write response listed: network, sfp, pause or mcast (live), or omci (interrupts the
 	 * internet). The page asks for confirmation before omci; this route
 	 * does not second-guess it, but it never runs one the caller did not
 	 * name, and a save never triggers one by itself.
@@ -2354,7 +2367,7 @@ void serve(int conn)
 	 * the web files in place before the confd that reads them.
 	 */
 	if (seq(path, "/api/apply") && seq(method, "POST")) {
-		char what[16];   /* "network", "omci", "omci-live", "syslog", "ntp", "igmp" or "sfp" */
+		char what[16];   /* "network", "omci", "omci-live", "syslog", "ntp", "igmp", "sfp", "pause" or "mcast" */
 		long code = -1, got;
 		int want_live;
 
@@ -2373,9 +2386,9 @@ void serve(int conn)
 			str_copy(what, "omci", sizeof(what));
 		if (!seq(what, "omci") && !seq(what, "omci-live") && !seq(what, "network") &&
 		    !seq(what, "syslog") && !seq(what, "ntp") && !seq(what, "igmp") &&
-		    !seq(what, "sfp")) {
+		    !seq(what, "sfp") && !seq(what, "pause") && !seq(what, "mcast")) {
 			respond(conn, "400 Bad Request", "application/json", 0);
-			put_fd(conn, "{\"ok\":false,\"error\":\"what must be network, omci, omci-live, syslog, ntp, igmp or sfp\"}");
+			put_fd(conn, "{\"ok\":false,\"error\":\"what must be network, omci, omci-live, syslog, ntp, igmp, sfp, pause or mcast\"}");
 			return;
 		}
 		want_live = seq(what, "omci-live");
