@@ -3231,6 +3231,12 @@ check "all six keys fit one try" yes \
 	"$(err "$(napost "action=try&LAN_IP_ADDR=192.168.1.1&LAN_SUBNET=255.255.255.0&LAN_ENABLE_IP2=1&LAN_IP_ADDR2=172.20.0.1&LAN_SUBNET2=255.255.0.0&LAN_ROUTES=default%20via%20172.20.0.9")" 'LAN_SUBNET2=255.255.0.0 LAN_ROUTES=default via 172.20.0.9')"
 check "a route through a gateway outside the management subnets is refused, nothing run" yes \
 	"$(err "$(napost "action=try&LAN_IP_ADDR=192.168.1.1&LAN_SUBNET=255.255.255.0&LAN_ROUTES=default%20via%208.8.8.8")" 'outside the management subnets')"
+check "a route to the network the stick is on is refused" yes \
+	"$(err "$(napost "action=try&LAN_IP_ADDR=192.168.1.1&LAN_SUBNET=255.255.255.0&LAN_ROUTES=192.168.1.0/24%20via%20192.168.1.254")" 'the network the stick is on')"
+check "a route to the second network is refused while it is on" yes \
+	"$(err "$(napost "action=try&LAN_IP_ADDR=192.168.1.1&LAN_SUBNET=255.255.255.0&LAN_ENABLE_IP2=1&LAN_IP_ADDR2=172.20.0.1&LAN_SUBNET2=255.255.0.0&LAN_ROUTES=172.20.0.0/16%20via%20192.168.1.254")" 'the network the stick is on')"
+check "a longer prefix inside the stick network still passes" yes \
+	"$(err "$(napost "action=try&LAN_IP_ADDR=192.168.1.1&LAN_SUBNET=255.255.255.0&LAN_ROUTES=192.168.1.128/25%20via%20192.168.1.254")" 'LAN_ROUTES=192.168.1.128/25 via 192.168.1.254')"
 check "the second subnet is not a gateway subnet while the second address is off" yes \
 	"$(err "$(napost "action=try&LAN_IP_ADDR=192.168.1.1&LAN_SUBNET=255.255.255.0&LAN_ENABLE_IP2=0&LAN_IP_ADDR2=172.20.0.1&LAN_ROUTES=default%20via%20172.20.0.9")" 'outside the management subnets')"
 check "a gateway that is the stick own address is refused" yes \

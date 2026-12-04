@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- Config > Network > Static routes: a route to the network the stick is on
+  (the first address and netmask, or the second while it is on) is refused
+  with the reason, as the firmware now does. It replaced the kernel route to
+  that network, and the roll-back of a trial removed it, leaving the stick
+  unreachable from the LAN until a reboot. Refs #562.
+
 - Admin > Reset the service config: the confirmation and the note after it no
   longer say the OMCI_CUSTOM masks are read only by the stock firmware. The
   reset sets OMCI_CUSTOM_ME back to 65536, which clears bit 64 (the CTC ONU
