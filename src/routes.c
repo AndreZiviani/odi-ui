@@ -1072,6 +1072,41 @@ static const char *const identity_keys[] = {
 	"MAC_KEY", "PON_VENDOR_ID", "GPON_PLOAM_FORMAT"
 };
 
+/* The other keys that hold a password or a hardware secret. Kept beside
+ * identity_keys: both lists are what a stick with the built-in credential
+ * does not hand out. */
+static const char *const secret_keys[] = {
+	"USER_PASSWORD", "SUSER_PASSWORD", "E8BDUSER_PASSWORD", "SUPER_PASSWORD",
+	"HW_FON_KEYWORD", "TEST_MAC_ADDR", "WLAN_MAC_ADDR"
+};
+
+/*
+ * The config values as the page gets them. The identity and secret keys go
+ * out only once somebody set a password, the rule /api/backup and the VoIP
+ * secrets follow: with the built-in default in force (or a credential file
+ * that cannot be read) anyone on the LAN can sign in with it, and these are
+ * the values that cannot be regenerated. The page locks itself to the
+ * password step then, and what it needs to open (the rest of the store)
+ * still arrives; a safe-mode boot that saved a password keeps auth_state at
+ * 0 until the reboot, so those fields stay empty there too.
+ */
+static void emit_values_for_caller(int conn)
+{
+	const char *hide[sizeof(identity_keys) / sizeof(identity_keys[0]) +
+			 sizeof(secret_keys) / sizeof(secret_keys[0])];
+	unsigned long n = 0, k;
+
+	if (auth_state() == 1) {
+		emit_values_json(conn, values);
+		return;
+	}
+	for (k = 0; k < sizeof(identity_keys) / sizeof(identity_keys[0]); k++)
+		hide[n++] = identity_keys[k];
+	for (k = 0; k < sizeof(secret_keys) / sizeof(secret_keys[0]); k++)
+		hide[n++] = secret_keys[k];
+	emit_values_json_hiding(conn, values, hide, n);
+}
+
 static char *identity_line(char **p)
 {
 	char *line = *p, *end = line;
@@ -2821,7 +2856,7 @@ void serve(int conn)
 		}
 		respond(conn, "200 OK", "application/json", 0);
 		put_fd(conn, "{\"values\":");
-		emit_values_json(conn, values);
+		emit_values_for_caller(conn);
 		put_fd(conn, ",\"firmware\":");
 		emit_firmware_body(conn);
 		put_fd(conn, ",\"hostlink\":");
@@ -2844,7 +2879,7 @@ void serve(int conn)
 			return;
 		}
 		respond(conn, "200 OK", "application/json", 0);
-		emit_values_json(conn, values);
+		emit_values_for_caller(conn);
 		return;
 	}
 

@@ -31,6 +31,8 @@ int write_key(const char *addr, const char *value, char *out, unsigned long cap)
 int apply_omci(void);
 long load_values(int strict);
 void emit_values_json(int fd, const char *buf);
+void emit_values_json_hiding(int fd, const char *buf, const char *const *hide,
+			     unsigned long nhide);
 void emit_tsv_json(int fd, const char *buf, const char **col, unsigned long ncol);
 
 #endif /* CONFD_MIB_H */
