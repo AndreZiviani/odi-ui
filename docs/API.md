@@ -84,7 +84,10 @@ every session but the one that made it.
                                           answer it; `no-store`; 500 when the config store
                                           cannot be read, like /api/values
     GET  /api/settings                  settings.tsv as JSON, [] when absent
-    GET  /api/values                     current values, as the daemon's own parser sees them
+    GET  /api/values                     current values, as the daemon's own parser sees them;
+                                          while the built-in admin:admin is in force the
+                                          identity and secret keys are listed with an empty
+                                          value (as /api/init does)
     POST /api/config   key=value&key2=value2
                                           per-key result, apply class, and whether
                                           that class is a traced fact or an assumption;

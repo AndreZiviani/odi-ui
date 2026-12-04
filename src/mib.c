@@ -987,6 +987,17 @@ long load_values(int strict)
  */
 void emit_values_json(int fd, const char *buf)
 {
+	emit_values_json_hiding(fd, buf, 0, 0);
+}
+
+/*
+ * The same, with the values of the named scalar keys left empty: the key is
+ * still listed so the page finds the field, but what it holds is not sent.
+ * Table rows are never hidden, none of them is an identity or a secret.
+ */
+void emit_values_json_hiding(int fd, const char *buf, const char *const *hide,
+			     unsigned long nhide)
+{
 	unsigned long i = 0;
 	int first = 1;
 	char table[64];
@@ -1093,6 +1104,16 @@ void emit_values_json(int fd, const char *buf)
 			}
 			put_json_str(fd, buf + ks, ke - ks);
 			put_fd(fd, "\":\"");
+			if (!(table[0] && index[0])) {
+				unsigned long h;
+
+				for (h = 0; h < nhide; h++)
+					if (slen(hide[h]) == ke - ks &&
+					    spre(buf + ks, hide[h]))
+						break;
+				if (h < nhide)
+					vs = ve;
+			}
 			put_json_str(fd, buf + vs, ve - vs);
 			put_fd(fd, "\"");
 		}

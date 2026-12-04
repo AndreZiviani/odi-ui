@@ -78,6 +78,14 @@ all)
 		hs) echo '<Value Name="GPON_SN" Value="ODIX00000001"/>' ;;
 		esac
 	fi
+	# /etc/config/identkeys adds identity and secret keys, for the values test.
+	[ -f /etc/config/identkeys ] && cat <<'IDENT'
+<Value Name="GPON_SN" Value="ODIXSECRET01"/>
+<Value Name="MAC_KEY" Value="MACKEYSECRET"/>
+<Value Name="GPON_PLOAM_PASSWD" Value="PLOAMSECRET"/>
+<Value Name="LOID_PASSWD" Value="LOIDSECRET"/>
+<Value Name="USER_PASSWORD" Value="USERPWSECRET"/>
+IDENT
 	cat <<'XML'
 <Dir Name="MIB_TABLE">
   <Value Name="VLAN_MANU_TAG_VID" Value="110"/>
@@ -1657,6 +1665,41 @@ printf 'admin:admin' > /etc/config/confd.auth
 check "with admin:admin saved in the file the backup is served" 200 \
 	"$(code -u admin:admin "http://127.0.0.1:$PORT/api/backup")"
 mv /etc/config/confd.auth.kept /etc/config/confd.auth
+# The values and the init answer follow the same rule as the backup: the
+# identity and secret keys are not sent while the built-in default is in
+# force (no file, an empty one, a safe-mode boot that opens it, or a file that
+# cannot be read), and the rest still is, so the page opens to its password
+# step. The keys stay listed, empty.
+echo "== values and init under the built-in default"
+touch /etc/config/identkeys
+secrets='ODIXSECRET01|MACKEYSECRET|PLOAMSECRET|LOIDSECRET|USERPWSECRET'
+for r in values init; do
+	check "/api/$r with a password set carries the identity keys" 5 \
+		"$(curl -s -u "$AUTH" "http://127.0.0.1:$PORT/api/$r" | grep -oE "$secrets" | sort -u | wc -l | tr -d ' ')"
+done
+mv /etc/config/confd.auth /etc/config/confd.auth.kept
+for r in values init; do
+	check "/api/$r under the default leaks no identity or secret key" 0 \
+		"$(curl -s -u admin:admin "http://127.0.0.1:$PORT/api/$r" | grep -cE "$secrets")"
+	check "  but still lists the keys, empty" yes \
+		"$(err "$(curl -s -u admin:admin "http://127.0.0.1:$PORT/api/$r")" '"GPON_SN":"","MAC_KEY":"","GPON_PLOAM_PASSWD":"","LOID_PASSWD":"","USER_PASSWORD":""')"
+	check "  and still answers the rest of the store" yes \
+		"$(err "$(curl -s -u admin:admin "http://127.0.0.1:$PORT/api/$r")" '"LAN_IP_ADDR":"192.168.1.1"')"
+done
+check "/api/init under the default still carries the firmware answer" yes \
+	"$(err "$(curl -s -u admin:admin "http://127.0.0.1:$PORT/api/init")" '"firmware":{')"
+: > /etc/config/confd.auth
+check "  an empty credential file is the default too" 0 \
+	"$(curl -s -u admin:admin "http://127.0.0.1:$PORT/api/values" | grep -cE "$secrets")"
+rm -f /etc/config/confd.auth
+# A safe-mode boot that opens the default keeps it in force whatever is saved.
+printf 'login=default\n' > /var/run/safe-mode
+printf 'admin:admin' > /etc/config/confd.auth
+check "  a safe-mode boot that opens the default hides them too" 0 \
+	"$(curl -s -u admin:admin "http://127.0.0.1:$PORT/api/values" | grep -cE "$secrets")"
+rm -f /var/run/safe-mode /etc/config/confd.auth
+mv /etc/config/confd.auth.kept /etc/config/confd.auth
+rm -f /etc/config/identkeys
 # A cs store of ~37 KB, more than the old 24 KB buffer: the hs store after it
 # was dropped without an error, so the identity keys read as empty.
 echo 450 > /etc/config/padcs

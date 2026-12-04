@@ -17,6 +17,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   in odi.conf, listed in odi-oss `ODI_KEYS`), not the stock `DEVICE_NAME`
   key. Refs AndreZiviani/odi-oss#562.
 
+### Security
+
+- `/api/values` and `/api/init` no longer hand out the identity and secret
+  keys (`GPON_SN`, `MAC_KEY`, the PLOAM and LOID passwords, the MAC and model
+  keys, the account passwords) while the built-in `admin:admin` is in force:
+  a fresh stick, a factory reset, a safe-mode boot that opens the default, or
+  a credential file that cannot be read. The keys stay in the answer with an
+  empty value and the rest of the store is sent as before, so the page still
+  opens to its password step. `/api/backup` and the VoIP secrets already
+  refused the default the same way. Refs #562.
+
 ## v1.20.0 (2026-11-30)
 
 - Config > Network > Host port: the help says a HiSGMII boot that sees no
