@@ -14,8 +14,9 @@
  * device holds and nothing is written until the differences have been shown.
  */
 
-import { $, el, ask } from './dom.js';
+import { $, el, ask, get } from './dom.js';
 import { S } from './state.js';
+import { renderAll } from './config.js';
 import { valueProblem, restoreSizeProblem } from './validate.js';
 import { isNetKey, netaddrActive, startTrial } from './netaddr.js';
 import { isEncrypted, encryptBackup, decryptBackup } from './crypto.js';
@@ -199,6 +200,20 @@ async function apply(pairs, withIdentity) {
   return results;
 }
 
+/* Writes the pairs, then reads the stored values back and draws the page
+   from them, as a save does, so the header, the title and the fields show
+   what the stick now holds. A failed read-back leaves the page as it was and
+   says so; the writes are done either way. */
+async function applyAndRefresh(pairs, withIdentity) {
+  const results = await apply(pairs, withIdentity);
+  let fresh = true;
+  try {
+    S.VALUES = await get('/api/values');
+    renderAll();
+  } catch (e) { fresh = false; }
+  return { results, fresh };
+}
+
 let PLAN = null;
 let BYTES = null;
 
@@ -300,8 +315,9 @@ function wireRestore() {
        stick keeps the old ones beside the new, and stores them only when the
        new ones answer. */
     const net = netaddrActive() ? pairs.filter(([k]) => isNetKey(k)) : [];
-    const results = await apply(net.length ? pairs.filter(([k]) => !isNetKey(k)) : pairs, withIdentity);
+    const { results, fresh } = await applyAndRefresh(net.length ? pairs.filter(([k]) => !isNetKey(k)) : pairs, withIdentity);
     const bad = results.filter((r) => !r.ok);
+    if (!fresh) out.append(line('warn', 'The stored values could not be read back: reload the page to see them.'));
 
     out.append(line(bad.length ? 'warn' : 'good',
       `${results.length - bad.length} written, ${bad.length} refused.`));
@@ -326,4 +342,4 @@ function wireRestore() {
   };
 }
 
-export { parseBackup, classify, wireRestore, saveBackup, backupText };
+export { parseBackup, classify, wireRestore, saveBackup, backupText, applyAndRefresh };

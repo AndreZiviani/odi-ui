@@ -18,6 +18,7 @@ import { renderFixedMeEditor } from './expert.js';
 import { renderRoutesEditor } from './lanroutes.js';
 import { fetchMe, unavailable } from './omci.js';
 import { filterVids } from './services.js';
+import { setTitle } from './status.js';
 
 /*
  * The subtabs, grouped by what someone changing the line thinks about rather
@@ -639,20 +640,16 @@ function markPending() {
 
 /* The header and the tab title carry ODI_DEVICE_NAME when it holds text, and
    the fixed words of index.html when it is empty, unset or only spaces. Set
-   through textContent, so the value is text and never markup. The title is
-   left alone while status.js shows its "No answer" prefix over it. */
+   through textContent, so the value is text and never markup. The title goes
+   through status.js, which keeps its No answer prefix in front of it. */
 const DEVICE_TEXT = 'ODI DFP-34X-2C2';
-let shownTitle = null;
 
 function renderDeviceName() {
   const name = String((S.VALUES || {}).ODI_DEVICE_NAME || '').trim();
   const text = name || DEVICE_TEXT;
   const head = document.querySelector('header.top .device');
   if (head) head.textContent = text;
-  if (document.title === DEVICE_TEXT || document.title === shownTitle) {
-    document.title = text;
-    shownTitle = text;
-  }
+  setTitle(text);
 }
 
 function renderAll() {
