@@ -10,21 +10,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   (the first address and netmask, or the second while it is on) is refused
   with the reason, as the firmware now does. It replaced the kernel route to
   that network, and the roll-back of a trial removed it, leaving the stick
-  unreachable from the LAN until a reboot. Refs #562.
+  unreachable from the LAN until a reboot. Refs AndreZiviani/odi-oss#562.
 
 - Admin > Reset the service config: the confirmation and the note after it no
   longer say the OMCI_CUSTOM masks are read only by the stock firmware. The
   reset sets OMCI_CUSTOM_ME back to 65536, which clears bit 64 (the CTC ONU
   capability entity) and bit 256 (the VEIP slot of `OMCI_VEIP_SLOT_ID`), and
-  omcid acts on both; they take effect when OMCI is applied. Refs #562.
+  omcid acts on both; they take effect when OMCI is applied.
+  Refs AndreZiviani/odi-oss#562.
 
 - OMCI > MIB browser: an entity id typed without `0x` (`101`, `ff`) is sent to
   `omcicli` with the prefix. It read a bare number as decimal, so `101` showed
-  entity 0x65 and `ff` dumped the whole table. Refs #562.
+  entity 0x65 and `ff` dumped the whole table. Refs AndreZiviani/odi-oss#562.
 
 - `/api/netaddr` reads the address trial state through a 4 KiB buffer instead
   of 1 KiB. With eight routes in the trial the state was cut and its `event`
-  and `message` were lost. Refs #562.
+  and `message` were lost. Refs AndreZiviani/odi-oss#562.
 
 - System > Access: a device name, `ODI_DEVICE_NAME`, shown in the page
   header and the browser tab title in place of the fixed ODI DFP-34X-2C2, for
@@ -46,7 +47,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   a credential file that cannot be read. The keys stay in the answer with an
   empty value and the rest of the store is sent as before, so the page still
   opens to its password step. `/api/backup` and the VoIP secrets already
-  refused the default the same way. Refs #562.
+  refused the default the same way. Refs AndreZiviani/odi-oss#562.
 
 ## v1.20.0 (2026-11-30)
 
