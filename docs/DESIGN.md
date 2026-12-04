@@ -968,8 +968,9 @@ request need not come from the page.
 Clearing a key is rejected with a message saying why, except two groups. The
 odi-only keys of types `hostport`, `ascii14`, `fixedme` and `routes`
 (`SYSLOG_SERVER`, `NTP_SERVER`, `ONU_HW_VERSION`, `OMCI_FIXED_ME`,
-`LAN_ROUTES`), which odi-oss `flash` keeps in its own file and removes on an
-empty value; and the stock keys whose empty value is their default or off
+`LAN_ROUTES`), and `ODI_DEVICE_NAME` (a `str32`, listed by name beside the
+LOID keys in `empty_ok_key`), which odi-oss `flash` keeps in its own file and
+removes on an empty value; and the stock keys whose empty value is their default or off
 state: `RTK_DEVINFO_SPECVER`, `LOID`, `LOID_PASSWD`, `LOID_OLD`,
 `LOID_PASSWD_OLD` and `GPON_PLOAM_PASSWD`. odi-oss `flash` stores an empty
 value for a stock key. The stock `flash set` guards its set branch with

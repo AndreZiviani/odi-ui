@@ -115,6 +115,14 @@ key	ONU_HW_VERSION		ok	ascii14, empty clears
 key	ONU_HW_VERSION	aaaaaaaaaaaaaa	ok	ascii14, empty clears
 key	ONU_HW_VERSION	aaaaaaaaaaaaaaa	bad	ascii14, empty clears
 key	ONU_HW_VERSION	a%22	bad	ascii14, empty clears
+key	ODI_DEVICE_NAME		ok	str32, empty clears
+key	ODI_DEVICE_NAME	Garage%20stick%202IY3	ok	str32: spaces are text
+key	ODI_DEVICE_NAME	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa	ok	str32: 32 characters
+key	ODI_DEVICE_NAME	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa	bad	str32: 33 characters
+key	ODI_DEVICE_NAME	a%22b	bad	str32: a quote
+key	ODI_DEVICE_NAME	%3Cb%3E	bad	str32: <
+key	ODI_DEVICE_NAME	a%26b	bad	str32: &
+key	ODI_DEVICE_NAME	caf%C3%A9	bad	str32: printable ASCII only
 key	NTP_SERVER		ok	hostport
 key	NTP_SERVER	pool.ntp.org	ok	hostport
 key	NTP_SERVER	pool.ntp.org:123	ok	hostport

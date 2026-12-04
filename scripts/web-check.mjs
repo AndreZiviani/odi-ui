@@ -2285,7 +2285,7 @@ const { withPairs } = await import(join(root, 'web', 'save.js'));
 const { EDITS } = state;
 const walk = (n, f) => { f(n); for (const c of n.children || []) walk(c, f); };
 /* The editable subtabs, each its own host now that Config is grouped. */
-const GROUP_HOSTS = ['line', 'vlan', 'identity', 'expert', 'network', 'services', 'other'].map((g) => '#set-' + g);
+const GROUP_HOSTS = ['line', 'vlan', 'identity', 'expert', 'network', 'services', 'other', 'system'].map((g) => '#set-' + g);
 const hostsOf = (sel) => (sel === '#common' ? GROUP_HOSTS : [sel]).map((h) => doc.querySelector(h));
 const rowsOf = (sel) => {
   const out = [];
@@ -2983,6 +2983,38 @@ EDITS.clear();
       S.VALUES.GPON_PLOAM_PASSWD = was;
     }
     renderAll();
+    {
+      /* ODI_DEVICE_NAME: the header and the tab title say the name as text,
+         and the fixed words again when it is empty, unset or only spaces. */
+      const head = doc.querySelector('header.top .device');
+      const wasTitle = doc.title;
+      const wasName = S.VALUES.ODI_DEVICE_NAME;
+      doc.title = 'ODI DFP-34X-2C2';
+      delete S.VALUES.ODI_DEVICE_NAME;
+      renderAll();
+      ok(head.textContent === 'ODI DFP-34X-2C2' && doc.title === 'ODI DFP-34X-2C2', 'device name: unset shows the fixed header and title');
+      S.VALUES.ODI_DEVICE_NAME = 'Garage 2IY3';
+      renderAll();
+      ok(head.textContent === 'Garage 2IY3' && doc.title === 'Garage 2IY3', 'device name: a name replaces the header and the title');
+      const inSystem = (doc.querySelector('#set-system').children || []).some((c) => c.dataset && c.dataset.name === 'ODI_DEVICE_NAME');
+      const inServices = (doc.querySelector('#set-services').children || []).some((c) => c.dataset && c.dataset.name === 'ODI_DEVICE_NAME');
+      ok(inSystem && !inServices && !doc.querySelector('#name-block').hidden, 'device name: its field is on System > Access, not Config > Services');
+      S.VALUES.ODI_DEVICE_NAME = '<b>x</b>';
+      renderAll();
+      ok(head.textContent === '<b>x</b>' && head.children.every((c) => c.nodeType === 3), 'device name: markup stays text');
+      S.VALUES.ODI_DEVICE_NAME = '   ';
+      renderAll();
+      ok(head.textContent === 'ODI DFP-34X-2C2' && doc.title === 'ODI DFP-34X-2C2', 'device name: only spaces shows the fixed header');
+      S.VALUES.ODI_DEVICE_NAME = 'Garage 2IY3';
+      renderAll();
+      doc.title = 'No answer \u00b7 Garage 2IY3';
+      S.VALUES.ODI_DEVICE_NAME = 'Other';
+      renderAll();
+      ok(doc.title === 'No answer \u00b7 Garage 2IY3', 'device name: the No answer prefix of the title is left alone');
+      if (wasName === undefined) delete S.VALUES.ODI_DEVICE_NAME; else S.VALUES.ODI_DEVICE_NAME = wasName;
+      doc.title = wasTitle;
+      renderAll();
+    }
     {
       /* The serial number field takes a modem ID and shows the stored form. */
       let sn = null;

@@ -40,6 +40,9 @@ const GROUPS = {
     'OMCI_POTS_PORTS', 'OMCI_POTS_SLOT_ID', 'OMCI_VOIP_LINE_REPORT'],
   network: ['LAN_IP_ADDR', 'LAN_SUBNET', 'LAN_ENABLE_IP2', 'LAN_IP_ADDR2', 'LAN_SUBNET2', 'LAN_ROUTES', 'ELAN_MAC_ADDR'],
   services: ['SYSLOG_SERVER', 'NTP_SERVER', 'IGMP_SNOOPING', 'IGMP_PON_DROP', 'MLD_SNOOPING'],
+  /* Drawn on System > Access, not on a Config subtab: it names the stick for
+     this page and changes nothing the stick does. */
+  system: ['ODI_DEVICE_NAME'],
 };
 /* Keys with a control of their own on their subtab, not a schema row there:
    HOST_AUTONEG and HOST_SERDES are never written by Save or Restore (hostlink.js
@@ -48,7 +51,7 @@ const GROUPS = {
 const OWN_CONTROL = ['HOST_AUTONEG', 'HOST_SERDES'];
 /* A key GROUPS does not name, by its schema section. */
 /* Where a group is drawn: expert settings sit on the ONU identity subtab. */
-const TAB_OF = { expert: 'identity' };
+const TAB_OF = { expert: 'identity', system: 'access' };
 const BY_SECTION = { gpon: 'line', vlan: 'vlan', omci: 'identity', lan: 'network', hardware: 'network' };
 
 function groupOf(row) {
@@ -622,7 +625,7 @@ function markPending() {
     const g = TAB_OF[g0] || g0;
     counts[g] = (counts[g] || 0) + 1;
   }
-  for (const b of document.querySelectorAll('#p-config [role=tab]')) {
+  for (const b of document.querySelectorAll('#p-config [role=tab], #p-system [role=tab]')) {
     let n = b.querySelector('.pending');
     const c = counts[b.dataset.sub] || 0;
     if (!c) { if (n) n.remove(); continue; }
@@ -632,7 +635,26 @@ function markPending() {
   }
 }
 
+/* The header and the tab title carry ODI_DEVICE_NAME when it holds text, and
+   the fixed words of index.html when it is empty, unset or only spaces. Set
+   through textContent, so the value is text and never markup. The title is
+   left alone while status.js shows its "No answer" prefix over it. */
+const DEVICE_TEXT = 'ODI DFP-34X-2C2';
+let shownTitle = null;
+
+function renderDeviceName() {
+  const name = String((S.VALUES || {}).ODI_DEVICE_NAME || '').trim();
+  const text = name || DEVICE_TEXT;
+  const head = document.querySelector('header.top .device');
+  if (head) head.textContent = text;
+  if (document.title === DEVICE_TEXT || document.title === shownTitle) {
+    document.title = text;
+    shownTitle = text;
+  }
+}
+
 function renderAll() {
+  renderDeviceName();
   const filter = $('#filter').value;
   renderLegend();
 
@@ -649,6 +671,8 @@ function renderAll() {
     renderConfig('#set-' + g, groups[g] || [], '');
   }
   $('#st-config-other').hidden = !(groups.other || []).length;
+  renderConfig('#set-system', groups.system || [], '');
+  $('#name-block').hidden = !(groups.system || []).length;
   /* The disclosure is offered only where this image reads an expert key, and
      is held open while one has a pending edit, so a change is never hidden. */
   const xp = $('#expert');
