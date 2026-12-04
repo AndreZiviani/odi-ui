@@ -6,7 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
-- Config > Services: a device name, `ODI_DEVICE_NAME`, shown in the page
+- System > Access: a device name, `ODI_DEVICE_NAME`, shown in the page
   header and the browser tab title in place of the fixed ODI DFP-34X-2C2, for
   a 2C3, a 2IY3 or several sticks. Up to 32 printable ASCII characters (no
   quote, `<` or `&`); empty or unset shows the fixed text exactly as before.

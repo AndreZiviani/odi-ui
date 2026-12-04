@@ -2285,7 +2285,7 @@ const { withPairs } = await import(join(root, 'web', 'save.js'));
 const { EDITS } = state;
 const walk = (n, f) => { f(n); for (const c of n.children || []) walk(c, f); };
 /* The editable subtabs, each its own host now that Config is grouped. */
-const GROUP_HOSTS = ['line', 'vlan', 'identity', 'expert', 'network', 'services', 'other'].map((g) => '#set-' + g);
+const GROUP_HOSTS = ['line', 'vlan', 'identity', 'expert', 'network', 'services', 'other', 'system'].map((g) => '#set-' + g);
 const hostsOf = (sel) => (sel === '#common' ? GROUP_HOSTS : [sel]).map((h) => doc.querySelector(h));
 const rowsOf = (sel) => {
   const out = [];
@@ -2996,6 +2996,9 @@ EDITS.clear();
       S.VALUES.ODI_DEVICE_NAME = 'Garage 2IY3';
       renderAll();
       ok(head.textContent === 'Garage 2IY3' && doc.title === 'Garage 2IY3', 'device name: a name replaces the header and the title');
+      const inSystem = (doc.querySelector('#set-system').children || []).some((c) => c.dataset && c.dataset.name === 'ODI_DEVICE_NAME');
+      const inServices = (doc.querySelector('#set-services').children || []).some((c) => c.dataset && c.dataset.name === 'ODI_DEVICE_NAME');
+      ok(inSystem && !inServices && !doc.querySelector('#name-block').hidden, 'device name: its field is on System > Access, not Config > Services');
       S.VALUES.ODI_DEVICE_NAME = '<b>x</b>';
       renderAll();
       ok(head.textContent === '<b>x</b>' && head.children.every((c) => c.nodeType === 3), 'device name: markup stays text');
