@@ -23,7 +23,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   with `DNS_SERVERS` or a route works. A later change of routes, addresses or
   DNS servers that leaves a stored server unreachable is not refused, as it
   could lock you out of fixing the addresses: the field shows "The saved
-  value cannot be used now" and why. A restore sends `DNS_SERVERS` first.
+  value cannot be used now" and why. A `DNS_SERVERS` entry that starts with
+  0, 127 or 224 and up is refused ("127.0.0.1 cannot be a DNS server: use the
+  address of a server on your network"), as the firmware drops it without a
+  word. A restore sends `DNS_SERVERS` first.
   The field help prefers a server on the stick's own subnet and says a
   default route is not recommended. `META_CAP` (the buffer `meta.tsv` is read
   into) grows from 32768 to 36864 bytes, out of the same `filebuf`, so it

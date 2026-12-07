@@ -3407,6 +3407,9 @@ ok(inputsOf('#sections') > 100,
   ok(/^No route to 10\.0\.0\.5:/.test(srv('SYSLOG_SERVER', '10.0.0.5:514')) && /^No route to 192\.0\.2\.1:/.test(srv('NTP_SERVER', '192.0.2.1')),
      'servers: the same for the host part of host:port');
   ok(/^No route to 8\.8\.4\.4:/.test(srv('DNS_SERVERS', '192.168.1.2 8.8.4.4')), 'servers: every entry of the list is judged');
+  ok(['0.0.0.0', '0.1.2.3', '127.0.0.1', '224.0.0.1', '239.1.1.1', '255.255.255.255'].every((v) => /^\S+ cannot be a DNS server: use the address of a server on your network$/.test(srv('DNS_SERVERS', v, { LAN_ROUTES: 'default via 192.168.1.254' }))),
+     'servers: 0.x, loopback, multicast and reserved are refused for DNS_SERVERS even with a default route');
+  ok(!srv('DNS_SERVERS', '223.255.255.254', { LAN_ROUTES: 'default via 192.168.1.254' }), 'servers: 223 is the last usable first octet');
   /* a route covers it */
   ok(!srv('DNS_SERVERS', '10.1.2.3', { LAN_ROUTES: '10.0.0.0/8 via 192.168.1.3' }), 'servers: a LAN_ROUTES prefix covers an address in it');
   ok(!srv('DNS_SERVERS', '10.1.2.3', { LAN_ROUTES: '10.1.2.3/32 via 192.168.1.3' }), 'servers: a host route covers it');

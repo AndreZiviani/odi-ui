@@ -413,6 +413,13 @@ function serverProblem(name, raw, ctx = defaultCtx) {
     const l = dnsListParse(raw);
     if (l.why) return l.why;
     addrs = l.addrs;
+    /* The firmware drops 0.x, loopback, multicast and reserved entries. */
+    for (const a of addrs) {
+      const o1 = a >>> 24;
+      if (o1 === 0 || o1 === 127 || o1 >= 224) {
+        return `${quadText(a)} cannot be a DNS server: use the address of a server on your network`;
+      }
+    }
   } else {
     const host = raw.split(':')[0];
     const q = quadOf(host);

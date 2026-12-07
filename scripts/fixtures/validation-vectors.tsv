@@ -142,6 +142,15 @@ key	DNS_SERVERS	192.168.1.1	bad	not the stick itself
 key	DNS_SERVERS	192.168.1.0	bad	not the network address of the stick subnet
 key	DNS_SERVERS	192.168.1.255	bad	not the broadcast address of the stick subnet
 key	DNS_SERVERS	192.168.1.2%208.8.8.8	bad	every entry needs a route
+key	DNS_SERVERS	0.0.0.0	bad	first octet 0 is dropped by the firmware
+key	DNS_SERVERS	0.1.2.3	bad	first octet 0 is dropped by the firmware
+key	DNS_SERVERS	127.0.0.1	bad	loopback is dropped by the firmware
+key	DNS_SERVERS	127.1.2.3	bad	loopback is dropped by the firmware
+key	DNS_SERVERS	224.0.0.1	bad	multicast is dropped by the firmware
+key	DNS_SERVERS	239.255.255.250	bad	multicast is dropped by the firmware
+key	DNS_SERVERS	255.255.255.255	bad	reserved is dropped by the firmware
+key	DNS_SERVERS	240.0.0.1	bad	reserved is dropped by the firmware
+key	DNS_SERVERS	192.168.1.2%20127.0.0.1	bad	every entry is judged
 key	NTP_SERVER		ok	hostport
 key	NTP_SERVER	pool.ntp.org	ok	hostport
 key	NTP_SERVER	pool.ntp.org:123	ok	hostport

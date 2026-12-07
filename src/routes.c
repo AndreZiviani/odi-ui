@@ -291,6 +291,19 @@ static const char *server_refusal(const char *name, const char *value, const cha
 		if (k <= 0)
 			return 0;
 		cnt = (unsigned long)k;
+		/* The firmware drops 0.x, loopback, multicast and reserved
+		 * entries without a word, so the write is refused here. */
+		for (i = 0; i < cnt; i++) {
+			unsigned long o1 = addr[i] >> 24;
+
+			if (o1 == 0 || o1 == 127 || o1 >= 224) {
+				srv_msg[0] = 0;
+				msg_quad(srv_msg, sizeof(srv_msg), addr[i]);
+				msg_add(srv_msg, sizeof(srv_msg), " cannot be a DNS server: use the "
+					"address of a server on your network");
+				return srv_msg;
+			}
+		}
 	} else {
 		char d[64];
 
