@@ -99,6 +99,62 @@ static int fwdop_num(const char *v, unsigned long *i, unsigned long maxdig,
 }
 
 /*
+ * The first `len` bytes of `s` as an IPv4 literal (quad rules), as a number in
+ * *out. 0 when they are not one. The host part of a hostport value, and each
+ * entry of DNS_SERVERS, go through here, so that the server rules and the type
+ * check cannot read an address two ways.
+ */
+int ipv4_literal(const char *s, unsigned long len, unsigned long *out)
+{
+	char buf[16];
+	unsigned long o[4], i;
+
+	if (!len || len >= sizeof(buf))
+		return 0;
+	for (i = 0; i < len; i++)
+		buf[i] = s[i];
+	buf[len] = 0;
+	if (!quad(buf, o))
+		return 0;
+	*out = (o[0] << 24) | (o[1] << 16) | (o[2] << 8) | o[3];
+	return 1;
+}
+
+/*
+ * DNS_SERVERS: one to three IPv4 literals separated by single spaces, none
+ * twice (uClibc reads at most three nameservers). Empty is allowed here; it
+ * clears the key and the caller decides whether a key may be cleared. Returns
+ * the number of entries, or -1; the addresses go to `out` (3 slots) when it is
+ * not NULL.
+ */
+int dns_list_parse(const char *v, unsigned long *out)
+{
+	unsigned long n = 0, i = 0, k;
+	unsigned long a[3];
+
+	if (!v[0])
+		return 0;
+	for (;;) {
+		unsigned long s = i, x;
+
+		while (v[i] && v[i] != ' ')
+			i++;
+		if (n >= 3 || !ipv4_literal(v + s, i - s, &x))
+			return -1;
+		for (k = 0; k < n; k++)
+			if (a[k] == x)
+				return -1;
+		a[n++] = x;
+		if (!v[i])
+			break;
+		i++;                        /* one space, then an entry */
+	}
+	for (k = 0; k < n && out; k++)
+		out[k] = a[k];
+	return (int)n;
+}
+
+/*
  * LAN_ROUTES, the static routes of the management interface (odi-oss
  * mgmt-addr.sh and network.sh): up to LAN_ROUTES_MAX entries separated by a
  * comma (one space may follow it), each "DEST via GW". DEST is the word
@@ -401,6 +457,8 @@ int type_ok(const char *type, const char *v)
 	}
 	if (seq(type, "routes"))
 		return lan_routes_parse(v, 0, 0, 0) >= 0;
+	if (seq(type, "ipv4list3"))
+		return dns_list_parse(v, 0) >= 0;
 	if (seq(type, "fixedme")) {
 		/* OMCI_FIXED_ME: up to 16 entries separated by commas or
 		 * spaces, each CLASS:HEX (any instance of the class) or

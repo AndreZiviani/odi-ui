@@ -275,7 +275,7 @@ ok(valueProblem(ip, '1.2.3.999') !== null, 'a bad octet is rejected');
      it posts the same rows. */
   const heldLan = { ...S.VALUES };
   Object.assign(S.VALUES, { LAN_IP_ADDR: '192.168.1.1', LAN_SUBNET: '255.255.255.0', LAN_ENABLE_IP2: '0',
-    LAN_IP_ADDR2: '', LAN_SUBNET2: '255.255.255.0', LAN_ROUTES: '' });
+    LAN_IP_ADDR2: '', LAN_SUBNET2: '255.255.255.0', LAN_ROUTES: '', DNS_SERVERS: '' });
   for (const [kind, name, value, expect] of rows) {
     const raw = dec(value);
     let bad;
@@ -291,6 +291,9 @@ ok(valueProblem(ip, '1.2.3.999') !== null, 'a bad octet is rejected');
     else if (kind === 'entity') bad = V.entityProblem(raw);
     else bad = 'unknown kind ' + kind;
     seen++;
+    /* The daemon keeps what it accepted, and a host name is judged against the
+       DNS_SERVERS it holds: the table is read in order, so the page does too. */
+    if (kind === 'key' && name === 'DNS_SERVERS' && bad === null) S.VALUES.DNS_SERVERS = raw;
     if ((bad === null) !== (expect === 'ok')) {
       ok(false, `vector ${kind} ${name} ${value.slice(0, 50)}: the page says ${bad === null ? 'ok' : bad}, the table says ${expect}`);
     }
@@ -3312,6 +3315,16 @@ EDITS.clear();
     const outF = new El('div');
     await followUp({ needs: ['mcast'], interrupts: false }, ['GPON_MCAST_DROP'], outF);
     ok(sent.length === 8 && /not applied/.test(textOf(outF)), 'followUp: a failed mcast apply is reported as not applied');
+    /* DNS_SERVERS: the dns action runs before the services that resolve with it. */
+    answer = { ok: true, applied: true, output: 'applied' };
+    const outD = new El('div');
+    await followUp({ needs: ['ntp', 'dns'], interrupts: false }, ['DNS_SERVERS', 'NTP_SERVER'], outD);
+    ok(sent[8] === 'what=dns' && sent[9] === 'what=ntp' && sent.length === 10 && /DNS servers applied/.test(textOf(outD)),
+       'followUp: DNS_SERVERS runs the dns action first, then ntpd restarts');
+    answer = { ok: false, applied: false, output: '', error: 'timed out' };
+    const outDF = new El('div');
+    await followUp({ needs: ['dns'], interrupts: false }, ['DNS_SERVERS'], outDF);
+    ok(sent.length === 11 && /not applied/.test(textOf(outDF)), 'followUp: a failed dns apply is reported as not applied');
     globalThis.fetch = keepFetch;
   }
 }
@@ -3372,6 +3385,104 @@ ok(inputsOf('#sections') > 100,
   ok(rules.filter(([s]) => /\.m-read \.num\b/.test(s)).length === 1 &&
      rules.filter(([s]) => /\.m-read \.unit\b/.test(s)).length === 1,
      'readout: one rule for the number and one for the unit, shared by both meters');
+}
+
+/* --- DNS_SERVERS, and a route to every server -------------------------------- */
+{
+  const V = await import(join(root, 'web', 'validate.js'));
+  const { renderValue } = await import(join(root, 'web', 'config.js'));
+  const { EDITS: Ed } = await import(join(root, 'web', 'state.js'));
+  const kept = { ...S.VALUES };
+  const base = { LAN_IP_ADDR: '192.168.1.1', LAN_SUBNET: '255.255.255.0', LAN_ENABLE_IP2: '0',
+    LAN_IP_ADDR2: '', LAN_SUBNET2: '255.255.255.0', LAN_ROUTES: '', DNS_SERVERS: '' };
+  const withS = (o) => { for (const k of Object.keys(base)) delete S.VALUES[k]; Object.assign(S.VALUES, base, o); };
+  const srv = (name, v, o = {}) => { withS(o); return V.valueProblem(S.SCHEMA.find((r) => r.name === name), v); };
+  ok(S.SCHEMA.find((r) => r.name === 'DNS_SERVERS').type === 'ipv4list3', 'the schema gives DNS_SERVERS the list check');
+
+  /* the three keys, an address on the stick subnet */
+  ok(!srv('DNS_SERVERS', '192.168.1.2') && !srv('NTP_SERVER', '192.168.1.2:123') && !srv('SYSLOG_SERVER', '192.168.1.5:514'),
+     'servers: an address on the management subnet is reachable');
+  ok(/^No route to 8\.8\.8\.8: use an address on the stick subnet, or add a static route to it$/.test(srv('DNS_SERVERS', '8.8.8.8')),
+     'servers: off the subnet with no route, the refusal says what to do');
+  ok(/^No route to 10\.0\.0\.5:/.test(srv('SYSLOG_SERVER', '10.0.0.5:514')) && /^No route to 192\.0\.2\.1:/.test(srv('NTP_SERVER', '192.0.2.1')),
+     'servers: the same for the host part of host:port');
+  ok(/^No route to 8\.8\.4\.4:/.test(srv('DNS_SERVERS', '192.168.1.2 8.8.4.4')), 'servers: every entry of the list is judged');
+  /* a route covers it */
+  ok(!srv('DNS_SERVERS', '10.1.2.3', { LAN_ROUTES: '10.0.0.0/8 via 192.168.1.3' }), 'servers: a LAN_ROUTES prefix covers an address in it');
+  ok(!srv('DNS_SERVERS', '10.1.2.3', { LAN_ROUTES: '10.1.2.3/32 via 192.168.1.3' }), 'servers: a host route covers it');
+  ok(srv('DNS_SERVERS', '11.1.2.3', { LAN_ROUTES: '10.0.0.0/8 via 192.168.1.3' }), 'servers: a prefix does not cover an address outside it');
+  ok(!srv('NTP_SERVER', '203.0.113.9', { LAN_ROUTES: 'default via 192.168.1.254' }) && !srv('DNS_SERVERS', '1.1.1.1', { LAN_ROUTES: '0.0.0.0/0 via 192.168.1.254' }),
+     'servers: a default route, spelt either way, covers everything');
+  ok(srv('DNS_SERVERS', '10.1.2.3', { LAN_ROUTES: '10.0.0.0/8 via 192.168.1.3,10.0.0.0/8 via 192.168.1.4' }),
+     'servers: routes the daemon would not accept cover nothing (a duplicate destination)');
+  /* the stick itself, network, broadcast */
+  ok(/Not the stick itself/.test(srv('DNS_SERVERS', '192.168.1.1')) && /Not the stick itself/.test(srv('NTP_SERVER', '192.168.1.1:123', { LAN_ROUTES: 'default via 192.168.1.254' })),
+     'servers: not the address of the stick, a route or not');
+  ok(/network or broadcast/.test(srv('DNS_SERVERS', '192.168.1.0')) && /network or broadcast/.test(srv('SYSLOG_SERVER', '192.168.1.255', { LAN_ROUTES: 'default via 192.168.1.254' })),
+     'servers: not the network or broadcast address of the subnet');
+  /* a mask other than /24, and the second subnet only while it is on */
+  ok(!srv('DNS_SERVERS', '10.0.5.9', { LAN_IP_ADDR: '10.0.0.1', LAN_SUBNET: '255.255.0.0' }) && srv('DNS_SERVERS', '192.168.1.2', { LAN_IP_ADDR: '10.0.0.1', LAN_SUBNET: '255.255.0.0' }),
+     'servers: the subnet is the one of the address and mask in force, not a fixed /24');
+  ok(srv('DNS_SERVERS', '172.16.0.9', { LAN_IP_ADDR2: '172.16.0.1', LAN_ENABLE_IP2: '0' })
+     && !srv('DNS_SERVERS', '172.16.0.9', { LAN_IP_ADDR2: '172.16.0.1', LAN_ENABLE_IP2: '1' }), 'servers: the second subnet counts only while it is on');
+  ok(/Not the stick itself/.test(srv('DNS_SERVERS', '172.16.0.1', { LAN_IP_ADDR2: '172.16.0.1', LAN_ENABLE_IP2: '1' })), 'servers: nor the second address');
+  /* a name needs DNS_SERVERS */
+  ok(/^A host name needs a DNS server/.test(srv('NTP_SERVER', 'pool.ntp.org')) && /^A host name needs a DNS server/.test(srv('SYSLOG_SERVER', 'logs.lan:514')),
+     'servers: a host name with no DNS_SERVERS is refused');
+  ok(!srv('NTP_SERVER', 'pool.ntp.org', { DNS_SERVERS: '192.168.1.2' }) && !srv('SYSLOG_SERVER', 'logs.lan:514', { DNS_SERVERS: '192.168.1.2' }),
+     'servers: a host name is accepted while DNS_SERVERS holds a server');
+  /* the pending edits count, as the request body does on the daemon */
+  withS({});
+  Ed.set('DNS_SERVERS', '192.168.1.2');
+  ok(!V.valueProblem(S.SCHEMA.find((r) => r.name === 'NTP_SERVER'), 'pool.ntp.org'), 'servers: a DNS_SERVERS edit in the same save lets a name through');
+  Ed.set('DNS_SERVERS', '8.8.8.8');
+  ok(V.valueProblem(S.SCHEMA.find((r) => r.name === 'NTP_SERVER'), 'pool.ntp.org'),
+     'servers: a refused DNS_SERVERS edit is not counted on (the daemon does not write it)');
+  Ed.clear();
+  withS({ DNS_SERVERS: '192.168.1.2' });
+  Ed.set('DNS_SERVERS', '8.8.8.8');
+  ok(!V.valueProblem(S.SCHEMA.find((r) => r.name === 'NTP_SERVER'), 'pool.ntp.org'),
+     'servers: a refused DNS_SERVERS edit leaves the stored servers for a name to rest on');
+  Ed.clear();
+  withS({ DNS_SERVERS: '192.168.1.2' });
+  Ed.set('DNS_SERVERS', '');
+  ok(V.valueProblem(S.SCHEMA.find((r) => r.name === 'NTP_SERVER'), 'pool.ntp.org'), 'servers: clearing DNS_SERVERS in the same save takes a name away');
+  ok(!V.valueProblem(S.SCHEMA.find((r) => r.name === 'DNS_SERVERS'), ''), 'servers: clearing DNS_SERVERS is never refused, even with a name stored');
+  Ed.clear();
+  /* a route edit in the same save is read too (the daemon reads the body first) */
+  withS({});
+  Ed.set('LAN_ROUTES', '10.0.0.0/8 via 192.168.1.3');
+  ok(!V.valueProblem(S.SCHEMA.find((r) => r.name === 'DNS_SERVERS'), '10.9.9.9'), 'servers: a route edited in the same save covers the server');
+  Ed.clear();
+  /* nothing is refused for the other keys */
+  ok(!srv('LAN_ROUTES', 'default via 192.168.1.254', { NTP_SERVER: '8.8.8.8' }) && !srv('LAN_IP_ADDR2', '10.9.9.1', { SYSLOG_SERVER: '1.2.3.4' }),
+     'servers: a route or an address that strands a stored server is not refused');
+
+  /* the warning under the field */
+  const warn = (name, o) => { withS(o); return V.serverWarning(name); };
+  ok(warn('NTP_SERVER', { NTP_SERVER: '192.168.1.2' }) === null && warn('DNS_SERVERS', { DNS_SERVERS: '192.168.1.2' }) === null
+     && warn('NTP_SERVER', {}) === null && warn('LAN_ROUTES', { LAN_ROUTES: 'default via 192.168.1.254' }) === null,
+     'warning: a fine stored server, an empty one and another key give none');
+  ok(/^No route to 8\.8\.8\.8/.test(warn('NTP_SERVER', { NTP_SERVER: '8.8.8.8' })), 'warning: a stored server with no route is named');
+  ok(/^A host name needs a DNS server/.test(warn('SYSLOG_SERVER', { SYSLOG_SERVER: 'logs.lan' })), 'warning: a stored name with no DNS_SERVERS is said');
+  ok(/^No route to 8\.8\.8\.8/.test(warn('DNS_SERVERS', { DNS_SERVERS: '192.168.1.2 8.8.8.8' })), 'warning: a stored DNS server with no route is said');
+  ok(warn('DNS_SERVERS', { DNS_SERVERS: '10.1.1.1', LAN_ROUTES: '10.0.0.0/8 via 192.168.1.3' }) === null
+     && /No route/.test(warn('DNS_SERVERS', { DNS_SERVERS: '10.1.1.1', LAN_ROUTES: '' })), 'warning: it follows the routes');
+  Ed.set('NTP_SERVER', '192.168.1.9');
+  ok(warn('NTP_SERVER', { NTP_SERVER: '8.8.8.8' }) !== null, 'warning: it judges the stored value, not a pending edit');
+  Ed.clear();
+
+  /* drawn on the page */
+  withS({ NTP_SERVER: '8.8.8.8' });
+  const drawn = textOf(renderValue(S.SCHEMA.find((r) => r.name === 'NTP_SERVER'), '8.8.8.8'));
+  ok(/The saved value cannot be used now\. No route to 8\.8\.8\.8/.test(drawn), 'the NTP_SERVER field shows the warning for a stored server with no route');
+  withS({ NTP_SERVER: '192.168.1.2' });
+  ok(!/cannot be used now/.test(textOf(renderValue(S.SCHEMA.find((r) => r.name === 'NTP_SERVER'), '192.168.1.2'))), 'and none for a fine one');
+  /* the key is a service restart through the dns action */
+  ok(SETT.find((r) => r.name === 'DNS_SERVERS').action === 'dns' && SETT.find((r) => r.name === 'DNS_SERVERS').apply === 'restart',
+     'DNS_SERVERS is class restart, action dns');
+  Object.assign(S.VALUES, kept);
+  for (const k of Object.keys(base)) if (!(k in kept)) delete S.VALUES[k];
 }
 
 /* --- the Phone view: the parser of `omcicli voip` ---------------------- */

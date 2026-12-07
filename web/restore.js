@@ -184,6 +184,9 @@ function renderPlan(plan, host) {
 async function apply(pairs, withIdentity) {
   const results = [];
 
+  /* DNS_SERVERS first: a host name in NTP_SERVER or SYSLOG_SERVER is refused
+     while the stored DNS_SERVERS is empty, whatever batch it lands in. */
+  pairs = [...pairs.filter(([k]) => k === 'DNS_SERVERS'), ...pairs.filter(([k]) => k !== 'DNS_SERVERS')];
   for (let i = 0; i < pairs.length; i += 12) {
     const chunk = pairs.slice(i, i + 12);
     const body = new URLSearchParams(chunk);

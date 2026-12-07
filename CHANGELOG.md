@@ -6,6 +6,29 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- Config > Services: the odi-oss key `DNS_SERVERS` (one to three IPv4
+  addresses separated by spaces; empty, the default, leaves the stick without
+  a resolver) is in the schema, so a host name in *NTP server* or *Remote
+  syslog server* can resolve once the firmware reads it. Saving it runs a new
+  apply action, `dns` (`apply.sh dns`) before the services restart:
+  `POST /api/config` reports it in `needs` and `POST /api/apply` accepts
+  `what=dns`. The daemon and the page now also refuse a server the stick
+  cannot reach, for `DNS_SERVERS`, `NTP_SERVER` and `SYSLOG_SERVER`: an IPv4
+  address must be on a management subnet (the second one only while it is
+  on) or covered by a static route (`default` covers all), and not the
+  stick's own address or the network or broadcast address of its subnet
+  ("No route to 10.0.0.5: use an address on the stick subnet, or add a static
+  route to it"); a host name is accepted only while `DNS_SERVERS` is not
+  empty. The check is judged from the same save, so a name saved together
+  with `DNS_SERVERS` or a route works. A later change of routes, addresses or
+  DNS servers that leaves a stored server unreachable is not refused, as it
+  could lock you out of fixing the addresses: the field shows "The saved
+  value cannot be used now" and why. A restore sends `DNS_SERVERS` first.
+  The field help prefers a server on the stick's own subnet and says a
+  default route is not recommended. `META_CAP` (the buffer `meta.tsv` is read
+  into) grows from 32768 to 36864 bytes, out of the same `filebuf`, so it
+  costs no RAM. Refs AndreZiviani/odi-oss#582.
+
 - Device name: after a rename, an outage showed "No answer" with the name
   the page had at its first outage, and the recovery left that old name in
   the tab until a reload. The tab title now has one source, so it always

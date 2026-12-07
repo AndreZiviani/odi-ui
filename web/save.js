@@ -6,7 +6,7 @@
  * table that is one or more of three actions, and the page runs or offers
  * each one according to its class:
  *
- *   LIVE                  network, sfp, pause, mcast, and omci for the VLAN keys: applied straight
+ *   LIVE                  network, sfp, pause, mcast, dns, and omci for the VLAN keys: applied straight
  *                         after the save (omcid rebuilds in place on SIGHUP)
  *   SERVICE RESTART       syslog, ntp, igmp: the daemon restarts straight after the save
  *   INTERRUPTS INTERNET   omci: offered as "Apply now", behind a confirmation
@@ -271,6 +271,8 @@ async function followUp(res, written, out) {
       out.append(applyButton('live', 'Apply the addresses now', () => applyNetwork(out, true)));
     }
   }
+  /* First, so the services restarted below resolve with the new servers. */
+  if (needs.includes('dns')) await applyLive(out, 'dns', 'DNS servers applied.');
   for (const [what, daemon] of [['syslog', 'syslogd'], ['ntp', 'ntpd'], ['igmp', 'igmpd']]) {
     if (needs.includes(what)) await applyService(out, what, daemon);
   }

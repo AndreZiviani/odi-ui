@@ -331,6 +331,114 @@ function hostMaskProblem(name, raw, ctx = defaultCtx) {
 }
 
 /*
+ * DNS_SERVERS, and the servers the stick has to reach (src/routes.c,
+ * server_refusal is the daemon copy). DNS_SERVERS is one to three IPv4
+ * literals separated by single spaces, none twice. For every IPv4 literal of
+ * DNS_SERVERS, NTP_SERVER and SYSLOG_SERVER (the host part of host:port) the
+ * stick needs a way to send to it: inside the primary management subnet, or
+ * the second while LAN_ENABLE_IP2 is 1, or covered by the destination of a
+ * LAN_ROUTES entry (default covers everything). Never the address of the
+ * stick, nor the network or broadcast address of a management subnet. A host
+ * name in NTP_SERVER or SYSLOG_SERVER is accepted only while the effective
+ * DNS_SERVERS is not empty: the address it resolves to cannot be judged now.
+ *
+ * Only a write is refused. A later change of routes, addresses or DNS_SERVERS
+ * that strands a stored server is not (it could lock the user out of fixing
+ * the addresses): serverWarning() says so under the field instead.
+ */
+const SERVER_KEYS = ['DNS_SERVERS', 'NTP_SERVER', 'SYSLOG_SERVER'];
+const DNS_HELP = 'one to three IPv4 addresses separated by single spaces, none twice';
+
+/* The addresses of a DNS_SERVERS string, or a reason it is not a list. */
+function dnsListParse(raw) {
+  if (raw === '') return { addrs: [] };
+  const parts = raw.split(' ');
+  if (parts.length > 3) return { why: 'at most three servers: ' + DNS_HELP };
+  const addrs = [];
+  for (const [n, p] of parts.entries()) {
+    const q = quadOf(p);
+    if (!q) return { why: `entry ${n + 1}: must be an IPv4 address (four numbers 0–255 separated by dots, without leading zeros), ${DNS_HELP}` };
+    const a = quadNum(q);
+    if (addrs.includes(a)) return { why: `${p} is listed twice: ${DNS_HELP}` };
+    addrs.push(a);
+  }
+  return { addrs };
+}
+const quadText = (a) => [24, 16, 8, 0].map((s) => (a >>> s) & 255).join('.');
+
+/* The LAN_ROUTES destinations as {dest, mask} numbers, as the daemon reads
+   them: none at all when the key is not a valid list (lan_routes_parse). */
+function routeCovers(raw) {
+  const rows = routesParse(raw);
+  if (!rows.length || routesSetProblem(rows)
+      || rows.some((r) => Object.keys(routeRowProblems(r)).length)) return [];
+  return rows.map((r) => {
+    if (r.dest === 'default') return { dest: 0, mask: 0 };
+    const [d, l] = r.dest.split('/');
+    const len = Number(l);
+    return { dest: quadNum(quadOf(d)), mask: len ? (0xffffffff << (32 - len)) >>> 0 : 0 };
+  });
+}
+
+/* null when the stick can send to the address, else why not. */
+function serverReachProblem(a, ctx = defaultCtx) {
+  const subs = mgmtSubnets(ctx);
+  if (!subs) return null;
+  for (const s of subs) {
+    if (a === s.ip) return `Not the stick itself: ${quadText(a)} is the address of the stick, use the address of a server`;
+    if (((a & s.mask) >>> 0) === s.net && (a === s.net || a === ((s.net | ~s.mask) >>> 0))) {
+      return `${quadText(a)} is the network or broadcast address of the stick subnet, which no server can have`;
+    }
+  }
+  if (subs.some((s) => ((a & s.mask) >>> 0) === s.net)) return null;
+  if (routeCovers(ctx.get('LAN_ROUTES') || '').some((c) => ((a & c.mask) >>> 0) === c.dest)) return null;
+  return `No route to ${quadText(a)}: use an address on the stick subnet, or add a static route to it`;
+}
+
+/* DNS_SERVERS as it will be after the save: the pending value when it is
+   empty or will be accepted, else the stored one (a refused value is not
+   written, so a name saved beside it cannot count on it). */
+function effectiveDns(ctx = defaultCtx) {
+  const v = ctx.get('DNS_SERVERS');
+  if (v === '') return '';
+  if (v !== undefined && !serverProblem('DNS_SERVERS', v, ctx)) return v;
+  return S.VALUES.DNS_SERVERS || '';
+}
+
+/* null when the value of one of the three keys is fine, else why not. */
+function serverProblem(name, raw, ctx = defaultCtx) {
+  if (raw === '') return null;
+  let addrs;
+  if (name === 'DNS_SERVERS') {
+    const l = dnsListParse(raw);
+    if (l.why) return l.why;
+    addrs = l.addrs;
+  } else {
+    const host = raw.split(':')[0];
+    const q = quadOf(host);
+    if (!q) {
+      return effectiveDns(ctx) ? null
+        : 'A host name needs a DNS server: set DNS servers first, or use an IP address';
+    }
+    addrs = [quadNum(q)];
+  }
+  for (const a of addrs) {
+    const why = serverReachProblem(a, ctx);
+    if (why) return why;
+  }
+  return null;
+}
+
+/* What the page says under a server field when the stored value would be
+   refused now, after a later change of routes, addresses or DNS servers.
+   `get` reads the stored values; null when fine. */
+function serverWarning(name, get = (k) => S.VALUES[k]) {
+  const v = get(name);
+  if (!SERVER_KEYS.includes(name) || !v) return null;
+  return serverProblem(name, v, { get });
+}
+
+/*
  * Rules that name one key and a fact about another (src/routes.c, key_refusal,
  * is the daemon's copy):
  *  - OMCI_VEIP_SLOT_ID: omcid takes 2 to 254 and not 128, and logs "ignored"
@@ -339,6 +447,7 @@ function hostMaskProblem(name, raw, ctx = defaultCtx) {
  *    network.sh then refuses to add it twice and says so only in a log.
  */
 function keyRuleProblem(name, raw, ctx = defaultCtx) {
+  if (SERVER_KEYS.includes(name)) return serverProblem(name, raw, ctx);
   if (name === 'OMCI_VEIP_SLOT_ID') {
     return /^\d+$/.test(raw) && Number(raw) === 128
       ? 'slot 128 is not usable: omcid ignores it (2 to 254, not 128)' : null;
@@ -407,7 +516,7 @@ function valueProblem(row, raw, ctx = defaultCtx) {
   /* hostport keys (SYSLOG_SERVER, NTP_SERVER), ascii14 (ONU_HW_VERSION) and
      fixedme (OMCI_FIXED_ME) are odi-only and empty clears them; fwdop
      (RTK_DEVINFO_SPECVER) is a stock key whose empty value is its off state. */
-  if (['hostport', 'ascii14', 'fixedme', 'fwdop', 'routes'].includes(row.type) && raw === '') return null;
+  if (['hostport', 'ascii14', 'fixedme', 'fwdop', 'routes', 'ipv4list3'].includes(row.type) && raw === '') return null;
   if (EMPTY_OK_KEYS.includes(row.name) && raw === '') return null;
   if (raw === '' || raw === undefined) {
     return 'cannot be empty \u2014 this key needs a value';
@@ -451,6 +560,10 @@ function valueProblem(row, raw, ctx = defaultCtx) {
   }
   if (row.type === 'fixedme') return fixedMeProblem(raw);
   if (row.type === 'routes') return routesProblem(raw, ctx);
+  if (row.type === 'ipv4list3') {
+    const l = dnsListParse(raw);
+    if (l.why) return l.why;
+  }
   if (row.type === 'fwdop') return fwdopProblem(raw);
   if (row.type === 'mac' && !/^[0-9a-fA-F]{12}$/.test(raw)) {
     return 'must be 12 hex digits, no separators';
@@ -681,6 +794,7 @@ export {
   rangeBad, valueProblem, hostMaskProblem, keyRuleProblem, hostportProblem, hexAscii, snFromHex, snToHex, validateInput, invalidEdits,
   passwordProblem, sshKeyProblem, pingProblem, meProblem, entityProblem, uploadSizeProblem, tarProblem,
   restoreSizeProblem, UPLOAD_MAX, RESTORE_MAX,
+  serverProblem, serverWarning, dnsListParse, serverReachProblem, SERVER_KEYS,
   routesParse, routesSerialise, routeRowProblems, routesSetProblem, routeGatewayProblem, routesProblem, mgmtSubnets, ROUTES_MAX,
   fwdopProblem, fixedMeRowProblem, fixedMeRowProblems, fixedMeSetProblem, fixedMeParse, fixedMeSerialise, FME_MAX_ENTRIES,
 };
