@@ -13,7 +13,7 @@ import {
   S, EDITS, provenance, applyOf, dependsUnmet, gatesOthers, dropIgnoredEdits, decodeMask,
   CLASS_LABEL, CLASS_MEANS, costBadge, imageAware, settingOf, identitySwitchOn,
 } from './state.js';
-import { hexAscii, snFromHex, snToHex, validateInput } from './validate.js';
+import { hexAscii, snFromHex, snToHex, validateInput, serverWarning } from './validate.js';
 import { renderFixedMeEditor } from './expert.js';
 import { renderRoutesEditor } from './lanroutes.js';
 import { fetchMe, unavailable } from './omci.js';
@@ -41,7 +41,7 @@ const GROUPS = {
     'OMCI_POTS_PORTS', 'OMCI_POTS_SLOT_ID', 'OMCI_VOIP_LINE_REPORT'],
   network: ['LAN_IP_ADDR', 'LAN_SUBNET', 'LAN_ENABLE_IP2', 'LAN_IP_ADDR2', 'LAN_SUBNET2', 'LAN_ROUTES', 'ELAN_MAC_ADDR',
     'HOST_PAUSE'],
-  services: ['SYSLOG_SERVER', 'NTP_SERVER', 'IGMP_SNOOPING', 'IGMP_PON_DROP', 'MLD_SNOOPING',
+  services: ['SYSLOG_SERVER', 'NTP_SERVER', 'DNS_SERVERS', 'IGMP_SNOOPING', 'IGMP_PON_DROP', 'MLD_SNOOPING',
     'GPON_MCAST_DROP'],
   /* Drawn on System > Access, not on a Config subtab: it names the stick for
      this page and changes nothing the stick does. */
@@ -422,6 +422,11 @@ function renderValue(row, raw, readonly = false) {
     box.append(el('div', 's-aside', txt !== null ? 'Reads as “' + txt + '”'
       : padTxt !== null ? 'Reads as “' + padTxt + '”, padded with zero bytes' : 'Not printable ASCII'));
   }
+
+  /* A stored server that fails the rule now (a route, an address or the DNS
+     servers changed after it was saved) is not refused, only said. */
+  const stale = serverWarning(row.name);
+  if (stale) box.append(el('div', 's-aside s-warn', 'The saved value cannot be used now. ' + stale));
 
   /* The clock line is filled in from /api/ntp once the row is on the page. */
   if (row.name === 'NTP_SERVER') {

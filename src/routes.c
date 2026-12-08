@@ -97,6 +97,17 @@ static unsigned long mask_bits(unsigned long mask)
 	return b;
 }
 
+/*
+ * Whether the management subnets can be judged at all. network.sh takes the
+ * address from /etc/config/lan-ip instead of the store while that file
+ * exists, so the keys the checks read are not what the stick uses: no refusal
+ * on subnet grounds then (the page says the same, web/validate.js mgmtSubnets).
+ */
+static int mgmt_judgeable(void)
+{
+	return !file_exists(LANIP_OVERRIDE);
+}
+
 static const char *lan_routes_refusal(const char *value, const char *body)
 {
 	unsigned long gw[LAN_ROUTES_MAX], dest[LAN_ROUTES_MAX], plen[LAN_ROUTES_MAX];
@@ -104,6 +115,8 @@ static const char *lan_routes_refusal(const char *value, const char *body)
 	unsigned long net1, mask1, net2 = 0, mask2 = 0;
 	int n, i, have2;
 
+	if (!mgmt_judgeable())
+		return 0;
 	n = lan_routes_parse(value, dest, plen, gw);
 	if (n <= 0)
 		return 0;
@@ -154,6 +167,192 @@ static const char *lan_routes_refusal(const char *value, const char *body)
 	return 0;
 }
 
+/* Appends to a message buffer, bounded. */
+static void msg_add(char *msg, unsigned long cap, const char *s)
+{
+	unsigned long n = slen(msg);
+
+	if (n + 1 < cap)
+		str_copy(msg + n, s, cap - n);
+}
+
+static void msg_quad(char *msg, unsigned long cap, unsigned long a)
+{
+	char t[4];
+	int sh;
+
+	for (sh = 24; sh >= 0; sh -= 8) {
+		unsigned long b = (a >> sh) & 255, k = 0;
+
+		if (b >= 100)
+			t[k++] = (char)('0' + b / 100);
+		if (b >= 10)
+			t[k++] = (char)('0' + (b / 10) % 10);
+		t[k++] = (char)('0' + b % 10);
+		t[k] = 0;
+		msg_add(msg, cap, t);
+		if (sh)
+			msg_add(msg, cap, ".");
+	}
+}
+
+static char srv_msg[160];
+
+/*
+ * Whether the stick can send to the server address `a`, judged from the
+ * management addresses and LAN_ROUTES of this request, else the store, else
+ * network.sh defaults. Reachable is: inside the primary management subnet, or
+ * the second while LAN_ENABLE_IP2 is 1, or covered by the destination prefix
+ * of a LAN_ROUTES entry (0.0.0.0/0 covers everything). Never the address of
+ * the stick, nor the network or broadcast address of a management subnet.
+ * NULL when fine, else srv_msg.
+ */
+static const char *server_reach_refusal(unsigned long a, const char *body)
+{
+	unsigned long gw[LAN_ROUTES_MAX], dest[LAN_ROUTES_MAX], plen[LAN_ROUTES_MAX];
+	unsigned long ip[2], net[2], mask[2];
+	char v[64], rv[VALUE_MAX + 1], en[8];
+	int n, i, subs = 1, inside = 0;
+
+	if (!mgmt_judgeable())
+		return 0;
+	effective(body, "LAN_IP_ADDR", "192.168.1.1", v, sizeof(v));
+	ip[0] = quad_num(v[0] ? v : "192.168.1.1");
+	effective(body, "LAN_SUBNET", "255.255.255.0", v, sizeof(v));
+	mask[0] = quad_num(v[0] ? v : "255.255.255.0");
+	net[0] = ip[0] & mask[0];
+	effective(body, "LAN_ENABLE_IP2", "0", en, sizeof(en));
+	effective(body, "LAN_IP_ADDR2", "", v, sizeof(v));
+	if (seq(en, "1") && v[0]) {
+		ip[1] = quad_num(v);
+		effective(body, "LAN_SUBNET2", "255.255.255.0", v, sizeof(v));
+		mask[1] = quad_num(v[0] ? v : "255.255.255.0");
+		net[1] = ip[1] & mask[1];
+		subs = 2;
+	}
+
+	srv_msg[0] = 0;
+	for (i = 0; i < subs; i++) {
+		unsigned long bc = (net[i] | ~mask[i]) & 0xffffffffUL;
+
+		if (a == ip[i]) {
+			msg_add(srv_msg, sizeof(srv_msg), "Not the stick itself: ");
+			msg_quad(srv_msg, sizeof(srv_msg), a);
+			msg_add(srv_msg, sizeof(srv_msg), " is the address of the stick, use the address of a server");
+			return srv_msg;
+		}
+		if ((a & mask[i]) == net[i]) {
+			if (a == net[i] || a == bc) {
+				msg_quad(srv_msg, sizeof(srv_msg), a);
+				msg_add(srv_msg, sizeof(srv_msg), " is the network or broadcast address of the "
+					"stick subnet, which no server can have");
+				return srv_msg;
+			}
+			inside = 1;
+		}
+	}
+	if (inside)
+		return 0;
+	effective(body, "LAN_ROUTES", "", rv, sizeof(rv));
+	/* A list the firmware would turn off (a refused gateway, a refused
+	 * destination) routes nothing, whether it is in this request or stored. */
+	n = lan_routes_refusal(rv, body) ? 0 : lan_routes_parse(rv, dest, plen, gw);
+	for (i = 0; i < n; i++) {
+		unsigned long m = plen[i] ? (0xffffffffUL << (32 - plen[i])) & 0xffffffffUL : 0;
+
+		if ((a & m) == dest[i])
+			return 0;
+	}
+	msg_add(srv_msg, sizeof(srv_msg), "No route to ");
+	msg_quad(srv_msg, sizeof(srv_msg), a);
+	msg_add(srv_msg, sizeof(srv_msg), ": use an address on the stick subnet, or add a static route to it");
+	return srv_msg;
+}
+
+/*
+ * DNS_SERVERS as it will be after this request: the value of the request when
+ * it is empty or will be accepted, else the stored one. A value of this request that
+ * is refused is not written, so a host name saved beside it must not count on it.
+ */
+static const char *server_refusal(const char *name, const char *value, const char *body);
+
+/* An address no server can have: 0.x, loopback, multicast and reserved
+ * (224 and up). `what` names the kind of server. NULL when fine. */
+static const char *server_range_refusal(unsigned long a, const char *what)
+{
+	unsigned long o1 = a >> 24;
+
+	if (o1 != 0 && o1 != 127 && o1 < 224)
+		return 0;
+	srv_msg[0] = 0;
+	msg_quad(srv_msg, sizeof(srv_msg), a);
+	msg_add(srv_msg, sizeof(srv_msg), " cannot be a ");
+	msg_add(srv_msg, sizeof(srv_msg), what);
+	msg_add(srv_msg, sizeof(srv_msg), ": use the address of a server on your network");
+	return srv_msg;
+}
+
+static void effective_dns(const char *body, char *out, unsigned long cap)
+{
+	if (form_get(body, "DNS_SERVERS", out, cap) &&
+	    (!out[0] || (dns_list_parse(out, 0) > 0 &&
+			 !server_refusal("DNS_SERVERS", out, body))))
+		return;
+	if (!read_key("DNS_SERVERS", out, cap))
+		out[0] = 0;
+}
+
+/*
+ * A server the stick must reach, from DNS_SERVERS, NTP_SERVER or SYSLOG_SERVER
+ * (the host part of host:port): an IPv4 literal has to be reachable, and a
+ * host name is accepted only while the effective DNS_SERVERS is not empty, as
+ * the address it resolves to cannot be judged now. Only the write is judged: a
+ * later change of routes, addresses or DNS_SERVERS that strands a stored server
+ * is not refused (it could lock the user out of fixing the addresses), the page
+ * warns instead. NULL when fine.
+ */
+static const char *server_refusal(const char *name, const char *value, const char *body)
+{
+	unsigned long addr[3], cnt = 0, hl = 0, i;
+	const char *why;
+
+	if (!value[0])
+		return 0;
+	if (seq(name, "DNS_SERVERS")) {
+		int k = dns_list_parse(value, addr);
+
+		if (k <= 0)
+			return 0;
+		cnt = (unsigned long)k;
+		/* The firmware drops 0.x, loopback, multicast and reserved
+		 * entries without a word, so the write is refused here. */
+		for (i = 0; i < cnt; i++)
+			if ((why = server_range_refusal(addr[i], "DNS server")))
+				return why;
+	} else {
+		char d[64];
+
+		while (value[hl] && value[hl] != ':')
+			hl++;
+		if (!ipv4_literal(value, hl, &addr[0])) {
+			effective_dns(body, d, sizeof(d));
+			if (!d[0])
+				return "A host name needs a DNS server: set DNS servers first, or use an IP address";
+			return 0;
+		}
+		/* No daemon can send to these either: ntpd and syslogd would
+		 * start and retry for good. */
+		if ((why = server_range_refusal(addr[0], seq(name, "NTP_SERVER") ?
+						"time server" : "log server")))
+			return why;
+		cnt = 1;
+	}
+	for (i = 0; i < cnt; i++)
+		if ((why = server_reach_refusal(addr[i], body)))
+			return why;
+	return 0;
+}
+
 /*
  * Rules that name one key and a fact about another, which a type cannot say.
  * NULL when fine.
@@ -181,6 +380,9 @@ static const char *key_refusal(const char *name, const char *value,
 	}
 	if (seq(name, "LAN_ROUTES"))
 		return lan_routes_refusal(value, body);
+	if (seq(name, "DNS_SERVERS") || seq(name, "NTP_SERVER") ||
+	    seq(name, "SYSLOG_SERVER"))
+		return server_refusal(name, value, body);
 	if (!seq(name, "LAN_IP_ADDR") && !seq(name, "LAN_IP_ADDR2") &&
 	    !seq(name, "LAN_ENABLE_IP2"))
 		return 0;
@@ -284,7 +486,7 @@ static void handle_write(int conn, const char *body)
 	int first = 1, confirm = 0, wrote;
 	int any_omci = 0, any_reboot = 0, any_untraced = 0, omci_interrupts = 0;
 	int need_net = 0, any_stock = 0, need_syslog = 0, need_ntp = 0, need_igmp = 0, need_sfp = 0;
-	int need_pause = 0, need_mcast = 0;
+	int need_pause = 0, need_mcast = 0, need_dns = 0;
 
 	if (read_file(SCHEMA_PATH_OVR, schema, sizeof(schema)) <= 0 &&
 	    read_file(SCHEMA_PATH, schema, sizeof(schema)) <= 0) {
@@ -400,9 +602,9 @@ static void handle_write(int conn, const char *body)
 			err = "a management address is changed through the address trial "
 			      "(POST /api/netaddr), which stores it only when confirmed "
 			      "over the new address";
-		/* Only the odi-only hostport, ascii14, fixedme and routes keys
-		 * (SYSLOG_SERVER, NTP_SERVER, ONU_HW_VERSION, OMCI_FIXED_ME,
-		 * LAN_ROUTES)
+		/* Only the odi-only hostport, ascii14, fixedme, routes and
+		 * ipv4list3 keys (SYSLOG_SERVER, NTP_SERVER, ONU_HW_VERSION,
+		 * OMCI_FIXED_ME, LAN_ROUTES, DNS_SERVERS)
 		 * can be cleared: odi-oss flash keeps them in a plain file and
 		 * an empty value removes the key. Stock keys live in the vendor
 		 * XML, where an empty value is not a clear. The one exception
@@ -412,7 +614,8 @@ static void handle_write(int conn, const char *body)
 		 * keys whose empty value is their stock default. */
 		else if (!value[0] && !seq(type, "hostport") && !seq(type, "ascii14") &&
 			 !seq(type, "fixedme") && !seq(type, "fwdop") &&
-			 !seq(type, "routes") && !empty_ok_key(name))
+			 !seq(type, "routes") && !seq(type, "ipv4list3") &&
+			 !empty_ok_key(name))
 			err = "cannot be cleared: this key needs a value";
 		else if (!(empty_ok_key(name) && !value[0]) && !type_ok(type, value))
 			err = "not valid for its type";
@@ -471,6 +674,8 @@ static void handle_write(int conn, const char *body)
 						need_syslog = 1;
 					else if (seq(derived, "ntp"))
 						need_ntp = 1;
+					else if (seq(derived, "dns"))
+						need_dns = 1;
 					else if (seq(derived, "igmp"))
 						need_igmp = 1;
 					else if (seq(derived, "sfp"))
@@ -567,6 +772,10 @@ next:
 		}
 		if (need_ntp) {
 			put_fd(conn, first_need ? "\"ntp\"" : ",\"ntp\"");
+			first_need = 0;
+		}
+		if (need_dns) {
+			put_fd(conn, first_need ? "\"dns\"" : ",\"dns\"");
 			first_need = 0;
 		}
 		if (need_igmp) {
@@ -2367,7 +2576,7 @@ void serve(int conn)
 	 * the web files in place before the confd that reads them.
 	 */
 	if (seq(path, "/api/apply") && seq(method, "POST")) {
-		char what[16];   /* "network", "omci", "omci-live", "syslog", "ntp", "igmp", "sfp", "pause" or "mcast" */
+		char what[16];   /* "network", "omci", "omci-live", "syslog", "ntp", "dns", "igmp", "sfp", "pause" or "mcast" */
 		long code = -1, got;
 		int want_live;
 
@@ -2385,10 +2594,11 @@ void serve(int conn)
 		else if (!what[0])
 			str_copy(what, "omci", sizeof(what));
 		if (!seq(what, "omci") && !seq(what, "omci-live") && !seq(what, "network") &&
-		    !seq(what, "syslog") && !seq(what, "ntp") && !seq(what, "igmp") &&
+		    !seq(what, "syslog") && !seq(what, "ntp") && !seq(what, "dns") &&
+		    !seq(what, "igmp") &&
 		    !seq(what, "sfp") && !seq(what, "pause") && !seq(what, "mcast")) {
 			respond(conn, "400 Bad Request", "application/json", 0);
-			put_fd(conn, "{\"ok\":false,\"error\":\"what must be network, omci, omci-live, syslog, ntp, igmp, sfp, pause or mcast\"}");
+			put_fd(conn, "{\"ok\":false,\"error\":\"what must be network, omci, omci-live, syslog, ntp, dns, igmp, sfp, pause or mcast\"}");
 			return;
 		}
 		want_live = seq(what, "omci-live");

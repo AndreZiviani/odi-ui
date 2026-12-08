@@ -214,3 +214,4 @@ VLAN_EAPOL_UNTAGGED	cs	VLAN_EAPOL_UNTAGGED	vlan	int	unknown	yes	no
 ODI_DEVICE_NAME	cs	ODI_DEVICE_NAME	other	str32	unknown	yes	no
 HOST_PAUSE	cs	HOST_PAUSE	lan	int	unknown	yes	no
 GPON_MCAST_DROP	cs	GPON_MCAST_DROP	multicast	int	unknown	yes	no
+DNS_SERVERS	cs	DNS_SERVERS	other	ipv4list3	unknown	yes	no

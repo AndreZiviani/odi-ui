@@ -52,11 +52,13 @@ extern char filebuf[65536];
  * The write path's two optional tables live in filebuf. Its other users are
  * the static-file route, the firmware upload and page, and the diag bundle,
  * and none of them runs while handle_write() does, so the tables need no RAM
- * of their own. Their own arrays were 48 KB of BSS. meta.tsv is about 29 KB and
- * consumers.tsv about 15 KB; each keeps its old size limit.
+ * of their own. Their own arrays were 48 KB of BSS. meta.tsv is about 33 KB and
+ * consumers.tsv about 15 KB. META_CAP grew from 32768 to 36864 when the help
+ * text of DNS_SERVERS filled the old size; the two tables still fit filebuf
+ * (the static assertion in buffers.c), so it costs no RAM.
  */
 #define META_BUF  filebuf
-#define META_CAP  32768
+#define META_CAP  36864
 #define CONS_BUF  (filebuf + META_CAP)
 #define CONS_CAP  16384
 
