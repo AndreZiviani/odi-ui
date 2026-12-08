@@ -377,8 +377,14 @@
 /* One line: `user:` and a hash of the password, or `user:password` as
  * written by hand. http.c has the format and why both are read. */
 #define AUTH_PATH    "/etc/config/confd.auth"
-/* Extra names the UI answers to, one per line (http.c, host_ok). */
+/* Extra names the UI answers to, one per line (http.c, host_ok), read on
+ * every request. Edited from System, Access through /api/hosts. The file is
+ * read into a 1 KB buffer, so the page keeps it under HOSTS_MAX_BYTES, and a
+ * Host header is cut at 127 characters, so a name is at most HOST_NAME_MAX. */
 #define HOSTS_PATH   "/etc/config/confd.hosts"
+#define HOSTS_MAX_NAMES 16
+#define HOSTS_MAX_BYTES 1000
+#define HOST_NAME_MAX   120
 /* dropbear -D names this directory; the image starts it that way. */
 #define SSHKEYS_DIR  "/etc/config/dropbear.d"
 #define SSHKEYS_PATH SSHKEYS_DIR "/authorized_keys"

@@ -486,7 +486,9 @@ int same_origin(const char *r)
  *   - the suffixes that are private by convention and cannot be registered:
  *     .local .lan .localdomain .home.arpa .internal .localhost .home;
  *   - a name listed in /etc/config/confd.hosts, one per line, for a site that
- *     gives the stick a public-looking name in its own DNS.
+ *     gives the stick a public-looking name in its own DNS. The file is read
+ *     on every request, so a change (System, Access, or by hand) is live at
+ *     once.
  *
  * A trailing dot (`stick.`) is not a single label and is refused on purpose:
  * it is how a browser is told "this is already fully qualified".
@@ -529,10 +531,13 @@ static int host_listed(const char *name, unsigned long n)
 	return 0;
 }
 
+/* The suffixes that are private by convention; host_ok and the list editor
+ * (host_name_refusal) must agree on them. */
+static const char *const host_suffix[] = { ".local", ".lan", ".localdomain",
+	".home.arpa", ".internal", ".localhost", ".home", 0 };
+
 static int host_ok(const char *host)
 {
-	static const char *const suffix[] = { ".local", ".lan", ".localdomain",
-		".home.arpa", ".internal", ".localhost", ".home", 0 };
 	unsigned long n = 0, i;
 	int dots = 0, alldigit = 1;
 
@@ -557,10 +562,67 @@ static int host_ok(const char *host)
 		return 1;
 	if (!dots)
 		return 1;
-	for (i = 0; suffix[i]; i++)
-		if (name_ends(host, n, suffix[i]))
+	for (i = 0; host_suffix[i]; i++)
+		if (name_ends(host, n, host_suffix[i]))
 			return 1;
 	return host_listed(host, n);
+}
+
+/*
+ * Whether `name` may be added to confd.hosts: NULL when it may, else one line
+ * saying why not. The name is already lower case. Only a plain host name is
+ * accepted, and that is the DNS-rebinding defence itself: a wildcard, an IP
+ * literal, a port or a trailing dot would each let a page that is not the
+ * stick be addressed as the stick. RFC 1123: labels of 1 to 63 letters,
+ * digits and hyphens, not starting or ending with a hyphen, and a last label
+ * that is not all digits (so no dotted number passes for a name). The page
+ * makes the same checks (web/validate.js, hostNameProblem).
+ */
+const char *host_name_refusal(const char *name)
+{
+	unsigned long n = slen(name), i, lab = 0;
+	int dots = 0, alldigit = 1;
+
+	if (!n)
+		return "enter a host name, like stick.example.net";
+	if (n > HOST_NAME_MAX)
+		return "a host name is at most 120 characters";
+	for (i = 0; i < n; i++) {
+		char c = name[i];
+
+		if (c == ':')
+			return "no port: list the name alone, it is answered on any port";
+		if (c == '*' || c == '?')
+			return "no wildcards: list each name in full";
+		if (c == '[' || c == ']')
+			return "an IP address is always answered and is not listed; list a name";
+		if (!((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-' || c == '.'))
+			return "a host name has letters, digits, hyphens and dots only, no spaces";
+		if (c == '.') {
+			if (!lab)
+				return "a host name has no empty part: no leading dot, no two dots in a row";
+			dots++;
+			lab = 0;
+			alldigit = 1;
+			continue;
+		}
+		if (c == '-' && (!lab || name[i + 1] == '.' || !name[i + 1]))
+			return "a part of a host name cannot start or end with a hyphen";
+		if (c < '0' || c > '9')
+			alldigit = 0;
+		if (++lab > 63)
+			return "a part of a host name (between dots) is at most 63 characters";
+	}
+	if (!lab)
+		return "no trailing dot: write the name without the final dot";
+	if (!dots)
+		return "a name without a dot is already answered; list a full name like stick.example.net";
+	if (alldigit)
+		return "an IP address is always answered and is not listed; list a name";
+	for (i = 0; host_suffix[i]; i++)
+		if (name_ends(name, n, host_suffix[i]))
+			return "names ending in .local, .lan, .home.arpa and similar are already answered";
+	return 0;
 }
 
 /*
@@ -2087,6 +2149,7 @@ const struct web_asset web_assets[] = {
 	{ "/l2.js",         "l2.js",       "application/javascript" },
 	{ "/tools.js",      "tools.js",    "application/javascript" },
 	{ "/hostlink.js",   "hostlink.js", "application/javascript" },
+	{ "/hosts.js",      "hosts.js",    "application/javascript" },
 	{ "/netaddr.js",    "netaddr.js",  "application/javascript" },
 	{ "/wizard.js",     "wizard.js",   "application/javascript" },
 	{ "/linkcheck.js",  "linkcheck.js", "application/javascript" },

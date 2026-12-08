@@ -636,6 +636,41 @@ function sshKeyProblem(line, existing = []) {
   return null;
 }
 
+/* A host name for confd.hosts (host_name_refusal in src/http.c). `existing` is
+   the names already listed, for the duplicate; the case does not matter, the
+   stick keeps the name in lower case. */
+const HOST_NAME_MAX = 120;
+const HOSTS_MAX_NAMES = 16;
+const HOST_SUFFIXES = ['.local', '.lan', '.localdomain', '.home.arpa', '.internal', '.localhost', '.home'];
+function hostNameProblem(raw, existing = []) {
+  const name = String(raw).toLowerCase();
+  if (!name) return 'enter a host name, like stick.example.net';
+  if (name.length > HOST_NAME_MAX) return 'a host name is at most 120 characters';
+  if (/[[\]]/.test(name)) return 'an IP address is always answered and is not listed; list a name';
+  if (/[*?]/.test(name)) return 'no wildcards: list each name in full';
+  if (name.includes(':')) return 'no port: list the name alone, it is answered on any port';
+  if (/[^a-z0-9.-]/.test(name)) return 'a host name has letters, digits, hyphens and dots only, no spaces';
+  const labels = name.split('.');
+  if (labels.slice(0, -1).some((l) => !l) || (!labels[0] && labels.length > 1)) {
+    return 'a host name has no empty part: no leading dot, no two dots in a row';
+  }
+  if (labels.some((l) => l.startsWith('-') || l.endsWith('-'))) {
+    return 'a part of a host name cannot start or end with a hyphen';
+  }
+  if (labels.some((l) => l.length > 63)) return 'a part of a host name (between dots) is at most 63 characters';
+  if (!labels[labels.length - 1]) return 'no trailing dot: write the name without the final dot';
+  if (labels.length < 2) return 'a name without a dot is already answered; list a full name like stick.example.net';
+  if (/^[0-9]+$/.test(labels[labels.length - 1])) {
+    return 'an IP address is always answered and is not listed; list a name';
+  }
+  if (HOST_SUFFIXES.some((x) => name.endsWith(x))) {
+    return 'names ending in .local, .lan, .home.arpa and similar are already answered';
+  }
+  if (existing.some((l) => String(l).toLowerCase() === name)) return 'that name is already in the list';
+  if (existing.length >= HOSTS_MAX_NAMES) return 'the list is full: at most 16 names; remove one first';
+  return null;
+}
+
 /* The address a ping goes to (/api/ping): one a host can have, not a name. */
 function pingProblem(host) {
   const q = quadOf(host);
@@ -679,7 +714,7 @@ function restoreSizeProblem(size) {
 
 export {
   rangeBad, valueProblem, hostMaskProblem, keyRuleProblem, hostportProblem, hexAscii, snFromHex, snToHex, validateInput, invalidEdits,
-  passwordProblem, sshKeyProblem, pingProblem, meProblem, entityProblem, uploadSizeProblem, tarProblem,
+  passwordProblem, sshKeyProblem, hostNameProblem, pingProblem, meProblem, entityProblem, uploadSizeProblem, tarProblem,
   restoreSizeProblem, UPLOAD_MAX, RESTORE_MAX,
   routesParse, routesSerialise, routeRowProblems, routesSetProblem, routeGatewayProblem, routesProblem, mgmtSubnets, ROUTES_MAX,
   fwdopProblem, fixedMeRowProblem, fixedMeRowProblems, fixedMeSetProblem, fixedMeParse, fixedMeSerialise, FME_MAX_ENTRIES,

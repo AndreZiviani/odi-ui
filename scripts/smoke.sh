@@ -1268,6 +1268,81 @@ printf 'stick.example.org\n' > /etc/config/confd.hosts
 check "a name listed in confd.hosts is answered" 200 "$(hcode Stick.Example.org)"
 check "an unlisted name is still refused" 403 "$(hcode other.example.org)"
 rm -f /etc/config/confd.hosts
+
+# The host-name editor (/api/hosts). The list is read on every request, so a
+# name added here is answered at once, with no restart, and refused again once
+# removed.
+H="$U/api/hosts"
+hpost() { curl -s -u "$AUTH" -X POST "$@" "$H"; }
+check "no file lists no names" '{"path":"/etc/config/confd.hosts","max":16,"hosts":[]}' \
+	"$(curl -s -u "$AUTH" "$H")"
+check "without a credential the list is not readable" 401 "$(code "$H")"
+check "a name is added" yes "$(err "$(hpost --data-urlencode 'name=Stick.Example.NET')" '"ok":true,"name":"stick.example.net"')"
+check "it is stored in lower case" "stick.example.net" "$(cat /etc/config/confd.hosts)"
+check "the file is mode 644" 644 "$(stat -c %a /etc/config/confd.hosts)"
+check "no temp file is left behind" no "$([ -e /etc/config/confd.hosts.new ] && echo yes || echo no)"
+check "the new name is answered at once, no restart" 200 "$(hcode stick.example.net)"
+check "also with a port and in upper case" 200 "$(hcode STICK.example.net:8080)"
+check "the list shows it" yes "$(err "$(curl -s -u "$AUTH" "$H")" '"hosts":[{"i":0,"name":"stick.example.net"}]')"
+check "a duplicate is refused" 400 "$(code -u "$AUTH" -X POST --data-urlencode 'name=STICK.example.net' "$H")"
+check "a wildcard is refused and the refusal says why" yes \
+	"$(err "$(hpost --data-urlencode 'name=*.example.net')" 'no wildcards')"
+check "an IP literal is refused" 400 "$(code -u "$AUTH" -X POST --data-urlencode 'name=192.168.1.5' "$H")"
+check "a name with a port is refused" 400 "$(code -u "$AUTH" -X POST --data-urlencode 'name=a.example.net:81' "$H")"
+check "a refused name changed nothing" "stick.example.net" "$(cat /etc/config/confd.hosts)"
+check "a request with no name is refused" 400 "$(code -u "$AUTH" -X POST -d 'x=1' "$H")"
+check "a cross-site POST is refused" 403 \
+	"$(code -u "$AUTH" -X POST -H 'Origin: http://evil.example.net' --data-urlencode 'name=evil.example.net' "$H")"
+check "and added nothing" "stick.example.net" "$(cat /etc/config/confd.hosts)"
+# A hand-written file: comments, blank lines, CRLF and upper case are kept
+# readable, and a comment keeps its entry number.
+printf '# my names\r\n\r\nOLD.Example.com\r\nsecond.example.com\n' > /etc/config/confd.hosts
+check "a comment counts, so the names are entries 1 and 2" yes \
+	"$(err "$(curl -s -u "$AUTH" "$H")" '"hosts":[{"i":1,"name":"OLD.Example.com"},{"i":2,"name":"second.example.com"}]')"
+check "an entry that changed since the list was read is not removed (409)" 409 \
+	"$(code -u "$AUTH" -X POST -d 'delete=1' --data-urlencode 'name=other.example.com' "$H")"
+check "delete takes a number only" 400 "$(code -u "$AUTH" -X POST -d 'delete=abc' "$H")"
+check "no such entry is a 404" 404 "$(code -u "$AUTH" -X POST -d 'delete=9' "$H")"
+check "an entry is removed" yes "$(err "$(hpost -d 'delete=1' --data-urlencode 'name=OLD.Example.com')" '"ok":true')"
+check "the comment and the other name are kept" "# my names
+second.example.com" "$(cat /etc/config/confd.hosts)"
+check "a removed name is refused again, no restart" 403 "$(hcode old.example.com)"
+check "the other one is still answered" 200 "$(hcode second.example.com)"
+check "removing the last name leaves no names" yes \
+	"$(err "$(hpost -d 'delete=1')" '"ok":true')"
+check "and the stick answers its address as before" 200 "$(hcode 127.0.0.1)"
+# The factory password adds nothing (a name widens who can address the stick),
+# and removing stays open.
+printf 'one.example.com\n' > /etc/config/confd.hosts
+mv /etc/config/confd.auth /etc/config/confd.auth.kept
+check "adding is refused while the factory password is in force" 403 \
+	"$(code -u admin:admin -X POST --data-urlencode 'name=two.example.com' "$H")"
+check "listing still works" yes "$(err "$(curl -s -u admin:admin "$H")" '"name":"one.example.com"')"
+check "removing still works" yes "$(err "$(curl -s -u admin:admin -X POST -d 'delete=0' "$H")" '"ok":true')"
+mv /etc/config/confd.auth.kept /etc/config/confd.auth
+# Capacity: 16 names, and the file is read into 1 KB.
+rm -f /etc/config/confd.hosts
+check "a file that went missing lists no names, not the last list read" '"hosts":[]' \
+	"$(curl -s -u "$AUTH" "$H" | grep -o '"hosts":\[\]')"
+for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16; do
+	hpost --data-urlencode "name=h$i.example.com" > /dev/null
+done
+check "sixteen names are held" 16 "$(wc -l < /etc/config/confd.hosts | tr -d ' ')"
+check "the seventeenth is refused" yes "$(err "$(hpost --data-urlencode 'name=h17.example.com')" 'the list is full')"
+check "the last is still answered" 200 "$(hcode h16.example.com)"
+rm -f /etc/config/confd.hosts
+# Names of 115 characters: eight fit under 1000 bytes, a ninth does not.
+long60=$(printf 'b%.0s' $(seq 1 60))
+long40=$(printf 'c%.0s' $(seq 1 40))
+for i in 1 2 3 4 5 6 7 8; do
+	hpost --data-urlencode "name=$long60.$long40.$i.example.com" > /dev/null
+done
+check "eight long names are held" 8 "$(wc -l < /etc/config/confd.hosts | tr -d ' ')"
+check "the size limit stops a list before the buffer does" yes \
+	"$(err "$(hpost --data-urlencode "name=$long60.$long40.9.example.com")" 'the list is full')"
+check "the file stays small enough to be read whole" yes "$([ "$(wc -c < /etc/config/confd.hosts)" -le 1000 ] && echo yes || echo no)"
+check "its last name is answered" 200 "$(hcode "$long60.$long40.8.example.com")"
+rm -f /etc/config/confd.hosts
 check "a fetch from another site is refused" 403 \
 	"$(code -u "$AUTH" -H 'Sec-Fetch-Site: cross-site' -H 'Sec-Fetch-Mode: no-cors' \
 		-H 'Sec-Fetch-Dest: image' "$U/api/diag")"
@@ -3518,7 +3593,7 @@ VEC=scripts/fixtures/validation-vectors.tsv
 curl -s -u "$AUTH" -X POST --data 'LAN_IP_ADDR=192.168.1.1&LAN_SUBNET=255.255.255.0&LAN_ENABLE_IP2=0' \
 	"http://127.0.0.1:$PORT/api/config" > /dev/null
 cp /etc/config/confd.auth /etc/config/confd.auth.vec
-rm -f /etc/config/dropbear.d/authorized_keys
+rm -f /etc/config/dropbear.d/authorized_keys /etc/config/confd.hosts
 vec_n=0
 vec_bad=0
 # Tabs become a separator that is not whitespace, or read would fold the empty
@@ -3539,6 +3614,9 @@ while IFS=$'\037' read -r kind name value expect why; do
 	sshkey)
 		c=$(curl -s -o /dev/null -w '%{http_code}' -u "$AUTH" -X POST --data "key=$value" "http://127.0.0.1:$PORT/api/sshkeys")
 		[ "$c" = 200 ] && got=ok ;;
+	hostname)
+		c=$(curl -s -o /dev/null -w '%{http_code}' -u "$AUTH" -X POST --data "name=$value" "http://127.0.0.1:$PORT/api/hosts")
+		[ "$c" = 200 ] && got=ok ;;
 	ping)
 		c=$(curl -s -o /dev/null -w '%{http_code}' -u "$AUTH" -X POST --data "host=$value" "http://127.0.0.1:$PORT/api/ping")
 		[ "$c" = 200 ] && got=ok ;;
@@ -3555,7 +3633,7 @@ while IFS=$'\037' read -r kind name value expect why; do
 	fi
 done < <(tr '\t' '\037' < "$VEC")
 mv /etc/config/confd.auth.vec /etc/config/confd.auth
-rm -f /etc/config/dropbear.d/authorized_keys
+rm -f /etc/config/dropbear.d/authorized_keys /etc/config/confd.hosts
 check "$vec_n validation vectors agree with the daemon" 0 "$vec_bad"
 check "the credential survived the password vectors" 200 \
 	"$(code -u "$AUTH" "http://127.0.0.1:$PORT/api/schema")"

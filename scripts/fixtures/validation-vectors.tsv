@@ -8,6 +8,7 @@
 #   key      a config key, written as NAME=value through /api/config
 #   password /api/password: the NAME column is the user, the value the password
 #   sshkey   /api/sshkeys add: the value is the key line
+#   hostname /api/hosts add: the value is the name
 #   ping     /api/ping host
 #   me       /api/omci?cmd=me&me=  (a class id or table name)
 #   entity   /api/omci?cmd=me&me=84&entity=  (empty means every instance)
@@ -200,6 +201,37 @@ sshkey		ssh-ed25519%20AAAAC3NzaC1lZDI1NTE5AAAAIwABAgMEBQYHCAkKCwwNDg8QERITFBUWFx
 sshkey		ssh-ed25519%20AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA	bad	over 1000 characters
 sshkey		ssh-ed25519%20AAAAC3NzaC1lZDI1NTE5AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA	bad	a type name with no key material after it
 sshkey		ssh-ed25519%20AAAAC3NzaC1lZDI1NTE5AAAAJAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=	bad	bytes left over after the last field
+hostname		stick.example.net	ok	a plain public name
+hostname		Stick.Example.Net	bad	the same name in upper case is the one already listed
+hostname		Other.Example.ORG	ok	upper case is accepted and kept in lower case
+hostname		a-b.c1.example.com	ok	hyphens and digits inside a label
+hostname		xn--bcher-kva.example	ok	a punycode label
+hostname		x.y.z	ok	a short last label is fine
+hostname			bad	empty
+hostname		stick	bad	no dot: a single label is already answered
+hostname		stick.lan	bad	a private suffix is already answered
+hostname		stick.home.arpa	bad	a private suffix is already answered
+hostname		192.168.1.9	bad	an IP address is always answered
+hostname		10.0.0.1.5	bad	a number is not a name
+hostname		a.1	bad	an all-digit last label
+hostname		%5Bfe80::1%5D	bad	an IPv6 literal
+hostname		*.example.com	bad	no wildcard
+hostname		*	bad	no wildcard
+hostname		stick.example.com:8080	bad	no port
+hostname		stick.example.com.	bad	no trailing dot
+hostname		.example.com	bad	no leading dot
+hostname		a..example.com	bad	no empty label
+hostname		-a.example.com	bad	a label cannot start with a hyphen
+hostname		a-.example.com	bad	a label cannot end with a hyphen
+hostname		a_b.example.com	bad	an underscore is not in a host name
+hostname		a%20b.example.com	bad	no space
+hostname		caf%C3%A9.example.com	bad	not ASCII; list the punycode form
+hostname		ab%0Acd.example.com	bad	no line break
+hostname		aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.example.com	ok	a label of 63 characters
+hostname		aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.example.com	bad	a label of 64 characters
+hostname		aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.b.c.ddddddddddddddddddddddddddddddddddddddddddddddddddddddd.example.com	bad	over 120 characters
+hostname		aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.com	ok	a name of exactly 120 characters
+hostname		aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.com	bad	a name of 121 characters
 ping		192.0.2.1	ok	ping
 ping		10.0.0.1	ok	ping
 ping		223.255.255.254	ok	ping

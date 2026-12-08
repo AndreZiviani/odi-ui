@@ -341,7 +341,7 @@ main { padding: 24px 24px 120px; }
 .warn { color: var(--yellow-ink); }
 .callout.warn, .callout.bad { color: var(--ink); }
 #saveout > div, #fwout > div, #fw-upload-out > div, #reset-out > div, #restore-out > div,
-#pw-out > div, #sshkey-out > div, #identity-out > div, #ping-out > div { margin: 6px 0; font-size: 14px; }
+#pw-out > div, #sshkey-out > div, #host-out > div, #identity-out > div, #ping-out > div { margin: 6px 0; font-size: 14px; }
 
 details.more { margin: 8px 0 4px; max-width: 72ch; }
 details.more > summary, .s-more > summary, .me-raw > summary {
@@ -911,6 +911,10 @@ button.mib-row:focus-visible { outline-offset: -2px; }
 
 .keylist { list-style: none; padding: 0; margin: 0 0 12px; }
 .keylist li { display: grid; grid-template-columns: max-content minmax(0, 1fr) minmax(0, 1fr) max-content; gap: 8px 16px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
+.hostlist { list-style: none; padding: 0; margin: 0 0 12px; }
+.hostlist li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
+.hostlist .h-name { flex: 1 1 auto; overflow-wrap: anywhere; }
+.h-here { color: var(--ink-2); font-size: 13px; }
 .k-type { color: var(--ink-2); }
 .k-comment { color: var(--ink-2); overflow-wrap: anywhere; }
 .pairs { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px 32px; max-width: 760px; }

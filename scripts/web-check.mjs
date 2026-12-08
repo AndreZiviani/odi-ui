@@ -269,6 +269,7 @@ ok(valueProblem(ip, '1.2.3.999') !== null, 'a bad octet is rejected');
     .filter((r) => r[0] !== 'kind');
   const dec = (x) => decodeURIComponent(x.replace(/\+/g, ' '));
   const lines = [];
+  const hostNames = [];
   let seen = 0;
   /* The gateway of a route is judged against the management addresses, so the
      table is run against the stock ones, which scripts/smoke.sh stores before
@@ -286,6 +287,9 @@ ok(valueProblem(ip, '1.2.3.999') !== null, 'a bad octet is rejected');
     else if (kind === 'sshkey') {
       bad = V.sshKeyProblem(raw, lines);
       if (!bad) lines.push(raw);
+    } else if (kind === 'hostname') {
+      bad = V.hostNameProblem(raw, hostNames);
+      if (!bad) hostNames.push(raw.toLowerCase());
     } else if (kind === 'ping') bad = V.pingProblem(raw);
     else if (kind === 'me') bad = V.meProblem(raw);
     else if (kind === 'entity') bad = V.entityProblem(raw);
@@ -4107,6 +4111,83 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
   ok(sent && sent.get('delete') === '1' && sent.get('line') === LINE, 'ssh keys: a removal sends the line as listed with its number');
   ok(/the key list has changed/.test(textOf(doc.querySelector('#sshkey-out'))) && lists === 1,
      'ssh keys: a refused removal says why and reads the list again');
+  Object.assign(globalThis, keep);
+}
+
+{
+  /* System, Access, Host names: the list is what /api/hosts gives, an add is
+     checked in the page before it is sent, removing the name the page is open
+     at asks first (location.hostname is stick.example here), and a removal
+     sends the name as listed beside its number. */
+  const H = await import(join(root, 'web', 'hosts.js'));
+  const keep = { fetch: globalThis.fetch, confirm: globalThis.confirm };
+  let names = ['stick.example', 'other.example.com'];
+  const sent = [];
+  let asked = [];
+  globalThis.confirm = (t) => { asked.push(t); return false; };
+  globalThis.fetch = async (path, init) => {
+    if (path !== '/api/hosts') return keep.fetch(path, init);
+    if (!init || init.method !== 'POST') {
+      return { ok: true, status: 200, json: async () => ({ path: 'x', max: 16, hosts: names.map((name, i) => ({ i, name })) }) };
+    }
+    const f = new URLSearchParams(init.body);
+    sent.push(f);
+    if (f.has('delete')) {
+      if (names[Number(f.get('delete'))] !== f.get('name')) {
+        return { ok: false, status: 409, json: async () => ({ ok: false, error: 'the list has changed; nothing was removed' }) };
+      }
+      names = names.filter((_, i) => i !== Number(f.get('delete')));
+      return { ok: true, status: 200, json: async () => ({ ok: true }) };
+    }
+    names.push(f.get('name').toLowerCase());
+    return { ok: true, status: 200, json: async () => ({ ok: true, name: f.get('name').toLowerCase() }) };
+  };
+  H.wireHosts();
+  H.lockHosts(false);
+  await H.renderHosts();
+  const rows = () => (doc.querySelector('#hosts').children[0] || { children: [] }).children;
+  const btn = (li) => li.children.find((c) => c.tagName === 'button');
+  ok(rows().length === 2 && /other\.example\.com/.test(rows()[1].textContent), 'host names: the list shows every name');
+  ok(/you are using this name/.test(rows()[0].textContent) && !/you are using/.test(rows()[1].textContent),
+     'host names: the name the page is open at is marked');
+  const input = doc.querySelector('#host-new');
+  const add = doc.querySelector('#host-add');
+  const type = (v) => { input.value = v; input.oninput(); };
+  type('*.example.com');
+  ok(add.disabled && /no wildcards/.test(textOf(doc.querySelector('#host-out'))), 'host names: a wildcard blocks Add and says why');
+  type('192.168.1.5');
+  ok(add.disabled && /IP address/.test(textOf(doc.querySelector('#host-out'))), 'host names: an IP address blocks Add');
+  type('Other.Example.com');
+  ok(add.disabled && /already in the list/.test(textOf(doc.querySelector('#host-out'))), 'host names: a duplicate blocks Add, whatever the case');
+  type('new.example.net');
+  ok(!add.disabled && textOf(doc.querySelector('#host-out')) === '', 'host names: a good name enables Add');
+  H.lockHosts(true);
+  ok(add.disabled && doc.querySelector('#host-locked').hidden === false, 'host names: the built-in password locks adding');
+  H.lockHosts(false);
+  ok(!add.disabled, 'host names: and unlocks it again');
+  await add.onclick();
+  ok(sent.length === 1 && sent[0].get('name') === 'new.example.net' && !sent[0].has('delete'), 'host names: Add posts the name');
+  ok(rows().length === 3 && /Added/.test(textOf(doc.querySelector('#host-out'))) && input.value === '' && add.disabled,
+     'host names: the list is read again and the field cleared after an add');
+  /* Removing the current name: asked first, and a no sends nothing. */
+  await btn(rows()[0]).onclick();
+  ok(asked.length === 1 && /stick\.example/.test(asked[0]) && /IP address/.test(asked[0]) && sent.length === 1,
+     'host names: removing the name in use warns, and No sends nothing');
+  globalThis.confirm = (t) => { asked.push(t); return true; };
+  await btn(rows()[0]).onclick();
+  const dl = sent[sent.length - 1];
+  ok(dl.get('delete') === '0' && dl.get('name') === 'stick.example' && rows().length === 2,
+     'host names: Yes removes it, sending the name beside its number');
+  asked = [];
+  await btn(rows()[0]).onclick();
+  ok(asked.length === 0 && sent[sent.length - 1].get('name') === 'other.example.com' && rows().length === 1,
+     'host names: another name is removed without a question');
+  names = ['changed.example.com', 'other2.example.com'];
+  await H.renderHosts();
+  names = ['x.example.com', 'changed.example.com'];
+  await btn(rows()[0]).onclick();
+  ok(/the list has changed/.test(textOf(doc.querySelector('#host-out'))) && rows().length === 2,
+     'host names: a refused removal says why and reads the list again');
   Object.assign(globalThis, keep);
 }
 

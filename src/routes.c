@@ -1805,6 +1805,205 @@ void serve(int conn)
 		return;
 	}
 
+	/*
+	 * The extra host names the UI answers to (/etc/config/confd.hosts, one
+	 * per line; the check itself is host_ok in http.c).
+	 *
+	 * GET lists them; POST with name=<host> appends one, POST with
+	 * delete=<index> removes one, and with name=<text> beside it only while
+	 * that line still reads so. A comment line is kept and counted, so the
+	 * index is the entry number in the file. http.c reads the file on every
+	 * request, so a change is live at once and nothing restarts. Every name
+	 * goes through host_name_refusal: a wildcard, an IP literal or a port
+	 * would defeat the DNS-rebinding check the list is an exception to.
+	 * Adding waits until somebody has set a password, as for an SSH key:
+	 * a name widens who can address the stick. Removing stays open.
+	 */
+	if (seq(path, "/api/hosts")) {
+		static char hl[1024];
+		static unsigned long hs[64], he[64];
+		unsigned long cnt = 0, names = 0, i, p = 0;
+		long n;
+
+		/* read_file leaves the buffer alone when open fails, and it is
+		 * static: without this a missing file read back the last list. */
+		hl[0] = 0;
+		n = read_file(HOSTS_PATH, hl, sizeof(hl));
+		/* No file is no names (-2 is ENOENT). One that cannot be read or
+		 * does not fit is refused whole, as for the SSH keys: a rewrite
+		 * would drop what was cut. */
+		if (n == -2)
+			n = 0;
+		if (n < 0 || (unsigned long)n + 1 >= sizeof(hl)) {
+			respond(conn, "500 Internal Server Error", "application/json", 0);
+			put_fd(conn, n < 0
+			       ? "{\"ok\":false,\"error\":\"could not read confd.hosts\"}"
+			       : "{\"ok\":false,\"error\":\"confd.hosts is larger than confd reads (1 KB); edit it over ssh\"}");
+			return;
+		}
+		/* Entries: runs between line breaks, blank lines skipped. */
+		while (hl[p] && cnt < 64) {
+			unsigned long e = p;
+
+			while (hl[e] && hl[e] != '\n' && hl[e] != '\r')
+				e++;
+			if (e > p) {
+				hs[cnt] = p;
+				he[cnt++] = e;
+				if (hl[p] != '#')
+					names++;
+			}
+			p = e;
+			while (hl[p] == '\n' || hl[p] == '\r')
+				p++;
+		}
+		if (hl[p]) {
+			respond(conn, "500 Internal Server Error", "application/json", 0);
+			put_fd(conn, "{\"ok\":false,\"error\":\"confd.hosts has too many lines; edit it over ssh\"}");
+			return;
+		}
+		if (seq(method, "POST")) {
+			char name[256], del[8];
+			static char out[1024];
+			unsigned long o = 0, k;
+
+			if (form_get(body, "delete", del, sizeof(del)) && del[0]) {
+				unsigned long want = 0;
+
+				for (i = 0; del[i]; i++) {
+					if (del[i] < '0' || del[i] > '9') {
+						respond(conn, "400 Bad Request", "application/json", 0);
+						put_fd(conn, "{\"ok\":false,\"error\":\"delete must be an entry number\"}");
+						return;
+					}
+					want = want * 10 + (unsigned long)(del[i] - '0');
+				}
+				if (want >= cnt) {
+					respond(conn, "404 Not Found", "application/json", 0);
+					put_fd(conn, "{\"ok\":false,\"error\":\"no such name\"}");
+					return;
+				}
+				if (form_has(body, "name")) {
+					unsigned long ll = he[want] - hs[want];
+
+					if (!form_get(body, "name", name, sizeof(name)) ||
+					    str_len(name) != ll) {
+						k = ll + 1;
+					} else {
+						for (k = 0; k < ll && name[k] == hl[hs[want] + k]; k++)
+							;
+					}
+					/* A list from before another tab or an ssh session
+					 * changed the file: the number names another entry. */
+					if (k != ll) {
+						respond(conn, "409 Conflict", "application/json", 0);
+						put_fd(conn, "{\"ok\":false,\"error\":\"the list has changed; nothing was removed\"}");
+						return;
+					}
+				}
+				for (i = 0; i < cnt; i++) {
+					if (i == want)
+						continue;
+					for (k = hs[i]; k < he[i]; k++)
+						out[o++] = hl[k];
+					out[o++] = '\n';
+				}
+				if (write_file_atomic(HOSTS_PATH, out, o, 0644) < 0) {
+					respond(conn, "500 Internal Server Error", "application/json", 0);
+					put_fd(conn, "{\"ok\":false,\"error\":\"could not write confd.hosts\"}");
+					return;
+				}
+				respond(conn, "200 OK", "application/json", 0);
+				put_fd(conn, "{\"ok\":true}");
+				return;
+			}
+			if (refuse_unless_set(conn, 1))
+				return;
+			if (!form_get(body, "name", name, sizeof(name))) {
+				respond(conn, "400 Bad Request", "application/json", 0);
+				put_fd(conn, "{\"ok\":false,\"error\":\"a host name is at most 120 characters\"}");
+				return;
+			}
+			/* Stored in lower case, as the check compares it. */
+			for (i = 0; name[i]; i++)
+				if (name[i] >= 'A' && name[i] <= 'Z')
+					name[i] = (char)(name[i] - 'A' + 'a');
+			{
+				const char *why = host_name_refusal(name);
+
+				if (!why) {
+					for (i = 0; i < cnt; i++) {
+						unsigned long ll = he[i] - hs[i];
+
+						if (ll != str_len(name))
+							continue;
+						for (k = 0; k < ll; k++) {
+							char c = hl[hs[i] + k];
+
+							if (c >= 'A' && c <= 'Z')
+								c = (char)(c - 'A' + 'a');
+							if (c != name[k])
+								break;
+						}
+						if (k == ll)
+							why = "that name is already in the list";
+					}
+				}
+				if (!why && names >= HOSTS_MAX_NAMES)
+					why = "the list is full: at most 16 names; remove one first";
+				/* The newline after the new name counts too. */
+				if (!why && (unsigned long)n + str_len(name) + 2 > HOSTS_MAX_BYTES)
+					why = "the list is full: it must stay under 1000 characters; remove one first";
+				if (why) {
+					respond(conn, "400 Bad Request", "application/json", 0);
+					put_fd(conn, "{\"ok\":false,\"error\":\"");
+					put_json_cstr(conn, why);
+					put_fd(conn, "\"}");
+					return;
+				}
+			}
+			for (i = 0; i < cnt; i++) {
+				for (k = hs[i]; k < he[i]; k++)
+					out[o++] = hl[k];
+				out[o++] = '\n';
+			}
+			for (i = 0; name[i]; i++)
+				out[o++] = name[i];
+			out[o++] = '\n';
+			if (write_file_atomic(HOSTS_PATH, out, o, 0644) < 0) {
+				respond(conn, "500 Internal Server Error", "application/json", 0);
+				put_fd(conn, "{\"ok\":false,\"error\":\"could not write confd.hosts\"}");
+				return;
+			}
+			respond(conn, "200 OK", "application/json", 0);
+			put_fd(conn, "{\"ok\":true,\"name\":\"");
+			put_json_cstr(conn, name);
+			put_fd(conn, "\"}");
+			return;
+		}
+		/* GET: one object per name, comments skipped but counted. */
+		respond(conn, "200 OK", "application/json", 0);
+		put_fd(conn, "{\"path\":\"" HOSTS_PATH "\",\"max\":16,\"hosts\":[");
+		{
+			int first = 1;
+
+			for (i = 0; i < cnt; i++) {
+				if (hl[hs[i]] == '#')
+					continue;
+				if (!first)
+					put_fd(conn, ",");
+				first = 0;
+				put_fd(conn, "{\"i\":");
+				put_u32_fd(conn, i);
+				put_fd(conn, ",\"name\":\"");
+				put_json_str(conn, hl + hs[i], he[i] - hs[i]);
+				put_fd(conn, "\"}");
+			}
+		}
+		put_fd(conn, "]}");
+		return;
+	}
+
 	if (seq(path, "/api/password") && seq(method, "POST")) {
 		/* Room for far more than the rules allow, so that a name or a
 		 * password that is too long is told its limit by set_credential
