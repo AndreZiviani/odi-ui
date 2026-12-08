@@ -391,7 +391,9 @@ input[type=checkbox] { width: 16px; height: 16px; accent-color: var(--blue); mar
 input.mono { font-family: var(--mono); font-size: 13.5px; }
 .formrow { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; margin: 0 0 10px; }
 .formrow label, #filter { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--ink-2); }
-.formrow label.grow { flex: 1 1 340px; }
+/* A wide field stops at the width of a setting field (.s-field), so a lone
+   input does not run to the edge of a wide window. */
+.formrow label.grow { flex: 0 1 560px; }
 label.check { flex-direction: row !important; align-items: center; gap: 8px; font-size: 14px; color: var(--ink); cursor: pointer; }
 #filter { width: min(360px, 100%); margin-bottom: 10px; }
 
@@ -909,9 +911,9 @@ button.mib-row:focus-visible { outline-offset: -2px; }
 .progress { height: 6px; background: var(--well); border-radius: 3px; overflow: hidden; max-width: 420px; }
 .progress .fill { height: 100%; width: 0; background: var(--blue); }
 
-.keylist { list-style: none; padding: 0; margin: 0 0 12px; }
+.keylist { list-style: none; padding: 0; margin: 0 0 12px; max-width: 680px; }
 .keylist li { display: grid; grid-template-columns: max-content minmax(0, 1fr) minmax(0, 1fr) max-content; gap: 8px 16px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
-.hostlist { list-style: none; padding: 0; margin: 0 0 12px; }
+.hostlist { list-style: none; padding: 0; margin: 0 0 12px; max-width: 680px; }
 .hostlist li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
 .hostlist .h-name { flex: 1 1 auto; overflow-wrap: anywhere; }
 .h-here { color: var(--ink-2); font-size: 13px; }

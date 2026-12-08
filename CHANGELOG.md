@@ -17,6 +17,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   password of your own is set, as for an SSH key. The list lives in
   `/etc/config/confd.hosts` and is not part of the configuration backup. New
   route `/api/hosts`. Refs AndreZiviani/odi-oss#585.
+- System, Access: the fields to add an SSH key or a host name, the restore
+  file field and the key and name lists stop at the width of a settings field
+  instead of running to the edge of a wide window.
 - Device name: after a rename, an outage showed "No answer" with the name
   the page had at its first outage, and the recovery left that old name in
   the tab until a reload. The tab title now has one source, so it always
