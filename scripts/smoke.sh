@@ -1461,6 +1461,33 @@ check "and the server it stranded is refused when it is saved again" yes \
 	"$(err "$(post 'NTP_SERVER=10.2.2.2')" 'No route to 10.2.2.2')"
 check "a default route covers every server" yes \
 	"$(err "$(post 'LAN_ROUTES=default%20via%20192.168.1.254&SYSLOG_SERVER=203.0.113.7:514')" '"name":"SYSLOG_SERVER","ok":true')"
+# The unusable ranges are refused for NTP_SERVER and SYSLOG_SERVER too, even
+# with a default route that would cover them.
+check "NTP_SERVER: loopback is refused beside a default route" yes \
+	"$(err "$(post 'LAN_ROUTES=default%20via%20192.168.1.254&NTP_SERVER=127.0.0.1')" '127.0.0.1 cannot be a time server')"
+check "NTP_SERVER: 0.x is refused" yes \
+	"$(err "$(post 'LAN_ROUTES=default%20via%20192.168.1.254&NTP_SERVER=0.1.2.3:123')" '0.1.2.3 cannot be a time server')"
+check "SYSLOG_SERVER: multicast is refused" yes \
+	"$(err "$(post 'LAN_ROUTES=default%20via%20192.168.1.254&SYSLOG_SERVER=224.0.0.1:514')" '224.0.0.1 cannot be a log server')"
+# A LAN_ROUTES value refused in the same request covers nothing.
+check "a refused route in the same request does not cover the server" yes \
+	"$(err "$(post 'LAN_ROUTES=10.0.0.0/8%20via%20172.16.0.1&DNS_SERVERS=10.1.2.3')" 'No route to 10.1.2.3')"
+store_set LAN_ROUTES '10.0.0.0/8 via 172.16.0.1'
+check "a stored list that is refused now covers nothing either" yes \
+	"$(err "$(post 'NTP_SERVER=10.2.2.2')" 'No route to 10.2.2.2')"
+store_set LAN_ROUTES ''
+# While /etc/config/lan-ip exists the management subnets cannot be judged:
+# nothing is refused on subnet grounds.
+touch /etc/config/lan-ip
+check "lan-ip override: a server off the subnet is not refused" yes \
+	"$(err "$(post 'DNS_SERVERS=8.8.8.8')" '"name":"DNS_SERVERS","ok":true')"
+check "lan-ip override: a gateway off the subnet is not refused" yes \
+	"$(err "$(post 'LAN_ROUTES=10.0.0.0/8%20via%20172.16.0.1')" '"name":"LAN_ROUTES","ok":true')"
+check "lan-ip override: the range check still holds" yes \
+	"$(err "$(post 'DNS_SERVERS=127.0.0.1')" '127.0.0.1 cannot be a DNS server')"
+rm -f /etc/config/lan-ip
+check "without the override file the same server is refused again" yes \
+	"$(err "$(post 'DNS_SERVERS=8.8.8.8')" 'No route to 8.8.8.8')"
 store_set DNS_SERVERS 192.168.1.2
 store_set NTP_SERVER pool.ntp.org
 check "a name stored: clearing DNS_SERVERS is not refused" yes \

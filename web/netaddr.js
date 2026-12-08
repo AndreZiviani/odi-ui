@@ -26,11 +26,11 @@
 
 import { $, el, get } from './dom.js';
 import { S } from './state.js';
+import { NET_KEYS, setTrialProbe } from './validate.js';
 import { renderAll } from './config.js';
 
 const ADDR_KEYS = ['LAN_IP_ADDR', 'LAN_SUBNET', 'LAN_ENABLE_IP2', 'LAN_IP_ADDR2', 'LAN_SUBNET2'];
-/* The static routes ride the same trial as the addresses. */
-const NET_KEYS = [...ADDR_KEYS, 'LAN_ROUTES'];
+/* The static routes ride the same trial as the addresses (NET_KEYS, validate.js). */
 const POLL_MS = 3000;
 const PROBE_MS = 2000;        /* between rounds of looking for the new address */
 const PROBE_TIMEOUT_MS = 2500; /* one probe: a dead address must not hold the round */
@@ -45,6 +45,7 @@ let following = 0;     /* the id of the running follow loop, 0 when none */
 /* Whether an address change goes through the trial on this image. */
 const netaddrActive = () => !!(NA && NA.supported);
 const isNetKey = (k) => NET_KEYS.includes(k);
+setTrialProbe(netaddrActive);
 
 /*
  * The page address of `addr`, with the scheme and port this page was loaded

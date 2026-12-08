@@ -177,6 +177,31 @@ function renderPlan(plan, host) {
 }
 
 /*
+ * The order the keys are written in. The daemon judges a server (DNS_SERVERS,
+ * NTP_SERVER, SYSLOG_SERVER) against the addresses and routes of the same
+ * request, else the stored ones, and a host name against the DNS servers the
+ * same way; so a server is never sent before the keys it depends on are
+ * stored, or in the same request. First the management addresses and the
+ * static routes (judged together, in one request: they are at most six keys),
+ * then DNS_SERVERS, then the two that may be names, then everything else, each
+ * group in the order of the file. The first three groups are nine keys at
+ * most, so they all land in the first batch of twelve.
+ */
+const SERVER_NAMES = ['DNS_SERVERS', 'NTP_SERVER', 'SYSLOG_SERVER'];
+const ORDER = [
+  ['LAN_IP_ADDR', 'LAN_SUBNET', 'LAN_ENABLE_IP2', 'LAN_IP_ADDR2', 'LAN_SUBNET2', 'LAN_ROUTES'],
+  ['DNS_SERVERS'],
+  ['NTP_SERVER', 'SYSLOG_SERVER'],
+];
+function orderPairs(pairs) {
+  const rank = (k) => {
+    const g = ORDER.findIndex((names) => names.includes(k));
+    return g < 0 ? ORDER.length : g;
+  };
+  return pairs.map((p, i) => [p, i]).sort((a, b) => rank(a[0][0]) - rank(b[0][0]) || a[1] - b[1]).map(([p]) => p);
+}
+
+/*
  * Apply in batches. /api/config is per-key -- a refused or invalid key does not
  * stop the others and each gets its own verdict -- so the batch size is only
  * about not building a request larger than the daemon will read.
@@ -184,9 +209,7 @@ function renderPlan(plan, host) {
 async function apply(pairs, withIdentity) {
   const results = [];
 
-  /* DNS_SERVERS first: a host name in NTP_SERVER or SYSLOG_SERVER is refused
-     while the stored DNS_SERVERS is empty, whatever batch it lands in. */
-  pairs = [...pairs.filter(([k]) => k === 'DNS_SERVERS'), ...pairs.filter(([k]) => k !== 'DNS_SERVERS')];
+  pairs = orderPairs(pairs);
   for (let i = 0; i < pairs.length; i += 12) {
     const chunk = pairs.slice(i, i + 12);
     const body = new URLSearchParams(chunk);
@@ -331,6 +354,12 @@ function wireRestore() {
         + 'alone. Tick the box above to include them — only do that when '
         + 'restoring onto the stick the backup came from.'));
 
+    /* With the trial the routes and addresses are not stored yet, and the
+       daemon judges a server against the stored ones: a server that needs a
+       restored route or address is refused until they are kept. */
+    if (net.length && bad.some((r) => SERVER_NAMES.includes(r.name)))
+      out.append(line('warn', 'A server above was refused because it needs an address or route that is only '
+        + 'being tried. Keep them, then restore again or set the server on the Config tab.'));
     if (net.length) {
       out.append(line(null, 'The management address keys are tried, not written: the stick moves '
         + 'to them and goes back by itself unless you keep them on the new address.'));
@@ -345,4 +374,4 @@ function wireRestore() {
   };
 }
 
-export { parseBackup, classify, wireRestore, saveBackup, backupText, applyAndRefresh };
+export { parseBackup, classify, wireRestore, saveBackup, backupText, applyAndRefresh, orderPairs };

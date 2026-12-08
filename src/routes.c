@@ -97,6 +97,17 @@ static unsigned long mask_bits(unsigned long mask)
 	return b;
 }
 
+/*
+ * Whether the management subnets can be judged at all. network.sh takes the
+ * address from /etc/config/lan-ip instead of the store while that file
+ * exists, so the keys the checks read are not what the stick uses: no refusal
+ * on subnet grounds then (the page says the same, web/validate.js mgmtSubnets).
+ */
+static int mgmt_judgeable(void)
+{
+	return !file_exists(LANIP_OVERRIDE);
+}
+
 static const char *lan_routes_refusal(const char *value, const char *body)
 {
 	unsigned long gw[LAN_ROUTES_MAX], dest[LAN_ROUTES_MAX], plen[LAN_ROUTES_MAX];
@@ -104,6 +115,8 @@ static const char *lan_routes_refusal(const char *value, const char *body)
 	unsigned long net1, mask1, net2 = 0, mask2 = 0;
 	int n, i, have2;
 
+	if (!mgmt_judgeable())
+		return 0;
 	n = lan_routes_parse(value, dest, plen, gw);
 	if (n <= 0)
 		return 0;
@@ -201,6 +214,8 @@ static const char *server_reach_refusal(unsigned long a, const char *body)
 	char v[64], rv[VALUE_MAX + 1], en[8];
 	int n, i, subs = 1, inside = 0;
 
+	if (!mgmt_judgeable())
+		return 0;
 	effective(body, "LAN_IP_ADDR", "192.168.1.1", v, sizeof(v));
 	ip[0] = quad_num(v[0] ? v : "192.168.1.1");
 	effective(body, "LAN_SUBNET", "255.255.255.0", v, sizeof(v));
@@ -239,7 +254,9 @@ static const char *server_reach_refusal(unsigned long a, const char *body)
 	if (inside)
 		return 0;
 	effective(body, "LAN_ROUTES", "", rv, sizeof(rv));
-	n = lan_routes_parse(rv, dest, plen, gw);
+	/* A list the firmware would turn off (a refused gateway, a refused
+	 * destination) routes nothing, whether it is in this request or stored. */
+	n = lan_routes_refusal(rv, body) ? 0 : lan_routes_parse(rv, dest, plen, gw);
 	for (i = 0; i < n; i++) {
 		unsigned long m = plen[i] ? (0xffffffffUL << (32 - plen[i])) & 0xffffffffUL : 0;
 
@@ -258,6 +275,22 @@ static const char *server_reach_refusal(unsigned long a, const char *body)
  * is refused is not written, so a host name saved beside it must not count on it.
  */
 static const char *server_refusal(const char *name, const char *value, const char *body);
+
+/* An address no server can have: 0.x, loopback, multicast and reserved
+ * (224 and up). `what` names the kind of server. NULL when fine. */
+static const char *server_range_refusal(unsigned long a, const char *what)
+{
+	unsigned long o1 = a >> 24;
+
+	if (o1 != 0 && o1 != 127 && o1 < 224)
+		return 0;
+	srv_msg[0] = 0;
+	msg_quad(srv_msg, sizeof(srv_msg), a);
+	msg_add(srv_msg, sizeof(srv_msg), " cannot be a ");
+	msg_add(srv_msg, sizeof(srv_msg), what);
+	msg_add(srv_msg, sizeof(srv_msg), ": use the address of a server on your network");
+	return srv_msg;
+}
 
 static void effective_dns(const char *body, char *out, unsigned long cap)
 {
@@ -293,17 +326,9 @@ static const char *server_refusal(const char *name, const char *value, const cha
 		cnt = (unsigned long)k;
 		/* The firmware drops 0.x, loopback, multicast and reserved
 		 * entries without a word, so the write is refused here. */
-		for (i = 0; i < cnt; i++) {
-			unsigned long o1 = addr[i] >> 24;
-
-			if (o1 == 0 || o1 == 127 || o1 >= 224) {
-				srv_msg[0] = 0;
-				msg_quad(srv_msg, sizeof(srv_msg), addr[i]);
-				msg_add(srv_msg, sizeof(srv_msg), " cannot be a DNS server: use the "
-					"address of a server on your network");
-				return srv_msg;
-			}
-		}
+		for (i = 0; i < cnt; i++)
+			if ((why = server_range_refusal(addr[i], "DNS server")))
+				return why;
 	} else {
 		char d[64];
 
@@ -315,6 +340,11 @@ static const char *server_refusal(const char *name, const char *value, const cha
 				return "A host name needs a DNS server: set DNS servers first, or use an IP address";
 			return 0;
 		}
+		/* No daemon can send to these either: ntpd and syslogd would
+		 * start and retry for good. */
+		if ((why = server_range_refusal(addr[0], seq(name, "NTP_SERVER") ?
+						"time server" : "log server")))
+			return why;
 		cnt = 1;
 	}
 	for (i = 0; i < cnt; i++)

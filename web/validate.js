@@ -191,8 +191,11 @@ function routeRowProblems(r) {
 
 /* The subnets the stick holds on its management device, as the routes see
    them: [{net, mask, text}], the second only while it is on. Null when an
-   address or netmask is not usable yet (it has its own message). */
+   address or netmask is not usable yet (it has its own message), and while
+   /etc/config/lan-ip exists: network.sh then takes the address from that file,
+   so the keys here are not what the stick uses (src/routes.c, mgmt_judgeable). */
 function mgmtSubnets(ctx = defaultCtx) {
+  if (ctx.lanipOverride !== undefined ? ctx.lanipOverride : S.FW && S.FW.lanip_override) return null;
   const val = (k, d) => {
     const v = ctx.get(k);
     return v === undefined || v === '' ? d : v;
@@ -347,7 +350,24 @@ function hostMaskProblem(name, raw, ctx = defaultCtx) {
  * the addresses): serverWarning() says so under the field instead.
  */
 const SERVER_KEYS = ['DNS_SERVERS', 'NTP_SERVER', 'SYSLOG_SERVER'];
+/* The keys that never reach the daemon in a Save while the image has the
+   address trial (save.js): they go to the trial, which stores them only on
+   Keep. */
+const NET_KEYS = ['LAN_IP_ADDR', 'LAN_SUBNET', 'LAN_ENABLE_IP2', 'LAN_IP_ADDR2', 'LAN_SUBNET2', 'LAN_ROUTES'];
+/* Whether the image has the trial; netaddr.js sets it (it imports this file,
+   not the other way round). A ctx can say it itself: ctx.trial. */
+let trialProbe = () => false;
+function setTrialProbe(f) { trialProbe = f; }
 const DNS_HELP = 'one to three IPv4 addresses separated by single spaces, none twice';
+
+/* The unusable ranges of a server address: 0.x, loopback, multicast and
+   reserved (224 and up). `what` names the kind of server; src/routes.c
+   (server_range_refusal) says the same. */
+function serverRangeProblem(a, what) {
+  const o1 = a >>> 24;
+  return o1 === 0 || o1 === 127 || o1 >= 224
+    ? `${quadText(a)} cannot be a ${what}: use the address of a server on your network` : null;
+}
 
 /* The addresses of a DNS_SERVERS string, or a reason it is not a list. */
 function dnsListParse(raw) {
@@ -391,7 +411,10 @@ function serverReachProblem(a, ctx = defaultCtx) {
     }
   }
   if (subs.some((s) => ((a & s.mask) >>> 0) === s.net)) return null;
-  if (routeCovers(ctx.get('LAN_ROUTES') || '').some((c) => ((a & c.mask) >>> 0) === c.dest)) return null;
+  /* A list the daemon refuses (a bad gateway, a bad entry) routes nothing, in
+     the same request or stored: the firmware turns it off. */
+  const rv = ctx.get('LAN_ROUTES') || '';
+  if (!routesProblem(rv, ctx) && routeCovers(rv).some((c) => ((a & c.mask) >>> 0) === c.dest)) return null;
   return `No route to ${quadText(a)}: use an address on the stick subnet, or add a static route to it`;
 }
 
@@ -415,10 +438,8 @@ function serverProblem(name, raw, ctx = defaultCtx) {
     addrs = l.addrs;
     /* The firmware drops 0.x, loopback, multicast and reserved entries. */
     for (const a of addrs) {
-      const o1 = a >>> 24;
-      if (o1 === 0 || o1 === 127 || o1 >= 224) {
-        return `${quadText(a)} cannot be a DNS server: use the address of a server on your network`;
-      }
+      const why = serverRangeProblem(a, 'DNS server');
+      if (why) return why;
     }
   } else {
     const host = raw.split(':')[0];
@@ -428,10 +449,23 @@ function serverProblem(name, raw, ctx = defaultCtx) {
         : 'A host name needs a DNS server: set DNS servers first, or use an IP address';
     }
     addrs = [quadNum(q)];
+    const bad = serverRangeProblem(addrs[0], name === 'NTP_SERVER' ? 'time server' : 'log server');
+    if (bad) return bad;
   }
+  /* With the trial the daemon judges against the STORED addresses and routes:
+     the edited ones are not in the request. So the page does too, and says
+     when the edited ones are what would make the server reachable. */
+  const trial = ctx.trial !== undefined ? ctx.trial : trialProbe();
+  const stored = ctx.stored || ((k) => S.VALUES[k]);
+  const judge = trial ? { ...ctx, get: (k) => (NET_KEYS.includes(k) ? stored(k) : ctx.get(k)) } : ctx;
   for (const a of addrs) {
-    const why = serverReachProblem(a, ctx);
-    if (why) return why;
+    const why = serverReachProblem(a, judge);
+    if (!why) continue;
+    if (trial && !serverReachProblem(a, ctx)) {
+      return `${quadText(a)} is reachable only through the route or address you are editing, `
+        + 'which are not stored yet: save them first (Try, then Keep), then save this server';
+    }
+    return why;
   }
   return null;
 }
@@ -442,7 +476,7 @@ function serverProblem(name, raw, ctx = defaultCtx) {
 function serverWarning(name, get = (k) => S.VALUES[k]) {
   const v = get(name);
   if (!SERVER_KEYS.includes(name) || !v) return null;
-  return serverProblem(name, v, { get });
+  return serverProblem(name, v, { get, trial: false });
 }
 
 /*
@@ -801,7 +835,7 @@ export {
   rangeBad, valueProblem, hostMaskProblem, keyRuleProblem, hostportProblem, hexAscii, snFromHex, snToHex, validateInput, invalidEdits,
   passwordProblem, sshKeyProblem, pingProblem, meProblem, entityProblem, uploadSizeProblem, tarProblem,
   restoreSizeProblem, UPLOAD_MAX, RESTORE_MAX,
-  serverProblem, serverWarning, dnsListParse, serverReachProblem, SERVER_KEYS,
+  serverProblem, serverWarning, setTrialProbe, NET_KEYS, dnsListParse, serverReachProblem, SERVER_KEYS,
   routesParse, routesSerialise, routeRowProblems, routesSetProblem, routeGatewayProblem, routesProblem, mgmtSubnets, ROUTES_MAX,
   fwdopProblem, fixedMeRowProblem, fixedMeRowProblems, fixedMeSetProblem, fixedMeParse, fixedMeSerialise, FME_MAX_ENTRIES,
 };

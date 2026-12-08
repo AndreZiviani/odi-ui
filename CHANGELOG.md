@@ -26,7 +26,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   value cannot be used now" and why. A `DNS_SERVERS` entry that starts with
   0, 127 or 224 and up is refused ("127.0.0.1 cannot be a DNS server: use the
   address of a server on your network"), as the firmware drops it without a
-  word. A restore sends `DNS_SERVERS` first.
+  word, and so does an `NTP_SERVER` or `SYSLOG_SERVER` address in those ranges
+  ("127.0.0.1 cannot be a time server" / "a log server"). A server is judged
+  against a `LAN_ROUTES` that the daemon itself would accept: a list refused in
+  the same request, or one whose gateway is off the subnets, covers nothing.
+  While `/etc/config/lan-ip` exists (a hand-made management address) the
+  management subnets cannot be judged, so no server, route gateway or
+  destination is refused on subnet grounds. With the address trial the daemon
+  judges a server against the stored addresses and routes, not the ones being
+  edited in the same Save, and the page does the same: when an edited route or
+  address is what would make the server reachable, it says to save (try, then
+  keep) the route or address first, then the server. A restore writes the
+  management addresses and routes first, then `DNS_SERVERS`, then the other
+  two servers, in one batch. After saving `DNS_SERVERS` the page no longer
+  restarts ntpd or syslogd a second time: `apply.sh dns` says which of them it
+  restarted (only for a host name), and the page runs the ntp or syslog action
+  only for the others.
   The field help prefers a server on the stick's own subnet and says a
   default route is not recommended. `META_CAP` (the buffer `meta.tsv` is read
   into) grows from 32768 to 36864 bytes, out of the same `filebuf`, so it

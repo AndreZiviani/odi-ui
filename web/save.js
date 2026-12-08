@@ -271,10 +271,20 @@ async function followUp(res, written, out) {
       out.append(applyButton('live', 'Apply the addresses now', () => applyNetwork(out, true)));
     }
   }
-  /* First, so the services restarted below resolve with the new servers. */
-  if (needs.includes('dns')) await applyLive(out, 'dns', 'DNS servers applied.');
+  /* First, so the services restarted below resolve with the new servers. The
+     dns action restarts ntpd and syslogd itself, each only when its server is
+     a host name, and says which ("apply: dns restarted: ntpd"): one that it
+     restarted is not restarted a second time (ntpd twice in a row counts as a
+     crash loop for respawn, and syslogd empties its log buffer each time).
+     One it did not restart, or all of them when the dns action failed, still
+     get their own action. */
+  let restarted = [];
+  if (needs.includes('dns')) {
+    const done = await applyLive(out, 'dns', 'DNS servers applied.');
+    if (done && done.ok) restarted = dnsRestarted(done.output);
+  }
   for (const [what, daemon] of [['syslog', 'syslogd'], ['ntp', 'ntpd'], ['igmp', 'igmpd']]) {
-    if (needs.includes(what)) await applyService(out, what, daemon);
+    if (needs.includes(what) && !restarted.includes(daemon)) await applyService(out, what, daemon);
   }
   if (needs.includes('sfp')) await applySfp(out);
   if (needs.includes('pause')) await applyLive(out, 'pause', 'PAUSE toward the router is applied now.');
@@ -414,9 +424,19 @@ async function applyLive(out, what, done) {
     if (res.output) out.append(el('pre', null, String(res.output).trim()));
     out.append(el('div', res.ok ? 'good' : 'bad', res.ok
       ? done : 'Saved, but it was not applied: ' + (res.error || 'see above')));
+    return res;
   } catch (e) {
     out.append(el('div', 'bad', String(e.message || e)));
+    return null;
   }
+}
+
+/* The daemons `apply.sh dns` says it restarted, from its output: the line
+   "apply: dns restarted: ntpd syslogd" (or "...: nothing"). Empty when the
+   line is absent, as from an older image: then ntp and syslog run as before. */
+function dnsRestarted(output) {
+  const m = /^apply: dns restarted:(.*)$/m.exec(String(output || ''));
+  return m ? m[1].trim().split(/\s+/).filter((d) => d === 'ntpd' || d === 'syslogd') : [];
 }
 
 /* omcid rereads the store on SIGHUP (apply.sh omci sends it and reports what
@@ -575,4 +595,4 @@ function renderIdentitySwitch() {
   host.append(text, acts);
 }
 
-export { refreshSaveBar, saveoutIdle, save, doApply, withPairs, encode, applyOmci, renderIdentitySwitch, applyButton, rebootWarning, followUp, reportedNow };
+export { refreshSaveBar, saveoutIdle, save, doApply, withPairs, encode, applyOmci, renderIdentitySwitch, applyButton, rebootWarning, followUp, reportedNow, dnsRestarted };

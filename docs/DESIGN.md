@@ -56,7 +56,15 @@ broadcast address of a subnet; a host name is accepted only while the
 effective `DNS_SERVERS` is not empty (`server_refusal()` in `src/routes.c`,
 `serverProblem()` in `web/validate.js`). A later change of routes, addresses
 or DNS servers that strands a stored server is never refused, as it could lock
-the user out of fixing the addresses: the Config page warns under the field.
+the user out of fixing the addresses: the Config page warns under the field. While
+`/etc/config/lan-ip` exists (`lanip_override`) the management subnets cannot be
+judged and nothing is refused on subnet grounds (`mgmt_judgeable()`,
+`mgmtSubnets()`); the 0.x, 127.x and 224-and-up range check still holds, for
+`NTP_SERVER` and `SYSLOG_SERVER` too. A `LAN_ROUTES` list the daemon would
+refuse covers nothing. With the address trial a Save never carries the
+management addresses or routes (they go to the trial and are stored on Keep),
+so the daemon judges a server against the stored ones and the page does too
+(`serverProblem()` reads them from `S.VALUES` while `netaddrActive()`).
 `DNS_SERVERS` is judged as it will be after the request, so a name saved beside
 a `DNS_SERVERS` value that is itself refused does not count on it. A value that names
 another key is judged with it: the VEIP slot is not 128, and the second
