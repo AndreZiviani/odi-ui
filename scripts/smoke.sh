@@ -1467,6 +1467,14 @@ check "HOST_PAUSE needs the pause action" yes \
 	"$(err "$(post 'HOST_PAUSE=1')" '"needs":["pause"]')"
 check "HOST_PAUSE outside 0 and 1 is refused" yes \
 	"$(err "$(post 'HOST_PAUSE=2')" 'not one of the values')"
+check "MGMT_VLAN needs the mgmt-vlan action" yes \
+	"$(err "$(post 'MGMT_VLAN=0')" '"needs":["mgmt-vlan"]')"
+check "MGMT_VLAN and its address together ask for the action once" yes \
+	"$(err "$(post 'MGMT_VLAN=0&MGMT_VLAN_ADDR=192.168.40.2/30')" '"needs":["mgmt-vlan"]')"
+check "MGMT_VLAN_ADDR alone needs the mgmt-vlan action too" yes \
+	"$(err "$(post 'MGMT_VLAN_ADDR=192.168.40.2/30')" '"needs":["mgmt-vlan"]')"
+check "MGMT_VLAN is a live key, and says so" yes \
+	"$(err "$(post 'MGMT_VLAN=0')" '"interrupts":false')"
 check "GPON_MCAST_DROP needs the mcast action" yes \
 	"$(err "$(post 'GPON_MCAST_DROP=1')" '"needs":["mcast"]')"
 check "GPON_MCAST_DROP outside 0 and 1 is refused" yes \
@@ -2411,7 +2419,7 @@ cat > /etc/scripts/apply.sh <<'APPLY'
 #!/bin/sh
 # An apply.sh older than omci-live stops at its usage line, doing nothing.
 if [ "$1" = omci-live ] && [ -f /tmp/apply-old ]; then
-	echo "usage: $0 network|omci [--confirm|--revert] [seconds]|syslog|ntp|dns|igmp|sfp|pause|mcast" >&2
+	echo "usage: $0 network|omci [--confirm|--revert] [seconds]|syslog|ntp|dns|igmp|sfp|pause|mcast|mgmt-vlan" >&2
 	exit 1
 fi
 echo "apply.sh: $*"
@@ -2439,6 +2447,8 @@ check "apply pause runs apply.sh pause" yes \
 	"$(err "$(curl -s -u "$AUTH" -X POST -d 'what=pause' "http://127.0.0.1:$PORT/api/apply")" 'apply.sh: pause')"
 check "apply mcast runs apply.sh mcast" yes \
 	"$(err "$(curl -s -u "$AUTH" -X POST -d 'what=mcast' "http://127.0.0.1:$PORT/api/apply")" 'apply.sh: mcast')"
+check "apply mgmt-vlan runs apply.sh mgmt-vlan" yes \
+	"$(err "$(curl -s -u "$AUTH" -X POST -d 'what=mgmt-vlan' "http://127.0.0.1:$PORT/api/apply")" '"ok":true,"applied":true,"output":"apply.sh: mgmt-vlan')"
 # omci-live, what the page sends after a save of VLAN keys alone: apply.sh
 # omci-live, and exit 3 (an identity change waiting, nothing applied) is
 # deferred, not a plain failure. It is an action of its own, so a confd
@@ -3740,6 +3750,53 @@ check "the second address on while it differs from the first is accepted" yes \
 	"$(err "$(curl -s -u "$AUTH" -X POST --data 'LAN_ENABLE_IP2=1&LAN_IP_ADDR=192.168.1.1&LAN_IP_ADDR2=192.168.100.1' "http://127.0.0.1:$PORT/api/config")" '"name":"LAN_IP_ADDR2","ok":true')"
 check "equal while the second address is off is accepted" yes \
 	"$(err "$(curl -s -u "$AUTH" -X POST --data 'LAN_ENABLE_IP2=0&LAN_IP_ADDR2=192.168.1.1' "http://127.0.0.1:$PORT/api/config")" '"name":"LAN_IP_ADDR2","ok":true')"
+# The management VLAN: the address is judged against the management subnets of
+# the same request (the LAN keys ride along so the check does not depend on
+# what the flash stand-in holds), and the VID needs it.
+VL='LAN_IP_ADDR=192.168.1.1&LAN_SUBNET=255.255.255.0&LAN_ENABLE_IP2=0&LAN_IP_ADDR2=&LAN_SUBNET2=255.255.255.0'
+check "management VLAN: a VID and an address off the management subnet are accepted" yes \
+	"$(err "$(post "$VL&MGMT_VLAN=100&MGMT_VLAN_ADDR=192.168.40.2/30")" '"name":"MGMT_VLAN_ADDR","ok":true')"
+check "management VLAN: and the VID with it" yes \
+	"$(err "$(post "$VL&MGMT_VLAN=100&MGMT_VLAN_ADDR=192.168.40.2/30")" '"name":"MGMT_VLAN","ok":true')"
+check "management VLAN: a VID with no address in the request or the store is refused" yes \
+	"$(err "$(post 'MGMT_VLAN=100')" 'needs its address')"
+check "management VLAN: an empty address with the VID in the same request is refused" yes \
+	"$(err "$(post 'MGMT_VLAN=100&MGMT_VLAN_ADDR=')" 'needs its address')"
+check "management VLAN: an address with no length counts as none" yes \
+	"$(err "$(post 'MGMT_VLAN=100&MGMT_VLAN_ADDR=192.168.40.2')" 'not valid for its type')"
+check "management VLAN: the address in the management subnet is refused, naming it" yes \
+	"$(err "$(post "$VL&MGMT_VLAN=100&MGMT_VLAN_ADDR=192.168.1.5/24")" 'overlaps the management subnet 192.168.1.0')"
+check "management VLAN: a wider network that contains it is refused" yes \
+	"$(err "$(post "$VL&MGMT_VLAN=100&MGMT_VLAN_ADDR=192.168.0.9/16")" 'overlaps the management subnet')"
+check "management VLAN: a narrower network inside it is refused" yes \
+	"$(err "$(post "$VL&MGMT_VLAN=100&MGMT_VLAN_ADDR=192.168.1.200/25")" 'overlaps the management subnet')"
+check "management VLAN: the next /24 is accepted" yes \
+	"$(err "$(post "$VL&MGMT_VLAN=100&MGMT_VLAN_ADDR=192.168.2.5/24")" '"name":"MGMT_VLAN_ADDR","ok":true')"
+check "management VLAN: the same network is accepted while the VLAN is off" yes \
+	"$(err "$(post "$VL&MGMT_VLAN=0&MGMT_VLAN_ADDR=192.168.1.5/24")" '"name":"MGMT_VLAN_ADDR","ok":true')"
+V2='LAN_IP_ADDR=192.168.1.1&LAN_SUBNET=255.255.255.0&LAN_IP_ADDR2=172.20.0.1&LAN_SUBNET2=255.255.0.0'
+check "management VLAN: the second management subnet is kept clear while it is on" yes \
+	"$(err "$(post "$V2&LAN_ENABLE_IP2=1&MGMT_VLAN=100&MGMT_VLAN_ADDR=172.20.5.5/24")" 'overlaps the second management subnet 172.20.0.0')"
+check "management VLAN: and not while it is off" yes \
+	"$(err "$(post "$V2&LAN_ENABLE_IP2=0&MGMT_VLAN=100&MGMT_VLAN_ADDR=172.20.5.5/24")" '"name":"MGMT_VLAN_ADDR","ok":true')"
+check "management VLAN: a second address network.sh would not use keeps nothing out" yes \
+	"$(err "$(post 'LAN_IP_ADDR=192.168.1.1&LAN_SUBNET=255.255.255.0&LAN_ENABLE_IP2=1&LAN_IP_ADDR2=172.20.0.0&LAN_SUBNET2=255.255.0.0&MGMT_VLAN=100&MGMT_VLAN_ADDR=172.20.5.5/24')" '"name":"MGMT_VLAN_ADDR","ok":true')"
+touch /etc/config/lan-ip
+check "management VLAN: with the lan-ip override the subnets are not judged" yes \
+	"$(err "$(post "$VL&MGMT_VLAN=100&MGMT_VLAN_ADDR=192.168.1.5/24")" '"name":"MGMT_VLAN_ADDR","ok":true')"
+rm -f /etc/config/lan-ip
+# A stored VLAN is judged when its address is rewritten alone, and an empty
+# address is refused while it stays on.
+store_set MGMT_VLAN 100
+check "management VLAN: a stored VID judges an address written alone" yes \
+	"$(err "$(post "$VL&MGMT_VLAN_ADDR=192.168.1.5/24")" 'overlaps the management subnet')"
+check "management VLAN: clearing the address of a stored VLAN is refused" yes \
+	"$(err "$(post 'MGMT_VLAN_ADDR=')" 'needs its address')"
+check "management VLAN: clearing both is accepted" yes \
+	"$(err "$(post 'MGMT_VLAN=&MGMT_VLAN_ADDR=')" '"name":"MGMT_VLAN_ADDR","ok":true')"
+store_set MGMT_VLAN ''
+check "management VLAN: /api/firmware says whether the image has the switch parameter" yes \
+	"$(err "$(curl -s -u "$AUTH" "http://127.0.0.1:$PORT/api/firmware")" "\"mgmt_vlan\":$([ -e /sys/module/odi_switch/parameters/mgmt_vlan ] && echo true || echo false)")"
 check "slot 128 says why" yes \
 	"$(err "$(curl -s -u "$AUTH" -X POST --data 'OMCI_VEIP_SLOT_ID=128' "http://127.0.0.1:$PORT/api/config")" 'omcid ignores it')"
 check "a NUL byte in a value is refused, not read as the text before it" yes \

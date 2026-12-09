@@ -96,6 +96,8 @@
 #define HOSTLINK_STATE    "/var/run/host-autoneg"
 #define HOSTLINK_SAFEMODE "/etc/config/safe-mode"
 #define HOSTLINK_LINK     "/sys/module/odi_switch/parameters/host_link"
+/* Exists only on an image whose switch driver has the management VLAN rules. */
+#define MGMT_VLAN_PARAM   "/sys/module/odi_switch/parameters/mgmt_vlan"
 /*
  * The host-port SerDes mode (odi-oss HOST_SERDES, host-serdes.sh): the same
  * kind of trial, so the same verbs and the same reading, from its own state

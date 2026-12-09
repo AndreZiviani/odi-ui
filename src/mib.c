@@ -155,6 +155,71 @@ int dns_list_parse(const char *v, unsigned long *out)
 }
 
 /*
+ * MGMT_VLAN, the VID of the management VLAN (odi-oss network.sh, vlan_parse):
+ * a whole number 2 to 4094 with no leading zero, or 0 for off. Empty is allowed
+ * here and means off too (the key is removed); the caller decides whether the
+ * key may be cleared. Returns the VID (0 for off), or -1.
+ */
+long mgmt_vid_parse(const char *v)
+{
+	unsigned long n = 0, i;
+
+	if (!v[0] || (v[0] == '0' && !v[1]))
+		return 0;
+	if (v[0] < '1' || v[0] > '9')
+		return -1;
+	for (i = 0; v[i]; i++) {
+		if (v[i] < '0' || v[i] > '9' || i >= 4)
+			return -1;
+		n = n * 10 + (unsigned long)(v[i] - '0');
+	}
+	return n >= 2 && n <= 4094 ? (long)n : -1;
+}
+
+/*
+ * MGMT_VLAN_ADDR, the stick address on the management VLAN, a.b.c.d/len: the
+ * quad rules, first octet 1 to 223 and not 127, the length 8 to 30 with no
+ * leading zero, and a host address of its network (neither the network nor the
+ * broadcast address), as network.sh valid_host judges it. Empty is allowed
+ * (returns 0 with nothing set); returns 1 with the address and the length in
+ * *addr and *len, or -1.
+ */
+int mgmt_cidr_parse(const char *v, unsigned long *addr, unsigned long *len)
+{
+	unsigned long i = 0, o1, l = 0, mask, a;
+
+	if (!v[0])
+		return 0;
+	while (v[i] && v[i] != '/')
+		i++;
+	if (!v[i] || i >= 16)
+		return -1;
+	if (!ipv4_literal(v, i, &a))
+		return -1;
+	o1 = a >> 24;
+	if (o1 < 1 || o1 > 223 || o1 == 127)
+		return -1;
+	i++;
+	if (v[i] < '1' || v[i] > '9')
+		return -1;
+	for (; v[i]; i++) {
+		if (v[i] < '0' || v[i] > '9' || l > 99)
+			return -1;
+		l = l * 10 + (unsigned long)(v[i] - '0');
+	}
+	if (l < 8 || l > 30)
+		return -1;
+	mask = (0xffffffffUL << (32 - l)) & 0xffffffffUL;
+	if (!(a & ~mask & 0xffffffffUL) || (a | mask) == 0xffffffffUL)
+		return -1;
+	if (addr)
+		*addr = a;
+	if (len)
+		*len = l;
+	return 1;
+}
+
+/*
  * LAN_ROUTES, the static routes of the management interface (odi-oss
  * mgmt-addr.sh and network.sh): up to LAN_ROUTES_MAX entries separated by a
  * comma (one space may follow it), each "DEST via GW". DEST is the word
@@ -459,6 +524,10 @@ int type_ok(const char *type, const char *v)
 		return lan_routes_parse(v, 0, 0, 0) >= 0;
 	if (seq(type, "ipv4list3"))
 		return dns_list_parse(v, 0) >= 0;
+	if (seq(type, "vlanid"))
+		return mgmt_vid_parse(v) >= 0;
+	if (seq(type, "cidr4host"))
+		return mgmt_cidr_parse(v, 0, 0) >= 0;
 	if (seq(type, "fixedme")) {
 		/* OMCI_FIXED_ME: up to 16 entries separated by commas or
 		 * spaces, each CLASS:HEX (any instance of the class) or

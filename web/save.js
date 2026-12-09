@@ -6,7 +6,7 @@
  * table that is one or more of three actions, and the page runs or offers
  * each one according to its class:
  *
- *   LIVE                  network, sfp, pause, mcast, dns, and omci for the VLAN keys: applied straight
+ *   LIVE                  network, sfp, pause, mcast, mgmt-vlan, dns, and omci for the VLAN keys: applied straight
  *                         after the save (omcid rebuilds in place on SIGHUP)
  *   SERVICE RESTART       syslog, ntp, igmp: the daemon restarts straight after the save
  *   INTERRUPTS INTERNET   omci: offered as "Apply now", behind a confirmation
@@ -22,7 +22,7 @@ import {
   S, EDITS, CLASS_LABEL, CLASS_RANK, costBadge, imageAware, settingOf,
   IDENTITY_SWITCH, identitySwitchOn, vlanRisk,
 } from './state.js';
-import { invalidEdits } from './validate.js';
+import { invalidEdits, onMgmtVlan, VLAN_KEYS } from './validate.js';
 import { renderAll, markPending } from './config.js';
 import { isNetKey, netaddrActive, startTrial, originOf, followAddresses } from './netaddr.js';
 import { followReboot } from './firmware.js';
@@ -152,6 +152,18 @@ async function writeEdits(out) {
   if (imageAware()) {
     const risk = vlanRisk(S.VALUES, { ...S.VALUES, ...Object.fromEntries(pairs) });
     if (risk && !(await confirmClass('live', risk + ' Continue?', 'Save'))) {
+      out.append(el('div', 'warn', 'Not saved.'));
+      return;
+    }
+  }
+
+  /* Changing the management VLAN from a page opened over that VLAN cuts this
+     very connection a second after the answer. Said before the save, not after. */
+  if (pairs.some(([k]) => VLAN_KEYS.includes(k)) && onMgmtVlan(location.hostname)) {
+    const ok = await confirmClass('live', 'This page is open over the management VLAN, and this change moves or '
+      + 'turns off that VLAN: the connection is lost a moment after saving. Reconnect through the untagged '
+      + 'management address (or the new VLAN address). Continue?', 'Save');
+    if (!ok) {
       out.append(el('div', 'warn', 'Not saved.'));
       return;
     }
@@ -287,6 +299,9 @@ async function followUp(res, written, out) {
     if (needs.includes(what) && !restarted.includes(daemon)) await applyService(out, what, daemon);
   }
   if (needs.includes('sfp')) await applySfp(out);
+  if (needs.includes('mgmt-vlan')) {
+    await applyLive(out, 'mgmt-vlan', 'Applied. The management VLAN is set in a moment; the untagged address is not touched.');
+  }
   if (needs.includes('pause')) await applyLive(out, 'pause', 'PAUSE toward the router is applied now.');
   if (needs.includes('mcast')) await applyLive(out, 'mcast', 'Applied. The multicast filter of the fibre side is set now.');
   /* A key omcid reports only while the identity switch is on changes

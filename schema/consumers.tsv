@@ -214,3 +214,5 @@ ODI_DEVICE_NAME	unknown
 HOST_PAUSE	unknown	
 GPON_MCAST_DROP	unknown	
 DNS_SERVERS	unknown	
+MGMT_VLAN	unknown	
+MGMT_VLAN_ADDR	unknown	
