@@ -26,6 +26,48 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - System, Access: the fields to add an SSH key or a host name, the restore
   file field and the key and name lists stop at the width of a settings field
   instead of running to the edge of a wide window.
+
+- Config > Services: the odi-oss key `DNS_SERVERS` (one to three IPv4
+  addresses separated by spaces; empty, the default, leaves the stick without
+  a resolver) is in the schema, so a host name in *NTP server* or *Remote
+  syslog server* can resolve once the firmware reads it. Saving it runs a new
+  apply action, `dns` (`apply.sh dns`) before the services restart:
+  `POST /api/config` reports it in `needs` and `POST /api/apply` accepts
+  `what=dns`. The daemon and the page now also refuse a server the stick
+  cannot reach, for `DNS_SERVERS`, `NTP_SERVER` and `SYSLOG_SERVER`: an IPv4
+  address must be on a management subnet (the second one only while it is
+  on) or covered by a static route (`default` covers all), and not the
+  stick's own address or the network or broadcast address of its subnet
+  ("No route to 10.0.0.5: use an address on the stick subnet, or add a static
+  route to it"); a host name is accepted only while `DNS_SERVERS` is not
+  empty. The check is judged from the same save, so a name saved together
+  with `DNS_SERVERS` or a route works. A later change of routes, addresses or
+  DNS servers that leaves a stored server unreachable is not refused, as it
+  could lock you out of fixing the addresses: the field shows "The saved
+  value cannot be used now" and why. A `DNS_SERVERS` entry that starts with
+  0, 127 or 224 and up is refused ("127.0.0.1 cannot be a DNS server: use the
+  address of a server on your network"), as the firmware drops it without a
+  word, and so does an `NTP_SERVER` or `SYSLOG_SERVER` address in those ranges
+  ("127.0.0.1 cannot be a time server" / "a log server"). A server is judged
+  against a `LAN_ROUTES` that the daemon itself would accept: a list refused in
+  the same request, or one whose gateway is off the subnets, covers nothing.
+  While `/etc/config/lan-ip` exists (a hand-made management address) the
+  management subnets cannot be judged, so no server, route gateway or
+  destination is refused on subnet grounds. With the address trial the daemon
+  judges a server against the stored addresses and routes, not the ones being
+  edited in the same Save, and the page does the same: when an edited route or
+  address is what would make the server reachable, it says to save (try, then
+  keep) the route or address first, then the server. A restore writes the
+  management addresses and routes first, then `DNS_SERVERS`, then the other
+  two servers, in one batch. After saving `DNS_SERVERS` the page no longer
+  restarts ntpd or syslogd a second time: `apply.sh dns` says which of them it
+  restarted (only for a host name), and the page runs the ntp or syslog action
+  only for the others.
+  The field help prefers a server on the stick's own subnet and says a
+  default route is not recommended. `META_CAP` (the buffer `meta.tsv` is read
+  into) grows from 32768 to 36864 bytes, out of the same `filebuf`, so it
+  costs no RAM. Refs AndreZiviani/odi-oss#582.
+
 - Device name: after a rename, an outage showed "No answer" with the name
   the page had at its first outage, and the recovery left that old name in
   the tab until a reload. The tab title now has one source, so it always

@@ -46,7 +46,27 @@ longer value as absent). The plain types are bounded too: `int` is at most ten
 digits and 4294967295, `ipv4` has no leading zeros, `string` is printable ASCII
 of at most 255 characters (the longest stock value is 191), and none of them
 may hold a quote, `<` or `&`, which `flash set` refuses. `hostport` takes a
-name of 1-63 character labels, or a whole IPv4 address. A value that names
+name of 1-63 character labels, or a whole IPv4 address. `ipv4list3` (the
+odi-only `DNS_SERVERS`) is one to three IPv4 addresses separated by single
+spaces, none twice; empty clears it. Every IPv4 literal of `DNS_SERVERS`,
+`NTP_SERVER` and `SYSLOG_SERVER` must be reachable at the write: on a management
+subnet (the second while it is on), or covered by a `LAN_ROUTES` destination
+(`default` covers all), and never the address of the stick or the network or
+broadcast address of a subnet; a host name is accepted only while the
+effective `DNS_SERVERS` is not empty (`server_refusal()` in `src/routes.c`,
+`serverProblem()` in `web/validate.js`). A later change of routes, addresses
+or DNS servers that strands a stored server is never refused, as it could lock
+the user out of fixing the addresses: the Config page warns under the field. While
+`/etc/config/lan-ip` exists (`lanip_override`) the management subnets cannot be
+judged and nothing is refused on subnet grounds (`mgmt_judgeable()`,
+`mgmtSubnets()`); the 0.x, 127.x and 224-and-up range check still holds, for
+`NTP_SERVER` and `SYSLOG_SERVER` too. A `LAN_ROUTES` list the daemon would
+refuse covers nothing. With the address trial a Save never carries the
+management addresses or routes (they go to the trial and are stored on Keep),
+so the daemon judges a server against the stored ones and the page does too
+(`serverProblem()` reads them from `S.VALUES` while `netaddrActive()`).
+`DNS_SERVERS` is judged as it will be after the request, so a name saved beside
+a `DNS_SERVERS` value that is itself refused does not count on it. A value that names
 another key is judged with it: the VEIP slot is not 128, and the second
 management address differs from the first while it is on. A type the daemon
 does not know is refused. The types
@@ -110,7 +130,7 @@ ARIA tablists: arrow keys move between tabs, Home and End jump to the ends.
     The status rows show the host link as the image reports it and where it read it
     (the port link in Fiber 1G, the link sync in 2.5G, no signal in HiSGMII), from the
     script's `status`, which the page asks for after it is up because it forks;
-  - *Services* &mdash; `SYSLOG_SERVER`, `NTP_SERVER`;
+  - *Services* &mdash; `SYSLOG_SERVER`, `NTP_SERVER`, `DNS_SERVERS`;
   - *Stock keys* (was *All settings*) &mdash; on odi-oss, the stock keys this
     image does not act on, read-only, for inspecting what a backup carries. On a
     stock-based image this subtab is *All keys*: all 184, editable, with the
@@ -324,7 +344,7 @@ in odi-oss is the prose version and the source of truth.
 | class | meaning | action | keys |
 |---|---|---|---|
 | **LIVE** | takes effect at once | `apply.sh network`, run straight after the save; `apply.sh omci-live` for the four VLAN keys, also run straight after the save (omcid rereads the store on SIGHUP and rebuilds the connections in place, the ONU stays in O5; with an identity change saved and not applied it applies nothing, and the page offers *Apply now* for both); `none` where the daemon reads the key each time it uses it | `LAN_IP_ADDR`, `LAN_SUBNET`, `LAN_ENABLE_IP2`, `LAN_IP_ADDR2`, `LAN_SUBNET2`; the four `VLAN_*`; `OLT_SW_DOWNLOAD` |
-| **SERVICE RESTART** | a daemon restarts, internet stays up | `apply.sh syslog` / `apply.sh ntp`, run straight after the save (apply.sh kills the daemon, busybox init respawns it, bounded by `APPLY_TIMEOUT_MS`) | `SYSLOG_SERVER`, `NTP_SERVER` |
+| **SERVICE RESTART** | a daemon restarts, internet stays up | `apply.sh syslog` / `apply.sh ntp` / `apply.sh dns`, run straight after the save (apply.sh kills the daemon, busybox init respawns it, bounded by `APPLY_TIMEOUT_MS`) | `SYSLOG_SERVER`, `NTP_SERVER`, `DNS_SERVERS` |
 | **INTERRUPTS INTERNET** | applied without a reboot, the fibre service drops meanwhile | `apply.sh omci`, offered as *Apply now* behind a confirmation (omcid deactivates the ONU, clears its MIB and ranges it again, in the same process) | `GPON_SN`, `GPON_PLOAM_PASSWD`, the four `LOID*`, `OMCI_SW_VER1/2`, `GPON_ONU_MODEL`, `OMCC_VER`, `OMCI_VENDOR_PRODUCT_CODE`, `ONU_HW_VERSION`, `OMCI_UNKNOWN_ME_OK`, `OMCI_VEIP`, `OMCI_VEIP_SLOT_ID`, `OMCI_PRIVATE_ME` |
 | **REBOOT** | read only at boot | *Reboot now*, behind a confirmation that names the slot it comes back on | `ELAN_MAC_ADDR` |
 
@@ -966,9 +986,9 @@ are validated server-side against their type, not only in the browser, since a
 request need not come from the page.
 
 Clearing a key is rejected with a message saying why, except two groups. The
-odi-only keys of types `hostport`, `ascii14`, `fixedme` and `routes`
-(`SYSLOG_SERVER`, `NTP_SERVER`, `ONU_HW_VERSION`, `OMCI_FIXED_ME`,
-`LAN_ROUTES`), and `ODI_DEVICE_NAME` (a `str32`, listed by name beside the
+odi-only keys of types `hostport`, `ascii14`, `fixedme`, `routes` and
+`ipv4list3` (`SYSLOG_SERVER`, `NTP_SERVER`, `ONU_HW_VERSION`, `OMCI_FIXED_ME`,
+`LAN_ROUTES`, `DNS_SERVERS`), and `ODI_DEVICE_NAME` (a `str32`, listed by name beside the
 LOID keys in `empty_ok_key`), which odi-oss `flash` keeps in its own file and
 removes on an empty value; and the stock keys whose empty value is their default or off
 state: `RTK_DEVINFO_SPECVER`, `LOID`, `LOID_PASSWD`, `LOID_OLD`,

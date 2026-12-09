@@ -1392,6 +1392,15 @@ check "a 401 carries the headers too" yes "$(err "$hdrs" 'X-Frame-Options: DENY'
 
 echo "== validation"
 post() { curl -s -u "$AUTH" -X POST --data "$1" "http://127.0.0.1:$PORT/api/config"; }
+# The flash stand-in keeps nothing a write sends, so a check that depends on a
+# value being stored says so: /etc/config/getfake is what flash get answers
+# first. store_set K V stores one, and an empty V forgets it.
+store_set() {
+	touch /etc/config/getfake
+	grep -v "^$1=" /etc/config/getfake > /etc/config/getfake.new || true
+	[ -z "$2" ] || echo "$1=$2" >> /etc/config/getfake.new
+	mv /etc/config/getfake.new /etc/config/getfake
+}
 
 check "a refused SerDes key is refused" yes \
 	"$(err "$(post 'LAN_SDS_MODE=4')" 'refused')"
@@ -1438,7 +1447,14 @@ check "a key only the stock firmware reads is reported as such" yes \
 check "a batch reports every action it needs" yes \
 	"$(err "$(post 'LAN_IP_ADDR2=192.168.100.1&VLAN_MANU_TAG_PRI=0')" '"needs":["network","omci"]')"
 check "SYSLOG_SERVER needs the syslog action" yes \
-	"$(err "$(post 'SYSLOG_SERVER=10.0.0.5:514')" '"needs":["syslog"]')"
+	"$(err "$(post 'SYSLOG_SERVER=192.168.1.5:514')" '"needs":["syslog"]')"
+# A host name is judged against the DNS_SERVERS in force, which is empty here.
+store_set DNS_SERVERS ''
+check "a host name is refused while DNS_SERVERS is empty" yes \
+	"$(err "$(post 'NTP_SERVER=pool.ntp.org')" 'A host name needs a DNS server')"
+check "DNS_SERVERS needs the dns action" yes \
+	"$(err "$(post 'DNS_SERVERS=192.168.1.2')" '"needs":["dns"]')"
+store_set DNS_SERVERS 192.168.1.2
 check "NTP_SERVER needs the ntp action" yes \
 	"$(err "$(post 'NTP_SERVER=pool.ntp.org')" '"needs":["ntp"]')"
 check "IGMP_SNOOPING needs the igmp action" yes \
@@ -1481,6 +1497,78 @@ check "an empty SYSLOG_SERVER clears it (hostport keys only)" yes \
 	"$(err "$(post 'SYSLOG_SERVER=')" '"ok":true')"
 check "an empty NTP_SERVER clears it" yes \
 	"$(err "$(post 'NTP_SERVER=')" '"ok":true')"
+# DNS_SERVERS, and a route to every server (src/routes.c, server_refusal).
+store_set DNS_SERVERS ''
+store_set LAN_ROUTES ''
+check "a server off the stick subnet with no route is refused, and the text says what to do" yes \
+	"$(err "$(post 'DNS_SERVERS=8.8.8.8')" 'No route to 8.8.8.8: use an address on the stick subnet, or add a static route to it')"
+check "the same for NTP_SERVER, the host part of host:port" yes \
+	"$(err "$(post 'NTP_SERVER=192.0.2.1:123')" 'No route to 192.0.2.1:')"
+check "and for SYSLOG_SERVER" yes \
+	"$(err "$(post 'SYSLOG_SERVER=10.0.0.5:514')" 'No route to 10.0.0.5:')"
+check "every entry of DNS_SERVERS is judged" yes \
+	"$(err "$(post 'DNS_SERVERS=192.168.1.2%208.8.4.4')" 'No route to 8.8.4.4')"
+check "the stick itself is not a server" yes \
+	"$(err "$(post 'DNS_SERVERS=192.168.1.1')" 'Not the stick itself')"
+check "nor the broadcast address of its subnet" yes \
+	"$(err "$(post 'SYSLOG_SERVER=192.168.1.255')" 'network or broadcast')"
+check "a list of four is not a DNS_SERVERS" yes \
+	"$(err "$(post 'DNS_SERVERS=192.168.1.2%20192.168.1.3%20192.168.1.4%20192.168.1.5')" 'not valid for its type')"
+check "a name saved with a DNS_SERVERS of the same request is accepted" yes \
+	"$(err "$(post 'DNS_SERVERS=192.168.1.2&NTP_SERVER=pool.ntp.org')" '"name":"NTP_SERVER","ok":true')"
+check "a name saved beside a DNS_SERVERS that is refused is refused too" yes \
+	"$(err "$(post 'DNS_SERVERS=8.8.8.8&NTP_SERVER=pool.ntp.org')" 'A host name needs a DNS server')"
+store_set DNS_SERVERS 192.168.1.2
+check "a name saved beside a DNS_SERVERS that is refused rests on the stored one" yes \
+	"$(err "$(post 'DNS_SERVERS=8.8.8.8&NTP_SERVER=pool.ntp.org')" '"name":"NTP_SERVER","ok":true')"
+check "a name saved while the same request clears DNS_SERVERS is refused" yes \
+	"$(err "$(post 'DNS_SERVERS=&NTP_SERVER=pool.ntp.org')" 'A host name needs a DNS server')"
+store_set DNS_SERVERS ''
+check "a route of the same request covers the server" yes \
+	"$(err "$(post 'LAN_ROUTES=10.0.0.0/8%20via%20192.168.1.3&DNS_SERVERS=10.1.2.3')" '"name":"DNS_SERVERS","ok":true')"
+store_set LAN_ROUTES '10.0.0.0/8 via 192.168.1.3'
+check "a stored route covers a server saved later" yes \
+	"$(err "$(post 'NTP_SERVER=10.2.2.2')" '"name":"NTP_SERVER","ok":true')"
+check "a route that no longer covers a stored server is not refused" yes \
+	"$(err "$(post 'LAN_ROUTES=')" '"name":"LAN_ROUTES","ok":true')"
+store_set LAN_ROUTES ''
+check "and the server it stranded is refused when it is saved again" yes \
+	"$(err "$(post 'NTP_SERVER=10.2.2.2')" 'No route to 10.2.2.2')"
+check "a default route covers every server" yes \
+	"$(err "$(post 'LAN_ROUTES=default%20via%20192.168.1.254&SYSLOG_SERVER=203.0.113.7:514')" '"name":"SYSLOG_SERVER","ok":true')"
+# The unusable ranges are refused for NTP_SERVER and SYSLOG_SERVER too, even
+# with a default route that would cover them.
+check "NTP_SERVER: loopback is refused beside a default route" yes \
+	"$(err "$(post 'LAN_ROUTES=default%20via%20192.168.1.254&NTP_SERVER=127.0.0.1')" '127.0.0.1 cannot be a time server')"
+check "NTP_SERVER: 0.x is refused" yes \
+	"$(err "$(post 'LAN_ROUTES=default%20via%20192.168.1.254&NTP_SERVER=0.1.2.3:123')" '0.1.2.3 cannot be a time server')"
+check "SYSLOG_SERVER: multicast is refused" yes \
+	"$(err "$(post 'LAN_ROUTES=default%20via%20192.168.1.254&SYSLOG_SERVER=224.0.0.1:514')" '224.0.0.1 cannot be a log server')"
+# A LAN_ROUTES value refused in the same request covers nothing.
+check "a refused route in the same request does not cover the server" yes \
+	"$(err "$(post 'LAN_ROUTES=10.0.0.0/8%20via%20172.16.0.1&DNS_SERVERS=10.1.2.3')" 'No route to 10.1.2.3')"
+store_set LAN_ROUTES '10.0.0.0/8 via 172.16.0.1'
+check "a stored list that is refused now covers nothing either" yes \
+	"$(err "$(post 'NTP_SERVER=10.2.2.2')" 'No route to 10.2.2.2')"
+store_set LAN_ROUTES ''
+# While /etc/config/lan-ip exists the management subnets cannot be judged:
+# nothing is refused on subnet grounds.
+touch /etc/config/lan-ip
+check "lan-ip override: a server off the subnet is not refused" yes \
+	"$(err "$(post 'DNS_SERVERS=8.8.8.8')" '"name":"DNS_SERVERS","ok":true')"
+check "lan-ip override: a gateway off the subnet is not refused" yes \
+	"$(err "$(post 'LAN_ROUTES=10.0.0.0/8%20via%20172.16.0.1')" '"name":"LAN_ROUTES","ok":true')"
+check "lan-ip override: the range check still holds" yes \
+	"$(err "$(post 'DNS_SERVERS=127.0.0.1')" '127.0.0.1 cannot be a DNS server')"
+rm -f /etc/config/lan-ip
+check "without the override file the same server is refused again" yes \
+	"$(err "$(post 'DNS_SERVERS=8.8.8.8')" 'No route to 8.8.8.8')"
+store_set DNS_SERVERS 192.168.1.2
+store_set NTP_SERVER pool.ntp.org
+check "a name stored: clearing DNS_SERVERS is not refused" yes \
+	"$(err "$(post 'DNS_SERVERS=')" '"name":"DNS_SERVERS","ok":true')"
+store_set DNS_SERVERS ''
+store_set NTP_SERVER ''
 check "an empty stock key is still refused" yes \
 	"$(err "$(post 'LAN_IP_ADDR=')" 'cannot be cleared')"
 for bad in 'a b' 'a"b' "a'b" 'host:0' 'host:70000' 'host:' ':514' '-host' 'host.'; do
@@ -2323,7 +2411,7 @@ cat > /etc/scripts/apply.sh <<'APPLY'
 #!/bin/sh
 # An apply.sh older than omci-live stops at its usage line, doing nothing.
 if [ "$1" = omci-live ] && [ -f /tmp/apply-old ]; then
-	echo "usage: $0 network|omci [--confirm|--revert] [seconds]|syslog|ntp|igmp|sfp|pause|mcast" >&2
+	echo "usage: $0 network|omci [--confirm|--revert] [seconds]|syslog|ntp|dns|igmp|sfp|pause|mcast" >&2
 	exit 1
 fi
 echo "apply.sh: $*"
@@ -2345,6 +2433,8 @@ check "apply igmp runs apply.sh igmp" yes \
 	"$(err "$(curl -s -u "$AUTH" -X POST -d 'what=igmp' "http://127.0.0.1:$PORT/api/apply")" 'apply.sh: igmp')"
 check "apply sfp runs apply.sh sfp" yes \
 	"$(err "$(curl -s -u "$AUTH" -X POST -d 'what=sfp' "http://127.0.0.1:$PORT/api/apply")" 'apply.sh: sfp')"
+check "apply dns runs apply.sh dns" yes \
+	"$(err "$(curl -s -u "$AUTH" -X POST -d 'what=dns' "http://127.0.0.1:$PORT/api/apply")" 'apply.sh: dns')"
 check "apply pause runs apply.sh pause" yes \
 	"$(err "$(curl -s -u "$AUTH" -X POST -d 'what=pause' "http://127.0.0.1:$PORT/api/apply")" 'apply.sh: pause')"
 check "apply mcast runs apply.sh mcast" yes \
@@ -3588,6 +3678,7 @@ echo "== validation vectors"
 # page. A row is posted to the route that owns the input, and what comes back
 # must be the table's word: ok accepted, bad refused.
 VEC=scripts/fixtures/validation-vectors.tsv
+store_set DNS_SERVERS ''
 # The gateway of a LAN_ROUTES row is judged against the stored management
 # addresses, which the checks above left changed: put the stock ones back.
 curl -s -u "$AUTH" -X POST --data 'LAN_IP_ADDR=192.168.1.1&LAN_SUBNET=255.255.255.0&LAN_ENABLE_IP2=0' \
@@ -3627,6 +3718,8 @@ while IFS=$'\037' read -r kind name value expect why; do
 		c=$(curl -s -o /dev/null -w '%{http_code}' -u "$AUTH" "http://127.0.0.1:$PORT/api/omci?cmd=me&me=84&entity=$value")
 		[ "$c" = 200 ] && got=ok ;;
 	esac
+	# What the daemon accepted is stored, and a host name is judged against it.
+	[ "$kind $name $got" = "key DNS_SERVERS ok" ] && store_set DNS_SERVERS "${value//%20/ }"
 	if [ "$got" != "$expect" ]; then
 		vec_bad=$((vec_bad + 1))
 		check "vector $kind $name ${value:0:40} ($why)" "$expect" "$got"
@@ -3634,6 +3727,7 @@ while IFS=$'\037' read -r kind name value expect why; do
 done < <(tr '\t' '\037' < "$VEC")
 mv /etc/config/confd.auth.vec /etc/config/confd.auth
 rm -f /etc/config/dropbear.d/authorized_keys /etc/config/confd.hosts
+store_set DNS_SERVERS ''
 check "$vec_n validation vectors agree with the daemon" 0 "$vec_bad"
 check "the credential survived the password vectors" 200 \
 	"$(code -u "$AUTH" "http://127.0.0.1:$PORT/api/schema")"

@@ -213,3 +213,4 @@ VLAN_EAPOL_UNTAGGED	unknown
 ODI_DEVICE_NAME	unknown	
 HOST_PAUSE	unknown	
 GPON_MCAST_DROP	unknown	
+DNS_SERVERS	unknown	
