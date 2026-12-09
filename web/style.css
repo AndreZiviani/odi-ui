@@ -502,6 +502,9 @@ button.apply .cost { padding: 1px 6px; }
 /* A phone is narrower than the sentence; let it wrap rather than push the page sideways. */
 .ntpinfo { overflow-wrap: anywhere; }
 .setting.wide { grid-template-columns: minmax(0, 1fr); }
+/* A settings block of one row (Device name on System > Access) has no table of rows to
+   line the inputs up against, so label, field and badge stay together: the field goes under the label. */
+.settings.solo .setting { grid-template-columns: minmax(0, 1fr); }
 details.expert { margin: 24px 0 0; padding-top: 12px; border-top: 1px solid var(--line); }
 details.expert[open] > summary { margin-bottom: 8px; }
 .fme { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; max-width: 100%; }
@@ -538,6 +541,7 @@ With no room left (a phone) they wrap under the table. */
 h3.sec { margin: 24px 0 0; padding-bottom: 6px; color: var(--ink-2); font-size: 13px; font-weight: 600; border-bottom: 1px solid var(--line); }
 
 .switchrow {
+  max-width: 760px;
   display: flex; gap: 16px 32px; align-items: center; flex-wrap: wrap;
   padding: 14px 16px; margin-bottom: 8px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface);
 }
@@ -786,6 +790,9 @@ table.diff .tag { margin-left: 8px; font-family: var(--sans); }
 .me-scroll td { white-space: nowrap; }
 .me-note { font-size: 13.5px; color: var(--ink-2); }
 .me-note.bad { color: var(--red-ink); }
+/* Running text stops at a readable line, as .help and .lede do; a card holding only a notice stops with it. */
+p.hint, .me-card > p, #topo-facts > * { max-width: 72ch; }
+#phone-off { max-width: 760px; }
 .me-lead { font-size: 15px; }
 .me-kv { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 3px 14px; margin: 0 0 10px; font-size: 14px; }
 .me-kv dt { color: var(--ink-3); }

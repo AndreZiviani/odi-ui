@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- Layout on wide windows: the Device name field on System, Access sits under its
+  label instead of far to the right of it, and the boxes with a button beside
+  them (Looking for new releases, Reporting the image defaults) stop at a
+  readable width so the button stays next to its text. Notes and the Phone
+  notice stop at a readable line length. Config tables and phones look as before.
+
 - Host names: System, Access has a new "Host names" section to list the names
   the page answers to, so a stick that has a name in your own DNS opens at
   `http://stick.example.net` without editing a file over ssh. Open the page by
