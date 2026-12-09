@@ -8,7 +8,8 @@ route behaves the way it does.
 Every request, before the credential is looked at, must carry a `Host` that is an
 IP literal, a single label or a private suffix (`.local`, `.lan`, `.home.arpa`,
 `.localdomain`, `.internal`, `.localhost`, `.home`), or a name listed in
-`/etc/config/confd.hosts`; anything else is `403` (DNS rebinding). A request a
+`/etc/config/confd.hosts` (read on every request; edited with `/api/hosts`
+below); anything else is `403` (DNS rebinding). A request a
 browser marks `Sec-Fetch-Site: cross-site` or `same-site` is `403` unless it is a
 top-level navigation. (Browsers send `Sec-Fetch-*` only to HTTPS and
 `localhost`, so over plain HTTP to the stick this rule rarely applies.)
@@ -612,3 +613,30 @@ one does not, since a key is root over ssh: set a password with `POST
 /api/password` first (on a safe-mode boot that opened the default, after the
 reboot). Send `line` with a delete: without it the number alone decides, and a
 list that is out of date removes whatever key holds that line now.
+
+    GET  /api/hosts                       {"path":..., "max":16, "hosts":[{"i":0,"name":"stick.example.net"}]}
+    POST /api/hosts      name=<host>      append; lower-cased and stored so. A plain RFC 1123
+                                          host name only: letters, digits, hyphens and dots,
+                                          a dot in it, parts of 1-63 characters, at most 120
+                                          in all, a last part that is not all digits. No
+                                          wildcard, IP literal, port, trailing dot, or name
+                                          ending in a private suffix (already answered);
+                                          a name already in the file is refused; at most 16
+                                          names and 1000 bytes in all. 400 with
+                                          `{"ok":false,"error":...}` for each refusal;
+                                          403 while the built-in default is in force
+                                          (`defaultauth`), 503 while the credential file
+                                          cannot be read
+    POST /api/hosts      delete=<i>       rewrite the file without entry i
+                         [&name=<text>]   only while entry i still reads <text>, as the
+                                          list gave it; 409 when it does not
+
+`confd.hosts` is the list of extra names the `Host` check above accepts, one per
+line. A change is live on the next request: the file is read each time, so
+nothing restarts. A missing file is an empty list. A `#` line is kept and counted,
+so `i` is the entry number in the file (blank lines are skipped). A file that
+cannot be read, or that does not fit the 1 KB the check reads, answers 500 to all
+three and nothing is written: edit it over ssh. Adding is refused for the
+built-in credential as for an SSH key (a name widens who can address the stick);
+listing and removing work. Removing the name the browser is using ends that
+address, not the session: the stick is still reachable by its IP address.

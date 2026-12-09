@@ -221,7 +221,7 @@ for fname, bufs in READS_INTO.items():
 # scripts/fixtures/validation-vectors.tsv is what the page (web-check.mjs) and
 # the daemon (smoke.sh) are both held to. A row naming a key the schema does not
 # have, or a kind neither runner knows, would pass silently in one of them.
-VEC_KINDS = {"key", "password", "sshkey", "ping", "me", "entity"}
+VEC_KINDS = {"key", "password", "sshkey", "hostname", "ping", "me", "entity"}
 vec_path = os.path.join(HERE, "scripts", "fixtures", "validation-vectors.tsv")
 vec_rows = 0
 per_kind = {}

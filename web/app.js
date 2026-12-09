@@ -22,6 +22,7 @@ import { renderTopology } from './topology.js';
 import { renderPhone, wirePhone, hideSecrets } from './phone.js';
 import { wireRestore, saveBackup } from './restore.js';
 import { renderL2 } from './l2.js';
+import { renderHosts, wireHosts, lockHosts } from './hosts.js';
 import { renderTools } from './tools.js';
 import { renderHostlink, renderBanner, wireHostlink, safeModeDefaultLogin, passwordSavedText, hostlinkNow } from './hostlink.js';
 import { renderNetaddr, wireNetaddr } from './netaddr.js';
@@ -54,7 +55,7 @@ const ON_SHOW = {
   'omci/phone': () => renderPhone(),
   'system/firmware': () => { renderFirmware(); renderUpdateSwitch(); },
   'config/identity': () => renderIdentitySnapshot(),
-  'system/access': () => renderSshKeys(),
+  'system/access': () => { renderSshKeys(); renderHosts(); },
   'system/logs': () => renderTools(),
 };
 
@@ -110,7 +111,7 @@ function showAuth() {
   document.body.classList.toggle('pwgate', gate);
   $('#pw-gate').hidden = !gate;
   /* What confd refuses while the default is in force (refuse_unless_set in
-     http.c): adding an SSH key and the backup, and so the reset, which
+     http.c): adding an SSH key or a host name and the backup, and so the reset, which
      downloads a backup first. Only seen past the gate, so on a safe-mode
      boot after a save, where the default stays until the reboot. */
   const on = !!(S.FW && S.FW.defaultauth);
@@ -119,6 +120,7 @@ function showAuth() {
   $('#pw-cur-row').hidden = on;
   $('#sshkey-locked').hidden = !on;
   $('#sshkey-add').disabled = on;
+  lockHosts(on);
   renderLoginPonSwitch();
   $('#backup-locked').hidden = !on;
   $('#backup-go').disabled = on;
@@ -175,6 +177,7 @@ $('#identity-restore-confirm').onchange = () => { $('#identity-restore-go').disa
 $('#identity-restore-go').onclick = restoreIdentitySnapshot;
 $('#login-pon-toggle').onclick = toggleLoginPonSwitch;
 $('#sshkey-add').onclick = addSshKey;
+wireHosts();
 $('#reset-go').onclick = resetConfig;
 wireRestore();
 wirePhone();

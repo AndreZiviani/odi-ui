@@ -100,6 +100,9 @@ const char *safemode_login_name(void);
  * credential was set. For the routes that want the owner: keys, backup,
  * VoIP secrets. */
 int refuse_unless_set(int fd, int json);
+/* Whether a lower-case name may be added to confd.hosts: NULL, or one line
+ * saying why not (http.c). */
+const char *host_name_refusal(const char *name);
 /* Whether a password was saved on this safe-mode boot: it opens the page
  * again, while the default stays in force until the reboot. */
 int auth_saved(void);

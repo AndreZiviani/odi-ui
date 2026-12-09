@@ -518,7 +518,7 @@
       <section class="block" id="name-block">
         <h2>Device name</h2>
         <p class="help">What the page header and the browser tab call this stick. It saves with the rest of Config.</p>
-        <div class="settings" id="set-system"></div>
+        <div class="settings solo" id="set-system"></div>
       </section>
 
       <section class="block" id="pw-block">
@@ -624,6 +624,32 @@
              every login, so nothing restarts.</p>
         </details>
         <div id="sshkey-out"></div>
+      </section>
+
+      <section class="block" id="host-names">
+        <h2>Host names</h2>
+        <p class="help">This page answers to the stick IP address, to names without a dot and to names ending in
+           <code>.lan</code>, <code>.local</code>, <code>.home.arpa</code> and similar. Any other name is refused,
+           so that a web page cannot reach the stick through a name it owns. If your own DNS gives the stick a
+           name, list it here.</p>
+        <div id="hosts"></div>
+        <div class="formrow">
+          <label class="grow">Add a name <input id="host-new" autocomplete="off" spellcheck="false" autocapitalize="off"
+                 placeholder="stick.example.net"></label>
+          <button id="host-add" type="button" disabled>Add name</button>
+        </div>
+        <p id="host-locked" class="callout warn" hidden>A name widens who can address the stick, so this page adds
+           none while it answers to the built-in <code>admin</code> / <code>admin</code>. Set a password
+           under System, Access first.</p>
+        <div id="host-out"></div>
+        <details class="more">
+          <summary>How names are stored</summary>
+          <p>One name each, in lower case, in <code>/etc/config/confd.hosts</code>, so they survive a firmware
+             reflash. The list is read on every request, so a change is live at once and nothing restarts. Only
+             plain host names are taken: no wildcard, no port, no IP address (an IP address always works, so
+             the stick stays reachable by it). At most 16 names. The file is not part of the configuration
+             backup: list the names again after a factory reset.</p>
+        </details>
       </section>
     </div>
 

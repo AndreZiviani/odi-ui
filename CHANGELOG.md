@@ -6,6 +6,27 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- Layout on wide windows: the Device name field on System, Access sits under its
+  label instead of far to the right of it, and the boxes with a button beside
+  them (Looking for new releases, Reporting the image defaults) stop at a
+  readable width so the button stays next to its text. Notes and the Phone
+  notice stop at a readable line length. Config tables and phones look as before.
+
+- Host names: System, Access has a new "Host names" section to list the names
+  the page answers to, so a stick that has a name in your own DNS opens at
+  `http://stick.example.net` without editing a file over ssh. Open the page by
+  its IP address, sign in, and add or remove the names there. Only plain host
+  names are taken (no wildcard, no IP address, no port; at most 16), which keeps
+  the protection against a web page reaching the stick through a name it owns.
+  A change is live at once, with no restart, and removing the name you are
+  browsing with warns first (the IP address still works). Adding waits until a
+  password of your own is set, as for an SSH key. The list lives in
+  `/etc/config/confd.hosts` and is not part of the configuration backup. New
+  route `/api/hosts`. Refs AndreZiviani/odi-oss#585.
+- System, Access: the fields to add an SSH key or a host name, the restore
+  file field and the key and name lists stop at the width of a settings field
+  instead of running to the edge of a wide window.
+
 - Config > Services: the odi-oss key `DNS_SERVERS` (one to three IPv4
   addresses separated by spaces; empty, the default, leaves the stick without
   a resolver) is in the schema, so a host name in *NTP server* or *Remote
