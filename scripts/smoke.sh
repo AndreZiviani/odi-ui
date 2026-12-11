@@ -1612,6 +1612,18 @@ for bad in '123456789012345' 'a"b' 'a&b' 'a<b'; do
 done
 check "a non-ASCII ONU_HW_VERSION is refused" yes \
 	"$(err "$(curl -s -u "$AUTH" -X POST --data-urlencode "ONU_HW_VERSION=caf$(printf '\303\251')" "http://127.0.0.1:$PORT/api/config")" 'not valid for its type')"
+check "ONU_VENDOR_ID is written and interrupts" yes \
+	"$(err "$(post 'ONU_VENDOR_ID=ODI0')" '"ok":true,"value":"ODI0"')"
+check "ONU_VENDOR_ID needs omci" yes \
+	"$(err "$(post 'ONU_VENDOR_ID=ODI0')" '"needs":["omci"],"stock":false,"interrupts":true')"
+check "an empty ONU_VENDOR_ID clears it" yes \
+	"$(err "$(post 'ONU_VENDOR_ID=')" '"ok":true')"
+for bad in 'ODI' 'ODI01' 'a"bc' 'a&bc' 'a<bc'; do
+	check "a bad ONU_VENDOR_ID is refused: $bad" yes \
+		"$(err "$(curl -s -u "$AUTH" -X POST --data-urlencode "ONU_VENDOR_ID=$bad" "http://127.0.0.1:$PORT/api/config")" 'not valid for its type')"
+done
+check "a non-ASCII ONU_VENDOR_ID is refused" yes \
+	"$(err "$(curl -s -u "$AUTH" -X POST --data-urlencode "ONU_VENDOR_ID=caf$(printf '\303\251')" "http://127.0.0.1:$PORT/api/config")" 'not valid for its type')"
 check "ODI_DEVICE_NAME is written" yes \
 	"$(err "$(post 'ODI_DEVICE_NAME=Garage%202IY3')" '"ok":true,"value":"Garage 2IY3"')"
 check "ODI_DEVICE_NAME needs nothing and does not interrupt" yes \

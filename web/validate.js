@@ -669,10 +669,10 @@ function textProblem(raw, max) {
 const EMPTY_OK_KEYS = ['LOID', 'LOID_PASSWD', 'LOID_OLD', 'LOID_PASSWD_OLD', 'GPON_PLOAM_PASSWD', 'ODI_DEVICE_NAME'];
 
 function valueProblem(row, raw, ctx = defaultCtx) {
-  /* hostport keys (SYSLOG_SERVER, NTP_SERVER), ascii14 (ONU_HW_VERSION) and
-     fixedme (OMCI_FIXED_ME) are odi-only and empty clears them; fwdop
+  /* hostport keys (SYSLOG_SERVER, NTP_SERVER), ascii14 (ONU_HW_VERSION),
+     ascii4 (ONU_VENDOR_ID) and fixedme (OMCI_FIXED_ME) are odi-only and empty clears them; fwdop
      (RTK_DEVINFO_SPECVER) is a stock key whose empty value is its off state. */
-  if (['hostport', 'ascii14', 'fixedme', 'fwdop', 'routes', 'ipv4list3', 'vlanid', 'cidr4host'].includes(row.type) && raw === '') {
+  if (['hostport', 'ascii14', 'ascii4', 'fixedme', 'fwdop', 'routes', 'ipv4list3', 'vlanid', 'cidr4host'].includes(row.type) && raw === '') {
     /* Empty clears the key; the VLAN keys still have a rule of their own (an empty address while the VLAN is on). */
     return VLAN_KEYS.includes(row.name) ? keyRuleProblem(row.name, raw, ctx) : null;
   }
@@ -715,6 +715,12 @@ function valueProblem(row, raw, ctx = defaultCtx) {
     return 'at most 14 printable ASCII characters';
   }
   if (row.type === 'ascii14' && /["<&]/.test(raw)) {
+    return 'a quote, < or & cannot be stored';
+  }
+  if (row.type === 'ascii4' && !/^[\x20-\x7e]{4}$/.test(raw)) {
+    return 'exactly 4 printable ASCII characters';
+  }
+  if (row.type === 'ascii4' && /["<&]/.test(raw)) {
     return 'a quote, < or & cannot be stored';
   }
   if (row.type === 'fixedme') return fixedMeProblem(raw);

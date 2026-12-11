@@ -116,6 +116,14 @@ key	ONU_HW_VERSION		ok	ascii14, empty clears
 key	ONU_HW_VERSION	aaaaaaaaaaaaaa	ok	ascii14, empty clears
 key	ONU_HW_VERSION	aaaaaaaaaaaaaaa	bad	ascii14, empty clears
 key	ONU_HW_VERSION	a%22	bad	ascii14, empty clears
+key	ONU_VENDOR_ID		ok	ascii4, empty clears
+key	ONU_VENDOR_ID	ODI0	ok	ascii4, empty clears
+key	ONU_VENDOR_ID	AB%20D	ok	ascii4, empty clears
+key	ONU_VENDOR_ID	AB%20	bad	ascii4, empty clears
+key	ONU_VENDOR_ID	ODI	bad	ascii4, empty clears
+key	ONU_VENDOR_ID	ODI01	bad	ascii4, empty clears
+key	ONU_VENDOR_ID	OD%22	bad	ascii4, empty clears
+key	ONU_VENDOR_ID	OD%0A1	bad	ascii4, empty clears
 key	ODI_DEVICE_NAME		ok	str32, empty clears
 key	ODI_DEVICE_NAME	Garage%20stick%202IY3	ok	str32: spaces are text
 key	ODI_DEVICE_NAME	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa	ok	str32: 32 characters

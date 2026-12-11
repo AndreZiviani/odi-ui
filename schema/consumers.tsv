@@ -88,6 +88,7 @@ DHCP_PORT_FILTER	unknown	bin/configd,bin/led,bin/mib,bin/xmlconfig
 NTP_EXT_ITF	unknown	bin/configd,bin/led,bin/mib,bin/xmlconfig
 NTP_SERVER	unknown	
 ONU_HW_VERSION	unknown	
+ONU_VENDOR_ID	unknown	
 OLT_SW_DOWNLOAD	unknown	
 OMCI_UNKNOWN_ME_OK	unknown	
 OMCI_ACCEPT_REBOOT	unknown	

@@ -35,7 +35,7 @@ every rule, which `make check` runs through the page and `make smoke` posts to
 the daemon. The inputs that are not config keys (the password, an ssh key, ping,
 the MIB browser, the upload) have a rule in each layer in the same way, and
 their rows are in the same table. Beside `int`, `mac`, `hex32`,
-`hostport`, `ascii14`, `fixedme` and `string` there are: `ipv4host` and
+`hostport`, `ascii14`, `ascii4`, `fixedme` and `string` there are: `ipv4host` and
 `netmask` (an address and a mask the kernel will put on an interface, because
 `network.sh` re-reads them at every boot and a refused one leaves the stick with
 no way in), `gponsn` (four characters and eight hex digits, what the kernel
@@ -405,7 +405,7 @@ What the page does differently there:
   because the OLD value wins whenever the two differ, on omcid as on the stock
   firmware; the `pair` column says so and the `_OLD` rows are read-only.
 - **The ONU identity switch.** omcid reports `OMCI_SW_VER1/2`, `GPON_ONU_MODEL`,
-  `OMCC_VER` and `OMCI_VENDOR_PRODUCT_CODE` only while
+  `OMCC_VER`, `OMCI_VENDOR_PRODUCT_CODE`, `ONU_HW_VERSION` and `ONU_VENDOR_ID` only while
   `/etc/config/omci-identity.on` exists; off, it answers what it always has.
   A stick commonly ships with the stock values already stored in all five, so
   reporting them by default would change what the OLT sees. `POST /api/switch
@@ -997,10 +997,10 @@ are validated server-side against their type, not only in the browser, since a
 request need not come from the page.
 
 Clearing a key is rejected with a message saying why, except two groups. The
-odi-only keys of types `hostport`, `ascii14`, `fixedme`, `routes`,
+odi-only keys of types `hostport`, `ascii14`, `ascii4`, `fixedme`, `routes`,
 `ipv4list3`, `vlanid` and `cidr4host` (`SYSLOG_SERVER`, `NTP_SERVER`,
-`ONU_HW_VERSION`, `OMCI_FIXED_ME`, `LAN_ROUTES`, `DNS_SERVERS`, `MGMT_VLAN`,
-`MGMT_VLAN_ADDR`), and `ODI_DEVICE_NAME` (a `str32`, listed by name beside the
+`ONU_HW_VERSION`, `ONU_VENDOR_ID`, `OMCI_FIXED_ME`, `LAN_ROUTES`, `DNS_SERVERS`,
+`MGMT_VLAN`, `MGMT_VLAN_ADDR`), and `ODI_DEVICE_NAME` (a `str32`, listed by name beside the
 LOID keys in `empty_ok_key`), which odi-oss `flash` keeps in its own file and
 removes on an empty value; and the stock keys whose empty value is their default or off
 state: `RTK_DEVINFO_SPECVER`, `LOID`, `LOID_PASSWD`, `LOID_OLD`,

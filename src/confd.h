@@ -268,7 +268,8 @@
  * a request, and nothing but these names may reach the filesystem.
  *
  *   omci-identity.on   report the ONU identity keys (OMCI_SW_VER1/2,
- *                      GPON_ONU_MODEL, OMCC_VER, OMCI_VENDOR_PRODUCT_CODE) to
+ *                      GPON_ONU_MODEL, OMCC_VER, OMCI_VENDOR_PRODUCT_CODE,
+ *                      ONU_HW_VERSION, ONU_VENDOR_ID) to
  *                      the OLT. Off, omcid answers what it always has.
  *   confd.setup        the setup wizard was completed or skipped (web/wizard.js).
  *                      confd's own marker, read by nothing in the image: it is

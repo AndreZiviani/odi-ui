@@ -560,7 +560,7 @@ async function legacyApply(ev, what) {
 
 /*
  * The ONU identity switch. omcid reports OMCI_SW_VER1/2, GPON_ONU_MODEL,
- * OMCC_VER, OMCI_VENDOR_PRODUCT_CODE and ONU_HW_VERSION only while
+ * OMCC_VER, OMCI_VENDOR_PRODUCT_CODE, ONU_HW_VERSION and ONU_VENDOR_ID only while
  * /etc/config/omci-identity.on exists: a stick commonly ships with the stock
  * values already stored in the XML ones, so honouring them by default would
  * change what the OLT sees. Toggling it is INTERRUPTS INTERNET, because

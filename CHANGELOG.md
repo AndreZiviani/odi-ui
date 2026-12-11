@@ -25,6 +25,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   (`POST /api/config` reports it in `needs`, `POST /api/apply` accepts
   `what=mgmt-vlan`). Refs AndreZiviani/odi-oss#457.
 
+- ONU identity: a new setting, ONU vendor id (`ONU_VENDOR_ID`), next to the ONU
+  hardware version. It is the vendor id the OLT reads in ONU-G and in the
+  circuit pack, exactly 4 printable ASCII characters; an OLT can drop an ONU
+  whose vendor id is not the one it expects. Empty removes it, and the image then
+  reports the first four characters of the serial number. It is reported only
+  while the ONU identity switch is on, and changing it re-registers the ONU
+  (interrupts internet). The identity snapshot lists it too. It needs an image
+  with odi-oss ONU_VENDOR_ID; on an older image the snapshot shows as not
+  available. Refs AndreZiviani/odi-oss#589
+
 - Layout on wide windows: the Device name field on System, Access sits under its
   label instead of far to the right of it, and the boxes with a button beside
   them (Looking for new releases, Reporting the image defaults) stop at a
