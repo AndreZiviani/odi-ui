@@ -33,6 +33,7 @@ LOID_PASSWD: (hidden) [cs] $changed
 LOID_OLD: (absent) same
 LOID_PASSWD_OLD: (absent) same
 ONU_HW_VERSION: (absent) same
+ONU_VENDOR_ID: (absent) same
 MAC_KEY: (absent) same
 PON_VENDOR_ID: (absent) same
 GPON_PLOAM_FORMAT: (absent) same

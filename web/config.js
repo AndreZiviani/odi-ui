@@ -31,7 +31,7 @@ const GROUPS = {
     'GPON_KEEP_DISABLE', 'GPON_DYING_GASP', 'ODI_LASER_UNVERIFIED'],
   vlan: ['VLAN_CFG_TYPE', 'VLAN_MANU_MODE', 'VLAN_MANU_TAG_VID', 'VLAN_MANU_TAG_PRI', 'VLAN_EAPOL_UNTAGGED',
     'RTK_DEVINFO_SPECVER'],
-  identity: ['OMCI_VENDOR_PRODUCT_CODE', 'GPON_ONU_MODEL', 'ONU_HW_VERSION', 'OMCI_SW_VER1', 'OMCI_SW_VER2', 'OMCC_VER',
+  identity: ['OMCI_VENDOR_PRODUCT_CODE', 'GPON_ONU_MODEL', 'ONU_HW_VERSION', 'ONU_VENDOR_ID', 'OMCI_SW_VER1', 'OMCI_SW_VER2', 'OMCC_VER',
     'OLT_SW_DOWNLOAD', 'OMCI_ACCEPT_REBOOT', 'OMCI_UNI_LOCK', 'OMCI_TCONT_ALLOC_UNSET',
     'OMCI_GEM_US_RATE'],
   /* Behind the Expert settings disclosure on the ONU identity subtab: keys
@@ -284,7 +284,7 @@ function renderValue(row, raw, readonly = false) {
     input.spellcheck = false;
     input.autocomplete = 'off';
     if (row.type === 'int') input.inputMode = 'numeric';
-    if (row.type !== 'string' && row.type !== 'hostport' && row.type !== 'ascii14' && !/^str\d+$/.test(row.type)) input.classList.add('mono');
+    if (row.type !== 'string' && row.type !== 'hostport' && row.type !== 'ascii14' && row.type !== 'ascii4' && !/^str\d+$/.test(row.type)) input.classList.add('mono');
     if (meta.range) input.placeholder = meta.range.replace('-', '–');
   }
   input.id = 'f-' + row.name;
