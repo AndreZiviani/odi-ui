@@ -423,6 +423,15 @@ int type_ok(const char *type, const char *v)
 		 * refused here first. */
 		return printable_ok(v, 14);
 	}
+	if (seq(type, "ascii4")) {
+		/* ONU_VENDOR_ID: exactly 4 printable ASCII characters, the
+		 * width of the ONU-G vendor id. omcid ignores any other length
+		 * whole. Empty clears the key (odi-oss flash removes it, and
+		 * omcid then reports the first four characters of the serial
+		 * number). The three flash refuses -- a quote, < and & -- are
+		 * refused here first. */
+		return !v[0] || (printable_ok(v, 4) && slen(v) == 4);
+	}
 	if (seq(type, "fwdop")) {
 		/* RTK_DEVINFO_SPECVER, the stock FwdOp override, which odi-oss
 		 * omcid reads too: up to 12 entries separated by commas or

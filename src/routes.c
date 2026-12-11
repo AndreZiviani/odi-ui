@@ -602,9 +602,10 @@ static void handle_write(int conn, const char *body)
 			err = "a management address is changed through the address trial "
 			      "(POST /api/netaddr), which stores it only when confirmed "
 			      "over the new address";
-		/* Only the odi-only hostport, ascii14, fixedme, routes and
-		 * ipv4list3 keys (SYSLOG_SERVER, NTP_SERVER, ONU_HW_VERSION,
-		 * OMCI_FIXED_ME, LAN_ROUTES, DNS_SERVERS)
+		/* Only the odi-only hostport, ascii14, ascii4, fixedme, routes
+		 * and ipv4list3 keys (SYSLOG_SERVER, NTP_SERVER,
+		 * ONU_HW_VERSION, ONU_VENDOR_ID, OMCI_FIXED_ME, LAN_ROUTES,
+		 * DNS_SERVERS)
 		 * can be cleared: odi-oss flash keeps them in a plain file and
 		 * an empty value removes the key. Stock keys live in the vendor
 		 * XML, where an empty value is not a clear. The one exception
@@ -613,7 +614,7 @@ static void handle_write(int conn, const char *body)
 		 * The LOID and PLOAM password keys (empty_ok_key) are stock
 		 * keys whose empty value is their stock default. */
 		else if (!value[0] && !seq(type, "hostport") && !seq(type, "ascii14") &&
-			 !seq(type, "fixedme") && !seq(type, "fwdop") &&
+			 !seq(type, "ascii4") && !seq(type, "fixedme") && !seq(type, "fwdop") &&
 			 !seq(type, "routes") && !seq(type, "ipv4list3") &&
 			 !empty_ok_key(name))
 			err = "cannot be cleared: this key needs a value";
@@ -1315,7 +1316,7 @@ static void emit_hostlink_body(int conn)
 static const char *const identity_keys[] = {
 	"GPON_SN", "GPON_PLOAM_PASSWD", "ELAN_MAC_ADDR", "GPON_ONU_MODEL",
 	"LOID", "LOID_PASSWD", "LOID_OLD", "LOID_PASSWD_OLD", "ONU_HW_VERSION",
-	"MAC_KEY", "PON_VENDOR_ID", "GPON_PLOAM_FORMAT"
+	"ONU_VENDOR_ID", "MAC_KEY", "PON_VENDOR_ID", "GPON_PLOAM_FORMAT"
 };
 
 /* The other keys that hold a password or a hardware secret. Kept beside

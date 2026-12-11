@@ -2375,6 +2375,11 @@ ok(!hwv('HW-2.1') && !hwv('12345678901234') && !hwv(''),
    'ascii14 accepts up to 14 printable characters, and empty (it clears the key)');
 ok(['123456789012345', 'a"b', 'a<b', 'a&b', 'caf\u00e9', 'a\tb'].every((v) => hwv(v)),
    'ascii14 rejects 15 characters, a quote, < and &, and anything outside printable ASCII');
+const vid = (v) => valueProblem({ name: 'ONU_VENDOR_ID', type: 'ascii4' }, v);
+ok(!vid('ODI0') && !vid('AB D') && !vid(''),
+   'ascii4 accepts exactly 4 printable characters, and empty (it clears the key)');
+ok(['ODI', 'ODI01', 'a"bc', 'a<bc', 'a&bc', 'caf\u00e9', 'ab\tc'].every((v) => vid(v)),
+   'ascii4 rejects 3 and 5 characters, a quote, < and &, and anything outside printable ASCII');
 /* Types chosen by what reads the key: the page and the daemon (src/mib.c) agree. */
 const vp = (type, v) => valueProblem({ name: 'X', type }, v);
 ok(['10.20.30.1', '192.168.100.1', '1.0.0.1', '223.255.255.254'].every((v) => !vp('ipv4host', v)),
@@ -2776,8 +2781,8 @@ ok(['188:0x8001:0:00', '188:0x8001:17:00', '188:0x8001:001:00x', '188:0x10000:1:
     'OLT_SW_DOWNLOAD is live with nothing to apply');
   ok(setting('OMCI_ACCEPT_REBOOT').apply === 'live' && setting('OMCI_ACCEPT_REBOOT').action === 'none',
     'OMCI_ACCEPT_REBOOT is live with nothing to apply');
-  ok(['ONU_HW_VERSION', 'OMCI_UNKNOWN_ME_OK', 'OMCI_FIXED_ME', 'GPON_SN'].every((n) => setting(n).apply === 'internet' && setting(n).action === 'omci'),
-    'the hardware version, unknown-entity answers and serial number re-register the ONU');
+  ok(['ONU_HW_VERSION', 'ONU_VENDOR_ID', 'OMCI_UNKNOWN_ME_OK', 'OMCI_FIXED_ME', 'GPON_SN'].every((n) => setting(n).apply === 'internet' && setting(n).action === 'omci'),
+    'the hardware version, vendor id, unknown-entity answers and serial number re-register the ONU');
   /* A value that can cut the service says so in its own label, and the
      one that cannot does not: the choice is made in the dropdown, where the
      help text is not. */
@@ -2807,7 +2812,7 @@ ok(['188:0x8001:0:00', '188:0x8001:17:00', '188:0x8001:001:00x', '188:0x10000:1:
     ['GPON_PLOAM_PASSWD', /refuses the ONU/], ['LOID', /refuses the ONU/]]) {
     ok(re.test(first(n)), `${n}: the visible help says how a value can cut the service`);
   }
-  ok(['ONU_HW_VERSION', 'OLT_SW_DOWNLOAD', 'OMCI_ACCEPT_REBOOT'].every((n) => GROUPS.identity.includes(n)),
+  ok(['ONU_HW_VERSION', 'ONU_VENDOR_ID', 'OLT_SW_DOWNLOAD', 'OMCI_ACCEPT_REBOOT'].every((n) => GROUPS.identity.includes(n)),
     'the new OLT-facing keys sit on the ONU identity subtab');
   ok(GROUPS.expert.join() === 'OMCI_UNKNOWN_ME_OK,OMCI_FIXED_ME,OMCI_VEIP,OMCI_VEIP_SLOT_ID,OMCI_PRIVATE_ME,OMCI_POTS_PORTS,OMCI_POTS_SLOT_ID,OMCI_VOIP_LINE_REPORT'
      && !GROUPS.identity.includes('OMCI_FIXED_ME') && !GROUPS.identity.includes('OMCI_UNKNOWN_ME_OK'),
