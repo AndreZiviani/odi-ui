@@ -517,8 +517,8 @@ static long wait_exitcode(long status)
  *
  * confd is single-threaded and serial: one wedged child (see drain_bounded)
  * does not just fail its own route, it freezes every OTHER request behind it,
- * because the daemon never gets back to accept(). See AGENTS.md, "every wait
- * is bounded".
+ * because the daemon never gets back to accept(). See AGENTS.md, "Every wait
+ * on another process is bounded".
  */
 static void kill_and_reap(long pid)
 {

@@ -12,7 +12,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   has eight questions, not seven, a stale count of stock keys went, the
   `request_refusal` comment sits above `request_refusal`, `make help` lists
   every target, `make release` includes `stamp` in AGENTS.md, and the
-  `check-schema.py` comment lists the actions it accepts.
+  `check-schema.py` comment lists the actions it accepts, and two comments
+  cite the AGENTS.md section on bounded waits by its real title.
 
 - Help text and schema descriptions: they said the odi-oss image reads one bit
   of `OMCI_CUSTOM_ME`, while omcid reads bits 64 and 256 of it and bit 1 of

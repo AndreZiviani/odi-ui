@@ -219,8 +219,8 @@
  * leaving the parent parked in read()/waitpid() forever. confd is
  * single-threaded and serial: one wedged /bin/omcicli or /bin/diag would not
  * just fail its own route, it would freeze every other request behind it,
- * because the daemon never gets back to accept(). See AGENTS.md, "every wait
- * is bounded", and odi-sfp-exporter's syscall.h for the hardware incident
+ * because the daemon never gets back to accept(). See AGENTS.md, "Every wait
+ * on another process is bounded", and odi-sfp-exporter's syscall.h for the hardware incident
  * this mirrors (a respawn bug left omcid not answering its command queue,
  * and a blind read() on a child talking to it never returned).
  *
