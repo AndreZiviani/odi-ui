@@ -343,3 +343,40 @@ key	LAN_ROUTES	default%20via%20192.168.1.254%20metric%205	bad	extra words are no
 key	LAN_ROUTES	default%20via%20192.168.1.1	bad	the gateway is the address of the stick itself
 key	LAN_ROUTES	default%20via%20192.168.1.0	bad	the gateway is the network address
 key	LAN_ROUTES	default%20via%20192.168.1.255	bad	the gateway is the broadcast address
+key	MGMT_VLAN		ok	vlanid: empty is off, and removes the key
+key	MGMT_VLAN	0	ok	vlanid: 0 is off
+key	MGMT_VLAN	100	bad	vlanid: a VLAN needs its address, and none is stored here
+key	MGMT_VLAN	1	bad	vlanid: 1 is not a management VLAN, 2 to 4094
+key	MGMT_VLAN	4095	bad	vlanid: 4095 is past 4094
+key	MGMT_VLAN	00	bad	vlanid: a leading zero
+key	MGMT_VLAN	0100	bad	vlanid: a leading zero
+key	MGMT_VLAN	10000	bad	vlanid: five digits
+key	MGMT_VLAN	abc	bad	vlanid: digits only
+key	MGMT_VLAN	-5	bad	vlanid: no sign
+key	MGMT_VLAN	1e3	bad	vlanid: no exponent
+key	MGMT_VLAN	%20100	bad	vlanid: no space
+key	MGMT_VLAN_ADDR		ok	cidr4host: empty clears the key
+key	MGMT_VLAN_ADDR	192.168.40.2/30	ok	cidr4host: a host of a /30
+key	MGMT_VLAN_ADDR	192.168.40.1/30	ok	cidr4host: the other host of a /30
+key	MGMT_VLAN_ADDR	10.9.9.9/8	ok	cidr4host: length 8 is the shortest
+key	MGMT_VLAN_ADDR	172.16.0.5/16	ok	cidr4host: a /16
+key	MGMT_VLAN_ADDR	192.168.1.5/24	ok	cidr4host: overlap with br0 is judged only while the VLAN is on
+key	MGMT_VLAN_ADDR	192.168.40.2	bad	cidr4host: the length is needed
+key	MGMT_VLAN_ADDR	192.168.40.2/	bad	cidr4host: an empty length
+key	MGMT_VLAN_ADDR	192.168.40.2/7	bad	cidr4host: shorter than 8
+key	MGMT_VLAN_ADDR	192.168.40.2/31	bad	cidr4host: longer than 30
+key	MGMT_VLAN_ADDR	192.168.40.2/32	bad	cidr4host: longer than 30
+key	MGMT_VLAN_ADDR	192.168.40.2/08	bad	cidr4host: a leading zero in the length
+key	MGMT_VLAN_ADDR	192.168.40.2/300	bad	cidr4host: a length past 32
+key	MGMT_VLAN_ADDR	192.168.40.2/30x	bad	cidr4host: digits only in the length
+key	MGMT_VLAN_ADDR	192.168.40.2%2030	bad	cidr4host: a slash, not a space
+key	MGMT_VLAN_ADDR	192.168.40.0/30	bad	cidr4host: the network address
+key	MGMT_VLAN_ADDR	192.168.40.3/30	bad	cidr4host: the broadcast address
+key	MGMT_VLAN_ADDR	10.0.0.0/8	bad	cidr4host: the network address of a /8
+key	MGMT_VLAN_ADDR	10.255.255.255/8	bad	cidr4host: the broadcast address of a /8
+key	MGMT_VLAN_ADDR	127.0.0.1/8	bad	cidr4host: loopback
+key	MGMT_VLAN_ADDR	0.1.2.3/8	bad	cidr4host: first octet 0
+key	MGMT_VLAN_ADDR	224.0.0.1/8	bad	cidr4host: multicast
+key	MGMT_VLAN_ADDR	192.168.040.2/30	bad	cidr4host: a leading zero in an octet
+key	MGMT_VLAN_ADDR	192.168.40.256/30	bad	cidr4host: an octet past 255
+key	MGMT_VLAN_ADDR	192.168.40.2/30;reboot	bad	cidr4host: shell metacharacters

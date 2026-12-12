@@ -183,13 +183,16 @@ function renderPlan(plan, host) {
  * same way; so a server is never sent before the keys it depends on are
  * stored, or in the same request. First the management addresses and the
  * static routes (judged together, in one request: they are at most six keys),
- * then DNS_SERVERS, then the two that may be names, then everything else, each
- * group in the order of the file. The first three groups are nine keys at
- * most, so they all land in the first batch of twelve.
+ * then the management VLAN pair (its address is judged against those, and the
+ * two keys against each other), then DNS_SERVERS, then the two that may be
+ * names, then everything else, each group in the order of the file. The first
+ * four groups are eleven keys at most, so they all land in the first batch of
+ * twelve.
  */
 const SERVER_NAMES = ['DNS_SERVERS', 'NTP_SERVER', 'SYSLOG_SERVER'];
 const ORDER = [
   ['LAN_IP_ADDR', 'LAN_SUBNET', 'LAN_ENABLE_IP2', 'LAN_IP_ADDR2', 'LAN_SUBNET2', 'LAN_ROUTES'],
+  ['MGMT_VLAN', 'MGMT_VLAN_ADDR'],
   ['DNS_SERVERS'],
   ['NTP_SERVER', 'SYSLOG_SERVER'],
 ];

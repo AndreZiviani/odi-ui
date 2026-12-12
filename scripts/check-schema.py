@@ -26,7 +26,7 @@ WRITABLE = {"yes", "never", "identity"}
 # is the safe direction but still a bug, and one nothing else would report.
 # Keep the two in step: adding a type means adding it in both places.
 TYPES = {"int", "ipv4", "ipv4host", "netmask", "mac", "elanmac", "hex32", "hexascii", "hex20", "gponsn",
-         "hostport", "ascii14", "ascii4", "fixedme", "fwdop", "routes", "ipv4list3", "string"}
+         "hostport", "ascii14", "ascii4", "fixedme", "fwdop", "routes", "ipv4list3", "vlanid", "cidr4host", "string"}
 STRN = re.compile(r"^str[1-9][0-9]*$")   # strN: printable ASCII, at most N characters
 
 problems = []
@@ -62,7 +62,7 @@ sett = load("settings.tsv", 7)
 # settings.tsv, the image's own view. The classes are the four the page
 # labels; the actions are the three apply.sh and the reboot button perform.
 SETT_CLASSES = {"live", "restart", "internet", "reboot"}
-SETT_ACTIONS = {"network", "omci", "syslog", "ntp", "dns", "igmp", "sfp", "pause", "mcast", "reboot", "none"}
+SETT_ACTIONS = {"network", "omci", "syslog", "ntp", "dns", "igmp", "sfp", "pause", "mcast", "mgmt-vlan", "reboot", "none"}
 
 names = {r[0] for r in keys}
 if not names:
@@ -167,7 +167,7 @@ for name, apply_, action, pair, reader, note_, unset in sett:
                                 ("live", "none"), ("internet", "omci"),
                                 ("reboot", "reboot"), ("restart", "syslog"),
                                 ("restart", "ntp"), ("restart", "dns"), ("restart", "igmp"),
-                                ("live", "sfp"), ("live", "pause"), ("live", "mcast")}:
+                                ("live", "sfp"), ("live", "pause"), ("live", "mcast"), ("live", "mgmt-vlan")}:
         note(name, f"class {apply_!r} does not match action {action!r}")
     if pair and pair not in sett_names:
         note(name, f"pair {pair!r} is not itself in settings.tsv")

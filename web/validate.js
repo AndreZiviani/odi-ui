@@ -489,6 +489,7 @@ function serverWarning(name, get = (k) => S.VALUES[k]) {
  */
 function keyRuleProblem(name, raw, ctx = defaultCtx) {
   if (SERVER_KEYS.includes(name)) return serverProblem(name, raw, ctx);
+  if (VLAN_KEYS.includes(name)) return mgmtVlanProblem(name, raw, ctx);
   if (name === 'OMCI_VEIP_SLOT_ID') {
     return /^\d+$/.test(raw) && Number(raw) === 128
       ? 'slot 128 is not usable: omcid ignores it (2 to 254, not 128)' : null;
@@ -520,6 +521,120 @@ function keyRuleProblem(name, raw, ctx = defaultCtx) {
     }
   }
   return null;
+}
+
+/*
+ * The management VLAN: MGMT_VLAN (the VID) and MGMT_VLAN_ADDR (the stick address
+ * on it). src/mib.c (mgmt_vid_parse, mgmt_cidr_parse) and src/routes.c
+ * (mgmt_vlan_refusal) are the daemon copy; odi-oss network.sh (vlan_parse) is
+ * what reads them, and turns the VLAN off, saying so only in a log, on
+ * anything this refuses.
+ *  - MGMT_VLAN: 2 to 4094 with no leading zero; empty or 0 is off.
+ *  - MGMT_VLAN_ADDR: a.b.c.d/len, first octet 1 to 223 and not 127, len 8 to
+ *    30, a host address of its network (not the network or the broadcast one).
+ *  - While the VLAN is on the address is needed, and its network must not
+ *    overlap the primary management subnet nor, while LAN_ENABLE_IP2 is 1 and
+ *    the second address is usable, the second one.
+ */
+const VLAN_KEYS = ['MGMT_VLAN', 'MGMT_VLAN_ADDR'];
+const VLAN_VID_HELP = 'a VLAN ID from 2 to 4094, or 0 (or empty) for off';
+const VLAN_ADDR_HELP = 'an address and prefix length like 192.168.40.2/30 (length 8 to 30)';
+
+/* The VID as a number (0 for off), or null when it is not one. */
+function vlanVid(raw) {
+  if (raw === '' || raw === '0') return 0;
+  if (!/^[1-9]\d{0,3}$/.test(raw)) return null;
+  const n = Number(raw);
+  return n >= 2 && n <= 4094 ? n : null;
+}
+
+/* {ip, len, mask} of an address/len value, or {why}. Empty gives null. */
+function vlanAddrParse(raw) {
+  if (raw === '') return null;
+  const m = /^([0-9.]+)\/([1-9]\d?)$/.exec(raw);
+  const q = m && quadOf(m[1]);
+  if (!q) return { why: 'must be ' + VLAN_ADDR_HELP };
+  const len = Number(m[2]);
+  if (len < 8 || len > 30) return { why: 'the length must be 8 to 30: ' + VLAN_ADDR_HELP };
+  if (q[0] < 1 || q[0] > 223 || q[0] === 127) return { why: 'not an address the stick can use (it must start with 1–223, not 127)' };
+  const mask = (0xffffffff << (32 - len)) >>> 0;
+  const ip = quadNum(q);
+  if (!((ip & ~mask) >>> 0) || ((ip | mask) >>> 0) === 0xffffffff) {
+    return { why: `${raw} is the network or broadcast address of its network, not an address the stick can have` };
+  }
+  return { ip, len, mask, net: (ip & mask) >>> 0 };
+}
+
+/* The management subnets the VLAN address must keep out of, as network.sh
+   judges them: the primary one, and the second only while it is on and usable
+   (a valid mask and a host address). Null when they cannot be judged:
+   /etc/config/lan-ip exists (src/routes.c, mgmt_judgeable). */
+function vlanKeepOut(ctx = defaultCtx) {
+  if (ctx.lanipOverride !== undefined ? ctx.lanipOverride : S.FW && S.FW.lanip_override) return null;
+  const val = (k, d) => {
+    const v = ctx.get(k);
+    return v === undefined || v === '' ? d : v;
+  };
+  const sub = (ip, mask) => {
+    const a = quadOf(ip);
+    const m = quadOf(mask);
+    if (!a || !m) return null;
+    const mm = quadNum(m);
+    return { ip: quadNum(a), len: mm.toString(2).replace(/0/g, '').length, mask: mm, first: a[0] };
+  };
+  const out = [];
+  const one = sub(val('LAN_IP_ADDR', '192.168.1.1'), val('LAN_SUBNET', '255.255.255.0'));
+  if (one) out.push({ ...one, what: 'management subnet' });
+  const two = val('LAN_ENABLE_IP2', '0') === '1' && sub(val('LAN_IP_ADDR2', ''), val('LAN_SUBNET2', '255.255.255.0'));
+  /* network.sh: valid_mask (255 first, ones then zeros, not /31 or /32) and valid_host. */
+  const maskOk = (mm) => (mm >>> 24) === 255 && (((~mm) >>> 0) & (((~mm) >>> 0) + 1)) === 0 && (mm & 3) === 0;
+  if (two && maskOk(two.mask) && two.first >= 1 && two.first <= 223 && two.first !== 127
+      && ((two.ip & ~two.mask) >>> 0) && ((two.ip | two.mask) >>> 0) !== 0xffffffff) {
+    out.push({ ...two, what: 'second management subnet' });
+  }
+  return out;
+}
+
+/* null when the VLAN keys, as they will stand after the save, can work, else
+   why not. `name` and `raw` are the field being checked. */
+function mgmtVlanProblem(name, raw, ctx = defaultCtx) {
+  const trial = ctx.trial !== undefined ? ctx.trial : trialProbe();
+  const stored = ctx.stored || ((k) => S.VALUES[k]);
+  const get = (k) => (k === name ? raw : trial && NET_KEYS.includes(k) ? stored(k) : ctx.get(k));
+  const vid = vlanVid(get('MGMT_VLAN') === undefined ? '' : get('MGMT_VLAN'));
+  if (!vid) return null;
+  const addr = vlanAddrParse(get('MGMT_VLAN_ADDR') === undefined ? '' : get('MGMT_VLAN_ADDR'));
+  if (!addr || addr.why) {
+    return 'the management VLAN needs its address (' + VLAN_ADDR_HELP + '): set the address on the '
+      + 'management VLAN in the same save, or turn the VLAN off';
+  }
+  const subs = vlanKeepOut({ ...ctx, get });
+  for (const s of subs || []) {
+    const l = Math.min(addr.len, s.len);
+    const m = l ? (0xffffffff << (32 - l)) >>> 0 : 0;
+    if (((addr.ip & m) >>> 0) === ((s.ip & m) >>> 0)) {
+      return `the address on the management VLAN overlaps the ${s.what} ${quadText((s.ip & s.mask) >>> 0)}: pick another network`;
+    }
+  }
+  return null;
+}
+
+/* What the page says under the VLAN address when the stored keys would be
+   turned off now (an address changed after the VLAN was saved). `get` reads
+   the stored values; null when fine. */
+function mgmtVlanWarning(name, get = (k) => S.VALUES[k]) {
+  if (name !== 'MGMT_VLAN_ADDR' || !vlanVid(get('MGMT_VLAN') || '')) return null;
+  const why = mgmtVlanProblem(name, get(name) || '', { get, trial: false });
+  return why ? 'The saved management VLAN is off in the stick now: ' + why : null;
+}
+
+/* Whether a connection to `host` (a page address) is over the stored
+   management VLAN: the host is inside the network of the stored address. */
+function onMgmtVlan(host, get = (k) => S.VALUES[k]) {
+  if (!vlanVid(get('MGMT_VLAN') || '')) return false;
+  const addr = vlanAddrParse(get('MGMT_VLAN_ADDR') || '');
+  const q = quadOf(host);
+  return !!(addr && !addr.why && q && ((quadNum(q) & addr.mask) >>> 0) === addr.net);
 }
 
 /* host or host:port for busybox ntpd -p and syslogd -R (src/mib.c, hostport). */
@@ -557,7 +672,10 @@ function valueProblem(row, raw, ctx = defaultCtx) {
   /* hostport keys (SYSLOG_SERVER, NTP_SERVER), ascii14 (ONU_HW_VERSION),
      ascii4 (ONU_VENDOR_ID) and fixedme (OMCI_FIXED_ME) are odi-only and empty clears them; fwdop
      (RTK_DEVINFO_SPECVER) is a stock key whose empty value is its off state. */
-  if (['hostport', 'ascii14', 'ascii4', 'fixedme', 'fwdop', 'routes', 'ipv4list3'].includes(row.type) && raw === '') return null;
+  if (['hostport', 'ascii14', 'ascii4', 'fixedme', 'fwdop', 'routes', 'ipv4list3', 'vlanid', 'cidr4host'].includes(row.type) && raw === '') {
+    /* Empty clears the key; the VLAN keys still have a rule of their own (an empty address while the VLAN is on). */
+    return VLAN_KEYS.includes(row.name) ? keyRuleProblem(row.name, raw, ctx) : null;
+  }
   if (EMPTY_OK_KEYS.includes(row.name) && raw === '') return null;
   if (raw === '' || raw === undefined) {
     return 'cannot be empty \u2014 this key needs a value';
@@ -610,6 +728,11 @@ function valueProblem(row, raw, ctx = defaultCtx) {
   if (row.type === 'ipv4list3') {
     const l = dnsListParse(raw);
     if (l.why) return l.why;
+  }
+  if (row.type === 'vlanid' && vlanVid(raw) === null) return 'must be ' + VLAN_VID_HELP;
+  if (row.type === 'cidr4host') {
+    const a = vlanAddrParse(raw);
+    if (a && a.why) return a.why;
   }
   if (row.type === 'fwdop') return fwdopProblem(raw);
   if (row.type === 'mac' && !/^[0-9a-fA-F]{12}$/.test(raw)) {
@@ -876,6 +999,7 @@ export {
   rangeBad, valueProblem, hostMaskProblem, keyRuleProblem, hostportProblem, hexAscii, snFromHex, snToHex, validateInput, invalidEdits,
   passwordProblem, sshKeyProblem, hostNameProblem, pingProblem, meProblem, entityProblem, uploadSizeProblem, tarProblem,
   restoreSizeProblem, UPLOAD_MAX, RESTORE_MAX,
+  mgmtVlanProblem, mgmtVlanWarning, onMgmtVlan, vlanVid, vlanAddrParse, VLAN_KEYS,
   serverProblem, serverWarning, setTrialProbe, NET_KEYS, dnsListParse, serverReachProblem, SERVER_KEYS,
   routesParse, routesSerialise, routeRowProblems, routesSetProblem, routeGatewayProblem, routesProblem, mgmtSubnets, ROUTES_MAX,
   fwdopProblem, fixedMeRowProblem, fixedMeRowProblems, fixedMeSetProblem, fixedMeParse, fixedMeSerialise, FME_MAX_ENTRIES,

@@ -149,7 +149,7 @@ const API = {
   '/api/status': { raw: 'RTK.0> gpon get onu-state\n  Operation State(O5)\n' },
   '/api/firmware': {
     running: 'ODI-260910-6861b53', confd: 'test', mem: '26 MB', build: {},
-    defaultauth: false, switches: { 'omci-identity.on': false }, lanip_override: false,
+    defaultauth: false, switches: { 'omci-identity.on': false }, lanip_override: false, mgmt_vlan: true,
     env: { sw_active: '0', sw_commit: '0', sw_tryactive: '2',
            sw_version0: 'ODI-260910-6861b53', sw_version1: 'V1.0-220923' },
   },
@@ -3399,6 +3399,15 @@ EDITS.clear();
     await followUp({ needs: ['ntp', 'dns'], interrupts: false }, ['DNS_SERVERS', 'NTP_SERVER'], outD);
     ok(sent[8] === 'what=dns' && sent[9] === 'what=ntp' && sent.length === 10 && /DNS servers applied/.test(textOf(outD)),
        'followUp: DNS_SERVERS runs the dns action first, then ntpd restarts');
+    /* MGMT_VLAN and MGMT_VLAN_ADDR share one live action, run once, and its plan line is shown. */
+    answer = { ok: true, applied: true, output: 'network: would set mgmt to VLAN 100 192.168.40.2/30 (was none no address)' };
+    const outV = new El('div');
+    const fromV = sent.length;
+    await followUp({ needs: ['mgmt-vlan'], interrupts: false }, ['MGMT_VLAN', 'MGMT_VLAN_ADDR'], outV);
+    ok(sent.slice(fromV).join(',') === 'what=mgmt-vlan' && /would set mgmt to VLAN 100/.test(textOf(outV))
+       && /Applied\. The management VLAN/.test(textOf(outV)),
+       'followUp: the management VLAN keys run apply.sh mgmt-vlan once and show its plan line');
+    sent.length = fromV;
     answer = { ok: false, applied: false, output: '', error: 'timed out' };
     const outDF = new El('div');
     await followUp({ needs: ['dns'], interrupts: false }, ['DNS_SERVERS'], outDF);
@@ -3644,6 +3653,123 @@ ok(inputsOf('#sections') > 100,
   for (const k of Object.keys(base)) if (!(k in kept)) delete S.VALUES[k];
 }
 
+/* --- the management VLAN: MGMT_VLAN and MGMT_VLAN_ADDR -------------------------- */
+{
+  const V = await import(join(root, 'web', 'validate.js'));
+  const { renderAll, renderValue } = await import(join(root, 'web', 'config.js'));
+  const { EDITS: Ed } = await import(join(root, 'web', 'state.js'));
+  const kept = { ...S.VALUES };
+  const keptFW = S.FW;
+  const base = { LAN_IP_ADDR: '192.168.1.1', LAN_SUBNET: '255.255.255.0', LAN_ENABLE_IP2: '0',
+    LAN_IP_ADDR2: '', LAN_SUBNET2: '255.255.255.0', LAN_ROUTES: '', DNS_SERVERS: '', MGMT_VLAN: '', MGMT_VLAN_ADDR: '' };
+  const withS = (o) => { for (const k of Object.keys(base)) delete S.VALUES[k]; Object.assign(S.VALUES, base, o); };
+  const rowOf = (n) => S.SCHEMA.find((r) => r.name === n);
+  /* One key judged beside the other as one request would carry them. */
+  const pair = (vid, addr, o = {}) => {
+    withS(o);
+    Ed.clear();
+    Ed.set('MGMT_VLAN', vid);
+    Ed.set('MGMT_VLAN_ADDR', addr);
+    const r = [V.valueProblem(rowOf('MGMT_VLAN'), vid), V.valueProblem(rowOf('MGMT_VLAN_ADDR'), addr)];
+    Ed.clear();
+    return r;
+  };
+  ok(rowOf('MGMT_VLAN').type === 'vlanid' && rowOf('MGMT_VLAN_ADDR').type === 'cidr4host', 'the schema gives the VLAN keys their own types');
+
+  /* the same as network.sh vlan_parse */
+  ok(pair('100', '192.168.40.2/30').every((x) => x === null), 'vlan: a VID and a host address on another network are fine');
+  ok(pair('2', '10.9.9.9/8').every((x) => x === null) && pair('4094', '172.16.0.5/16').every((x) => x === null),
+     'vlan: 2 and 4094 are the ends, /8 and /16 are fine beside a /24');
+  ok(pair('', '').every((x) => x === null) && pair('0', '').every((x) => x === null) && pair('0', '192.168.1.5/24').every((x) => x === null),
+     'vlan: off is empty or 0, and then nothing else is judged');
+  ok(pair('', '192.168.1.5/24')[1] === null, 'vlan: an address that overlaps br0 is not judged while the VLAN is off (as network.sh reads it)');
+  ok(/^the management VLAN needs its address/.test(pair('100', '')[0]) && /^the management VLAN needs its address/.test(pair('100', '')[1]),
+     'vlan: a VID with no address is refused on both fields, and says what to do');
+  ok(/^the management VLAN needs its address/.test(pair('100', '192.168.40.2')[0]), 'vlan: an address with no length counts as no address');
+  ok(/overlaps the management subnet 192\.168\.1\.0: pick another network$/.test(pair('100', '192.168.1.5/24')[1]),
+     'vlan: the same network as br0 is refused, naming it');
+  ok(pair('100', '192.168.0.9/16')[1] !== null && pair('100', '192.168.1.200/25')[1] !== null,
+     'vlan: a wider and a narrower network containing or inside br0 overlap too');
+  ok(pair('100', '192.168.2.5/24')[1] === null && pair('100', '192.168.1.5/24', { LAN_IP_ADDR: '10.0.0.1' })[1] === null,
+     'vlan: the next /24 is clear, and so is the old one once br0 moved');
+  const two = { LAN_ENABLE_IP2: '1', LAN_IP_ADDR2: '172.20.0.1', LAN_SUBNET2: '255.255.0.0' };
+  ok(/overlaps the second management subnet 172\.20\.0\.0/.test(pair('100', '172.20.5.5/24', two)[1]),
+     'vlan: the second management subnet is kept clear while it is on');
+  ok(pair('100', '172.20.5.5/24', { ...two, LAN_ENABLE_IP2: '0' })[1] === null, 'vlan: and not while it is off');
+  ok(pair('100', '172.20.5.5/24', { ...two, LAN_SUBNET2: '255.255.0.255' })[1] === null
+     && pair('100', '172.20.5.5/24', { ...two, LAN_IP_ADDR2: '172.20.0.0' })[1] === null,
+     'vlan: a second address network.sh would not use (bad mask, network address) keeps nothing out');
+  ok(pair('100', '172.20.5.5/24', { ...two, LAN_SUBNET2: '' })[1] === null && pair('100', '172.20.0.9/24', { ...two, LAN_IP_ADDR2: '172.20.0.1', LAN_SUBNET2: '' })[1] !== null,
+     'vlan: an empty second mask is /24, as network.sh defaults it');
+  withS({ LAN_ROUTES: '' });
+  S.FW = { ...S.FW, lanip_override: true };
+  ok(pair('100', '192.168.1.5/24')[1] === null, 'vlan: with /etc/config/lan-ip the subnets cannot be judged, so no refusal on that ground');
+  S.FW = { ...S.FW, lanip_override: false };
+  /* The address trial keeps the LAN keys out of the request: the stored ones are judged. */
+  withS({});
+  Ed.set('LAN_IP_ADDR', '192.168.40.1');
+  Ed.set('MGMT_VLAN', '100');
+  Ed.set('MGMT_VLAN_ADDR', '192.168.40.2/30');
+  ok(V.valueProblem(rowOf('MGMT_VLAN_ADDR'), '192.168.40.2/30', { get: (k) => (Ed.has(k) ? Ed.get(k) : S.VALUES[k]), trial: false }) !== null
+     && V.valueProblem(rowOf('MGMT_VLAN_ADDR'), '192.168.40.2/30', { get: (k) => (Ed.has(k) ? Ed.get(k) : S.VALUES[k]), trial: true }) === null,
+     'vlan: with the address trial the pending LAN address is not what the daemon judges against');
+  Ed.clear();
+
+  /* fields */
+  ok(V.vlanVid('') === 0 && V.vlanVid('0') === 0 && V.vlanVid('2') === 2 && V.vlanVid('4094') === 4094
+     && ['1', '4095', '00', '02', '10000', '-1', 'x', ' 5', '5 '].every((v) => V.vlanVid(v) === null), 'vlan: the VID reads as network.sh reads it');
+  ok(/^must be a VLAN ID from 2 to 4094/.test(V.valueProblem(rowOf('MGMT_VLAN'), '4095')), 'vlan: a bad VID says what is allowed');
+  ok(/^the length must be 8 to 30/.test(V.valueProblem(rowOf('MGMT_VLAN_ADDR'), '192.168.40.2/31'))
+     && /network or broadcast address/.test(V.valueProblem(rowOf('MGMT_VLAN_ADDR'), '192.168.40.3/30'))
+     && /^must be an address and prefix length/.test(V.valueProblem(rowOf('MGMT_VLAN_ADDR'), 'nonsense')),
+     'vlan: a bad address says what is wrong with it');
+
+  /* a saved VLAN the stick turned off after an address change */
+  withS({ MGMT_VLAN: '100', MGMT_VLAN_ADDR: '192.168.40.2/30' });
+  ok(V.mgmtVlanWarning('MGMT_VLAN_ADDR') === null && V.mgmtVlanWarning('MGMT_VLAN') === null, 'vlan: a fine saved pair shows no warning');
+  withS({ MGMT_VLAN: '100', MGMT_VLAN_ADDR: '192.168.40.2/30', LAN_IP_ADDR: '192.168.40.1', LAN_SUBNET: '255.255.255.0' });
+  ok(/^The saved management VLAN is off in the stick now: .*overlaps the management subnet 192\.168\.40\.0/.test(V.mgmtVlanWarning('MGMT_VLAN_ADDR')),
+     'vlan: a management address moved onto the VLAN network is said under the VLAN address');
+  S.FW = { ...S.FW, mgmt_vlan: true };
+  ok(/saved management VLAN is off/.test(textOf(renderValue(rowOf('MGMT_VLAN_ADDR'), '192.168.40.2/30'))), 'vlan: and drawn on the field');
+  withS({});
+  ok(V.mgmtVlanWarning('MGMT_VLAN_ADDR') === null, 'vlan: no warning while the VLAN is off');
+
+  /* a page opened over the VLAN */
+  withS({ MGMT_VLAN: '100', MGMT_VLAN_ADDR: '192.168.40.2/30' });
+  ok(V.onMgmtVlan('192.168.40.2') && V.onMgmtVlan('192.168.40.1') && !V.onMgmtVlan('192.168.1.1') && !V.onMgmtVlan('stick.lan'),
+     'vlan: a page address inside the VLAN network is a connection over the VLAN');
+  withS({ MGMT_VLAN: '', MGMT_VLAN_ADDR: '192.168.40.2/30' });
+  ok(!V.onMgmtVlan('192.168.40.2'), 'vlan: with the VLAN off no connection is over it');
+
+  /* where it is drawn, and only on an image that has it */
+  withS({});
+  for (const r of SETT) S.SETTINGS[r.name] = r;
+  S.FW = { ...S.FW, mgmt_vlan: true };
+  renderAll();
+  const net = allText('#set-network');
+  ok(/Management VLAN/.test(net) && /Address on the management VLAN/.test(net) && net.indexOf('Static routes') < net.indexOf('Management VLAN'),
+     'the VLAN keys are on Config > Network, after the static routes');
+  ok(tagsOf('#set-network').filter((t) => t === 'Live').length >= 2, 'and carry the Live class');
+  S.FW = { ...S.FW, mgmt_vlan: false };
+  renderAll();
+  ok(!/Management VLAN/.test(allText('#set-network')) && !/MGMT_VLAN/.test(allText('#sections')),
+     'an image without the switch parameter is not offered them, on Config or among the stock keys');
+  S.FW = { ...S.FW };
+  delete S.FW.mgmt_vlan;
+  renderAll();
+  ok(!/Management VLAN/.test(allText('#set-network')), 'and an older confd that does not say is the same as no');
+  S.FW = keptFW;
+  renderAll();
+  ok(SETT.find((r) => r.name === 'MGMT_VLAN').apply === 'live' && SETT.find((r) => r.name === 'MGMT_VLAN').action === 'mgmt-vlan'
+     && SETT.find((r) => r.name === 'MGMT_VLAN_ADDR').action === 'mgmt-vlan', 'the VLAN keys are class live, action mgmt-vlan');
+  for (const k of Object.keys(S.SETTINGS)) delete S.SETTINGS[k];
+  renderAll();
+  Object.assign(S.VALUES, kept);
+  for (const k of Object.keys(base)) if (!(k in kept)) delete S.VALUES[k];
+  Ed.clear();
+}
+
 /* --- restore: the order the keys are written in -------------------------- */
 {
   const { orderPairs } = await import(join(root, 'web', 'restore.js'));
@@ -3652,11 +3778,14 @@ ok(inputsOf('#sections') > 100,
      === 'LAN_ROUTES LAN_IP_ADDR DNS_SERVERS NTP_SERVER SYSLOG_SERVER WAN_MODE LOID',
      'restore order: addresses and routes, then DNS_SERVERS, then the other servers, then the rest in file order');
   ok(keys(['A', 'B', 'C']) === 'A B C' && keys([]) === '', 'restore order: keys with no dependency keep the file order');
+  ok(keys(['MGMT_VLAN_ADDR', 'DNS_SERVERS', 'MGMT_VLAN', 'LAN_SUBNET', 'LAN_IP_ADDR', 'WAN_MODE'])
+     === 'LAN_SUBNET LAN_IP_ADDR MGMT_VLAN_ADDR MGMT_VLAN DNS_SERVERS WAN_MODE',
+     'restore order: the management VLAN pair after the addresses, before the servers');
   const many = ['K1', 'K2', 'K3', 'K4', 'K5', 'K6', 'K7', 'K8', 'K9', 'K10', 'K11', 'K12', 'K13', 'SYSLOG_SERVER', 'NTP_SERVER', 'DNS_SERVERS',
-    'LAN_SUBNET2', 'LAN_IP_ADDR2', 'LAN_ENABLE_IP2', 'LAN_SUBNET', 'LAN_IP_ADDR', 'LAN_ROUTES'];
+    'LAN_SUBNET2', 'LAN_IP_ADDR2', 'LAN_ENABLE_IP2', 'LAN_SUBNET', 'LAN_IP_ADDR', 'LAN_ROUTES', 'MGMT_VLAN', 'MGMT_VLAN_ADDR'];
   const first12 = orderPairs(many.map((k) => [k, ''])).slice(0, 12).map(([k]) => k);
-  ok(['LAN_ROUTES', 'DNS_SERVERS', 'NTP_SERVER', 'SYSLOG_SERVER'].every((k) => first12.includes(k)) && first12.includes('LAN_IP_ADDR2'),
-     'restore order: every key a server depends on lands in the first batch of twelve, with the servers');
+  ok(['LAN_ROUTES', 'DNS_SERVERS', 'NTP_SERVER', 'SYSLOG_SERVER', 'MGMT_VLAN', 'MGMT_VLAN_ADDR'].every((k) => first12.includes(k)) && first12.includes('LAN_IP_ADDR2'),
+     'restore order: every key a server depends on lands in the first batch of twelve, with the servers and the VLAN pair');
 }
 
 /* --- the Phone view: the parser of `omcicli voip` ---------------------- */

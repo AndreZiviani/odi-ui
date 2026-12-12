@@ -66,10 +66,21 @@ management addresses or routes (they go to the trial and are stored on Keep),
 so the daemon judges a server against the stored ones and the page does too
 (`serverProblem()` reads them from `S.VALUES` while `netaddrActive()`).
 `DNS_SERVERS` is judged as it will be after the request, so a name saved beside
-a `DNS_SERVERS` value that is itself refused does not count on it. A value that names
+a `DNS_SERVERS` value that is itself refused does not count on it. `vlanid` (the odi-only
+`MGMT_VLAN`) is 2 to 4094 with no leading zero, or 0 or empty for off;
+`cidr4host` (`MGMT_VLAN_ADDR`) is `a.b.c.d/len` with the first octet 1 to 223 and
+not 127, len 8 to 30 and a host address of its network, as `network.sh`
+(`vlan_parse`, `valid_host`) reads them, so what the page and the daemon accept is
+what the firmware keeps (`mgmt_vid_parse()` and `mgmt_cidr_parse()` in
+`src/mib.c`, `vlanVid()` and `vlanAddrParse()` in `web/validate.js`). A value that names
 another key is judged with it: the VEIP slot is not 128, and the second
-management address differs from the first while it is on. A type the daemon
-does not know is refused. The types
+management address differs from the first while it is on. While the VLAN is on the
+address is needed (an empty one, or one with no length, is refused on both fields),
+its network must not overlap the primary management subnet nor, while
+`LAN_ENABLE_IP2` is 1 and the second address is one `network.sh` would use, the
+second one (`mgmt_vlan_refusal()`, `mgmtVlanProblem()`); with the VLAN off nothing
+of the address is judged beyond its form, as `network.sh` reads it only while the
+VID is set. A type the daemon does not know is refused. The types
 are chosen by what reads the key, not by the stock value it holds:
 `scripts/gen-schema.py` carries them in `TYPE_OVERRIDE`, so regenerating the
 schema keeps them.
@@ -986,9 +997,10 @@ are validated server-side against their type, not only in the browser, since a
 request need not come from the page.
 
 Clearing a key is rejected with a message saying why, except two groups. The
-odi-only keys of types `hostport`, `ascii14`, `ascii4`, `fixedme`, `routes` and
-`ipv4list3` (`SYSLOG_SERVER`, `NTP_SERVER`, `ONU_HW_VERSION`, `ONU_VENDOR_ID`, `OMCI_FIXED_ME`,
-`LAN_ROUTES`, `DNS_SERVERS`), and `ODI_DEVICE_NAME` (a `str32`, listed by name beside the
+odi-only keys of types `hostport`, `ascii14`, `ascii4`, `fixedme`, `routes`,
+`ipv4list3`, `vlanid` and `cidr4host` (`SYSLOG_SERVER`, `NTP_SERVER`,
+`ONU_HW_VERSION`, `ONU_VENDOR_ID`, `OMCI_FIXED_ME`, `LAN_ROUTES`, `DNS_SERVERS`,
+`MGMT_VLAN`, `MGMT_VLAN_ADDR`), and `ODI_DEVICE_NAME` (a `str32`, listed by name beside the
 LOID keys in `empty_ok_key`), which odi-oss `flash` keeps in its own file and
 removes on an empty value; and the stock keys whose empty value is their default or off
 state: `RTK_DEVINFO_SPECVER`, `LOID`, `LOID_PASSWD`, `LOID_OLD`,
@@ -1370,6 +1382,28 @@ Routes are saved through the address trial (the key is in `NET_KEYS`, and
 `/api/config` refuses it while the script exists). When the trial changes only the
 routes there is no new address to prove, so the dialog stays on the current page
 and offers Keep at once.
+
+## The management VLAN
+
+`MGMT_VLAN` and `MGMT_VLAN_ADDR` (odi-oss, odi-only, off by default) give the
+router a way in on a VLAN of the host link, tagged, beside the untagged
+management address, which is never touched. They sit on Config > Network after
+the static routes, and are offered only when `/api/firmware` says `mgmt_vlan`
+(the daemon checks for `/sys/module/odi_switch/parameters/mgmt_vlan`, which only
+an image whose switch driver has the rules exports; `GATED` in `web/config.js`).
+That answer is part of `/api/init`, so the page knows before it draws the form;
+a stick on the stock firmware or an older odi-oss image never shows the fields.
+
+They are class live with the action `mgmt-vlan` (`apply.sh mgmt-vlan`), run once
+for either key right after the save. It prints its plan and applies one second
+later, so the answer leaves before a connection over the VLAN is cut; the page
+shows that line. Neither key goes through the address trial: nothing here can
+take the untagged way in down. Before saving, a page opened on an address inside
+the stored VLAN network (`onMgmtVlan()`) asks for confirmation, since the change
+drops that very connection. A stored VLAN that the stick has since turned off
+(a management address moved onto its network, which nothing refuses) is said
+under the VLAN address (`mgmtVlanWarning()`). A restore writes the two keys right
+after the management addresses (`ORDER` in `web/restore.js`), in one request.
 
 ## Moving the management address
 

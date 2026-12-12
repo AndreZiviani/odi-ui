@@ -6,6 +6,25 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- Config > Network: a *Management VLAN* setting, for the odi-oss keys
+  `MGMT_VLAN` and `MGMT_VLAN_ADDR`. It lets the router reach the stick tagged on
+  a VLAN of its own (the web page, ssh and the exporter answer there), beside the
+  normal untagged management address, which keeps working either way. Off by
+  default. Enter a VLAN ID from 2 to 4094 and the address of the stick on it
+  (for example `192.168.40.2/30`, with the router on `192.168.40.1/30`); pick an
+  ID the ISP does not use on the line, and give the router the same VLAN on its
+  port to the stick. Saving applies it at once, with no reboot and no trial, and
+  shows the plan line of `apply.sh mgmt-vlan`. Changing or turning it off while
+  the page is open over that VLAN drops that connection, so the page asks first.
+  The page and the daemon refuse what the firmware would turn off without a
+  word: a VID with no address, an address with a length outside 8 to 30 or that
+  is a network or broadcast address, and a network that overlaps the management
+  subnet or, while it is on, the second one. The fields are shown only when the
+  image has the switch parameter (`/api/firmware` reports it as `mgmt_vlan`).
+  New types `vlanid` and `cidr4host` in the schema, new apply action `mgmt-vlan`
+  (`POST /api/config` reports it in `needs`, `POST /api/apply` accepts
+  `what=mgmt-vlan`). Refs AndreZiviani/odi-oss#457.
+
 - ONU identity: the First captured identity panel has a second action, Keep the
   current values as the snapshot, next to Restore. If the configuration was erased
   before installing, the snapshot holds defaults and Restore would write them

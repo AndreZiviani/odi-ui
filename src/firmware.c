@@ -585,6 +585,10 @@ void emit_firmware_body(int fd)
 	put_fd(fd, file_exists(SWITCH_DIR SWITCH_PON_STATE) ? "true" : "false");
 	put_fd(fd, "},\"lanip_override\":");
 	put_fd(fd, file_exists(LANIP_OVERRIDE) ? "true" : "false");
+	/* Whether this image has the management VLAN: the kernel parameter the
+	 * switch driver exports for it. The page offers MGMT_VLAN only then. */
+	put_fd(fd, ",\"mgmt_vlan\":");
+	put_fd(fd, file_exists(MGMT_VLAN_PARAM) ? "true" : "false");
 	emit_dev_files(fd);
 
 	/* Which credential is in force. A built-in default nobody can see is the

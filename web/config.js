@@ -13,7 +13,7 @@ import {
   S, EDITS, provenance, applyOf, dependsUnmet, gatesOthers, dropIgnoredEdits, decodeMask,
   CLASS_LABEL, CLASS_MEANS, costBadge, imageAware, settingOf, identitySwitchOn,
 } from './state.js';
-import { hexAscii, snFromHex, snToHex, validateInput, serverWarning } from './validate.js';
+import { hexAscii, snFromHex, snToHex, validateInput, serverWarning, mgmtVlanWarning } from './validate.js';
 import { renderFixedMeEditor } from './expert.js';
 import { renderRoutesEditor } from './lanroutes.js';
 import { fetchMe, unavailable } from './omci.js';
@@ -40,7 +40,7 @@ const GROUPS = {
   expert: ['OMCI_UNKNOWN_ME_OK', 'OMCI_FIXED_ME', 'OMCI_VEIP', 'OMCI_VEIP_SLOT_ID', 'OMCI_PRIVATE_ME',
     'OMCI_POTS_PORTS', 'OMCI_POTS_SLOT_ID', 'OMCI_VOIP_LINE_REPORT'],
   network: ['LAN_IP_ADDR', 'LAN_SUBNET', 'LAN_ENABLE_IP2', 'LAN_IP_ADDR2', 'LAN_SUBNET2', 'LAN_ROUTES', 'ELAN_MAC_ADDR',
-    'HOST_PAUSE'],
+    'MGMT_VLAN', 'MGMT_VLAN_ADDR', 'HOST_PAUSE'],
   services: ['SYSLOG_SERVER', 'NTP_SERVER', 'DNS_SERVERS', 'IGMP_SNOOPING', 'IGMP_PON_DROP', 'MLD_SNOOPING',
     'GPON_MCAST_DROP'],
   /* Drawn on System > Access, not on a Config subtab: it names the stick for
@@ -52,6 +52,11 @@ const GROUPS = {
    runs a trial instead), and their schema rows are writable=never, so the daemon
    refuses them too. Kept off the Stock keys subtab as well: this image reads them. */
 const OWN_CONTROL = ['HOST_AUTONEG', 'HOST_SERDES'];
+/* Keys offered only on an image that can act on them: the daemon says so in
+   the firmware answer (mgmt_vlan: the switch driver has the parameter). Hidden
+   everywhere else, not shown as stock keys either: the image does not read them. */
+const GATED = { MGMT_VLAN: () => !!S.FW.mgmt_vlan, MGMT_VLAN_ADDR: () => !!S.FW.mgmt_vlan };
+const offered = (r) => !GATED[r.name] || GATED[r.name]();
 /* A key GROUPS does not name, by its schema section. */
 /* Where a group is drawn: expert settings sit on the ONU identity subtab. */
 const TAB_OF = { expert: 'identity', system: 'access' };
@@ -428,6 +433,11 @@ function renderValue(row, raw, readonly = false) {
   const stale = serverWarning(row.name);
   if (stale) box.append(el('div', 's-aside s-warn', 'The saved value cannot be used now. ' + stale));
 
+  /* The VLAN address the stick turned off by itself: a management address was
+     changed after the VLAN was saved. */
+  const vlanStale = mgmtVlanWarning(row.name);
+  if (vlanStale) box.append(el('div', 's-aside s-warn', vlanStale));
+
   /* The clock line is filled in from /api/ntp once the row is on the page. */
   if (row.name === 'NTP_SERVER') {
     box.append(el('div', 's-aside ntpinfo', 'Reading the stick clock…'));
@@ -665,7 +675,7 @@ function renderAll() {
   const editable = (imageAware()
     ? S.SCHEMA.filter((r) => settingOf(r.name))
     : S.SCHEMA.filter((r) => r.common === 'yes' && r.section !== 'accounts'))
-    .filter((r) => !OWN_CONTROL.includes(r.name));
+    .filter((r) => !OWN_CONTROL.includes(r.name) && offered(r));
   const groups = {};
   for (const r of editable) (groups[groupOf(r)] ||= []).push(r);
   /* In the order GROUPS lists them: the order someone reads a line in. */
@@ -687,7 +697,7 @@ function renderAll() {
     /* The keys this image reads, editable with their apply class; everything
        else is the stock firmware own store, shown read-only on its own subtab
        and kept whole in backups and restores. */
-    renderConfig('#sections', S.SCHEMA.filter((r) => !settingOf(r.name) && !OWN_CONTROL.includes(r.name)),
+    renderConfig('#sections', S.SCHEMA.filter((r) => !settingOf(r.name) && !OWN_CONTROL.includes(r.name) && offered(r)),
       filter, true, true);
     /* The device-login keys are the stock firmware accounts; this image
        logs in as root with SSH keys, so the section is not offered. */
@@ -698,7 +708,7 @@ function renderAll() {
     /* No settings table: every key offered, as before it existed. The account
        keys are the stock SSH login, so they live on System > Access. */
     renderConfig('#accounts', S.SCHEMA.filter((r) => r.common === 'yes' && r.section === 'accounts'), '');
-    renderConfig('#sections', S.SCHEMA, filter, true);
+    renderConfig('#sections', S.SCHEMA.filter(offered), filter, true);
     $('#st-config-stock').textContent = 'All keys';
     $('#advanced-deck').textContent = 'Every key the device stores, editable.';
   }

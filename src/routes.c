@@ -353,6 +353,79 @@ static const char *server_refusal(const char *name, const char *value, const cha
 	return 0;
 }
 
+static char vlan_msg[200];
+
+/* Whether the networks a/la and b/lb share an address: the shorter prefix
+ * decides, as network.sh nets_overlap does. */
+static int nets_overlap(unsigned long a, unsigned long la, unsigned long b, unsigned long lb)
+{
+	unsigned long l = la < lb ? la : lb;
+	unsigned long m = l ? (0xffffffffUL << (32 - l)) & 0xffffffffUL : 0;
+
+	return (a & m) == (b & m);
+}
+
+/*
+ * The management VLAN (odi-oss network.sh, vlan_parse): while MGMT_VLAN is set
+ * (2 to 4094) the address on it must be there, and its network must not overlap
+ * the primary management subnet nor, while LAN_ENABLE_IP2 is 1 and the second
+ * address is usable, the second one. Judged from the keys of this request, else
+ * the store, else network.sh defaults. The firmware turns the VLAN off on
+ * anything else, saying so only in a log, so the write is refused here. With
+ * the address trial the LAN keys of the request do not reach the store, so the
+ * stored ones are what is judged. No refusal on subnet grounds while
+ * /etc/config/lan-ip exists (mgmt_judgeable). NULL when fine.
+ */
+static const char *mgmt_vlan_refusal(const char *body)
+{
+	char v[64], ip1[64], m1[64], en[8], ip2[64], m2[64];
+	unsigned long a, l, n1, n2;
+
+	effective(body, "MGMT_VLAN", "", v, sizeof(v));
+	if (mgmt_vid_parse(v) <= 0)
+		return 0;
+	effective(body, "MGMT_VLAN_ADDR", "", v, sizeof(v));
+	if (mgmt_cidr_parse(v, &a, &l) != 1)
+		return "the management VLAN needs its address (a.b.c.d/len): set the "
+		       "address on the management VLAN in the same save, or turn the VLAN off";
+	if (!mgmt_judgeable())
+		return 0;
+	effective(body, "LAN_IP_ADDR", "192.168.1.1", ip1, sizeof(ip1));
+	effective(body, "LAN_SUBNET", "255.255.255.0", m1, sizeof(m1));
+	if (!ip1[0])
+		str_copy(ip1, "192.168.1.1", sizeof(ip1));
+	if (!m1[0])
+		str_copy(m1, "255.255.255.0", sizeof(m1));
+	n1 = mask_bits(quad_num(m1));
+	vlan_msg[0] = 0;
+	if (nets_overlap(a, l, quad_num(ip1), n1)) {
+		msg_add(vlan_msg, sizeof(vlan_msg), "the address on the management VLAN overlaps the "
+			"management subnet ");
+		msg_quad(vlan_msg, sizeof(vlan_msg), quad_num(ip1) & quad_num(m1));
+		msg_add(vlan_msg, sizeof(vlan_msg), ": pick another network");
+		return vlan_msg;
+	}
+	effective(body, "LAN_ENABLE_IP2", "0", en, sizeof(en));
+	effective(body, "LAN_IP_ADDR2", "", ip2, sizeof(ip2));
+	effective(body, "LAN_SUBNET2", "255.255.255.0", m2, sizeof(m2));
+	if (!m2[0])
+		str_copy(m2, "255.255.255.0", sizeof(m2));
+	if (seq(en, "1") && type_ok("netmask", m2) && type_ok("ipv4host", ip2)) {
+		unsigned long x = quad_num(ip2), mk = quad_num(m2);
+
+		n2 = mask_bits(mk);
+		if ((x & ~mk & 0xffffffffUL) && ((x | mk) != 0xffffffffUL) &&
+		    nets_overlap(a, l, x, n2)) {
+			msg_add(vlan_msg, sizeof(vlan_msg), "the address on the management VLAN overlaps the "
+				"second management subnet ");
+			msg_quad(vlan_msg, sizeof(vlan_msg), x & mk);
+			msg_add(vlan_msg, sizeof(vlan_msg), ": pick another network");
+			return vlan_msg;
+		}
+	}
+	return 0;
+}
+
 /*
  * Rules that name one key and a fact about another, which a type cannot say.
  * NULL when fine.
@@ -380,6 +453,8 @@ static const char *key_refusal(const char *name, const char *value,
 	}
 	if (seq(name, "LAN_ROUTES"))
 		return lan_routes_refusal(value, body);
+	if (seq(name, "MGMT_VLAN") || seq(name, "MGMT_VLAN_ADDR"))
+		return mgmt_vlan_refusal(body);
 	if (seq(name, "DNS_SERVERS") || seq(name, "NTP_SERVER") ||
 	    seq(name, "SYSLOG_SERVER"))
 		return server_refusal(name, value, body);
@@ -486,7 +561,7 @@ static void handle_write(int conn, const char *body)
 	int first = 1, confirm = 0, wrote;
 	int any_omci = 0, any_reboot = 0, any_untraced = 0, omci_interrupts = 0;
 	int need_net = 0, any_stock = 0, need_syslog = 0, need_ntp = 0, need_igmp = 0, need_sfp = 0;
-	int need_pause = 0, need_mcast = 0, need_dns = 0;
+	int need_pause = 0, need_mcast = 0, need_dns = 0, need_vlan = 0;
 
 	if (read_file(SCHEMA_PATH_OVR, schema, sizeof(schema)) <= 0 &&
 	    read_file(SCHEMA_PATH, schema, sizeof(schema)) <= 0) {
@@ -602,10 +677,10 @@ static void handle_write(int conn, const char *body)
 			err = "a management address is changed through the address trial "
 			      "(POST /api/netaddr), which stores it only when confirmed "
 			      "over the new address";
-		/* Only the odi-only hostport, ascii14, ascii4, fixedme, routes
-		 * and ipv4list3 keys (SYSLOG_SERVER, NTP_SERVER,
-		 * ONU_HW_VERSION, ONU_VENDOR_ID, OMCI_FIXED_ME, LAN_ROUTES,
-		 * DNS_SERVERS)
+		/* Only the odi-only hostport, ascii14, ascii4, fixedme, routes,
+		 * ipv4list3, vlanid and cidr4host keys (SYSLOG_SERVER,
+		 * NTP_SERVER, ONU_HW_VERSION, ONU_VENDOR_ID, OMCI_FIXED_ME,
+		 * LAN_ROUTES, DNS_SERVERS, MGMT_VLAN, MGMT_VLAN_ADDR)
 		 * can be cleared: odi-oss flash keeps them in a plain file and
 		 * an empty value removes the key. Stock keys live in the vendor
 		 * XML, where an empty value is not a clear. The one exception
@@ -616,6 +691,7 @@ static void handle_write(int conn, const char *body)
 		else if (!value[0] && !seq(type, "hostport") && !seq(type, "ascii14") &&
 			 !seq(type, "ascii4") && !seq(type, "fixedme") && !seq(type, "fwdop") &&
 			 !seq(type, "routes") && !seq(type, "ipv4list3") &&
+			 !seq(type, "vlanid") && !seq(type, "cidr4host") &&
 			 !empty_ok_key(name))
 			err = "cannot be cleared: this key needs a value";
 		else if (!(empty_ok_key(name) && !value[0]) && !type_ok(type, value))
@@ -685,6 +761,8 @@ static void handle_write(int conn, const char *body)
 						need_pause = 1;
 					else if (seq(derived, "mcast"))
 						need_mcast = 1;
+					else if (seq(derived, "mgmt-vlan"))
+						need_vlan = 1;
 					else if (seq(derived, "omci")) {
 						char cls[16];
 
@@ -793,6 +871,10 @@ next:
 		}
 		if (need_mcast) {
 			put_fd(conn, first_need ? "\"mcast\"" : ",\"mcast\"");
+			first_need = 0;
+		}
+		if (need_vlan) {
+			put_fd(conn, first_need ? "\"mgmt-vlan\"" : ",\"mgmt-vlan\"");
 			first_need = 0;
 		}
 		if (any_omci && sett[0]) {
@@ -2806,7 +2888,7 @@ void serve(int conn)
 	 * the web files in place before the confd that reads them.
 	 */
 	if (seq(path, "/api/apply") && seq(method, "POST")) {
-		char what[16];   /* "network", "omci", "omci-live", "syslog", "ntp", "dns", "igmp", "sfp", "pause" or "mcast" */
+		char what[16];   /* "network", "omci", "omci-live", "syslog", "ntp", "dns", "igmp", "sfp", "pause", "mcast" or "mgmt-vlan" */
 		long code = -1, got;
 		int want_live;
 
@@ -2826,9 +2908,10 @@ void serve(int conn)
 		if (!seq(what, "omci") && !seq(what, "omci-live") && !seq(what, "network") &&
 		    !seq(what, "syslog") && !seq(what, "ntp") && !seq(what, "dns") &&
 		    !seq(what, "igmp") &&
-		    !seq(what, "sfp") && !seq(what, "pause") && !seq(what, "mcast")) {
+		    !seq(what, "sfp") && !seq(what, "pause") && !seq(what, "mcast") &&
+		    !seq(what, "mgmt-vlan")) {
 			respond(conn, "400 Bad Request", "application/json", 0);
-			put_fd(conn, "{\"ok\":false,\"error\":\"what must be network, omci, omci-live, syslog, ntp, dns, igmp, sfp, pause or mcast\"}");
+			put_fd(conn, "{\"ok\":false,\"error\":\"what must be network, omci, omci-live, syslog, ntp, dns, igmp, sfp, pause, mcast or mgmt-vlan\"}");
 			return;
 		}
 		want_live = seq(what, "omci-live");

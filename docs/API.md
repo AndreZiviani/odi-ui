@@ -96,7 +96,7 @@ every session but the one that made it.
                                           On odi-oss also `needs` (the actions),
                                           `stock` and `interrupts` (whether the
                                           omci action drops the fibre service)
-    POST /api/apply     what=network|omci|omci-live|syslog|ntp|dns|igmp|sfp|pause|mcast
+    POST /api/apply     what=network|omci|omci-live|syslog|ntp|dns|igmp|sfp|pause|mcast|mgmt-vlan
                                           apply.sh on odi-oss (`omci` signals the
                                           running omcid to reload: a VLAN change is
                                           rebuilt in place, an identity change
@@ -379,6 +379,10 @@ Refused regardless of schema: `LAN_SDS_MODE`, `LAN_SPEED_MODE`, `FIBER_MODE`.
                                           /tmp/img.upload.tar; an upload removes
                                           /tmp/img.tar, the ssh path
     GET  /api/firmware                    partitions, versions, build manifest,
+                                          `mgmt_vlan` (true when the switch driver has
+                                          the `odi_switch.mgmt_vlan` parameter, which
+                                          is what offers `MGMT_VLAN` and
+                                          `MGMT_VLAN_ADDR` on Config > Network),
                                           `defaultauth` (true when no credential was
                                           set: no `confd.auth` or an empty one, and on a
                                           safe-mode boot that opens the default,
