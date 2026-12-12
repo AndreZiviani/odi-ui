@@ -913,34 +913,89 @@ int meta_ok(const char *name, const char *v, const char **why)
 	return 1;
 }
 
+static int key_line(const char *s, const char *key);
+
 /*
  * The stored value of a key, by `flash get` (the same call safe-mode.sh makes).
  * 0 when the key is absent or empty, or the call fails.
+ *
+ * stdout and stderr share the buffer, so a failed call can print a line that
+ * holds an = of its own. The exit status must be 0 and the first line must
+ * start with "KEY=", the way write_key reads its own echo; anything else is
+ * not a value.
  */
 int read_key(const char *addr, char *out, unsigned long cap)
 {
 	char *argv[4];
 	char buf[512];
-	unsigned long i = 0, vs, n = 0;
+	unsigned long i = 0, vs, n = 0, k;
+	long got, code;
 
 	out[0] = 0;
 	argv[0] = "flash";
 	argv[1] = "get";
 	argv[2] = (char *)addr;
 	argv[3] = 0;
-	if (run_to_buf(FLASH_PATH, argv, buf, sizeof(buf), FLASH_TIMEOUT_MS) <= 0)
+	got = run_to_buf_ex(FLASH_PATH, argv, buf, sizeof(buf), &code, FLASH_TIMEOUT_MS);
+	if (got <= 0 || code != 0 || !key_line(buf, addr))
 		return 0;
-	while (buf[i] && buf[i] != '=')
+	while (buf[i] == '\n' || buf[i] == '\r')
 		i++;
-	if (!buf[i])
-		return 0;
-	vs = ++i;
+	for (k = 0; addr[k]; k++)
+		i++;
+	vs = ++i;                       /* past the = key_line found */
 	while (buf[i] && buf[i] != '\n' && buf[i] != '\r')
 		i++;
 	while (vs + n < i && n + 1 < cap)
 		out[n] = buf[vs + n], n++;
 	out[n] = 0;
 	return n > 0;
+}
+
+/*
+ * The value of an odi-only key straight from the file `flash` keeps them in
+ * (ODI_CONF_PATH, plain KEY=value lines), with no child process: for the
+ * routes that need no session and so must not wait on `flash`. The first line
+ * that starts with "KEY=" wins, as in `flash get`. 0 when the file or the key
+ * is absent or empty. A file longer than the buffer is read as far as it goes,
+ * and a line cut by the end of the buffer is not used, so a key past 8 KB
+ * reads as absent (the file holds about thirty short keys). confd serves one
+ * request at a time, so the static buffer is not shared.
+ */
+int read_odi_key(const char *key, char *out, unsigned long cap)
+{
+	static char file[8192];
+	unsigned long i = 0, kl = 0, n = 0;
+	long got;
+
+	out[0] = 0;
+	got = read_file(ODI_CONF_PATH, file, sizeof(file));
+	if (got <= 0)
+		return 0;
+	while (key[kl])
+		kl++;
+	while (file[i]) {
+		unsigned long ls = i, le = i, k = 0;
+
+		while (file[le] && file[le] != '\n')
+			le++;
+		if (!file[le] && (unsigned long)got + 1 >= sizeof(file))
+			break;          /* cut by the buffer: not a whole line */
+		while (k < kl && ls + k < le && file[ls + k] == key[k])
+			k++;
+		if (k == kl && ls + kl < le && file[ls + kl] == '=') {
+			unsigned long vs = ls + kl + 1;
+
+			if (le > vs && file[le - 1] == '\r')
+				le--;
+			while (vs + n < le && n + 1 < cap)
+				out[n] = file[vs + n], n++;
+			out[n] = 0;
+			return n > 0;
+		}
+		i = file[le] ? le + 1 : le;
+	}
+	return 0;
 }
 
 /*

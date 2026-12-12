@@ -1153,26 +1153,24 @@ static int serve_public(int conn, unsigned long body_have, unsigned long body_wa
 	}
 
 	/* The device name for the sign-in page, before auth: only ODI_DEVICE_NAME,
-	 * nothing else of the store. Anything but printable ASCII without a quote,
-	 * < or & (what the write path accepts) is served as empty, so a name set
-	 * by hand over ssh cannot put markup or control bytes on this page. The
-	 * client sets it as text and falls back to the fixed words when empty. */
+	 * nothing else of the store. It is read from the odi-only key file
+	 * directly (read_odi_key), not through `flash get`: no session is needed
+	 * here, and confd serves one request at a time, so a child process that
+	 * runs long would hold up every other request. A name that is not a valid
+	 * str32 (what the write path accepts: printable ASCII, at most 32
+	 * characters, no quote, < or &) is served as empty, so a name set by hand
+	 * over ssh cannot put markup or control bytes on this page. The client
+	 * sets it as text and falls back to the fixed words when empty. */
 	if (seq(target, "/api/device-name") && spre(req, "GET ")) {
 		char name[40];
-		unsigned long k;
 
 		if (!same_origin(req)) {
 			respond(conn, "403 Forbidden", "text/plain", 0);
 			return 1;
 		}
-		if (!read_key("ODI_DEVICE_NAME", name, sizeof(name)))
+		if (!read_odi_key("ODI_DEVICE_NAME", name, sizeof(name)) ||
+		    !type_ok("str32", name))
 			name[0] = 0;
-		for (k = 0; name[k]; k++)
-			if (name[k] < 0x20 || name[k] > 0x7e || name[k] == '"' ||
-			    name[k] == '<' || name[k] == '&' || k >= 32) {
-				name[0] = 0;
-				break;
-			}
 		respond(conn, "200 OK", "application/json", 0);
 		put_fd(conn, "{\"name\":");
 		put_fd(conn, "\"");

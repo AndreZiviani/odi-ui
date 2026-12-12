@@ -48,6 +48,10 @@
 #define VALUE_MAX 1279
 
 #define FLASH_PATH "/etc/scripts/flash"
+/* The plain KEY=value file `flash` keeps the odi-only keys in (ODI_CONF in
+ * rootfs/skeleton/etc/scripts/flash of odi-oss; /etc/config is the same
+ * partition). read_odi_key() reads it without a child process. */
+#define ODI_CONF_PATH "/var/config/odi.conf"
 #define DIAG_PATH  "/bin/diag"
 #define OMCICLI_PATH "/bin/omcicli"
 #define PING_PATH    "/bin/ping"

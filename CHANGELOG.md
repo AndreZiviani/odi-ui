@@ -15,7 +15,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   title, instead of always the fixed *ODI DFP-34X-2C2*. For that confd serves
   the name, and only the name, to anyone on the LAN before sign-in:
   `GET /api/device-name` (see docs/API.md). Printable ASCII only, set as text,
-  and the fixed words when none is saved. Refs AndreZiviani/odi-oss#562.
+  and the fixed words when none is saved. confd reads the name from the
+  odi-only key file (`/var/config/odi.conf`) itself and validates it as a
+  `str32`, so this route, which needs no session, never runs `flash get` and
+  cannot be held up by it. Refs AndreZiviani/odi-oss#562.
+- `confd` reads a stored key with `flash get` only when the call exits 0 and
+  its first line starts with `KEY=`: before, a failed call whose message held
+  an `=` could be taken as the value (it fed the DNS server check of a host
+  name, for one). Refs AndreZiviani/odi-oss#562.
 
 ## v1.22.0 (2026-12-12)
 
