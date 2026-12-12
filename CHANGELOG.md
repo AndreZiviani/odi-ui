@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- Comments: the reset comment in `routes.c` counts nine default keys, not ten;
+  the Services cards are seven tables, not six; the heartbeat comment in
+  `tools.js` gives the real intervals; `smoke.sh` says its flash stand-in runs
+  the write path (it said there was none); the `deploy.sh` header no longer
+  says the payload is 96 KB; the validation vectors header says which types
+  are not in it.
+
 - Help text and schema notes checked against odi-oss: `VLAN_CFG_TYPE` other
   than 1 no longer reads as transparent (omcid then applies the VLAN rules the
   OLT provisioned, which may tag with another VLAN; transparent is type 1 with

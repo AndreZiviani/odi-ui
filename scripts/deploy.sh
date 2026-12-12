@@ -5,9 +5,9 @@
 # The rootfs is read-only squashfs, so the daemon and its assets go to
 # /etc/config/confd/, which is /var/config -- mtd3, jffs2, read-write, and the
 # one place fwu.sh never writes. Everything there survives a reboot and a
-# reflash. The payload is around 96 KB against the partition's ~196 KB free,
-# and the staged binary copy takes the peak to roughly 116 KB -- so this is half
-# the partition, not the 35 KB an earlier version of this comment claimed.
+# reflash. The payload was around 96 KB against the partition's ~196 KB free
+# when this was written; the binary alone is now about 130 KB and the estimate
+# below exceeds the whole 240 KB partition, so the check refuses.
 # Filling it puts device configuration at risk, which is a far worse outcome
 # than having no UI, so the space check below is computed from the actual files
 # rather than being a number someone remembered.

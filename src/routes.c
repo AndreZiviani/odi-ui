@@ -2407,7 +2407,7 @@ void serve(int conn)
 	 *
 	 * `flash default cs` is per-store, and cs only. On the stock firmware it
 	 * is the vendor's reset of the whole service store; on odi-oss it merges
-	 * /etc/config_default.xml (ten keys: the LOIDs, DEVICE_TYPE,
+	 * /etc/config_default.xml (nine keys: the LOIDs, DEVICE_TYPE,
 	 * DUAL_MGMT_MODE, the OMCI_CUSTOM masks) and leaves every other key as
 	 * it was, because the store is shared with the stock slot. Either way it
 	 * rewrites /var/config/lastgood.xml rather than erasing the partition,

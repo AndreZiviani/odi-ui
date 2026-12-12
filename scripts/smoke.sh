@@ -6,10 +6,9 @@
 # executes it on the build host. That is enough to exercise the whole request
 # path -- reading a request, authenticating it, parsing a form body, validating
 # a value -- which is the part of this daemon where a mistake is SILENT on real
-# hardware. The write path itself is not exercised: /etc/scripts/flash does not
-# exist here, so a write is expected to report that it did not stick, and the
-# assertions below are about what the daemon accepted and refused, not what it
-# stored.
+# hardware. The write path runs against a stand-in /etc/scripts/flash (below)
+# that answers in the shapes the daemon parses, so a write is read back; what
+# the real flash does with it is not tested here.
 #
 # Every case here is a bug this has actually had.
 #

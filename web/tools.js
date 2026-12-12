@@ -16,9 +16,9 @@ import { pingProblem } from './validate.js';
  */
 const LEVELS = ['emerg', 'alert', 'crit', 'err', 'warn', 'notice', 'info', 'debug'];
 
-/* The two once-a-minute liveness lines (the boot script and the watchdog)
-   are most of the buffer on a healthy stick, and hide the lines that say
-   something. Hidden by default, counted, one tick away. */
+/* The two liveness lines, the watchdog every ten minutes and the boot script
+   every 30 s while the breadcrumbs development aid is on, hide the lines that
+   say something. Hidden by default, counted, one tick away. */
 const HEARTBEAT = /^(rcS|odi_wdt): alive\b/;
 
 /*

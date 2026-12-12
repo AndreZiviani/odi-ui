@@ -20,7 +20,7 @@ import { $, el, get } from './dom.js';
 import { fetchMe, fetchOmci, attr, unavailable } from './omci.js';
 
 /*
- * The six tables worth a sentence, in the order someone diagnosing a dead link
+ * The seven tables worth a sentence, in the order someone diagnosing a dead link
  * would want them. Class ids, not names: the number form is the one seen
  * working on this firmware in the field. Each card prints the table name that
  * came back, so asking for the wrong id shows up as a wrong name rather than a
