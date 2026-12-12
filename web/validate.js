@@ -664,9 +664,11 @@ function textProblem(raw, max) {
 }
 
 /* Keys whose empty value is their default: no LOID, no PLOAM password (stock
-   keys), no device name (ODI_DEVICE_NAME, odi-only, empty removes it).
+   keys), no device name (ODI_DEVICE_NAME, odi-only, empty removes it), no
+   time zone (POSIX_TZ_STRING, a stock key; empty is UTC).
    GPON_SN stays required. src/routes.c (empty_ok_key) keeps the same list. */
-const EMPTY_OK_KEYS = ['LOID', 'LOID_PASSWD', 'LOID_OLD', 'LOID_PASSWD_OLD', 'GPON_PLOAM_PASSWD', 'ODI_DEVICE_NAME'];
+const EMPTY_OK_KEYS = ['LOID', 'LOID_PASSWD', 'LOID_OLD', 'LOID_PASSWD_OLD', 'GPON_PLOAM_PASSWD', 'ODI_DEVICE_NAME',
+  'POSIX_TZ_STRING'];
 
 function valueProblem(row, raw, ctx = defaultCtx) {
   /* hostport keys (SYSLOG_SERVER, NTP_SERVER), ascii14 (ONU_HW_VERSION),
@@ -722,6 +724,16 @@ function valueProblem(row, raw, ctx = defaultCtx) {
   }
   if (row.type === 'ascii4' && /["<&]/.test(raw)) {
     return 'a quote, < or & cannot be stored';
+  }
+  if (row.type === 'tzstr') {
+    /* The same rule as tz.sh on the stick and tzstr in src/mib.c. */
+    if (/[^A-Za-z0-9+,./:-]/.test(raw)) {
+      return 'only letters, digits and + - , . / : are allowed (no spaces; write the zone name as letters, not as <-03>)';
+    }
+    if (raw.length > 64) return 'at most 64 characters';
+    if (!/^[A-Za-z]{3,}[-+]?[0-9]/.test(raw)) {
+      return 'start with a zone name of three or more letters, then the offset, for example ICT-7';
+    }
   }
   if (row.type === 'fixedme') return fixedMeProblem(raw);
   if (row.type === 'routes') return routesProblem(raw, ctx);

@@ -35,7 +35,7 @@ every rule, which `make check` runs through the page and `make smoke` posts to
 the daemon. The inputs that are not config keys (the password, an ssh key, ping,
 the MIB browser, the upload) have a rule in each layer in the same way, and
 their rows are in the same table. Beside `int`, `mac`, `hex32`,
-`hostport`, `ascii14`, `ascii4`, `fixedme` and `string` there are: `ipv4host` and
+`hostport`, `ascii14`, `ascii4`, `fixedme`, `tzstr` (a POSIX TZ string: at most 64 characters of letters, digits and `+ - , . / :`, a zone name of three or more letters first, then an offset; `POSIX_TZ_STRING`, empty is UTC) and `string` there are: `ipv4host` and
 `netmask` (an address and a mask the kernel will put on an interface, because
 `network.sh` re-reads them at every boot and a refused one leaves the stick with
 no way in), `gponsn` (four characters and eight hex digits, what the kernel
@@ -1004,7 +1004,7 @@ odi-only keys of types `hostport`, `ascii14`, `ascii4`, `fixedme`, `routes`,
 LOID keys in `empty_ok_key`), which odi-oss `flash` keeps in its own file and
 removes on an empty value; and the stock keys whose empty value is their default or off
 state: `RTK_DEVINFO_SPECVER`, `LOID`, `LOID_PASSWD`, `LOID_OLD`,
-`LOID_PASSWD_OLD` and `GPON_PLOAM_PASSWD`. odi-oss `flash` stores an empty
+`LOID_PASSWD_OLD`, `GPON_PLOAM_PASSWD` and `POSIX_TZ_STRING` (empty is UTC). odi-oss `flash` stores an empty
 value for a stock key. The stock `flash set` guards its set branch with
 `[ "$3" != "" ]`, so there an empty value falls through to its usage text and
 exits 1, and the write is reported as failed.
