@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark light">
-<title>Sign in · ODI DFP-34X-2C2</title>
+<title>Sign in</title>
 <!-- The same theme rule as index.html, before first paint. -->
 <script>try{var t=localStorage.getItem("odi-theme");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t}catch(e){}</script>
 <link rel="stylesheet" href="/style.css">
@@ -17,7 +17,9 @@
   cookie; without JavaScript the form does nothing, as the rest of the UI.
 -->
 <main class="signin">
-  <p class="device">ODI DFP-34X-2C2</p>
+  <!-- Empty until /api/device-name answers: login.js writes the saved device name,
+       or the fixed ODI DFP-34X-2C2 when there is none or the request fails. -->
+  <p class="device"></p>
   <h1>Sign in</h1>
   <p id="login-pon-state" role="status" hidden></p>
   <p id="signin-msg" role="status"></p>

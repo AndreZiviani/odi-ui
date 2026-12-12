@@ -11,6 +11,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   header empty and the tab title as *ODI*, and shows the fixed words only when
   the stick holds no name or the first request fails. Refs
   AndreZiviani/odi-oss#562.
+- The sign-in page shows the saved device name too, in the header and the tab
+  title, instead of always the fixed *ODI DFP-34X-2C2*. For that confd serves
+  the name, and only the name, to anyone on the LAN before sign-in:
+  `GET /api/device-name` (see docs/API.md). Printable ASCII only, set as text,
+  and the fixed words when none is saved. Refs AndreZiviani/odi-oss#562.
 
 ## v1.22.0 (2026-12-12)
 

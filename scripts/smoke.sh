@@ -1636,8 +1636,23 @@ check "ODI_DEVICE_NAME is written" yes \
 	"$(err "$(post 'ODI_DEVICE_NAME=Garage%202IY3')" '"ok":true,"value":"Garage 2IY3"')"
 check "ODI_DEVICE_NAME needs nothing and does not interrupt" yes \
 	"$(err "$(post 'ODI_DEVICE_NAME=Garage%202IY3')" '"needs":[],"stock":false,"interrupts":false')"
+# The sign-in page shows the name, so it is served before sign-in: only the
+# name, with the host and cross-site checks of the other public route.
+store_set ODI_DEVICE_NAME 'Garage 2IY3'
+check "the device name is served without a credential" yes \
+	"$(err "$(curl -s "http://127.0.0.1:$PORT/api/device-name")" '{"name":"Garage 2IY3"}')"
+check "the public device name answers nothing else of the store" "{\"name\":\"Garage 2IY3\"}" \
+	"$(curl -s "http://127.0.0.1:$PORT/api/device-name")"
+check "the public device name refuses a cross-site request" 403 \
+	"$(curl -s -o /dev/null -w '%{http_code}' -H 'Sec-Fetch-Site: cross-site' "http://127.0.0.1:$PORT/api/device-name")"
 check "an empty ODI_DEVICE_NAME clears it" yes \
 	"$(err "$(post 'ODI_DEVICE_NAME=')" '"ok":true')"
+store_set ODI_DEVICE_NAME '<b>x</b>'
+check "a name with markup set by hand is served as empty" '{"name":""}' \
+	"$(curl -s "http://127.0.0.1:$PORT/api/device-name")"
+store_set ODI_DEVICE_NAME ''
+check "with no device name the public answer is empty" '{"name":""}' \
+	"$(curl -s "http://127.0.0.1:$PORT/api/device-name")"
 for bad in 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' 'a"b' 'a&b' 'a<b'; do
 	check "a bad ODI_DEVICE_NAME is refused: $bad" yes \
 		"$(err "$(curl -s -u "$AUTH" -X POST --data-urlencode "ODI_DEVICE_NAME=$bad" "http://127.0.0.1:$PORT/api/config")" 'not valid for its type')"
