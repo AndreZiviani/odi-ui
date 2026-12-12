@@ -497,6 +497,36 @@ int type_ok(const char *type, const char *v)
 		 * refused here first. */
 		return !v[0] || (printable_ok(v, 4) && slen(v) == 4);
 	}
+	if (seq(type, "tzstr")) {
+		/* POSIX_TZ_STRING, the time zone of the stick (tz.sh writes it to
+		 * /etc/TZ). Empty is UTC, the stock default of the key. Otherwise
+		 * what tz.sh accepts: at most 64 characters, only letters, digits
+		 * and + - , . / :, starting with a zone name of three or more
+		 * letters and then an offset (an optional sign and a digit). The
+		 * quoted form with angle brackets is refused: flash cannot store
+		 * a < in a value. */
+		unsigned long n = 0;
+
+		if (!v[0])
+			return 1;
+		for (i = 0; v[i]; i++) {
+			unsigned char c = (unsigned char)v[i];
+
+			if (!((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') ||
+			      (c >= '0' && c <= '9') || c == '+' || c == '-' ||
+			      c == ',' || c == '.' || c == '/' || c == ':'))
+				return 0;
+		}
+		if (i > 64)
+			return 0;
+		while ((v[n] >= 'A' && v[n] <= 'Z') || (v[n] >= 'a' && v[n] <= 'z'))
+			n++;
+		if (n < 3)
+			return 0;
+		if (v[n] == '+' || v[n] == '-')
+			n++;
+		return v[n] >= '0' && v[n] <= '9';
+	}
 	if (seq(type, "fwdop")) {
 		/* RTK_DEVINFO_SPECVER, the stock FwdOp override, which odi-oss
 		 * omcid reads too: up to 12 entries separated by commas or

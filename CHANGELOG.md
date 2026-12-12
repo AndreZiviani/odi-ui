@@ -6,6 +6,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- Config > Services: a *Time zone* setting, for the stock key
+  `POSIX_TZ_STRING`, beside the NTP server. It is a POSIX TZ string, for
+  example `ICT-7` (UTC+7; the sign is the opposite of what you would expect,
+  because the number is what is added to local time to get UTC),
+  `CET-1CEST,M3.5.0,M10.5.0/3` (Central Europe, with daylight saving) or `BRT3`
+  (UTC-3). The form with angle brackets (`<-03>3`) cannot be stored, so the
+  zone name is written as letters. Empty keeps UTC. It sets the time that
+  `date`, the log and the remote syslog lines show on the stick, not the clock
+  itself. The value is checked in the page and in `confd` with the same rule
+  as the stick (letters, digits and `+ - , . / :`, at most 64 characters, a
+  zone name of three or more letters then an offset). Saving applies it at
+  once through the new apply action `tz` (`apply.sh tz`, which needs an
+  odi-oss image that has it; on an older one the save is kept and the page
+  says it was not applied): `POST /api/config` reports `tz` in `needs` and
+  `POST /api/apply` accepts `what=tz`. Refs AndreZiviani/odi-oss#606.
+
 ## v1.21.0 (2026-12-11)
 
 - Config > Network: a *Management VLAN* setting, for the odi-oss keys

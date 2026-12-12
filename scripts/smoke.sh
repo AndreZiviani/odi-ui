@@ -1463,6 +1463,14 @@ check "SFP_HOST_DDM needs the sfp action" yes \
 	"$(err "$(post 'SFP_HOST_DDM=0')" '"needs":["sfp"]')"
 check "SFP_HOST_DDM outside 0 and 1 is refused" yes \
 	"$(err "$(post 'SFP_HOST_DDM=2')" 'not one of the values')"
+check "POSIX_TZ_STRING is written and needs the tz action" yes \
+	"$(err "$(post 'POSIX_TZ_STRING=ICT-7')" '"ok":true,"value":"ICT-7"')"
+check "POSIX_TZ_STRING needs only tz, a live action" yes \
+	"$(err "$(post 'POSIX_TZ_STRING=ICT-7')" '"needs":["tz"],"stock":false,"interrupts":false')"
+check "an empty POSIX_TZ_STRING is accepted (UTC)" yes \
+	"$(err "$(post 'POSIX_TZ_STRING=')" '"ok":true')"
+check "POSIX_TZ_STRING with angle brackets is refused" yes \
+	"$(err "$(curl -s -u "$AUTH" -X POST --data-urlencode 'POSIX_TZ_STRING=<-03>3' "http://127.0.0.1:$PORT/api/config")" 'not valid for its type')"
 check "HOST_PAUSE needs the pause action" yes \
 	"$(err "$(post 'HOST_PAUSE=1')" '"needs":["pause"]')"
 check "HOST_PAUSE outside 0 and 1 is refused" yes \
@@ -2431,7 +2439,7 @@ cat > /etc/scripts/apply.sh <<'APPLY'
 #!/bin/sh
 # An apply.sh older than omci-live stops at its usage line, doing nothing.
 if [ "$1" = omci-live ] && [ -f /tmp/apply-old ]; then
-	echo "usage: $0 network|omci [--confirm|--revert] [seconds]|syslog|ntp|dns|igmp|sfp|pause|mcast|mgmt-vlan" >&2
+	echo "usage: $0 network|omci [--confirm|--revert] [seconds]|syslog|ntp|dns|igmp|sfp|pause|mcast|mgmt-vlan|tz" >&2
 	exit 1
 fi
 echo "apply.sh: $*"
@@ -2455,6 +2463,8 @@ check "apply sfp runs apply.sh sfp" yes \
 	"$(err "$(curl -s -u "$AUTH" -X POST -d 'what=sfp' "http://127.0.0.1:$PORT/api/apply")" 'apply.sh: sfp')"
 check "apply dns runs apply.sh dns" yes \
 	"$(err "$(curl -s -u "$AUTH" -X POST -d 'what=dns' "http://127.0.0.1:$PORT/api/apply")" 'apply.sh: dns')"
+check "apply tz runs apply.sh tz" yes \
+	"$(err "$(curl -s -u "$AUTH" -X POST -d 'what=tz' "http://127.0.0.1:$PORT/api/apply")" 'apply.sh: tz')"
 check "apply pause runs apply.sh pause" yes \
 	"$(err "$(curl -s -u "$AUTH" -X POST -d 'what=pause' "http://127.0.0.1:$PORT/api/apply")" 'apply.sh: pause')"
 check "apply mcast runs apply.sh mcast" yes \
