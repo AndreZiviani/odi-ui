@@ -6,6 +6,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- Help text and schema notes checked against odi-oss: `VLAN_CFG_TYPE` other
+  than 1 no longer reads as transparent (omcid then applies the VLAN rules the
+  OLT provisioned, which may tag with another VLAN; transparent is type 1 with
+  router tags), in the help, the option label and the `settings.tsv` note;
+  `OMCI_POTS_PORTS` no longer says the voice does not reach the router (it
+  does, on the VLAN the OLT sets); `OMCI_UNKNOWN_ME_OK` answers Delete and Get
+  current data too; `VLAN_EAPOL_UNTAGGED` says every VID 0 tagged frame from
+  the OLT loses its tag, not only EAPOL; `OMCI_VEIP_SLOT_ID` keeps slot 6 for
+  the stock 255 as for an unset key; `LAN_ROUTES` refuses a destination that
+  is the network the stick is on. The `settings.tsv` header names the two keys
+  acted on without a row (`HOST_AUTONEG`, `HOST_SERDES`) and the `omci-live`
+  apply. `meta.tsv` is now 2 bytes under the 36864 bytes confd reads.
+
 - Docs, second pass, every claim checked against the code and odi-oss:
   `DESIGN.md` now lists the Phone subtab, the whole Access and Logs subtabs and
   `SFP_HOST_DDM` on Network; says `/api/switch` has four names (with
