@@ -1525,6 +1525,36 @@ static void identity_snapshot_restore(int conn)
 	put_fd(conn, reboot ? ",\"reboot\":true}" : ",\"reboot\":false}");
 }
 
+/* Keep the current stored identity as the snapshot: identity.sh replace
+ * --yes, a fixed argv with nothing from the browser in it. It only rewrites
+ * identity.orig; no stored value changes, so nothing is applied. Child output
+ * is never forwarded. */
+static void identity_snapshot_keep(int conn)
+{
+	/* Filled by assignment: a four-entry initialiser makes the compiler
+	 * emit a memcpy call, and this freestanding build has none. */
+	char *argv[4];
+	long got, code;
+
+	argv[0] = IDENTITY_SCRIPT;
+	argv[1] = "replace";
+	argv[2] = "--yes";
+	argv[3] = 0;
+
+	if (!file_exists(IDENTITY_SCRIPT) || !file_exists(IDENTITY_SNAPSHOT)) {
+		respond(conn, "404 Not Found", "application/json", 0);
+		put_fd(conn, "{\"ok\":false,\"error\":\"No snapshot available\"}");
+		return;
+	}
+	got = run_to_buf_ex(IDENTITY_SCRIPT, argv, status, sizeof(status), &code,
+			    IDENTITY_REPLACE_TIMEOUT_MS);
+	identity_clear_output();
+	respond(conn, "200 OK", "application/json", 0);
+	put_fd(conn, got >= 0 && (unsigned long)got < sizeof(status) - 1 && code == 0 ?
+		"{\"ok\":true}" :
+		"{\"ok\":false,\"error\":\"Could not keep the current values as the snapshot\"}");
+}
+
 void serve(int conn)
 {
 	char *path, *method, *body, *query;
@@ -3125,15 +3155,21 @@ void serve(int conn)
 			return;
 		}
 		if (seq(method, "POST")) {
-			/* The only accepted body is the same explicit identity
-			 * confirmation as the configuration editor. */
-			if (*query || body_want != slen("_confirm=identity") ||
-			    !seq(body, "_confirm=identity")) {
+			/* The only accepted bodies are the explicit identity
+			 * confirmation of the configuration editor (restore) and
+			 * the same with action=keep (keep current as snapshot). */
+			int keep = !*query && body_want == slen("_confirm=identity&action=keep") &&
+				   seq(body, "_confirm=identity&action=keep");
+			if (!keep && (*query || body_want != slen("_confirm=identity") ||
+				      !seq(body, "_confirm=identity"))) {
 				respond(conn, "400 Bad Request", "application/json", 0);
-				put_fd(conn, "{\"ok\":false,\"error\":\"Confirm identity restore only\"}");
+				put_fd(conn, "{\"ok\":false,\"error\":\"Confirm identity restore or keep only\"}");
 				return;
 			}
-			identity_snapshot_restore(conn);
+			if (keep)
+				identity_snapshot_keep(conn);
+			else
+				identity_snapshot_restore(conn);
 			return;
 		}
 	}

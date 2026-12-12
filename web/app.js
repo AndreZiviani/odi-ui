@@ -175,6 +175,8 @@ $('#topo-reload').onclick = () => renderTopology(true);
 $('#pw-save').onclick = savePassword;
 $('#identity-restore-confirm').onchange = () => { $('#identity-restore-go').disabled = !$('#identity-restore-confirm').checked; };
 $('#identity-restore-go').onclick = restoreIdentitySnapshot;
+$('#identity-keep-confirm').onchange = () => { $('#identity-keep-go').disabled = !$('#identity-keep-confirm').checked; };
+$('#identity-keep-go').onclick = keepIdentitySnapshot;
 $('#login-pon-toggle').onclick = toggleLoginPonSwitch;
 $('#sshkey-add').onclick = addSshKey;
 wireHosts();
@@ -287,6 +289,8 @@ async function renderIdentitySnapshot() {
   box.hidden = true;
   $('#identity-restore-confirm').checked = false;
   $('#identity-restore-go').disabled = true;
+  $('#identity-keep-confirm').checked = false;
+  $('#identity-keep-go').disabled = true;
   try {
     const j = await get('/api/identity-snapshot', { timeout: 10000 });
     if (!j.available || !Array.isArray(j.keys)) return;
@@ -328,6 +332,24 @@ async function restoreIdentitySnapshot() {
     out.textContent = msg;
     await renderIdentitySnapshot();
   } catch (e) { out.textContent = 'Restore result unknown. Reload and check the stored settings.'; }
+  finally { check.checked = false; check.disabled = false; b.disabled = true; }
+}
+
+async function keepIdentitySnapshot() {
+  const b = $('#identity-keep-go'), check = $('#identity-keep-confirm');
+  const out = $('#identity-restore-result');
+  if (!check.checked) return;
+  b.disabled = check.disabled = true;
+  try {
+    const r = await fetch('/api/identity-snapshot', {
+      method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: '_confirm=identity&action=keep',
+    });
+    const j = await r.json();
+    out.textContent = j.ok ? 'The current values are now the snapshot. Nothing else changed.' :
+      'Could not keep the current values as the snapshot. Nothing was applied.';
+    await renderIdentitySnapshot();
+  } catch (e) { out.textContent = 'Result unknown. Reload and check the snapshot.'; }
   finally { check.checked = false; check.disabled = false; b.disabled = true; }
 }
 
