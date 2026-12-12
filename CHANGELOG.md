@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- ONU identity: the First captured identity panel has a second action, Keep the
+  current values as the snapshot, next to Restore. If the configuration was erased
+  before installing, the snapshot holds defaults and Restore would write them
+  back; keeping the current values makes them the snapshot instead (all rows then
+  read same). It sits behind its own confirm box, changes no stored value and
+  applies nothing. The panel also says what the snapshot is. It needs an image
+  with identity.sh replace; confd runs it with fixed arguments. Refs AndreZiviani/odi-oss#590
+
 - ONU identity: a new setting, ONU vendor id (`ONU_VENDOR_ID`), next to the ONU
   hardware version. It is the vendor id the OLT reads in ONU-G and in the
   circuit pack, exactly 4 printable ASCII characters; an OLT can drop an ONU

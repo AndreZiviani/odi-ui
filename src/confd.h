@@ -115,6 +115,8 @@
  * 5 s for the writer lock and then rewrites the stores. */
 #define IDENTITY_SHOW_TIMEOUT_MS    5000
 #define IDENTITY_RESTORE_TIMEOUT_MS 20000
+/* replace takes the same writer lock (up to 5 s) and rewrites one file. */
+#define IDENTITY_REPLACE_TIMEOUT_MS 20000
 #ifndef GPON_STATUS
 #define GPON_STATUS       "/proc/odi_gpon/status"
 #endif

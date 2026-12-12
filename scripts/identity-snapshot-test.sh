@@ -21,6 +21,7 @@ show)
     [ -f /tmp/identity-show-hang ] && exec sleep 30
     changed='differs'
     grep -q 'FAKE00000001' /var/config/lastgood.xml && changed=same
+    [ -f /tmp/identity-kept ] && changed=same
     cat <<ROWS
 image=v0.0.0-beta.1
 taken=unknown
@@ -46,6 +47,11 @@ restore)
     echo 'identity: next: apply.sh omci (re-registers with the OLT: interrupts internet)'
     echo 'identity: next: reboot, ELAN_MAC_ADDR takes effect at boot'
     ;;
+replace)
+    [ "${2:-}" = --yes ] && [ "$#" -eq 2 ] || exit 2
+    [ -f /tmp/identity-replace-fail ] && exit 1
+    touch /tmp/identity-kept
+    ;;
 *) exit 1 ;;
 esac
 SCRIPT
@@ -54,7 +60,7 @@ chmod +x /etc/scripts/identity.sh
 # An apply/reboot is never part of the interface.
 printf '#!/bin/sh\ntouch /tmp/unexpected-apply\n' > /etc/scripts/apply.sh
 chmod +x /etc/scripts/apply.sh
-rm -f /var/config/identity.orig /tmp/unexpected-apply /tmp/identity-show-hang
+rm -f /var/config/identity.orig /tmp/unexpected-apply /tmp/identity-show-hang /tmp/identity-kept /tmp/identity-replace-fail
 qemu-mips-static build/confd 18080 > /tmp/identity-snapshot-test.log 2>&1 &
 pid=$!
 trap 'kill "$pid" 2>/dev/null || :' EXIT
@@ -92,6 +98,28 @@ grep -q 'synthetic-secret-two' /var/config/lastgood.xml
 grep -q '"key":"GPON_SN","captured":"present","current":"same"' /tmp/identity-body
 ! grep -Eq 'FAKE000|synthetic-secret|02000000000' /tmp/identity-body
 ! grep -Eq 'FAKE000|synthetic-secret|02000000000' /tmp/identity-snapshot-test.log
+# Keep the current values as the snapshot: a separate fixed body, no extra
+# fields, same auth and origin rules, and nothing is applied.
+keepbody='_confirm=identity&action=keep'
+[ "$(code -d "$keepbody" "$endpoint")" = 401 ]
+[ "$(auth -d "$keepbody&GPON_SN=FAKE00000003" "$endpoint")" = 400 ]
+[ "$(auth -d 'action=keep&_confirm=identity' "$endpoint")" = 400 ]
+[ "$(auth -H 'Origin: http://foreign.example' -d "$keepbody" "$endpoint")" = 403 ]
+[ ! -f /tmp/identity-kept ]
+sed -i 's/FAKE00000001/FAKE00000002/g;s/020000000001/020000000002/g;s/synthetic-secret-two/synthetic-secret-current/g' /var/config/lastgood.xml
+[ "$(auth "$endpoint")" = 200 ]
+grep -q '"key":"GPON_SN","captured":"present","current":"different"' /tmp/identity-body
+touch /tmp/identity-replace-fail
+[ "$(auth -d "$keepbody" "$endpoint")" = 200 ]
+grep -q '"ok":false' /tmp/identity-body
+rm -f /tmp/identity-replace-fail
+[ "$(auth -d "$keepbody" "$endpoint")" = 200 ]
+[ "$(cat /tmp/identity-body)" = '{"ok":true}' ]
+[ ! -f /tmp/unexpected-apply ]
+[ "$(auth "$endpoint")" = 200 ]
+! grep -q '"current":"different"' /tmp/identity-body
+grep -q '"key":"GPON_SN","captured":"present","current":"same"' /tmp/identity-body
+rm -f /tmp/identity-kept
 # A stuck show is cut off at its own 5 s bound, not the longer restore one,
 # so it holds the single-threaded daemon for seconds, not half a minute.
 touch /tmp/identity-show-hang
@@ -100,4 +128,4 @@ t0=$(date +%s)
 [ "$(cat /tmp/identity-body)" = '{"available":false}' ]
 [ $(( $(date +%s) - t0 )) -le 8 ]
 rm -f /tmp/identity-show-hang
-echo 'ok: snapshot unavailable, private diff, only confirmed fixed restore, no apply, show bounded'
+echo 'ok: snapshot unavailable, private diff, only confirmed fixed restore and keep, no apply, show bounded'

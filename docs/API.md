@@ -134,6 +134,12 @@ every session but the one that made it.
                                           omci and reboot flags (no apply or reboot);
                                           identity.sh restore gets 20 s.
                                           No identity values or script output are returned
+    POST /api/identity-snapshot  _confirm=identity&action=keep
+                                          configured admin only; calls identity.sh replace
+                                          --yes (fixed argv): the current stored values become
+                                          the snapshot; returns ok only (nothing applied);
+                                          gets 20 s; 404 when there is no snapshot. Any other
+                                          body is 400
     POST /api/switch    name=...&on=0|1  create or remove one allowlisted switch file:
                                           `omci-identity.on`; `confd.setup`, the setup
                                           wizard marker below; and `update-check.off`

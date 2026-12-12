@@ -4691,5 +4691,21 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
      'poll: refresh() runs one at a time and every read it waits for has a timeout');
 }
 
+
+/* --- identity snapshot: keep the current values ---------------------------- */
+{
+  const html = readFileSync(join(root, 'web', 'index.html'), 'utf8');
+  const app = readFileSync(join(root, 'web', 'app.js'), 'utf8');
+  ok(/id="identity-keep-confirm"/.test(html) && /id="identity-keep-go" type="button" disabled/.test(html),
+     'identity snapshot: keep action has its own tick box and a button that starts disabled');
+  ok(/first boot of this image/.test(html) && /keep the current values instead of restoring/.test(html),
+     'identity snapshot: the panel says what the snapshot is');
+  ok(/body: '_confirm=identity&action=keep'/.test(app)
+     && /\$\('#identity-keep-go'\)\.onclick = keepIdentitySnapshot/.test(app),
+     'identity snapshot: keep posts only the fixed body');
+  ok(/async function keepIdentitySnapshot[\s\S]*await renderIdentitySnapshot\(\)/.test(app),
+     'identity snapshot: keep re-renders the rows afterwards');
+}
+
 console.log(failed ? `\n${failed} failed` : '\nweb modules ok');
 process.exit(failed ? 1 : 0);
