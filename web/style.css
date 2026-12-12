@@ -875,7 +875,7 @@ button.mib-row:focus-visible { outline-offset: -2px; }
 .topo-edge { fill: none; stroke: var(--blue-ink); stroke-width: 1.5; }
 .topo-edge.unused { stroke: var(--line-2); stroke-dasharray: 4 4; }
 .topo-edge.faded { stroke: var(--line); stroke-dasharray: none; }
-.topo-grid { position: relative; display: grid; grid-template-columns: repeat(9, minmax(140px, 1fr)); gap: 0 26px; min-width: 1470px; }
+.topo-grid { position: relative; display: grid; grid-template-columns: repeat(9, minmax(140px, 1fr)); gap: 0 26px; min-width: 1470px; padding-bottom: 12px; }
 .topo-col { display: flex; flex-direction: column; gap: 10px; }
 .topo-col h4 { margin: 0 0 2px; font-size: 13px; font-weight: 600; color: var(--ink-2); }
 .topo-box { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; text-align: left; font: inherit;

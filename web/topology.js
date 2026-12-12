@@ -372,10 +372,55 @@ function paint(host) {
 }
 
 /*
+ * The path of a connector that skips columns (a multicast IW TP linked
+ * straight to its bridge port skips the 802.1p mapper column). The straight
+ * curve would run across the boxes of the skipped columns, and a line coming
+ * out of a mapper reads as traffic through it. So it runs through the gutter
+ * after each column it leaves, and along a free horizontal lane inside each
+ * column it skips: the gap between two boxes nearest to where a straight line
+ * would be, or just below the lowest box. `cols` maps a column number to
+ * { left, right, boxes: [{ top, bottom }] } in the same coordinates as the
+ * points. Returns the SVG path data.
+ */
+function skipPath(x1, y1, x2, y2, from, to, cols) {
+  const lane = (c) => {
+    const col = cols.get(c);
+    const t = (c - from) / (to - from);
+    const want = y1 + (y2 - y1) * t;
+    if (!col || !col.boxes.length) return want;
+    const boxes = [...col.boxes].sort((p, q) => p.top - q.top);
+    const free = [];
+    for (let i = 0; i + 1 < boxes.length; i++)
+      if (boxes[i + 1].top - boxes[i].bottom >= 4) free.push((boxes[i].bottom + boxes[i + 1].top) / 2);
+    free.push(boxes[boxes.length - 1].bottom + 5);
+    return free.reduce((best, y) => (Math.abs(y - want) < Math.abs(best - want) ? y : best));
+  };
+  let d = `M${x1},${y1}`;
+  let cx = x1;
+  let cy = y1;
+  for (let c = from; c < to; c++) {
+    const l = cols.get(c);
+    const r = cols.get(c + 1);
+    const yout = c + 1 === to ? y2 : lane(c + 1);
+    if (l && r) {
+      const gx = (l.right + r.left) / 2;
+      const w = Math.max(0, Math.min(12, (r.left - l.right) / 2 - 1));
+      if (gx - w > cx) d += ` L${gx - w},${cy}`;
+      d += ` C${gx},${cy} ${gx},${yout} ${gx + w},${yout}`;
+      cx = gx + w;
+    }
+    cy = yout;
+  }
+  return d + ` L${x2},${y2}`;
+}
+
+/*
  * The connectors: one SVG over the columns, a curve from the right edge of
  * one box to the left edge of the next, recomputed whenever the layout
- * moves. The boxes stand on their own without it (each says what it points
- * at), so a browser that cannot measure still shows the whole graph.
+ * moves. A connector between columns that are not neighbours is routed round
+ * the boxes between them (skipPath). The boxes stand on their own without it
+ * (each says what it points at), so a browser that cannot measure still
+ * shows the whole graph.
  */
 function drawEdges(host, g) {
   const svg = host.querySelector('svg.topo-lines');
@@ -386,7 +431,19 @@ function drawEdges(host, g) {
      tab draws again when it is shown. */
   if (!base.width && !base.height) return;
   const at = new Map();
-  for (const b of host.querySelectorAll('.topo-box')) at.set(b.dataset.key, b.getBoundingClientRect());
+  const cols = new Map();
+  const dx = host.scrollLeft - base.left;
+  const dy = host.scrollTop - base.top;
+  for (const b of host.querySelectorAll('.topo-box')) {
+    const r = b.getBoundingClientRect();
+    at.set(b.dataset.key, r);
+    const n = g.nodes.get(b.dataset.key);
+    if (!n || typeof n.col !== 'number') continue;
+    const c = cols.get(n.col) || cols.set(n.col, { left: Infinity, right: -Infinity, boxes: [] }).get(n.col);
+    c.left = Math.min(c.left, r.left + dx);
+    c.right = Math.max(c.right, r.right + dx);
+    c.boxes.push({ top: r.top + dy, bottom: r.top + r.height + dy });
+  }
   svg.setAttribute('width', String(host.scrollWidth));
   svg.setAttribute('height', String(host.scrollHeight));
   while (svg.firstChild) svg.removeChild(svg.firstChild);
@@ -400,8 +457,12 @@ function drawEdges(host, g) {
     const y2 = b.top + b.height / 2 - base.top + host.scrollTop;
     const mid = (x1 + x2) / 2;
     const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-    p.setAttribute('d', `M${x1},${y1} C${mid},${y1} ${mid},${y2} ${x2},${y2}`);
-    const used = g.nodes.get(e.from).used && g.nodes.get(e.to).used;
+    const na = g.nodes.get(e.from);
+    const nb = g.nodes.get(e.to);
+    p.setAttribute('d', nb.col - na.col > 1
+      ? skipPath(x1, y1, x2, y2, na.col, nb.col, cols)
+      : `M${x1},${y1} C${mid},${y1} ${mid},${y2} ${x2},${y2}`);
+    const used = na.used && nb.used;
     p.setAttribute('class', 'topo-edge' + (used ? '' : ' unused'));
     p.dataset.from = e.from;
     p.dataset.to = e.to;

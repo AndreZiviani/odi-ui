@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- Topology: a connector that skips a column no longer runs across the boxes of
+  that column. A multicast IW TP linked straight to its bridge port skips the
+  802.1p mapper column, and the line passed through a mapper box and came out of
+  its bottom, as if multicast went through the mapper. It now leaves through the
+  gap between two columns and runs along a free line between the boxes of the
+  skipped column (or below the lowest one). Connectors between neighbouring
+  columns look as before. Refs AndreZiviani/odi-oss#593
+
 - ONU identity: a new setting, ONU vendor id (`ONU_VENDOR_ID`), next to the ONU
   hardware version. It is the vendor id the OLT reads in ONU-G and in the
   circuit pack, exactly 4 printable ASCII characters; an OLT can drop an ONU
