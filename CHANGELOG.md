@@ -6,6 +6,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- Config > Network: the management VLAN refuses a VLAN ID the OLT uses for a
+  service ("VLAN 2 is used by the OLT for a service: pick another VLAN ID"), on
+  the page and in the daemon, because the switch would take that service's
+  frames from the router and drop them from the fibre; a stick was lost to it.
+  `/api/firmware` gains `service_vids` (the list the switch driver reports,
+  `2,100-110`, empty when none or not known) and `mgmt_vlan_clash` (the VLAN
+  the driver keeps out because a service holds it, 0 for none), and the VLAN ID
+  field says when the saved VLAN is suspended for that reason. Needs the odi-oss
+  image that reports them; on an older one nothing is refused and nothing said.
+  Refs odi-oss#457.
+
 ## v1.22.0 (2026-12-12)
 
 - Config > Services: a *Time zone* setting, for the stock key

@@ -364,6 +364,34 @@ static void confirm_arp_addr(const char *buf, char *out, unsigned long cap)
  * file exists without a valid address; dev_breadcrumbs is true only when its
  * file exists.
  */
+/*
+ * What the switch driver says about the management VLAN and the OLT: the VLANs
+ * the OLT provisions for a service (a list of VIDs and ranges, "" when none or
+ * unknown) and the management VLAN it keeps out because a service holds it
+ * (0 for none). The page refuses a VID in the list, and says when the VLAN is
+ * suspended. Only digits, commas and dashes are passed on.
+ */
+static void emit_mgmt_vlan_guard(int fd)
+{
+	char b[2049], clash[16];
+	long n = read_file(MGMT_SERVICE_VIDS_PATH, b, sizeof(b));
+	unsigned long i, k = 0, v = 0;
+
+	put_fd(fd, ",\"service_vids\":\"");
+	for (i = 0; n > 0 && i < (unsigned long)n; i++)
+		if ((b[i] >= '0' && b[i] <= '9') || b[i] == ',' || b[i] == '-')
+			b[k++] = b[i];
+	if (k) {
+		b[k] = 0;
+		put_fd(fd, b);
+	}
+	put_fd(fd, "\",\"mgmt_vlan_clash\":");
+	n = read_file(MGMT_VLAN_CLASH_PATH, clash, sizeof(clash));
+	for (i = 0; n > 0 && i < (unsigned long)n && clash[i] >= '0' && clash[i] <= '9' && i < 5; i++)
+		v = v * 10 + (unsigned long)(clash[i] - '0');
+	put_u32_fd(fd, v);
+}
+
 static void emit_dev_files(int fd)
 {
 	char raw[64], addr[20];
@@ -589,6 +617,7 @@ void emit_firmware_body(int fd)
 	 * switch driver exports for it. The page offers MGMT_VLAN only then. */
 	put_fd(fd, ",\"mgmt_vlan\":");
 	put_fd(fd, file_exists(MGMT_VLAN_PARAM) ? "true" : "false");
+	emit_mgmt_vlan_guard(fd);
 	emit_dev_files(fd);
 
 	/* Which credential is in force. A built-in default nobody can see is the

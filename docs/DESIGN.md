@@ -1394,6 +1394,16 @@ an image whose switch driver has the rules exports; `GATED` in `web/config.js`).
 That answer is part of `/api/init`, so the page knows before it draws the form;
 a stick on the stock firmware or an older odi-oss image never shows the fields.
 
+A VLAN ID the OLT provisions for a service is refused too: the switch driver
+reports the list (`odi_switch.service_vids`, which omcid writes after every
+rebuild) and `/api/firmware` passes it on as `service_vids`, so the daemon
+(`mgmt_vlan_refusal()`, `mgmt_vid_in_service()`) and the page (`mgmtVlanProblem()`,
+`vidInList()`) judge the same list. It is only what omcid last said: empty before
+the OLT has provisioned anything, in which case nothing is refused and the driver
+keeps the rules out itself while a service holds the VID. The driver's answer
+`mgmt_vlan_clash` is shown under the VLAN ID (`mgmtVlanSuspended()`). A list that
+cannot be read refuses nothing.
+
 They are class live with the action `mgmt-vlan` (`apply.sh mgmt-vlan`), run once
 for either key right after the save. It prints its plan and applies one second
 later, so the answer leaves before a connection over the VLAN is cut; the page

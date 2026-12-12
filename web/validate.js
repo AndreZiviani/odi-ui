@@ -595,6 +595,16 @@ function vlanKeepOut(ctx = defaultCtx) {
   return out;
 }
 
+/* Whether `vid` is in a list of VIDs and ranges ("2,100-110"), as the switch
+   driver reports the VLANs the OLT provisions for a service (src/mib.c,
+   vid_in_list). An entry that is not digits and one dash is skipped. */
+function vidInList(list, vid) {
+  return String(list || '').split(',').some((e) => {
+    const m = /^(\d{1,5})(?:-(\d{1,5}))?$/.exec(e.trim());
+    return !!m && vid >= Number(m[1]) && vid <= Number(m[2] === undefined ? m[1] : m[2]);
+  });
+}
+
 /* null when the VLAN keys, as they will stand after the save, can work, else
    why not. `name` and `raw` are the field being checked. */
 function mgmtVlanProblem(name, raw, ctx = defaultCtx) {
@@ -603,6 +613,10 @@ function mgmtVlanProblem(name, raw, ctx = defaultCtx) {
   const get = (k) => (k === name ? raw : trial && NET_KEYS.includes(k) ? stored(k) : ctx.get(k));
   const vid = vlanVid(get('MGMT_VLAN') === undefined ? '' : get('MGMT_VLAN'));
   if (!vid) return null;
+  /* A VLAN the OLT uses for a service is the service's: the switch would trap
+     its frames from the host port and drop them from the PON. */
+  const svc = ctx.serviceVids !== undefined ? ctx.serviceVids : S.FW && S.FW.service_vids;
+  if (vidInList(svc, vid)) return `VLAN ${vid} is used by the OLT for a service: pick another VLAN ID`;
   const addr = vlanAddrParse(get('MGMT_VLAN_ADDR') === undefined ? '' : get('MGMT_VLAN_ADDR'));
   if (!addr || addr.why) {
     return 'the management VLAN needs its address (' + VLAN_ADDR_HELP + '): set the address on the '
@@ -626,6 +640,16 @@ function mgmtVlanWarning(name, get = (k) => S.VALUES[k]) {
   if (name !== 'MGMT_VLAN_ADDR' || !vlanVid(get('MGMT_VLAN') || '')) return null;
   const why = mgmtVlanProblem(name, get(name) || '', { get, trial: false });
   return why ? 'The saved management VLAN is off in the stick now: ' + why : null;
+}
+
+/* What the page says under the VLAN ID while the stick keeps the stored
+   management VLAN off because the OLT uses its VID for a service (the driver
+   reports it in /api/firmware); null when it is on, off, or not known. */
+function mgmtVlanSuspended(name, fw = S.FW) {
+  if (name !== 'MGMT_VLAN' || !fw || !fw.mgmt_vlan_clash) return null;
+  return `Suspended now: the OLT uses VLAN ${fw.mgmt_vlan_clash} for a service, so the stick keeps the management VLAN off. `
+    + 'The saved setting is kept, and the VLAN comes back by itself when the OLT stops using it. '
+    + 'Pick another VLAN ID to use it now.';
 }
 
 /* Whether a connection to `host` (a page address) is over the stored
@@ -1011,7 +1035,7 @@ export {
   rangeBad, valueProblem, hostMaskProblem, keyRuleProblem, hostportProblem, hexAscii, snFromHex, snToHex, validateInput, invalidEdits,
   passwordProblem, sshKeyProblem, hostNameProblem, pingProblem, meProblem, entityProblem, uploadSizeProblem, tarProblem,
   restoreSizeProblem, UPLOAD_MAX, RESTORE_MAX,
-  mgmtVlanProblem, mgmtVlanWarning, onMgmtVlan, vlanVid, vlanAddrParse, VLAN_KEYS,
+  mgmtVlanProblem, mgmtVlanWarning, mgmtVlanSuspended, vidInList, onMgmtVlan, vlanVid, vlanAddrParse, VLAN_KEYS,
   serverProblem, serverWarning, setTrialProbe, NET_KEYS, dnsListParse, serverReachProblem, SERVER_KEYS,
   routesParse, routesSerialise, routeRowProblems, routesSetProblem, routeGatewayProblem, routesProblem, mgmtSubnets, ROUTES_MAX,
   fwdopProblem, fixedMeRowProblem, fixedMeRowProblems, fixedMeSetProblem, fixedMeParse, fixedMeSerialise, FME_MAX_ENTRIES,
