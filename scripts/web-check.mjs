@@ -2685,6 +2685,75 @@ ok(['188:0x8001:0:00', '188:0x8001:17:00', '188:0x8001:001:00x', '188:0x10000:1:
   drawEdges(fakeHost, gd);
   ok(lines.children.length === 1 && lines.children[0].getAttribute('d') === drawn,
      'topology: measured while the tab is hidden, the connectors stay as they were');
+
+  /* An edge that skips a column must not cross its boxes: a multicast IW TP
+     (column 2) linked to a bridge port (column 4) skips the mapper column. */
+  {
+    const nodes = new Map([
+      ['iw', { used: true, col: 2 }], ['m1', { used: true, col: 3 }], ['m2', { used: true, col: 3 }],
+      ['bp', { used: true, col: 4 }], ['gem', { used: true, col: 1 }], ['iw2', { used: true, col: 2 }]]);
+    const edges = [{ from: 'iw', to: 'bp' }, { from: 'gem', to: 'iw2' }, { from: 'iw2', to: 'm1' }];
+    const lines2 = new El('svg');
+    lines2.removeChild = (c) => { lines2.children.splice(lines2.children.indexOf(c), 1); };
+    Object.defineProperty(lines2, 'firstChild', { get: () => lines2.children[0] || null });
+    /* columns 100 wide, 50 apart; the mapper boxes sit between the IW TP and
+       the bridge port, on the straight line between them */
+    const rects = { iw: [0, 100, 40, 60], m1: [150, 250, 30, 90], m2: [150, 250, 100, 160],
+      bp: [300, 400, 40, 60], gem: [-150, -50, 100, 120], iw2: [0, 100, 100, 120] };
+    const mk = (k) => {
+      const [l, r, t, b] = rects[k];
+      return Object.assign(new El('div'), {
+        getBoundingClientRect: () => ({ left: l, right: r, top: t, height: b - t, width: r - l }),
+        dataset: { key: k } });
+    };
+    const host2 = {
+      dataset: {}, scrollWidth: 500, scrollHeight: 200, scrollLeft: 0, scrollTop: 0,
+      getBoundingClientRect: () => ({ left: 0, right: 500, top: 0, height: 200, width: 500 }),
+      querySelector: (q) => (q === 'svg.topo-lines' ? lines2 : null),
+      querySelectorAll: (q) => (q === '.topo-box' ? Object.keys(rects).map(mk) : []),
+    };
+    drawEdges(host2, { nodes, edges });
+    const pathOfEdge = (f, t) => lines2.children.find((c) => c.dataset.from === f && c.dataset.to === t);
+    /* sample the path data: M, L and cubic C segments */
+    const sample = (d) => {
+      const tok = d.match(/[MLC][^MLC]*/g).map((t) => [t[0], t.slice(1).trim().split(/[\s,]+/).map(Number)]);
+      const pts = [];
+      let cur = null;
+      for (const [c, v] of tok) {
+        if (c === 'M') { cur = [v[0], v[1]]; pts.push(cur); }
+        else if (c === 'L') {
+          for (let i = 1; i <= 20; i++) pts.push([cur[0] + (v[0] - cur[0]) * i / 20, cur[1] + (v[1] - cur[1]) * i / 20]);
+          cur = [v[0], v[1]];
+        } else {
+          for (let i = 1; i <= 20; i++) {
+            const t = i / 20; const u = 1 - t;
+            pts.push([0, 1].map((k) => u * u * u * cur[k] + 3 * u * u * t * v[k] + 3 * u * t * t * v[2 + k] + t * t * t * v[4 + k]));
+          }
+          cur = [v[4], v[5]];
+        }
+      }
+      return pts;
+    };
+    const inside = (pt, k) => { const [l, r, t, b] = rects[k]; return pt[0] > l && pt[0] < r && pt[1] > t && pt[1] < b; };
+    const skip = pathOfEdge('iw', 'bp');
+    const pts = sample(skip.getAttribute('d'));
+    ok(!pts.some((pt) => inside(pt, 'm1') || inside(pt, 'm2')),
+       'topology: an edge that skips the mapper column does not cross any box of it');
+    ok(pts.some((pt) => pt[0] > 150 && pt[0] < 250 && pt[1] > 90 && pt[1] < 100),
+       'topology: it runs along the free lane between the two boxes of the skipped column');
+    const first = pts[0]; const last = pts[pts.length - 1];
+    ok(first[0] === 100 && first[1] === 50 && last[0] === 300 && last[1] === 50,
+       'topology: it still leaves the right of the source and enters the left of the target');
+    ok(skip.dataset.from === 'iw' && skip.dataset.to === 'bp', 'topology: a rerouted edge keeps data-from and data-to for the selection');
+    ok(pathOfEdge('gem', 'iw2').getAttribute('d') === 'M-50,110 C-25,110 -25,110 0,110',
+       'topology: an edge between neighbouring columns is drawn as before');
+    /* a column with one box: the lane goes below it */
+    delete rects.m2;
+    drawEdges(host2, { nodes, edges });
+    const below = sample(pathOfEdge('iw', 'bp').getAttribute('d'));
+    ok(!below.some((pt) => inside(pt, 'm1')) && below.some((pt) => pt[0] > 150 && pt[0] < 250 && pt[1] >= 90),
+       'topology: with one box in the skipped column the lane runs below it');
+  }
 }
 
 /* --- LAN_ROUTES: the static routes of the management interface ------------- */
