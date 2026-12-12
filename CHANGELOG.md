@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- Comments and `make help`: the firmware write comment said the route blocks for
+  eighty seconds (only a stock-based image does; odi-oss backgrounds the
+  flasher), the upload comment said 3 MB (the limit is 6 MiB), the diag batch
+  has eight questions, not seven, a stale count of stock keys went, the
+  `request_refusal` comment sits above `request_refusal`, `make help` lists
+  every target, `make release` includes `stamp` in AGENTS.md, and the
+  `check-schema.py` comment lists the actions it accepts.
+
 - Help text and schema descriptions: they said the odi-oss image reads one bit
   of `OMCI_CUSTOM_ME`, while omcid reads bits 64 and 256 of it and bit 1 of
   `OMCI_CUSTOM_MCAST` (odi-oss `docs/SETTINGS.md`, "Keys this image stores

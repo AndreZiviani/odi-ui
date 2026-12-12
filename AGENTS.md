@@ -58,7 +58,7 @@ here.
     make all       # confd + verify + check + smoke
     make assets    # the release tarball: web/*.html/css/js + schema/*.tsv
     make sums      # SHA256SUMS over confd + confd-assets.tar.gz
-    make release   # confd + verify + check + smoke + assets + sums --
+    make release   # confd + stamp + verify + check + smoke + assets + sums --
                     # exactly what CI runs on a tag
     make clean
 

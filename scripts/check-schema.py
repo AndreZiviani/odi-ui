@@ -60,7 +60,7 @@ cons = load("consumers.tsv", 3)
 sett = load("settings.tsv", 7)
 
 # settings.tsv, the image's own view. The classes are the four the page
-# labels; the actions are the three apply.sh and the reboot button perform.
+# labels; the actions are the apply.sh verbs, the reboot button and none.
 SETT_CLASSES = {"live", "restart", "internet", "reboot"}
 SETT_ACTIONS = {"network", "omci", "syslog", "ntp", "dns", "igmp", "sfp", "pause", "mcast", "mgmt-vlan", "tz", "reboot", "none"}
 

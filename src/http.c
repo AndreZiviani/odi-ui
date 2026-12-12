@@ -625,17 +625,6 @@ const char *host_name_refusal(const char *name)
 	return 0;
 }
 
-/*
- * The checks that apply to every request, authenticated or not, before the
- * credential is even looked at: 0 when the request is fine, else the reason
- * (a plain-text line for the 403).
- *
- * Sec-Fetch-Site is sent by every current browser and by nothing else. A
- * cross-site or same-site value means a page that is not this one caused the
- * request. The Origin check covers writes; this is what stops a GET from a
- * foreign page, such as the diagnostics bundle, which holds the only thread
- * for up to a minute.
- */
 /* Offset of the request target in "METHOD target HTTP/x"; read only. */
 static unsigned long path_off(const char *r)
 {
@@ -683,6 +672,17 @@ int header_has(const char *r, const char *name, const char *needle)
 	return 0;
 }
 
+/*
+ * The checks that apply to every request, authenticated or not, before the
+ * credential is even looked at: 0 when the request is fine, else the reason
+ * (a plain-text line for the 403).
+ *
+ * Sec-Fetch-Site is sent by every current browser and by nothing else. A
+ * cross-site or same-site value means a page that is not this one caused the
+ * request. The Origin check covers writes; this is what stops a GET from a
+ * foreign page, such as the diagnostics bundle, which holds the only thread
+ * for up to a minute.
+ */
 const char *request_refusal(const char *r)
 {
 	char host[128], site[32], mode[16], dest[16];
