@@ -51,7 +51,7 @@ From the qemu preview (`scripts/preview.sh`) with recorded fixtures; identifiers
 ## Getting it
 
 Either download `confd`, `confd-assets.tar.gz` and `SHA256SUMS` from a
-[release](../../releases), or flash an odi-oss image built by
+[release](https://github.com/AndreZiviani/odi-ui/releases), or flash an odi-oss image built by
 [`odi-sandbox`](https://github.com/AndreZiviani/odi-sandbox), which already
 bakes both in and starts the daemon at boot.
 

@@ -6,6 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- README: the link to the releases page is absolute. `../../releases` only
+  resolves on github.com, and a file-link checker reads it as a missing path.
+
 - Comments and `make help`: the firmware write comment said the route blocks for
   eighty seconds (only a stock-based image does; odi-oss backgrounds the
   flasher), the upload comment said 3 MB (the limit is 6 MiB), the diag batch
