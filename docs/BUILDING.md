@@ -1,6 +1,7 @@
 # Building, testing and deploying
 
-Everything compiles in a container; the host needs Docker and `make`.
+Everything compiles in a container; the host needs Docker and `make`, and for
+`make check` (part of `make`) also `python3`, `node` and a C compiler.
 
     make            # confd, verify (ELF shape + ISA audit), check, smoke
     make release    # everything CI does, including the assets and SHA256SUMS
@@ -40,7 +41,8 @@ released `confd`.
 ## Moving the pin
 
 Tag a new image version in odi-toolchain, take the digest from the summary
-of its publish run, change `toolchain.env`, and rebuild. The binary should
+of its tag run (the `manifest` job since `freestanding-v4`), change
+`toolchain.env`, and rebuild. The binary should
 come out identical to the one the old pin produced; if it does not, every
 difference needs a reason before the change merges.
 
@@ -68,7 +70,7 @@ v1.0.1 (a hand upload reporting `v1.0.0-dirty`) is why.
 ## Build and deploy
 
 ```sh
-make confd                                  # -> build/confd, ~20 KB
+make confd                                  # -> build/confd, ~130 KB
 make test                                   # ELF shape + ISA audit, data files, HTTP
 SSH_OPTS='-S /tmp/odi_ctl' scripts/deploy.sh admin@<stick> 8080
 ```
@@ -77,8 +79,9 @@ Docker builds and runs everything, in the shared freestanding toolchain image
 from [odi-toolchain](https://github.com/AndreZiviani/odi-toolchain), pinned by
 digest in `toolchain.env` and pulled on first use (above has the token details
 and building it locally instead). `make check` also needs the host's
-`python3` and `node`, since it reads data files and loads the web modules and
-wants no cross-compiler. It runs on macOS.
+`python3`, `node` and a C compiler (`cc`, for `uimage-test.sh` and
+`sha256-test.sh`), since it reads data files, loads the web modules and builds
+two host checks, and wants no cross-compiler. It runs on macOS.
 
 `/api/firmware` also returns a `build` object read from `/etc/odi-build`, the
 manifest the image build writes: which image, which base, and which `confd` and
@@ -100,14 +103,16 @@ Everything lands in
 `/etc/config/confd/` — `mtd3`, jffs2, the one partition `fwu.sh` never writes —
 so it survives reboots and reflashes.
 
-**It is not a small payload.** The binary plus the six web and schema files is
-about 96 KB against the partition's roughly 196 KB free, and because the binary
-is staged as `confd.new` before being renamed over the live one, the peak is
-nearer 116 KB. jffs2 is log-structured too, so overwriting a file does not free
-its old blocks until garbage collection — even re-deploying identical content
-can transiently need the whole payload again. `deploy.sh` therefore computes
-what it needs from the actual files (currently **148 KB** including headroom)
-and refuses below that.
+**It is not a small payload.** The binary plus the 36 web and schema files
+were about 96 KB when this was written; now the binary alone is about 130 KB,
+and because the binary is staged as `confd.new` before being renamed over the
+live one, it counts twice at the peak. jffs2 is log-structured too, so
+overwriting a file does not free its old blocks until garbage collection — even
+re-deploying identical content can transiently need the whole payload again.
+`deploy.sh` therefore computes what it needs from the actual files and refuses
+below that. For this tree it asks for about **456 KB**, more than the whole
+240 KB partition, so it refuses on every stick: the override path no longer
+fits the full UI.
 
 That check used to be a hardcoded `-ge 80`, which was *less* than the payload:
 it passed and then filled the partition. It also passed when `df` returned
@@ -116,14 +121,16 @@ is a far worse outcome than having no UI, so it now fails closed —
 `FORCE=1` overrides an unreadable `df` if you have checked by hand.
 
 The override is for iterating. Living in it means half of `mtd3` spent on a
-copy of what the image already carries; flash an image built from
-`odi-sandbox` instead.
+copy of what the image already carries; flash an image that carries the
+release instead.
 
 ## In the firmware image
 
-`~/git/odi-sandbox` builds `confd` and its assets into the image and starts it
-from `rc35`, so a flashed stick serves this without anything being started by
-hand. Until such an image is flashed, the deploy above is what puts it there —
+The odi-oss image bakes a `confd` release and its assets in (odi-oss
+`src/fetch-releases.sh`) and runs it under init (`svc-confd.sh`); the
+stock-based image of `odi-sandbox` copies them from a checkout of this repo and
+starts `confd` from `rc35`. Either way a flashed stick serves this without
+anything being started by hand. Until such an image is flashed, the deploy above is what puts it there —
 and it does not survive a reboot.
 
 ## Sizing a deploy against jffs2, not against your disk
@@ -154,12 +161,16 @@ Two things that still bite:
 make check      # the files against each other, no device needed
 ```
 
-Three checks, none of which needs a device:
+Eight checks (the `check` target of the Makefile), none of which needs a device:
 
 | | |
 |---|---|
-| `check-schema.py` | `keys.tsv`, `meta.tsv` and `consumers.tsv` against each other |
+| `check-schema.py` | `keys.tsv`, `meta.tsv`, `consumers.tsv` and `settings.tsv` against each other |
 | `check-assets.py` | `web/` against the daemon's `web_assets[]` table, both directions |
+| `check-api-doc.sh` | `docs/API.md` against the routes |
+| `parser-check.sh` | the `flash all` parsers in `scripts/` against the daemon's, on a captured odi-oss dump |
+| `uimage-test.sh`, `sha256-test.sh` | the uImage header check and the SHA-256, HMAC and PBKDF2 code, built for the host |
+| `crypto-check.mjs` | the backup encryption against known vectors and `openssl` |
 | `web-check.mjs` | loads the whole module graph against fixture data and renders |
 
 The last two exist because splitting the UI into modules moved a class of

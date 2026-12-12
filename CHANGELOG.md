@@ -6,6 +6,30 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- Docs, second pass, every claim checked against the code and odi-oss:
+  `DESIGN.md` now lists the Phone subtab, the whole Access and Logs subtabs and
+  `SFP_HOST_DDM` on Network; says `/api/switch` has four names (with
+  `login-pon-state.on`), that the Services tab reads seven classes (ME 47, how
+  the line is bridged, was missing) under the `omcli services` card, that a
+  reset puts nine keys back (the four LOIDs, `DEVICE_TYPE`, `DUAL_MGMT_MODE` and
+  three `OMCI_CUSTOM` masks) and on odi-oss keeps the PLOAM password, which it
+  used to say the reset clears; that odi-oss acts on 26 stock keys (24 rows and
+  bits of two masks), that the safe-mode `cleared=` list can name
+  `OMCI_UNI_LOCK`, that the `odi_wdt` heartbeat comes every ten minutes and
+  `rcS: alive` only with `breadcrumbs.on` (not both once a minute), that image
+  upload is done (phase 6) and the shell commands are the alternative, that
+  `consumers.tsv` also holds the 33 odi-only keys, that a baseline of 50 rows is
+  refused, that `LAN_SPEED_MODE` has no schema row but is refused by the
+  generator and the daemon, that the validation vectors leave out `fwdop`,
+  `mac` and `hex32` (which has no test at all), that confd alone refuses a route to the network the stick
+  is on, and that `web/` is 28 modules and two pages. `API.md` gives that route
+  rule too. README, `AGENTS.md` and `BUILDING.md`: the odi-oss image is the one
+  that consumes the releases (`src/fetch-releases.sh`), the stock-based
+  odi-sandbox image copies a checkout; `make check` also needs a C compiler on
+  the host; `BUILDING.md` lists all eight checks, the toolchain digest is in the
+  `manifest` job summary, and `confd` is about 130 KB, so `deploy.sh` now asks
+  for about 456 KB, more than the 240 KB config partition, and refuses.
+
 - README: the link to the releases page is absolute. `../../releases` only
   resolves on github.com, and a file-link checker reads it as a missing path.
 

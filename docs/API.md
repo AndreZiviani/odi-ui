@@ -528,7 +528,8 @@ Refused regardless of schema: `LAN_SDS_MODE`, `LAN_SPEED_MODE`, `FIBER_MODE`.
 
 `LAN_ROUTES`, the optional static routes of the management interface (up to 8
 entries `DEST via GW`, joined by commas; `DEST` is `default` or a CIDR with its
-host bits zero, `GW` an address inside the management subnet), is the sixth key
+host bits zero, never twice and not the network the stick is on, `GW` an
+address inside the management subnet), is the sixth key
 of the trial: `try` accepts it alone, or with the address keys, and an empty
 value turns the routes off. It is held to a character set (digits, dots,
 slashes, commas, spaces and the words `default` and `via`), then to the same

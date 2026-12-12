@@ -51,14 +51,15 @@ From the qemu preview (`scripts/preview.sh`) with recorded fixtures; identifiers
 ## Getting it
 
 Either download `confd`, `confd-assets.tar.gz` and `SHA256SUMS` from a
-[release](https://github.com/AndreZiviani/odi-ui/releases), or flash an odi-oss image built by
-[`odi-sandbox`](https://github.com/AndreZiviani/odi-sandbox), which already
-bakes both in and starts the daemon at boot.
+[release](https://github.com/AndreZiviani/odi-ui/releases), or flash an odi-oss image, which
+already bakes both in (odi-oss `src/fetch-releases.sh`) and starts the daemon at
+boot.
 
 ## Building and testing
 
-Everything builds in a container — Docker and `make` are all the host needs,
-no login or token required:
+Everything compiles in a container, pulled with no login or token; `make check`
+(part of `make`) runs on the host and also needs `python3`, `node` and a C
+compiler:
 
 ```sh
 make            # confd, verify (ELF shape + ISA audit), check, smoke
