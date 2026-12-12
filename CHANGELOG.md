@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+## v1.22.0 (2026-12-12)
+
 - Config > Services: a *Time zone* setting, for the stock key
   `POSIX_TZ_STRING`, beside the NTP server. It is a POSIX TZ string, for
   example `ICT-7` (UTC+7; the sign is the opposite of what you would expect,
