@@ -96,8 +96,12 @@ tag) refuses unless HEAD is exactly the tag, the tree is clean, and the binary
 carries that tag. v1.0.1 was published by hand before the workflow existed, from
 a tree still on v1.0.0 with the SSH-key change uncommitted, which is why that
 release reports itself as `v1.0.0-dirty`. An override at `/etc/config/confd/confd` beats the
-image's copy and survives reflashing, so which one is answering should be a
-question you can ask rather than one you have to go and look.
+image's copy on the stock-based image, whose `rc35` prefers it, and survives
+reflashing, so which one is answering should be a question you can ask rather
+than one you have to go and look. The odi-oss image always starts `/bin/confd`
+(odi-oss `svc-confd.sh`), so there a deployed binary runs only until the next
+reboot; the web and schema files in `/etc/config/confd/` are served first by
+either.
 
 Everything lands in
 `/etc/config/confd/` — `mtd3`, jffs2, the one partition `fwu.sh` never writes —
@@ -152,8 +156,9 @@ Two things that still bite:
 - **A re-deploy can be refused even though the same payload just fitted.** jffs2
   is log-structured: overwriting a file does not free its old blocks until
   garbage collection. Deleting the override directory frees them immediately.
-- The partition is 240 KB **total**, shared with the device identity and the
-  exporter override, so the headroom is not ceremony.
+- The partition is 240 KB **total**, shared with the device identity (and, on
+  the stock-based image, the exporter override), so the headroom is not
+  ceremony.
 
 ## Keeping the data files honest
 

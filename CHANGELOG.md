@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- `BUILDING.md`: a binary override in `/etc/config/confd/` is preferred only by
+  the stock-based image (its `rc35`); the odi-oss image always starts
+  `/bin/confd`, so there a deployed binary runs until the next reboot, while the
+  web and schema files there are served first on both. The exporter override
+  it mentioned belongs to the stock-based image too.
+
 - Comments: the reset comment in `routes.c` counts nine default keys, not ten;
   the Services cards are seven tables, not six; the heartbeat comment in
   `tools.js` gives the real intervals; `smoke.sh` says its flash stand-in runs

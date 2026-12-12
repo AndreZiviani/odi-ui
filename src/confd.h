@@ -337,7 +337,8 @@
 #define UPLOAD_MAX   (6u * 1024u * 1024u)
 
 /* The image ships these; /etc/config wins so the UI can be iterated without a
- * reflash, exactly as the exporter binary can. */
+ * reflash (the stock-based image also prefers a confd and an exporter binary
+ * there; the odi-oss image starts only its own binaries). */
 #define WEB_DIR      "/etc/confd/"
 #define WEB_DIR_OVR  "/etc/config/confd/"
 #define SCHEMA_PATH     "/etc/confd/keys.tsv"
