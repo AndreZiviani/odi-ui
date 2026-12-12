@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+## v1.21.0 (2026-12-11)
+
 - Config > Network: a *Management VLAN* setting, for the odi-oss keys
   `MGMT_VLAN` and `MGMT_VLAN_ADDR`. It lets the router reach the stick tagged on
   a VLAN of its own (the web page, ssh and the exporter answer there), beside the
@@ -177,6 +179,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   empty value and the rest of the store is sent as before, so the page still
   opens to its password step. `/api/backup` and the VoIP secrets already
   refused the default the same way. Refs AndreZiviani/odi-oss#562.
+
+- CI: `actions/setup-node` 7.2.0 and `softprops/action-gh-release` 3.0.5
+  (Dependabot).
 
 ## v1.20.0 (2026-11-30)
 
