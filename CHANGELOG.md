@@ -6,6 +6,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- Docs: `docs/API.md` and `docs/DESIGN.md` brought back in line with the code,
+  found by reading every route in `src/routes.c` against the reference. The API
+  page now says which routes run a child process and for how long (confd serves
+  one request at a time), and gives the answers it left out: the upload route
+  413, 409 and 500, the `partition` check and the write-to-running-partition 400
+  of `/api/firmware`, the 404 of identity restore, SSH key and host-name
+  deletes, the `dump` variant of `/api/omci`, the 400 of `/api/reset` without
+  its confirmation, and that the cross-site navigation exemption never applies
+  under `/api/`. The identity snapshot lists 13 keys, not 12. `DESIGN.md`:
+  the Config subtabs list every key the page groups there, the apply-class
+  table follows `schema/settings.tsv` (five `VLAN_*` keys, the `sfp`, `pause`,
+  `mcast`, `tz`, `mgmt-vlan` and `igmp` actions, the keys per class), odi-oss
+  acts on 24 stock keys (22 the page offers, plus bits of `OMCI_CUSTOM_ME` and
+  `OMCI_CUSTOM_MCAST`), and the PBKDF2 code size is the measured 2.8 KB.
+
 ## v1.22.0 (2026-12-12)
 
 - Config > Services: a *Time zone* setting, for the stock key

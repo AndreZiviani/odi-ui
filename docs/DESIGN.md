@@ -99,20 +99,27 @@ ARIA tablists: arrow keys move between tabs, Home and End jump to the ends.
   state and the receive level on every view.
 - **Config** &mdash; grouped by what someone changing the line thinks about,
   not by the schema section a key lives in:
-  - *Line* &mdash; `GPON_SN`, the PLOAM password, the four LOID keys;
-  - *VLAN* &mdash; the four `VLAN_*` keys;
-  - *ONU identity* &mdash; the identity switch, the five keys it gates, and the odi-only
-    `OMCI_ACCEPT_REBOOT`. Below them, collapsed, *Expert settings*,
+  - *Line* &mdash; `GPON_SN`, the PLOAM password, the four LOID keys, and the odi-only
+    `GPON_KEEP_DISABLE`, `GPON_DYING_GASP` and `ODI_LASER_UNVERIFIED`;
+  - *VLAN* &mdash; the five `VLAN_*` keys and `RTK_DEVINFO_SPECVER`
+    (`web/config.js`, `GROUPS`);
+  - *ONU identity* &mdash; the identity switch, the seven keys it gates (the ones
+    whose reader in `settings.tsv` names `omci-identity.on`), and the odi-only
+    `OMCI_ACCEPT_REBOOT`, `OMCI_UNI_LOCK`, `OMCI_TCONT_ALLOC_UNSET` and
+    `OMCI_GEM_US_RATE`, with `OLT_SW_DOWNLOAD`. Below them, collapsed, *Expert settings*,
     keys that change how the stick presents itself to the OLT: today `OMCI_UNKNOWN_ME_OK`,
     `OMCI_VEIP` (create the VEIP, or none for a PPTP-only ONU), `OMCI_VEIP_SLOT_ID` (the stock
     key, a number from 2 to 254 for the VEIP slot, effective only with bit 256 of
     `OMCI_CUSTOM_ME`, which stays on the Stock keys tab), `OMCI_PRIVATE_ME` (the vendor-private
-    entities 350, 370 and 373; a select) and
+    entities 350, 370 and 373; a select), the phone keys `OMCI_POTS_PORTS`,
+    `OMCI_POTS_SLOT_ID` and `OMCI_VOIP_LINE_REPORT`, and
     `OMCI_FIXED_ME`, the latter edited as a
     table (class, instance, attribute, bytes; `any` for the form that answers every instance;
     `web/expert.js`). Its value is private to the owner: confd never logs it, and the
     diagnostics bundle redacts it;
-  - *Network* &mdash; both management addresses and the UNI MAC, and the *Host port*
+  - *Network* &mdash; both management addresses, the static routes (`LAN_ROUTES`), the
+    management VLAN (`MGMT_VLAN`, `MGMT_VLAN_ADDR`, offered only when the image has it),
+    `HOST_PAUSE` and the UNI MAC, and the *Host port*
     control for the odi-only `HOST_AUTONEG` (auto-negotiation with the router). Not a
     schema row: the key is `writable=never`, so neither Save nor Restore writes it. The
     control runs `host-autoneg.sh` through `/api/hostlink`: a trial the image reverts by
@@ -141,7 +148,9 @@ ARIA tablists: arrow keys move between tabs, Home and End jump to the ends.
     The status rows show the host link as the image reports it and where it read it
     (the port link in Fiber 1G, the link sync in 2.5G, no signal in HiSGMII), from the
     script's `status`, which the page asks for after it is up because it forks;
-  - *Services* &mdash; `SYSLOG_SERVER`, `NTP_SERVER`, `DNS_SERVERS`;
+  - *Services* &mdash; `SYSLOG_SERVER`, `NTP_SERVER`, `POSIX_TZ_STRING`, `DNS_SERVERS`, the
+    snooping keys `IGMP_SNOOPING`, `IGMP_PON_DROP` and `MLD_SNOOPING`, and `GPON_MCAST_DROP`.
+    The device name `ODI_DEVICE_NAME` is on System &gt; Access, not here;
   - *Stock keys* (was *All settings*) &mdash; on odi-oss, the stock keys this
     image does not act on, read-only, for inspecting what a backup carries. On a
     stock-based image this subtab is *All keys*: all 184, editable, with the
@@ -343,9 +352,10 @@ follow from this split.
 
 ## On the odi-oss image
 
-odi-oss replaces the stock userland, and acts on 22 of the 184 stock keys (and
-one bit of a twenty-third, `OMCI_CUSTOM_ME`, for the VEIP slot) besides keys of
-its own; the other 161 are still in the store because the config
+odi-oss replaces the stock userland, and acts on 24 of the 184 stock keys (22
+the page offers for editing, bits 64 and 256 of `OMCI_CUSTOM_ME` and bit 1 of
+`OMCI_CUSTOM_MCAST`; odi-oss `docs/SETTINGS.md` counts them the same way)
+besides keys of its own; the other 160 are still in the store because the config
 partition is shared with the stock firmware in the other slot. `schema/settings.tsv` is that image's own
 answer to "what does this key do here": its apply class, the action that
 applies it, the key it is written with, who reads it, and why it costs what it
@@ -354,10 +364,12 @@ in odi-oss is the prose version and the source of truth.
 
 | class | meaning | action | keys |
 |---|---|---|---|
-| **LIVE** | takes effect at once | `apply.sh network`, run straight after the save; `apply.sh omci-live` for the four VLAN keys, also run straight after the save (omcid rereads the store on SIGHUP and rebuilds the connections in place, the ONU stays in O5; with an identity change saved and not applied it applies nothing, and the page offers *Apply now* for both); `none` where the daemon reads the key each time it uses it | `LAN_IP_ADDR`, `LAN_SUBNET`, `LAN_ENABLE_IP2`, `LAN_IP_ADDR2`, `LAN_SUBNET2`; the four `VLAN_*`; `OLT_SW_DOWNLOAD` |
-| **SERVICE RESTART** | a daemon restarts, internet stays up | `apply.sh syslog` / `apply.sh ntp` / `apply.sh dns`, run straight after the save (apply.sh kills the daemon, busybox init respawns it, bounded by `APPLY_TIMEOUT_MS`) | `SYSLOG_SERVER`, `NTP_SERVER`, `DNS_SERVERS` |
-| **INTERRUPTS INTERNET** | applied without a reboot, the fibre service drops meanwhile | `apply.sh omci`, offered as *Apply now* behind a confirmation (omcid deactivates the ONU, clears its MIB and ranges it again, in the same process) | `GPON_SN`, `GPON_PLOAM_PASSWD`, the four `LOID*`, `OMCI_SW_VER1/2`, `GPON_ONU_MODEL`, `OMCC_VER`, `OMCI_VENDOR_PRODUCT_CODE`, `ONU_HW_VERSION`, `OMCI_UNKNOWN_ME_OK`, `OMCI_VEIP`, `OMCI_VEIP_SLOT_ID`, `OMCI_PRIVATE_ME` |
-| **REBOOT** | read only at boot | *Reboot now*, behind a confirmation that names the slot it comes back on | `ELAN_MAC_ADDR` |
+| **LIVE** | takes effect at once | `apply.sh network`, run straight after the save; `apply.sh omci-live` for the VLAN keys and `RTK_DEVINFO_SPECVER`, also run straight after the save (omcid rereads the store on SIGHUP and rebuilds the connections in place, the ONU stays in O5; with an identity change saved and not applied it applies nothing, and the page offers *Apply now* for both); `apply.sh sfp`, `pause`, `mcast`, `tz` and `mgmt-vlan`, each straight after the save; `none` where the daemon reads the key each time it uses it | `LAN_IP_ADDR`, `LAN_SUBNET`, `LAN_ENABLE_IP2`, `LAN_IP_ADDR2`, `LAN_SUBNET2`, `LAN_ROUTES`; the five `VLAN_*` keys; `RTK_DEVINFO_SPECVER`; `SFP_HOST_DDM`; `HOST_PAUSE`; `GPON_MCAST_DROP`; `POSIX_TZ_STRING`; `MGMT_VLAN`, `MGMT_VLAN_ADDR`; and, with action `none`, `OLT_SW_DOWNLOAD`, `OMCI_ACCEPT_REBOOT`, `OMCI_UNI_LOCK`, `OMCI_TCONT_ALLOC_UNSET`, `OMCI_VOIP_LINE_REPORT`, `ODI_DEVICE_NAME` |
+| **SERVICE RESTART** | a daemon restarts, internet stays up | `apply.sh syslog` / `apply.sh ntp` / `apply.sh dns` / `apply.sh igmp`, run straight after the save (apply.sh kills the daemon, busybox init respawns it, bounded by `APPLY_TIMEOUT_MS`) | `SYSLOG_SERVER`, `NTP_SERVER`, `DNS_SERVERS`, `IGMP_SNOOPING`, `IGMP_PON_DROP`, `MLD_SNOOPING` |
+| **INTERRUPTS INTERNET** | applied without a reboot, the fibre service drops meanwhile | `apply.sh omci`, offered as *Apply now* behind a confirmation (omcid deactivates the ONU, clears its MIB and ranges it again, in the same process) | `GPON_SN`, `GPON_PLOAM_PASSWD`, the four `LOID*`, `OMCI_SW_VER1/2`, `GPON_ONU_MODEL`, `OMCC_VER`, `OMCI_VENDOR_PRODUCT_CODE`, `ONU_HW_VERSION`, `ONU_VENDOR_ID`, `OMCI_UNKNOWN_ME_OK`, `OMCI_FIXED_ME`, `OMCI_VEIP`, `OMCI_VEIP_SLOT_ID`, `OMCI_PRIVATE_ME`, `OMCI_POTS_PORTS`, `OMCI_POTS_SLOT_ID` |
+| **REBOOT** | read only at boot | *Reboot now*, behind a confirmation that names the slot it comes back on | `ELAN_MAC_ADDR`, `GPON_KEEP_DISABLE`, `GPON_DYING_GASP`, `ODI_LASER_UNVERIFIED`, `OMCI_GEM_US_RATE` |
+
+The lists are `schema/settings.tsv` as it stands, and `make check` holds each class to its action; a key added there belongs in this table too.
 
 The action, not the class, is what the daemon reports in `needs`; a batch that
 needs `omci` also carries `"interrupts"`: false when every key in it is class
@@ -1062,8 +1074,8 @@ stays readable: it is not the secret. The same value comes out of
 of passlib's `pbkdf2_sha256`, but passlib writes them in its own base64, so a
 line from there does not work here.
 
-- **Why PBKDF2.** It is SHA-256 in a loop: about 6 KB in the binary all told
-  and a few hundred bytes of stack. scrypt and argon2 are the better choice
+- **Why PBKDF2.** It is SHA-256 in a loop: about 3 KB of code (`src/sha256.c`, with
+  HMAC and PBKDF2, is 2.8 KB of text at `-Os`) and a few hundred bytes of stack. scrypt and argon2 are the better choice
   where there is memory to spend, since they cost an attacker memory as well as
   time; they want megabytes, and the stick has under two free.
 - **The count** is `PBKDF2_ITER` in `src/confd.h`, 16000, aimed at 0.3 to 0.5 s
