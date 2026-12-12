@@ -238,7 +238,7 @@ for (const m of mods) {
 }
 
 const { S } = await import(join(root, 'web', 'state.js'));
-const { renderConfig, renderAll } = await import(join(root, 'web', 'config.js'));
+const { renderConfig, renderAll, renderDeviceNameFallback } = await import(join(root, 'web', 'config.js'));
 const { valueProblem, fixedMeParse, fixedMeSerialise, fixedMeRowProblems } = await import(join(root, 'web', 'validate.js'));
 const { renderFixedMeEditor } = await import(join(root, 'web', 'expert.js'));
 const { renderStatus } = await import(join(root, 'web', 'status.js'));
@@ -3070,10 +3070,22 @@ EDITS.clear();
       const head = doc.querySelector('header.top .device');
       const wasTitle = doc.title;
       const wasName = S.VALUES.ODI_DEVICE_NAME;
+      /* First load: the page as served has no fixed words to flash. */
+      ok(/<title>ODI<\/title>/.test(readFileSync(join(root, 'web', 'index.html'), 'utf8')),
+         'device name: the served header is empty and the title neutral until the name arrives');
+      ok(!/class="device">[^<]/.test(readFileSync(join(root, 'web', 'index.html'), 'utf8')),
+         'device name: index.html carries no fixed device text in the header');
       doc.title = 'ODI DFP-34X-2C2';
       delete S.VALUES.ODI_DEVICE_NAME;
       renderAll();
       ok(head.textContent === 'ODI DFP-34X-2C2' && doc.title === 'ODI DFP-34X-2C2', 'device name: unset shows the fixed header and title');
+      /* The first request failed: no values, the fixed words are shown. */
+      {
+        const keep = S.VALUES; S.VALUES = undefined; head.textContent = '';
+        renderDeviceNameFallback();
+        ok(head.textContent === 'ODI DFP-34X-2C2' && doc.title === 'ODI DFP-34X-2C2', 'device name: a failed first request falls back to the fixed words');
+        S.VALUES = keep;
+      }
       S.VALUES.ODI_DEVICE_NAME = 'Garage 2IY3';
       renderAll();
       ok(head.textContent === 'Garage 2IY3' && doc.title === 'Garage 2IY3', 'device name: a name replaces the header and the title');

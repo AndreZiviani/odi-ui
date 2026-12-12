@@ -13,7 +13,7 @@ import { markFresh, markFailed, checkStale, renderStatus, renderLinkCheck, rende
 import { parsePorts } from './flow.js';
 import { linkCheck, trackLink, omciState } from './linkcheck.js';
 import { parseOmci } from './omci.js';
-import { renderAll } from './config.js';
+import { renderAll, renderDeviceNameFallback } from './config.js';
 import { save, refreshSaveBar, saveoutIdle, renderIdentitySwitch } from './save.js';
 import { renderFirmware, wireFirmware, renderTrial } from './firmware.js';
 import { renderServices } from './services.js';
@@ -660,7 +660,7 @@ let INIT_HOSTLINK = null;
     for (const f of st.features) (S.FEATURES[f.mask] ||= []).push(f);
     renderAll();
     renderIdentitySwitch();
-  } catch (e) { fail(e); }
+  } catch (e) { renderDeviceNameFallback(); fail(e); }
   await checkAuth(S.FW);
   renderSetupEntry();
   /* The host-link banner, from what /api/init already brought. */

@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- The header and the browser tab no longer flash the fixed *ODI DFP-34X-2C2*
+  before the saved device name arrives on the first load: the page ships the
+  header empty and the tab title as *ODI*, and shows the fixed words only when
+  the stick holds no name or the first request fails. Refs
+  AndreZiviani/odi-oss#562.
+
 ## v1.22.0 (2026-12-12)
 
 - Config > Services: a *Time zone* setting, for the stock key
