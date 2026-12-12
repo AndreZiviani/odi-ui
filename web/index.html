@@ -725,7 +725,7 @@
               <li>the four LOID keys, emptied</li>
               <li><code>DEVICE_TYPE</code>, <code>DUAL_MGMT_MODE</code> and the three
                   <code>OMCI_CUSTOM</code> masks, which the stock firmware reads
-                  (this image reads one bit of <code>OMCI_CUSTOM_ME</code>, the VEIP slot, which reset clears)</li>
+                  (this image reads bits 64 and 256 of <code>OMCI_CUSTOM_ME</code>, the CTC capability entity and the VEIP slot, which reset clears, and bit 1 of <code>OMCI_CUSTOM_MCAST</code>, which reset leaves as it is)</li>
             </ul>
           </div>
         </div>

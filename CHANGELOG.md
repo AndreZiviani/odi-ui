@@ -6,6 +6,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- Help text and schema descriptions: they said the odi-oss image reads one bit
+  of `OMCI_CUSTOM_ME`, while omcid reads bits 64 and 256 of it and bit 1 of
+  `OMCI_CUSTOM_MCAST` (odi-oss `docs/SETTINGS.md`, "Keys this image stores
+  but does not use"). Fixed in the `settings.tsv` header, the help of the three
+  `OMCI_CUSTOM_*` keys on the Stock keys tab (which also said they are passed
+  to `omci_app`, true only on the stock firmware), the Reset list on System >
+  Backup & reset and the note after a restore. The `settings.tsv` header no
+  longer counts the keys ("31 of 194") and lists every action the page runs.
+
 - Docs: `docs/API.md` and `docs/DESIGN.md` brought back in line with the code,
   found by reading every route in `src/routes.c` against the reference. The API
   page now says which routes run a child process and for how long (confd serves
