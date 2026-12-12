@@ -31,7 +31,7 @@ SPC_IPTYPE	cs	SPC_IPTYPE	other	int	unknown	yes	no
 MP_FIN	cs	MP_FIN	other	int	unknown	yes	no
 MULTI_LINGUAL_STATE	cs	MULTI_LINGUAL_STATE	other	string	unknown	yes	no
 TFTP_SERVER_ADDR	cs	TFTP_SERVER_ADDR	other	string	unknown	yes	no
-POSIX_TZ_STRING	cs	POSIX_TZ_STRING	other	string	unknown	yes	no
+POSIX_TZ_STRING	cs	POSIX_TZ_STRING	other	tzstr	unknown	yes	no
 BOOT_FILENAME	cs	BOOT_FILENAME	other	string	unknown	yes	no
 UPNP	cs	UPNP	other	int	unknown	yes	no
 UPNP_EXT_ITF	cs	UPNP_EXT_ITF	other	int	unknown	yes	no

@@ -478,13 +478,15 @@ static const char *key_refusal(const char *name, const char *value,
  * write says so. GPON_SN is not here: a stick without a serial does not
  * range. ODI_DEVICE_NAME is odi-only and empty removes it, which shows the
  * fixed header again; it is a str32, which has no clear of its own.
+ * POSIX_TZ_STRING is a stock key whose empty value is its default, UTC.
  * web/validate.js keeps the same list.
  */
 static int empty_ok_key(const char *name)
 {
 	return seq(name, "LOID") || seq(name, "LOID_PASSWD") ||
 	       seq(name, "LOID_OLD") || seq(name, "LOID_PASSWD_OLD") ||
-	       seq(name, "GPON_PLOAM_PASSWD") || seq(name, "ODI_DEVICE_NAME");
+	       seq(name, "GPON_PLOAM_PASSWD") || seq(name, "ODI_DEVICE_NAME") ||
+	       seq(name, "POSIX_TZ_STRING");
 }
 
 /*
@@ -561,7 +563,7 @@ static void handle_write(int conn, const char *body)
 	int first = 1, confirm = 0, wrote;
 	int any_omci = 0, any_reboot = 0, any_untraced = 0, omci_interrupts = 0;
 	int need_net = 0, any_stock = 0, need_syslog = 0, need_ntp = 0, need_igmp = 0, need_sfp = 0;
-	int need_pause = 0, need_mcast = 0, need_dns = 0, need_vlan = 0;
+	int need_pause = 0, need_mcast = 0, need_dns = 0, need_vlan = 0, need_tz = 0;
 
 	if (read_file(SCHEMA_PATH_OVR, schema, sizeof(schema)) <= 0 &&
 	    read_file(SCHEMA_PATH, schema, sizeof(schema)) <= 0) {
@@ -763,6 +765,8 @@ static void handle_write(int conn, const char *body)
 						need_mcast = 1;
 					else if (seq(derived, "mgmt-vlan"))
 						need_vlan = 1;
+					else if (seq(derived, "tz"))
+						need_tz = 1;
 					else if (seq(derived, "omci")) {
 						char cls[16];
 
@@ -875,6 +879,10 @@ next:
 		}
 		if (need_vlan) {
 			put_fd(conn, first_need ? "\"mgmt-vlan\"" : ",\"mgmt-vlan\"");
+			first_need = 0;
+		}
+		if (need_tz) {
+			put_fd(conn, first_need ? "\"tz\"" : ",\"tz\"");
 			first_need = 0;
 		}
 		if (any_omci && sett[0]) {
@@ -2888,7 +2896,7 @@ void serve(int conn)
 	 * the web files in place before the confd that reads them.
 	 */
 	if (seq(path, "/api/apply") && seq(method, "POST")) {
-		char what[16];   /* "network", "omci", "omci-live", "syslog", "ntp", "dns", "igmp", "sfp", "pause", "mcast" or "mgmt-vlan" */
+		char what[16];   /* "network", "omci", "omci-live", "syslog", "ntp", "dns", "igmp", "sfp", "pause", "mcast", "mgmt-vlan" or "tz" */
 		long code = -1, got;
 		int want_live;
 
@@ -2909,9 +2917,9 @@ void serve(int conn)
 		    !seq(what, "syslog") && !seq(what, "ntp") && !seq(what, "dns") &&
 		    !seq(what, "igmp") &&
 		    !seq(what, "sfp") && !seq(what, "pause") && !seq(what, "mcast") &&
-		    !seq(what, "mgmt-vlan")) {
+		    !seq(what, "mgmt-vlan") && !seq(what, "tz")) {
 			respond(conn, "400 Bad Request", "application/json", 0);
-			put_fd(conn, "{\"ok\":false,\"error\":\"what must be network, omci, omci-live, syslog, ntp, dns, igmp, sfp, pause, mcast or mgmt-vlan\"}");
+			put_fd(conn, "{\"ok\":false,\"error\":\"what must be network, omci, omci-live, syslog, ntp, dns, igmp, sfp, pause, mcast, mgmt-vlan or tz\"}");
 			return;
 		}
 		want_live = seq(what, "omci-live");

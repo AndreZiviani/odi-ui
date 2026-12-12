@@ -3408,6 +3408,18 @@ EDITS.clear();
        && /Applied\. The management VLAN/.test(textOf(outV)),
        'followUp: the management VLAN keys run apply.sh mgmt-vlan once and show its plan line');
     sent.length = fromV;
+    /* POSIX_TZ_STRING: a live action of its own, run once, success and failure said. */
+    answer = { ok: true, applied: true, output: 'tz: event=written time zone ICT-7' };
+    const outT = new El('div');
+    const fromT = sent.length;
+    await followUp({ needs: ['tz'], interrupts: false }, ['POSIX_TZ_STRING'], outT);
+    ok(sent.slice(fromT).join(',') === 'what=tz' && /Applied\. The time zone is set now/.test(textOf(outT)),
+       'followUp: POSIX_TZ_STRING runs apply.sh tz once and says it is applied');
+    answer = { ok: false, applied: false, output: 'tz: event=invalid POSIX_TZ_STRING is not used' };
+    const outTF = new El('div');
+    await followUp({ needs: ['tz'], interrupts: false }, ['POSIX_TZ_STRING'], outTF);
+    ok(sent.length === fromT + 2 && /not applied/.test(textOf(outTF)), 'followUp: a failed tz apply is reported as not applied');
+    sent.length = fromT;
     answer = { ok: false, applied: false, output: '', error: 'timed out' };
     const outDF = new El('div');
     await followUp({ needs: ['dns'], interrupts: false }, ['DNS_SERVERS'], outDF);
@@ -3506,6 +3518,18 @@ ok(inputsOf('#sections') > 100,
   const withS = (o) => { for (const k of Object.keys(base)) delete S.VALUES[k]; Object.assign(S.VALUES, base, o); };
   const srv = (name, v, o = {}) => { withS(o); return V.valueProblem(S.SCHEMA.find((r) => r.name === name), v); };
   ok(S.SCHEMA.find((r) => r.name === 'DNS_SERVERS').type === 'ipv4list3', 'the schema gives DNS_SERVERS the list check');
+
+  /* POSIX_TZ_STRING: the zone check, its place on Services, and the settings row. */
+  const tzRow = S.SCHEMA.find((r) => r.name === 'POSIX_TZ_STRING');
+  ok(tzRow && tzRow.type === 'tzstr', 'the schema gives POSIX_TZ_STRING the tzstr check');
+  const tzp = (v) => V.valueProblem(tzRow, v);
+  ok(!tzp('') && !tzp('ICT-7') && !tzp('BRT3') && !tzp('IST-5:30') && !tzp('EST5EDT') && !tzp('CET-1CEST,M3.5.0,M10.5.0/3')
+     && !tzp('A'.repeat(62) + '-7'), 'POSIX_TZ_STRING: empty and the usual zones pass');
+  ok(tzp('ICT -7') && tzp('<-03>3') && tzp('ICT-7;x') && tzp('IC-7') && tzp('ICT') && tzp('-7') && tzp(':ICT-7')
+     && tzp('A'.repeat(63) + '-7') && tzp('ICT-7\n'), 'POSIX_TZ_STRING: a space, brackets, a semicolon, a short name, no offset, a colon, too long and a newline are refused');
+  ok(/letters/.test(tzp('<-03>3')), 'POSIX_TZ_STRING: the brackets message says to use letters');
+  ok(SETT.some((r) => r.name === 'POSIX_TZ_STRING' && r.apply === 'live' && r.action === 'tz'),
+     'POSIX_TZ_STRING is a live setting with the tz action');
 
   /* the three keys, an address on the stick subnet */
   ok(!srv('DNS_SERVERS', '192.168.1.2') && !srv('NTP_SERVER', '192.168.1.2:123') && !srv('SYSLOG_SERVER', '192.168.1.5:514'),

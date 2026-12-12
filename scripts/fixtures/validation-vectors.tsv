@@ -380,3 +380,23 @@ key	MGMT_VLAN_ADDR	224.0.0.1/8	bad	cidr4host: multicast
 key	MGMT_VLAN_ADDR	192.168.040.2/30	bad	cidr4host: a leading zero in an octet
 key	MGMT_VLAN_ADDR	192.168.40.256/30	bad	cidr4host: an octet past 255
 key	MGMT_VLAN_ADDR	192.168.40.2/30;reboot	bad	cidr4host: shell metacharacters
+key	POSIX_TZ_STRING		ok	tzstr, empty is UTC
+key	POSIX_TZ_STRING	ICT-7	ok	tzstr: name, sign, hours
+key	POSIX_TZ_STRING	BRT3	ok	tzstr: name and hours, no sign
+key	POSIX_TZ_STRING	IST-5:30	ok	tzstr: hours and minutes
+key	POSIX_TZ_STRING	CET-1CEST,M3.5.0,M10.5.0%2F3	ok	tzstr: daylight saving rules
+key	POSIX_TZ_STRING	CET-1CEST,M3.5.0,M10.5.0/3	ok	tzstr: the slash as it travels unencoded
+key	POSIX_TZ_STRING	EST5EDT	ok	tzstr: daylight saving with the default rules
+key	POSIX_TZ_STRING	ICT%20-7	bad	tzstr: a space
+key	POSIX_TZ_STRING	%3C-03%3E3	bad	tzstr: angle brackets cannot be stored
+key	POSIX_TZ_STRING	ICT-7%3Breboot	bad	tzstr: a semicolon
+key	POSIX_TZ_STRING	ICT-7%22	bad	tzstr: a quote
+key	POSIX_TZ_STRING	ICT-7%0A	bad	tzstr: a newline
+key	POSIX_TZ_STRING	IC-7	bad	tzstr: a zone name of two letters
+key	POSIX_TZ_STRING	ICT	bad	tzstr: no offset
+key	POSIX_TZ_STRING	-7	bad	tzstr: no zone name
+key	POSIX_TZ_STRING	7ICT	bad	tzstr: digits first
+key	POSIX_TZ_STRING	%3AICT-7	bad	tzstr: a leading colon
+key	POSIX_TZ_STRING	ICT-7%C3%A9	bad	tzstr: printable ASCII only
+key	POSIX_TZ_STRING	AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA-7	ok	tzstr: 64 characters
+key	POSIX_TZ_STRING	AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA-7	bad	tzstr: 65 characters

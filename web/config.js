@@ -41,7 +41,7 @@ const GROUPS = {
     'OMCI_POTS_PORTS', 'OMCI_POTS_SLOT_ID', 'OMCI_VOIP_LINE_REPORT'],
   network: ['LAN_IP_ADDR', 'LAN_SUBNET', 'LAN_ENABLE_IP2', 'LAN_IP_ADDR2', 'LAN_SUBNET2', 'LAN_ROUTES', 'ELAN_MAC_ADDR',
     'MGMT_VLAN', 'MGMT_VLAN_ADDR', 'HOST_PAUSE'],
-  services: ['SYSLOG_SERVER', 'NTP_SERVER', 'DNS_SERVERS', 'IGMP_SNOOPING', 'IGMP_PON_DROP', 'MLD_SNOOPING',
+  services: ['SYSLOG_SERVER', 'NTP_SERVER', 'POSIX_TZ_STRING', 'DNS_SERVERS', 'IGMP_SNOOPING', 'IGMP_PON_DROP', 'MLD_SNOOPING',
     'GPON_MCAST_DROP'],
   /* Drawn on System > Access, not on a Config subtab: it names the stick for
      this page and changes nothing the stick does. */
@@ -289,7 +289,7 @@ function renderValue(row, raw, readonly = false) {
     input.spellcheck = false;
     input.autocomplete = 'off';
     if (row.type === 'int') input.inputMode = 'numeric';
-    if (row.type !== 'string' && row.type !== 'hostport' && row.type !== 'ascii14' && row.type !== 'ascii4' && !/^str\d+$/.test(row.type)) input.classList.add('mono');
+    if (row.type !== 'string' && row.type !== 'hostport' && row.type !== 'ascii14' && row.type !== 'ascii4' && row.type !== 'tzstr' && !/^str\d+$/.test(row.type)) input.classList.add('mono');
     if (meta.range) input.placeholder = meta.range.replace('-', '–');
   }
   input.id = 'f-' + row.name;
