@@ -54,11 +54,13 @@ extern char filebuf[65536];
  * and none of them runs while handle_write() does, so the tables need no RAM
  * of their own. Their own arrays were 48 KB of BSS. meta.tsv is about 33 KB and
  * consumers.tsv about 15 KB. META_CAP grew from 32768 to 36864 when the help
- * text of DNS_SERVERS filled the old size; the two tables still fit filebuf
- * (the static assertion in buffers.c), so it costs no RAM.
+ * text of DNS_SERVERS filled the old size, and to 40960 when meta.tsv was
+ * within 2 bytes of 36864; the two tables still fit filebuf (the static
+ * assertion in buffers.c), so it costs no RAM. read_file keeps one byte of
+ * the cap for the NUL, and a table that does not fit loses its tail.
  */
 #define META_BUF  filebuf
-#define META_CAP  36864
+#define META_CAP  40960
 #define CONS_BUF  (filebuf + META_CAP)
 #define CONS_CAP  16384
 
