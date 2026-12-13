@@ -1305,6 +1305,37 @@ ok(attr(p268.instances[0], 'PortID') === '0x0fff' && Number(attr(p268.instances[
 const pVer = parseOmci('7 SWImage 0\n    Version                  56312e302d3232303932330000000000\n    Active                   01\n1 row\n');
 ok(attr(pVer.instances[0], 'Version') === 'V1.0-220923', 'odi-oss: a string attribute reads as its text');
 
+/* A table attribute in the same shape (odi-oss show.c, cli_table): the name on
+   a line of its own after every plain attribute, then one numbered row a line,
+   and an empty table as the name alone. Built from the replay of an OLT that
+   wrote seven group rows to a multicast IW TP. */
+const ODI281 = [
+  '281 MultiGemIwTp 6',
+  '    GemCtpPtr                0005',
+  '    IwOpt                    00',
+  '    IPv4MCastAddrTable',
+  '       0  0fff0009e00001bbe00001bb',
+  '       1  0fff0011e06f6f01e06f6f01',
+  '      10  0fff0000e0000000efffffff',
+  '    IPv6MCastAddrTable',
+  '281 MultiGemIwTp 7',
+  '    GemCtpPtr                0006',
+  '    IPv4MCastAddrTable',
+  '2 rows', '',
+].join('\n');
+const p281 = parseOmci(ODI281);
+const g281 = p281.instances[0].groups;
+ok(p281.instances.length === 2 && p281.rows === 2 && p281.name === 'MultiGemIwTp',
+   'odi-oss table: both entities are read, with the row count');
+ok(attr(p281.instances[0], 'GemCtpPtr') === '0x0005' && p281.instances[0].attrs.length === 2,
+   'odi-oss table: the plain attributes stay plain, none taken into a table block');
+ok(g281.length === 2 && g281[0].label === 'IPv4MCastAddrTable' && g281[0].attrs.length === 3
+   && g281[0].attrs[2][0] === '10' && g281[0].attrs[2][1] === '0fff0000e0000000efffffff'
+   && g281[1].label === 'IPv6MCastAddrTable' && g281[1].attrs.length === 0,
+   'odi-oss table: rows are numbered under their table name, an empty table has none');
+ok(p281.instances[1].groups.length === 1 && p281.instances[1].groups[0].attrs.length === 0,
+   'odi-oss table: an entity with an empty table still ends at the next header');
+
 const SAVED = { 7: OMCI[7], 262: OMCI[262], 268: OMCI[268] };
 OMCI[268] = ODI268;
 OMCI[262] = '0 rows\n';

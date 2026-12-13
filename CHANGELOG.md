@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- Tests: `web-check.mjs` reads the omcid dump of a table attribute (the name on a
+  line of its own after the plain attributes, then one numbered row a line, an
+  empty table as the name alone), the shape odi-oss `omcli mib` and `omcicli mib
+  get` print for the classes without a stock renderer from the change that lists
+  every row. The parser needed no change.
+
 ## v1.23.0 (2026-12-12)
 
 - `BUILDING.md`: a binary override in `/etc/config/confd/` is preferred only by
