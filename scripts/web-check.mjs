@@ -1307,8 +1307,9 @@ ok(attr(pVer.instances[0], 'Version') === 'V1.0-220923', 'odi-oss: a string attr
 
 /* A table attribute in the same shape (odi-oss show.c, cli_table): the name on
    a line of its own after every plain attribute, then one numbered row a line,
-   and an empty table as the name alone. Built from the replay of an OLT that
-   wrote seven group rows to a multicast IW TP. */
+   and an empty table as the name alone. The row values are group rows an OLT
+   wrote to a multicast IW TP; the entity ids and the row number 10 (a second
+   digit, to pin the number column) are made up, so this is not a capture. */
 const ODI281 = [
   '281 MultiGemIwTp 6',
   '    GemCtpPtr                0005',
