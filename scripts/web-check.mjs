@@ -238,7 +238,7 @@ for (const m of mods) {
 }
 
 const { S } = await import(join(root, 'web', 'state.js'));
-const { renderConfig, renderAll } = await import(join(root, 'web', 'config.js'));
+const { renderConfig, renderAll, renderDeviceNameFallback } = await import(join(root, 'web', 'config.js'));
 const { valueProblem, fixedMeParse, fixedMeSerialise, fixedMeRowProblems } = await import(join(root, 'web', 'validate.js'));
 const { renderFixedMeEditor } = await import(join(root, 'web', 'expert.js'));
 const { renderStatus } = await import(join(root, 'web', 'status.js'));
@@ -3070,10 +3070,22 @@ EDITS.clear();
       const head = doc.querySelector('header.top .device');
       const wasTitle = doc.title;
       const wasName = S.VALUES.ODI_DEVICE_NAME;
+      /* First load: the page as served has no fixed words to flash. */
+      ok(/<title>ODI<\/title>/.test(readFileSync(join(root, 'web', 'index.html'), 'utf8')),
+         'device name: the served header is empty and the title neutral until the name arrives');
+      ok(!/class="device">[^<]/.test(readFileSync(join(root, 'web', 'index.html'), 'utf8')),
+         'device name: index.html carries no fixed device text in the header');
       doc.title = 'ODI DFP-34X-2C2';
       delete S.VALUES.ODI_DEVICE_NAME;
       renderAll();
       ok(head.textContent === 'ODI DFP-34X-2C2' && doc.title === 'ODI DFP-34X-2C2', 'device name: unset shows the fixed header and title');
+      /* The first request failed: no values, the fixed words are shown. */
+      {
+        const keep = S.VALUES; S.VALUES = undefined; head.textContent = '';
+        renderDeviceNameFallback();
+        ok(head.textContent === 'ODI DFP-34X-2C2' && doc.title === 'ODI DFP-34X-2C2', 'device name: a failed first request falls back to the fixed words');
+        S.VALUES = keep;
+      }
       S.VALUES.ODI_DEVICE_NAME = 'Garage 2IY3';
       renderAll();
       ok(head.textContent === 'Garage 2IY3' && doc.title === 'Garage 2IY3', 'device name: a name replaces the header and the title');
@@ -4645,7 +4657,7 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
   ok(g.fetch === once, 'session: wrapping twice wraps once');
 }
 {
-  const { loginOutcome, signIn, readPonState } = await import(join(root, 'web', 'login.js'));
+  const { loginOutcome, signIn, readPonState, readDeviceName, DEVICE_TEXT } = await import(join(root, 'web', 'login.js'));
   for (const [state, label] of [['registered', 'Fibre: registered'],
     ['not_registered', 'Fibre: not registered'], ['unknown', 'Fibre: status unknown'],
     ['unexpected', null]]) {
@@ -4653,6 +4665,17 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
       'sign-in PON: ' + state);
   }
   ok(await readPonState(async () => ({ status: 204 })) === null, 'sign-in PON: off hides state');
+  {
+    const nm = async (j, status = 200) => readDeviceName(async () => ({ status, json: async () => j }));
+    ok(await nm({ name: 'Garage 2IY3' }) === 'Garage 2IY3', 'sign-in name: the saved name');
+    ok(await nm({ name: '  <b>x</b> ' }) === '<b>x</b>', 'sign-in name: trimmed, and text only (set as textContent)');
+    ok(await nm({ name: '' }) === DEVICE_TEXT && await nm({}) === DEVICE_TEXT && await nm({ name: 5 }) === DEVICE_TEXT,
+       'sign-in name: none saved falls back to the fixed words');
+    ok(await nm({ name: 'x' }, 500) === DEVICE_TEXT, 'sign-in name: an error answer falls back');
+    ok(await readDeviceName(async () => { throw new Error('unavailable'); }) === DEVICE_TEXT, 'sign-in name: no answer falls back');
+    const lh = readFileSync(join(root, 'web', 'login.html'), 'utf8');
+    ok(/<title>Sign in<\/title>/.test(lh) && /<p class="device"><\/p>/.test(lh), 'sign-in name: the served page has no fixed name to flash');
+  }
   ok(await readPonState(async () => { throw new Error('unavailable'); }) === null, 'sign-in PON: old firmware hides state');
   ok(loginOutcome(200, { ok: true }).ok, 'sign-in: 200 with ok is a sign-in');
   ok(loginOutcome(401, { ok: false, error: 'wrong username or password' }).text === 'Wrong username or password.',

@@ -50,6 +50,16 @@ in that state waits up to 1.6 s more before it is answered: see DESIGN.md,
     GET  /api/pon-state                   no credential needed; 204 when disabled (default),
                                           else 200 {"state":"registered|not_registered|unknown"};
                                           no-store, host and cross-site checks apply
+    GET  /api/device-name                 no credential needed; 200 {"name":"..."}, the
+                                          saved ODI_DEVICE_NAME, or "" when none is saved
+                                          (or it holds anything but printable ASCII without
+                                          a quote, < or &, or is over 32 characters); only the name, nothing else of
+                                          the store, read from the odi-only key file
+                                          without running `flash`, so it never waits
+                                          on a child process. The sign-in page shows
+                                          it. Before this the name was readable only
+                                          after sign-in.
+                                          no-store, host and cross-site checks apply
     POST /api/login    user=...&password=...
                                           200 `{"ok":true}` with
                                           `Set-Cookie: odi_session=<32 hex>; Path=/; HttpOnly; SameSite=Strict`;

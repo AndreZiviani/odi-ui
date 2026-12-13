@@ -6,6 +6,25 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- The header and the browser tab no longer flash the fixed *ODI DFP-34X-2C2*
+  before the saved device name arrives on the first load: the page ships the
+  header empty and the tab title as *ODI*, and shows the fixed words only when
+  the stick holds no name or the first request fails. Refs
+  AndreZiviani/odi-oss#562.
+- The sign-in page shows the saved device name too, in the header and the tab
+  title, instead of always the fixed *ODI DFP-34X-2C2*. For that confd serves
+  the name, and only the name, to anyone on the LAN before sign-in:
+  `GET /api/device-name` (see docs/API.md). Printable ASCII only (at most 32
+  characters, no quote, < or &; anything else is served empty), set as text,
+  and the fixed words when none is saved. confd reads the name from the
+  odi-only key file (`/var/config/odi.conf`) itself and validates it as a
+  `str32`, so this route, which needs no session, never runs `flash get` and
+  cannot be held up by it. Refs AndreZiviani/odi-oss#562.
+- `confd` reads a stored key with `flash get` only when the call exits 0 and
+  its first line starts with `KEY=`: before, a failed call whose message held
+  an `=` could be taken as the value (it fed the DNS server check of a host
+  name, for one). Refs AndreZiviani/odi-oss#562.
+
 ## v1.22.0 (2026-12-12)
 
 - Config > Services: a *Time zone* setting, for the stock key

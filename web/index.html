@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark light">
-<title>ODI DFP-34X-2C2</title>
+<title>ODI</title>
 <!-- Set the theme before first paint, or a chosen theme flashes the other one.
      Storage may be blocked; then the page follows the browser. -->
 <script>try{var t=localStorage.getItem("odi-theme");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t;if(localStorage.getItem("odi-fullhelp")==="1")document.documentElement.dataset.help="full"}catch(e){}</script>
@@ -26,7 +26,9 @@
 -->
 <header class="top">
   <div class="brand">
-    <span class="device">ODI DFP-34X-2C2</span>
+    <!-- Empty until /api/init answers: config.js writes the saved device name, or
+         the fixed ODI DFP-34X-2C2 when there is none or the request failed. -->
+    <span class="device"></span>
     <a class="linepill" id="linepill" href="#status" hidden></a>
   </div>
   <nav class="tabs" role="tablist" aria-label="Sections">

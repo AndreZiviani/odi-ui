@@ -656,7 +656,9 @@ function markPending() {
 /* The header and the tab title carry ODI_DEVICE_NAME when it holds text, and
    the fixed words of index.html when it is empty, unset or only spaces. Set
    through textContent, so the value is text and never markup. The title goes
-   through status.js, which keeps its No answer prefix in front of it. */
+   through status.js, which keeps its No answer prefix in front of it.
+   index.html ships the header empty and the title as ODI, so the fixed words
+   never show before the saved name arrives. */
 const DEVICE_TEXT = 'ODI DFP-34X-2C2';
 
 function renderDeviceName() {
@@ -666,6 +668,10 @@ function renderDeviceName() {
   if (head) head.textContent = text;
   setTitle(text);
 }
+
+/* Without values (the first request failed) the fixed words are shown, so the
+   header is never left empty. */
+function renderDeviceNameFallback() { renderDeviceName(); }
 
 function renderAll() {
   renderDeviceName();
@@ -715,4 +721,4 @@ function renderAll() {
   markPending();
 }
 
-export { forgetFilterVids, ntpLine, renderValue, renderConfig, renderAll, renderRow, splitHelp, groupOf, markPending, GROUPS, OWN_CONTROL };
+export { renderDeviceNameFallback, forgetFilterVids, ntpLine, renderValue, renderConfig, renderAll, renderRow, splitHelp, groupOf, markPending, GROUPS, OWN_CONTROL };

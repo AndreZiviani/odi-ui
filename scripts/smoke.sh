@@ -105,6 +105,12 @@ get)
 	# The stored value of one key, as `flash get` prints it: from the same XML.
 	# Prints nothing for a key the store does not hold.
 	# A key in /etc/config/getfake ("K=V" lines) wins: a test stores one there.
+	# /etc/config/getfail names a key whose get fails the way a flash that
+	# could not run does: a line with an = of its own on stderr, exit 1.
+	if [ "$(cat /etc/config/getfail 2>/dev/null)" = "$2" ]; then
+		echo "flash: busy, lock=192.168.1.2" >&2
+		exit 1
+	fi
 	grep "^$2=" /etc/config/getfake 2>/dev/null && exit 0
 	"$0" all cs | sed -n "s/.*Name=\"$2\" Value=\"\([^\"]*\)\".*/$2=\1/p" | head -n 1
 	;;
@@ -1454,6 +1460,13 @@ check "a host name is refused while DNS_SERVERS is empty" yes \
 	"$(err "$(post 'NTP_SERVER=pool.ntp.org')" 'A host name needs a DNS server')"
 check "DNS_SERVERS needs the dns action" yes \
 	"$(err "$(post 'DNS_SERVERS=192.168.1.2')" '"needs":["dns"]')"
+# A failed `flash get` is not a stored value, even when its message holds an =
+# and a dotted quad: read_key needs exit 0 and a first line that starts KEY=.
+store_set DNS_SERVERS 192.168.1.2
+echo DNS_SERVERS > /etc/config/getfail
+check "a failed flash get is not read as a stored DNS_SERVERS" yes \
+	"$(err "$(post 'NTP_SERVER=pool.ntp.org')" 'A host name needs a DNS server')"
+rm -f /etc/config/getfail
 store_set DNS_SERVERS 192.168.1.2
 check "NTP_SERVER needs the ntp action" yes \
 	"$(err "$(post 'NTP_SERVER=pool.ntp.org')" '"needs":["ntp"]')"
@@ -1636,8 +1649,50 @@ check "ODI_DEVICE_NAME is written" yes \
 	"$(err "$(post 'ODI_DEVICE_NAME=Garage%202IY3')" '"ok":true,"value":"Garage 2IY3"')"
 check "ODI_DEVICE_NAME needs nothing and does not interrupt" yes \
 	"$(err "$(post 'ODI_DEVICE_NAME=Garage%202IY3')" '"needs":[],"stock":false,"interrupts":false')"
+# The sign-in page shows the name, so it is served before sign-in: only the
+# name, with the host and cross-site checks of the other public route.
+# The public route reads the odi-only key file itself, with no `flash get`.
+odi_conf_set() {
+	mkdir -p /var/config
+	touch /var/config/odi.conf
+	grep -v "^$1=" /var/config/odi.conf > /var/config/odi.conf.new || true
+	[ -z "$2" ] || echo "$1=$2" >> /var/config/odi.conf.new
+	mv /var/config/odi.conf.new /var/config/odi.conf
+}
+odi_conf_set ODI_DEVICE_NAME 'Garage 2IY3'
+check "the device name is served without a credential" yes \
+	"$(err "$(curl -s "http://127.0.0.1:$PORT/api/device-name")" '{"name":"Garage 2IY3"}')"
+check "the public device name answers nothing else of the store" "{\"name\":\"Garage 2IY3\"}" \
+	"$(curl -s "http://127.0.0.1:$PORT/api/device-name")"
+check "the public device name refuses a cross-site request" 403 \
+	"$(curl -s -o /dev/null -w '%{http_code}' -H 'Sec-Fetch-Site: cross-site' "http://127.0.0.1:$PORT/api/device-name")"
 check "an empty ODI_DEVICE_NAME clears it" yes \
 	"$(err "$(post 'ODI_DEVICE_NAME=')" '"ok":true')"
+odi_conf_set ODI_DEVICE_NAME '<b>x</b>'
+check "a name with markup set by hand is served as empty" '{"name":""}' \
+	"$(curl -s "http://127.0.0.1:$PORT/api/device-name")"
+odi_conf_set ODI_DEVICE_NAME 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
+check "a name of 33 characters set by hand is served as empty" '{"name":""}' \
+	"$(curl -s "http://127.0.0.1:$PORT/api/device-name")"
+odi_conf_set ODI_DEVICE_NAME 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
+check "a name of 32 characters is served whole" '{"name":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}' \
+	"$(curl -s "http://127.0.0.1:$PORT/api/device-name")"
+# Other keys in the file, a first match that wins, and a longer key that only
+# starts like this one.
+printf 'SYSLOG_SERVER=10.0.0.9\nODI_DEVICE_NAME_X=other\nODI_DEVICE_NAME=First\nODI_DEVICE_NAME=Second\n' > /var/config/odi.conf
+check "the first ODI_DEVICE_NAME line of the file wins, other keys are not read" '{"name":"First"}' \
+	"$(curl -s "http://127.0.0.1:$PORT/api/device-name")"
+# The route does not run `flash`: a flash that fails on every get changes nothing.
+echo ODI_DEVICE_NAME > /etc/config/getfail
+check "the public device name does not call flash get" '{"name":"First"}' \
+	"$(curl -s "http://127.0.0.1:$PORT/api/device-name")"
+rm -f /etc/config/getfail
+rm -f /var/config/odi.conf
+check "with no key file the public answer is empty" '{"name":""}' \
+	"$(curl -s "http://127.0.0.1:$PORT/api/device-name")"
+odi_conf_set ODI_DEVICE_NAME ''
+check "with no device name the public answer is empty" '{"name":""}' \
+	"$(curl -s "http://127.0.0.1:$PORT/api/device-name")"
 for bad in 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' 'a"b' 'a&b' 'a<b'; do
 	check "a bad ODI_DEVICE_NAME is refused: $bad" yes \
 		"$(err "$(curl -s -u "$AUTH" -X POST --data-urlencode "ODI_DEVICE_NAME=$bad" "http://127.0.0.1:$PORT/api/config")" 'not valid for its type')"

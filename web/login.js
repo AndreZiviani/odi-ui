@@ -54,6 +54,22 @@ export async function readPonState(f = fetch) {
   return null;
 }
 
+/* The words for the header and the tab: the saved device name, which confd
+ * serves before sign-in (and nothing else of the store), or the fixed ones
+ * when none is saved or the request fails. Text only, never markup. */
+export const DEVICE_TEXT = 'ODI DFP-34X-2C2';
+export async function readDeviceName(f = fetch) {
+  try {
+    const r = await f('/api/device-name', { cache: 'no-store' });
+    if (r.status === 200) {
+      const j = await r.json();
+      const name = j && typeof j.name === 'string' ? j.name.trim() : '';
+      if (name) return name;
+    }
+  } catch (e) { /* unavailable: the fixed words */ }
+  return DEVICE_TEXT;
+}
+
 async function onSubmit(ev) {
   ev.preventDefault();
   const user = $('#user').value.trim();
@@ -77,6 +93,11 @@ async function onSubmit(ev) {
 if (typeof document !== 'undefined' && $('#signin')) {
   if (new URLSearchParams(location.search).has('out')) say('good', 'You have been signed out.');
   $('#signin').addEventListener('submit', onSubmit);
+  readDeviceName().then((text) => {
+    const h = $('.device');
+    if (h) h.textContent = text;
+    document.title = 'Sign in \u00b7 ' + text;
+  });
   readPonState().then((label) => {
     if (label) { const p = $('#login-pon-state'); p.textContent = label; p.hidden = false; }
   });
