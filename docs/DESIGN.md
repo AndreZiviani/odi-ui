@@ -352,10 +352,10 @@ follow from this split.
 
 ## On the odi-oss image
 
-odi-oss replaces the stock userland, and acts on 24 of the 184 stock keys (22
-the page offers for editing, bits 64 and 256 of `OMCI_CUSTOM_ME` and bit 1 of
-`OMCI_CUSTOM_MCAST`; odi-oss `docs/SETTINGS.md` counts them the same way)
-besides keys of its own; the other 160 are still in the store because the config
+odi-oss replaces the stock userland, and acts on 26 of the 184 stock keys (the 24
+with a row in `schema/settings.tsv`, and bits 64 and 256 of `OMCI_CUSTOM_ME` and bit 1 of
+`OMCI_CUSTOM_MCAST`)
+besides keys of its own; the other 158 are still in the store because the config
 partition is shared with the stock firmware in the other slot. `schema/settings.tsv` is that image's own
 answer to "what does this key do here": its apply class, the action that
 applies it, the key it is written with, who reads it, and why it costs what it
