@@ -55,8 +55,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   that consumes the releases (`src/fetch-releases.sh`), the stock-based
   odi-sandbox image copies a checkout; `make check` also needs a C compiler on
   the host; `BUILDING.md` lists all eight checks, the toolchain digest is in the
-  `manifest` job summary, and `confd` is about 130 KB, so `deploy.sh` now asks
-  for about 456 KB, more than the 240 KB config partition, and refuses.
+  `manifest` job summary, and `confd` is about 130 KB, so `deploy.sh`
+  asks for about 456 KB, more than the 240 KB config partition, and refuses (its
+  estimate is pessimistic and has not been measured against a stick).
 
 - README: the link to the releases page is absolute. `../../releases` only
   resolves on github.com, and a file-link checker reads it as a missing path.

@@ -115,8 +115,10 @@ overwriting a file does not free its old blocks until garbage collection — eve
 re-deploying identical content can transiently need the whole payload again.
 `deploy.sh` therefore computes what it needs from the actual files and refuses
 below that. For this tree it asks for about **456 KB**, more than the whole
-240 KB partition, so it refuses on every stick: the override path no longer
-fits the full UI.
+240 KB partition, so it refuses on every stick. The estimate is deliberately
+pessimistic (each file rounded up to a 4 KB block, the binary counted twice),
+and nobody has measured on a stick whether the full UI really fits, so the
+override path is closed until that is done.
 
 That check used to be a hardcoded `-ge 80`, which was *less* than the payload:
 it passed and then filled the partition. It also passed when `df` returned
