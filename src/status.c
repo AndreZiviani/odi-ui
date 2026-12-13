@@ -453,7 +453,7 @@ void emit_l2_json(int fd)
 	 *
 	 * emit_status_json above still batches on stdin and is right to: its
 	 * `pon get` / `gpon get` / `mib dump` commands all terminate that way,
-	 * and one invocation for seven questions is worth ~200 ms. The lesson
+	 * and one invocation for eight questions is worth ~200 ms. The lesson
 	 * is per command, not general -- so a new diag command goes through
 	 * argv until it has been shown to terminate on stdin.
 	 *

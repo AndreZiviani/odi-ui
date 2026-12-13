@@ -373,7 +373,7 @@ function wireRestore() {
       + 'the way its class on the Config tab says: the addresses are tried when '
       + 'the image has the trial and applied when you save them again there when it does not, '
       + 'the OMCI keys with Apply now, the rest at '
-      + 'the next reboot. Keys only the stock firmware reads change nothing here, except OMCI_CUSTOM_ME, whose bit 256 decides whether the VEIP slot applies.'));
+      + 'the next reboot. Keys only the stock firmware reads change nothing here, except OMCI_CUSTOM_ME (bit 64 makes the CTC capability entity, bit 256 decides whether the VEIP slot applies) and bit 1 of OMCI_CUSTOM_MCAST.'));
   };
 }
 

@@ -31,7 +31,8 @@ implemented twice, in `type_ok()` (`src/mib.c`, the one that enforces it) and in
 `valueProblem()` (`web/validate.js`, which only tells the user before the
 write), and listed in `scripts/check-schema.py`. The two are held to one table,
 `scripts/fixtures/validation-vectors.tsv`: an accepted and a refused example of
-every rule, which `make check` runs through the page and `make smoke` posts to
+every rule but three types (`fwdop` and `mac`, which `make check` and
+`make smoke` test from lists of their own, and `hex32`, which neither tests), which `make check` runs through the page and `make smoke` posts to
 the daemon. The inputs that are not config keys (the password, an ssh key, ping,
 the MIB browser, the upload) have a rule in each layer in the same way, and
 their rows are in the same table. Beside `int`, `mac`, `hex32`,
@@ -99,20 +100,27 @@ ARIA tablists: arrow keys move between tabs, Home and End jump to the ends.
   state and the receive level on every view.
 - **Config** &mdash; grouped by what someone changing the line thinks about,
   not by the schema section a key lives in:
-  - *Line* &mdash; `GPON_SN`, the PLOAM password, the four LOID keys;
-  - *VLAN* &mdash; the four `VLAN_*` keys;
-  - *ONU identity* &mdash; the identity switch, the five keys it gates, and the odi-only
-    `OMCI_ACCEPT_REBOOT`. Below them, collapsed, *Expert settings*,
+  - *Line* &mdash; `GPON_SN`, the PLOAM password, the four LOID keys, and the odi-only
+    `GPON_KEEP_DISABLE`, `GPON_DYING_GASP` and `ODI_LASER_UNVERIFIED`;
+  - *VLAN* &mdash; the five `VLAN_*` keys and `RTK_DEVINFO_SPECVER`
+    (`web/config.js`, `GROUPS`);
+  - *ONU identity* &mdash; the identity switch, the seven keys it gates (the ones
+    whose reader in `settings.tsv` names `omci-identity.on`), and the odi-only
+    `OMCI_ACCEPT_REBOOT`, `OMCI_UNI_LOCK`, `OMCI_TCONT_ALLOC_UNSET` and
+    `OMCI_GEM_US_RATE`, with `OLT_SW_DOWNLOAD`. Below them, collapsed, *Expert settings*,
     keys that change how the stick presents itself to the OLT: today `OMCI_UNKNOWN_ME_OK`,
     `OMCI_VEIP` (create the VEIP, or none for a PPTP-only ONU), `OMCI_VEIP_SLOT_ID` (the stock
     key, a number from 2 to 254 for the VEIP slot, effective only with bit 256 of
     `OMCI_CUSTOM_ME`, which stays on the Stock keys tab), `OMCI_PRIVATE_ME` (the vendor-private
-    entities 350, 370 and 373; a select) and
+    entities 350, 370 and 373; a select), the phone keys `OMCI_POTS_PORTS`,
+    `OMCI_POTS_SLOT_ID` and `OMCI_VOIP_LINE_REPORT`, and
     `OMCI_FIXED_ME`, the latter edited as a
     table (class, instance, attribute, bytes; `any` for the form that answers every instance;
     `web/expert.js`). Its value is private to the owner: confd never logs it, and the
     diagnostics bundle redacts it;
-  - *Network* &mdash; both management addresses and the UNI MAC, and the *Host port*
+  - *Network* &mdash; both management addresses, the static routes (`LAN_ROUTES`), the
+    management VLAN (`MGMT_VLAN`, `MGMT_VLAN_ADDR`, offered only when the image has it),
+    `HOST_PAUSE`, the UNI MAC and `SFP_HOST_DDM` (by its schema section, not `GROUPS`), and the *Host port*
     control for the odi-only `HOST_AUTONEG` (auto-negotiation with the router). Not a
     schema row: the key is `writable=never`, so neither Save nor Restore writes it. The
     control runs `host-autoneg.sh` through `/api/hostlink`: a trial the image reverts by
@@ -141,7 +149,9 @@ ARIA tablists: arrow keys move between tabs, Home and End jump to the ends.
     The status rows show the host link as the image reports it and where it read it
     (the port link in Fiber 1G, the link sync in 2.5G, no signal in HiSGMII), from the
     script's `status`, which the page asks for after it is up because it forks;
-  - *Services* &mdash; `SYSLOG_SERVER`, `NTP_SERVER`, `DNS_SERVERS`;
+  - *Services* &mdash; `SYSLOG_SERVER`, `NTP_SERVER`, `POSIX_TZ_STRING`, `DNS_SERVERS`, the
+    snooping keys `IGMP_SNOOPING`, `IGMP_PON_DROP` and `MLD_SNOOPING`, and `GPON_MCAST_DROP`.
+    The device name `ODI_DEVICE_NAME` is on System &gt; Access, not here;
   - *Stock keys* (was *All settings*) &mdash; on odi-oss, the stock keys this
     image does not act on, read-only, for inspecting what a backup carries. On a
     stock-based image this subtab is *All keys*: all 184, editable, with the
@@ -155,15 +165,18 @@ ARIA tablists: arrow keys move between tabs, Home and End jump to the ends.
   *Topology*, how those entities connect, drawn from their pointers (T-CONT,
   GEM port, interworking TP, 802.1p mapper, bridge port, bridge, UNI, and
   the VLAN tagging rules in words), with
-  what no path uses and any pointer to a missing entity called out; and *MIB
+  what no path uses and any pointer to a missing entity called out; *MIB
   browser*, the same thing unedited: every table, its entities, and each
-  entity's attributes.
+  entity's attributes; and *Phone*, the phone lines the OLT provisioned, from
+  `omcicli voip`, masked until *Show secrets* asks for the password again
+  (`POST /api/voip/secrets`).
 - **System** &mdash; *Firmware* (both partitions, what each one holds, image
-  upload and write, the one-shot trial boot); *Access* (this page's
-  credential, SSH keys, and *Locked out? The safe mode*, a closed-by-default
+  upload and write, the one-shot trial boot); *Access* (the device name, this page's
+  credential, *Locked out? The safe mode*, a closed-by-default
   help block with what the odi-oss recovery boot is, how to leave it and how to
-  enter it); *Backup &amp; reset*; *Logs &amp; tools* (the kernel
-  log, ping).
+  enter it, the fibre status on the sign-in page, the stock SSH login on a
+  stock-based image only, SSH keys and host names); *Backup &amp; reset*; *Logs &amp; tools* (the kernel
+  log, the diagnostics bundle, ping).
 
 Which keys are editable is data: `schema/settings.tsv` when the image has it,
 the `common` column in the schema when it does not.
@@ -249,8 +262,9 @@ recreated-store bar names the recreated files, says the serial number is empty w
 `lastgood_hs.xml` (which holds it) is among them, has buttons to Config > Line and to System >
 Backup & reset, and offers *Acknowledge* (`reseed-ack`, which runs `config-reseed.sh ack`);
 an image without the script never writes the record, so never shows the bar. The safe-mode record's `cleared=` is a
-comma-separated list (`HOST_AUTONEG`, `HOST_SERDES`, both, `none` or `failed`) and the bar
-names what was cleared. The text is built by a pure
+comma-separated list of the keys the safe mode removed (`HOST_AUTONEG`, `HOST_SERDES`,
+`OMCI_UNI_LOCK`, with `failed` in place of one whose removal did not read back), or
+`none`, and the bar names what was cleared. The text is built by a pure
 function (`bannerText` in `web/hostlink.js`) that `make check` drives with
 fixtures.
 
@@ -343,9 +357,10 @@ follow from this split.
 
 ## On the odi-oss image
 
-odi-oss replaces the stock userland, and acts on 22 of the 184 stock keys (and
-one bit of a twenty-third, `OMCI_CUSTOM_ME`, for the VEIP slot) besides keys of
-its own; the other 161 are still in the store because the config
+odi-oss replaces the stock userland, and acts on 26 of the 184 stock keys (the 24
+with a row in `schema/settings.tsv`, and bits 64 and 256 of `OMCI_CUSTOM_ME` and bit 1 of
+`OMCI_CUSTOM_MCAST`)
+besides keys of its own; the other 158 are still in the store because the config
 partition is shared with the stock firmware in the other slot. `schema/settings.tsv` is that image's own
 answer to "what does this key do here": its apply class, the action that
 applies it, the key it is written with, who reads it, and why it costs what it
@@ -354,10 +369,12 @@ in odi-oss is the prose version and the source of truth.
 
 | class | meaning | action | keys |
 |---|---|---|---|
-| **LIVE** | takes effect at once | `apply.sh network`, run straight after the save; `apply.sh omci-live` for the four VLAN keys, also run straight after the save (omcid rereads the store on SIGHUP and rebuilds the connections in place, the ONU stays in O5; with an identity change saved and not applied it applies nothing, and the page offers *Apply now* for both); `none` where the daemon reads the key each time it uses it | `LAN_IP_ADDR`, `LAN_SUBNET`, `LAN_ENABLE_IP2`, `LAN_IP_ADDR2`, `LAN_SUBNET2`; the four `VLAN_*`; `OLT_SW_DOWNLOAD` |
-| **SERVICE RESTART** | a daemon restarts, internet stays up | `apply.sh syslog` / `apply.sh ntp` / `apply.sh dns`, run straight after the save (apply.sh kills the daemon, busybox init respawns it, bounded by `APPLY_TIMEOUT_MS`) | `SYSLOG_SERVER`, `NTP_SERVER`, `DNS_SERVERS` |
-| **INTERRUPTS INTERNET** | applied without a reboot, the fibre service drops meanwhile | `apply.sh omci`, offered as *Apply now* behind a confirmation (omcid deactivates the ONU, clears its MIB and ranges it again, in the same process) | `GPON_SN`, `GPON_PLOAM_PASSWD`, the four `LOID*`, `OMCI_SW_VER1/2`, `GPON_ONU_MODEL`, `OMCC_VER`, `OMCI_VENDOR_PRODUCT_CODE`, `ONU_HW_VERSION`, `OMCI_UNKNOWN_ME_OK`, `OMCI_VEIP`, `OMCI_VEIP_SLOT_ID`, `OMCI_PRIVATE_ME` |
-| **REBOOT** | read only at boot | *Reboot now*, behind a confirmation that names the slot it comes back on | `ELAN_MAC_ADDR` |
+| **LIVE** | takes effect at once | `apply.sh network`, run straight after the save; `apply.sh omci-live` for the VLAN keys and `RTK_DEVINFO_SPECVER`, also run straight after the save (omcid rereads the store on SIGHUP and rebuilds the connections in place, the ONU stays in O5; with an identity change saved and not applied it applies nothing, and the page offers *Apply now* for both); `apply.sh sfp`, `pause`, `mcast`, `tz` and `mgmt-vlan`, each straight after the save; `none` where the daemon reads the key each time it uses it | `LAN_IP_ADDR`, `LAN_SUBNET`, `LAN_ENABLE_IP2`, `LAN_IP_ADDR2`, `LAN_SUBNET2`, `LAN_ROUTES`; the five `VLAN_*` keys; `RTK_DEVINFO_SPECVER`; `SFP_HOST_DDM`; `HOST_PAUSE`; `GPON_MCAST_DROP`; `POSIX_TZ_STRING`; `MGMT_VLAN`, `MGMT_VLAN_ADDR`; and, with action `none`, `OLT_SW_DOWNLOAD`, `OMCI_ACCEPT_REBOOT`, `OMCI_UNI_LOCK`, `OMCI_TCONT_ALLOC_UNSET`, `OMCI_VOIP_LINE_REPORT`, `ODI_DEVICE_NAME` |
+| **SERVICE RESTART** | a daemon restarts, internet stays up | `apply.sh syslog` / `apply.sh ntp` / `apply.sh dns` / `apply.sh igmp`, run straight after the save (apply.sh kills the daemon, busybox init respawns it, bounded by `APPLY_TIMEOUT_MS`) | `SYSLOG_SERVER`, `NTP_SERVER`, `DNS_SERVERS`, `IGMP_SNOOPING`, `IGMP_PON_DROP`, `MLD_SNOOPING` |
+| **INTERRUPTS INTERNET** | applied without a reboot, the fibre service drops meanwhile | `apply.sh omci`, offered as *Apply now* behind a confirmation (omcid deactivates the ONU, clears its MIB and ranges it again, in the same process) | `GPON_SN`, `GPON_PLOAM_PASSWD`, the four `LOID*`, `OMCI_SW_VER1/2`, `GPON_ONU_MODEL`, `OMCC_VER`, `OMCI_VENDOR_PRODUCT_CODE`, `ONU_HW_VERSION`, `ONU_VENDOR_ID`, `OMCI_UNKNOWN_ME_OK`, `OMCI_FIXED_ME`, `OMCI_VEIP`, `OMCI_VEIP_SLOT_ID`, `OMCI_PRIVATE_ME`, `OMCI_POTS_PORTS`, `OMCI_POTS_SLOT_ID` |
+| **REBOOT** | read only at boot | *Reboot now*, behind a confirmation that names the slot it comes back on | `ELAN_MAC_ADDR`, `GPON_KEEP_DISABLE`, `GPON_DYING_GASP`, `ODI_LASER_UNVERIFIED`, `OMCI_GEM_US_RATE` |
+
+The lists are `schema/settings.tsv` as it stands, and `make check` holds each class to its action; a key added there belongs in this table too.
 
 The action, not the class, is what the daemon reports in `needs`; a batch that
 needs `omci` also carries `"interrupts"`: false when every key in it is class
@@ -409,15 +426,17 @@ What the page does differently there:
   `/etc/config/omci-identity.on` exists; off, it answers what it always has.
   A stick commonly ships with the stock values already stored in all five, so
   reporting them by default would change what the OLT sees. `POST /api/switch
-  name=omci-identity.on&on=1|0` toggles it (an allowlist of three names: the
-  setup marker, "The setup wizard", and the release notice switch, "New release
-  notice"), and `/api/firmware` reports it under `switches`.
+  name=omci-identity.on&on=1|0` toggles it (an allowlist of four names: the
+  setup marker, "The setup wizard", the release notice switch, "The new-release
+  notice", and `login-pon-state.on`, the fibre status on the sign-in page), and `/api/firmware` reports it under `switches`.
 - **Firmware write runs in the background.** odi-oss `fwu_starter.sh` checks
   the slot is the inactive one and `fwu.sh` against its md5, starts the flasher
   detached, and returns; `/api/firmware` carries `write` (`state`, `slot`,
   `rc`, and the tail of the flasher log) and the page follows it.
-- **Reset** merges `/etc/config_default.xml` into the service store: the LOID
-  keys and five stock-only keys go back to their defaults, nothing else moves.
+- **Reset** merges `/etc/config_default.xml` into the service store: the four LOID
+  keys, `DEVICE_TYPE`, `DUAL_MGMT_MODE` and the `OMCI_CUSTOM_BDP`, `_ME` and `_RDP`
+  masks go back to their defaults (which clears bits 64 and 256 of `OMCI_CUSTOM_ME`,
+  the two omcid reads), nothing else moves.
 - **The MAC table is read on both firmwares.** odi-oss `diag` walks the
   switch L2 table itself and answers the same `l2-table get entry address
   valid` the stock diag does, under the stock header words; its rows also say
@@ -432,13 +451,15 @@ whole reason these two tabs exist, and it is the one most "state is O5 but
 nothing passes" threads turn on.
 
 **Services** answers six questions in plain language, reading ME 7, 131, 84,
-171, 262 and 268:
+171, 47, 262 and 268, under a card of the VLAN rules omcid installed (`omcli
+services`, on an omcid that has the verb):
 
 - the software version the OLT sees &mdash; the only version string the ISP
   gets, and the one `chk_swver_fix.sh` rewrites at boot
 - which OLT is at the other end, decoded from `OltVendorId`
 - which VLANs the line permits
 - whether the OLT is translating a VLAN, and which of the two to tag
+- how the line is bridged: the Ethernet UNI, the VEIP, or both
 - what upstream containers and GEM ports exist
 
 Each card is in one of four states and says only what it knows: *reading*;
@@ -592,7 +613,7 @@ class follows from where it turns up.
 |---|---|---|
 | `restart:omci` | `runomci.sh` reads it, so restarting `omci_app` rebuilds the command line from it — about six seconds, no reboot | 20 |
 | `reboot` | only a boot script reads it, and nothing re-runs those | 5 |
-| `unknown` | referenced inside a binary, so *when* it is read is not known | 159 |
+| `unknown` | referenced inside a binary, so *when* it is read is not known | 159, plus the 33 odi-only keys, which nothing in the stock rootfs names |
 
 `unknown` stays unknown rather than being guessed. A reference inside a binary
 says nothing about when that binary reads it, and the UI tells you to assume a
@@ -674,11 +695,10 @@ here. Partitions other than 0 and 1 are refused — `sw_tryactive=2` is the
 bootloader's "no trial pending" state, so accepting it would mean doing nothing
 while reporting success.
 
-**Uploading an image is still a shell job**, and the page now spells out the
-commands with this stick's own address and the partition it is *not* running,
-so they can be pasted rather than adapted. Streaming a 3 MB multipart body
-through a freestanding daemon with fixed buffers is large and risky, and it is
-not the part that is easy to get wrong — the boot selection is.
+**Uploading an image can also be a shell job**: under the upload, the page
+spells out the commands with this stick's own address and the partition it is
+*not* running, so they can be pasted rather than adapted. The upload itself is
+"Uploading an image" below.
 
 ## Default or changed
 
@@ -706,8 +726,8 @@ SSH_OPTS='-S /tmp/odi_ctl' scripts/capture-baseline.sh admin@<stick>
 ```
 
 Re-capture after deliberately changing something you mean to keep, or the UI
-will keep flagging it. The script refuses to install a baseline of fewer than
-50 rows, since a truncated one silently marks everything as changed.
+will keep flagging it. The script refuses to install a baseline of 50 rows or
+fewer, since a truncated one silently marks everything as changed.
 
 Worth knowing what this turns up in practice: one stick can differ from the
 image on a couple of keys (`OMCI_CUSTOM_BDP` and `OMCI_CUSTOM_ME` are common
@@ -802,9 +822,9 @@ The priority prefix is never shown: the kernel writes a bare level (`<4>`), a
 userland line written to `/dev/kmsg` carries its facility too (`<12>` is
 user.warning), so the level is the low three bits and is rendered as a word in
 its own column. A continuation line with no prefix of its own inherits the
-level above it &mdash; which is how the `RT_ERR_` lines arrive. The once-a-minute
-`rcS: alive` and `odi_wdt: alive` heartbeats are most of the buffer on a
-healthy stick; they are hidden by default, counted, and one tick away.
+level above it &mdash; which is how the `RT_ERR_` lines arrive. The heartbeats,
+`odi_wdt: alive` every ten minutes and, while the `breadcrumbs.on` development
+aid is on, `rcS: alive` every 30 s, are hidden by default, counted, and one tick away.
 
 **Ping** is IPv4 literals only, and that is not fussiness. This server is
 serial, so a hostname means a DNS lookup on a device that in bridge mode has no
@@ -845,7 +865,7 @@ mis-label the columns for any of them without saying so.
 | 3 | `apply` classes derived from the firmware | **done** |
 | 4 | `SW_PORT_TBL` row add/remove | **not doing** — see below |
 | 5 | firmware: partitions, trial boot, keep, reboot | **done** |
-| 6 | image upload from the browser | |
+| 6 | image upload from the browser | **done** |
 
 ### Why there is no row add/remove
 
@@ -909,8 +929,12 @@ exactly the one that matters:
 So `flash default cs` gives back a clean service configuration and leaves the
 values that cannot be regenerated alone. It rewrites `/var/config/lastgood.xml`
 rather than erasing the partition, so files there — `confd.auth`, an overridden
-`confd` or `metricsd` — survive it too. It does clear `GPON_PLOAM_PASSWD`, which
-is in `cs` and which some lines authenticate on; the page says so.
+`confd` or `metricsd` — survive it too. On the stock firmware it is the vendor
+reset of the whole service store, `GPON_PLOAM_PASSWD` included, which is in `cs`
+and which some lines authenticate on. On odi-oss it merges the nine keys of
+`/etc/config_default.xml` (see above) and leaves every other key, the PLOAM
+password and the management address included, as it was; the page lists what
+it resets and what it keeps, as odi-oss does it.
 
 **`hs` is not reachable from here.** The route hardcodes the store, and a
 `store=` parameter cannot steer it — there is a check for that. The reset people
@@ -1062,8 +1086,8 @@ stays readable: it is not the secret. The same value comes out of
 of passlib's `pbkdf2_sha256`, but passlib writes them in its own base64, so a
 line from there does not work here.
 
-- **Why PBKDF2.** It is SHA-256 in a loop: about 6 KB in the binary all told
-  and a few hundred bytes of stack. scrypt and argon2 are the better choice
+- **Why PBKDF2.** It is SHA-256 in a loop: about 3 KB of code (`src/sha256.c`, with
+  HMAC and PBKDF2, is 2.8 KB of text at `-Os`) and a few hundred bytes of stack. scrypt and argon2 are the better choice
   where there is memory to spend, since they cost an attacker memory as well as
   time; they want megabytes, and the stick has under two free.
 - **The count** is `PBKDF2_ITER` in `src/confd.h`, 16000, aimed at 0.3 to 0.5 s
@@ -1376,7 +1400,9 @@ the same request, then the store (`lan_routes_refusal`); the page judges it from
 the pending edits, then the stored values, and also refuses an address or netmask
 edit that would leave a stored gateway outside, because the firmware turns the
 whole key off then. That second rule is the page's only: confd does not look at
-the stored routes when an address is written.
+the stored routes when an address is written. One rule is confd's only: a
+destination that is the network the stick is on, which `network.sh` refuses
+too, is refused by `lan_routes_refusal` and not checked by the page.
 
 Routes are saved through the address trial (the key is in `NET_KEYS`, and
 `/api/config` refuses it while the script exists). When the trial changes only the
@@ -1493,8 +1519,9 @@ legacy scp protocol only); see odi-oss `docs/ACCESS.md`.
 
 ## Safety
 
-`LAN_SDS_MODE`, `LAN_SPEED_MODE` and `FIBER_MODE` are marked `never` in the
-schema **and** hardcoded in the generator. A wrong SerDes mode takes out telnet,
+`LAN_SDS_MODE` and `FIBER_MODE` are marked `never` in the schema, and those two
+and `LAN_SPEED_MODE` (which has no row) are hardcoded in the generator
+(`REFUSED`) **and** refused by the daemon whatever the schema says. A wrong SerDes mode takes out telnet,
 SSH, the web UI and the exporter simultaneously — every one of them arrives over
 that link — leaving a serial console behind soldered UART pads. One layer of
 protection is not enough for that.
@@ -1630,8 +1657,8 @@ src/firmware.c      partitions, the trial slot, the build manifest
 src/sha256.c        SHA-256, HMAC, PBKDF2: the hash in the credential file
 src/buffers.c       every static buffer, in one place
 src/util.h          base64, JSON escaping, small string helpers
-src/syscall.h       copied from odi-sfp-exporter; fix it in both places
-web/                the UI: twenty-one ES modules, one page, one stylesheet
+src/syscall.h       started as odi-sfp-exporter's; a fix to the shared parts belongs in both
+web/                the UI: twenty-eight ES modules, two pages (the UI, the sign-in page), one stylesheet
 schema/keys.tsv     the keyspace, generated from a device
 schema/meta.tsv     curated help: labels, options, ranges, dependencies
 scripts/fixtures/   captured device output the checks run against

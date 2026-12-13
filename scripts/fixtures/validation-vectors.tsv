@@ -1,5 +1,6 @@
 # What every input must accept and refuse, one example per row, shared by the
-# page and the daemon. scripts/web-check.mjs runs each row through the page's
+# page and the daemon (not the fwdop and mac types, tested from lists of their
+# own in smoke.sh and web-check.mjs, nor hex32, which neither tests). scripts/web-check.mjs runs each row through the page's
 # validator (web/validate.js) and scripts/smoke.sh posts it to the running
 # daemon: the two must agree with the expectation, so neither layer can change a
 # rule without the other (and this table) changing with it.

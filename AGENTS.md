@@ -17,13 +17,14 @@ serving on port 80. The device does no templating: `confd` serves a static
 page and a JSON API, and the browser renders forms generically from a schema
 file, so adding a configuration key is a data change, not a new C handler.
 
-This repo does not build a flashable firmware image. The
-[odi-sandbox](https://github.com/AndreZiviani/odi-sandbox) firmware project
+This repo does not build a flashable firmware image. The odi-oss image
 consumes this repo's **releases** (the `confd` binary, a
 `confd-assets.tar.gz` bundle of the web files and schema tables, and
-`SHA256SUMS`, verified before use) rather than its source, and bakes them
-into a custom image alongside the stock vendor firmware and a metrics
-exporter. `confd` is not self-contained: without the asset bundle beside it,
+`SHA256SUMS`, verified before use: odi-oss `src/fetch-releases.sh`) rather
+than its source, and bakes them in. The stock-based image of the
+[odi-sandbox](https://github.com/AndreZiviani/odi-sandbox) project instead
+copies `build/confd` and the web and schema files from a checkout of this
+repo beside it, alongside the stock vendor firmware and a metrics exporter. `confd` is not self-contained: without the asset bundle beside it,
 it starts, listens, and answers 404 to everything -- a failure that looks
 like success from the build side. If you are looking for image-building,
 flashing, or device-provisioning logic, it lives in that other project, not
@@ -49,7 +50,7 @@ here.
     make confd     # build build/confd (needs Docker only)
     make verify    # ELF shape + instruction audit against the RLX5281
     make check     # schema/assets/web-module consistency -- no device needed;
-                    # needs the host's python3 and node, no cross-compiler
+                    # needs the host's python3, node and a C compiler, no cross-compiler
     make smoke     # run confd under qemu and talk HTTP to it (~20s): framing,
                     # auth, form parsing, validation -- this is the request
                     # path that fails silently on real hardware
@@ -58,7 +59,7 @@ here.
     make all       # confd + verify + check + smoke
     make assets    # the release tarball: web/*.html/css/js + schema/*.tsv
     make sums      # SHA256SUMS over confd + confd-assets.tar.gz
-    make release   # confd + verify + check + smoke + assets + sums --
+    make release   # confd + stamp + verify + check + smoke + assets + sums --
                     # exactly what CI runs on a tag
     make clean
 

@@ -6,6 +6,95 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- `BUILDING.md`: a binary override in `/etc/config/confd/` is preferred only by
+  the stock-based image (its `rc35`); the odi-oss image always starts
+  `/bin/confd`, so there a deployed binary runs until the next reboot, while the
+  web and schema files there are served first on both. The exporter override
+  it mentioned belongs to the stock-based image too.
+
+- Comments: the reset comment in `routes.c` counts nine default keys, not ten;
+  the Services cards are seven tables, not six; the heartbeat comment in
+  `tools.js` gives the real intervals; `smoke.sh` says its flash stand-in runs
+  the write path (it said there was none); the `deploy.sh` header no longer
+  says the payload is 96 KB; the validation vectors header says which types
+  are not in it.
+
+- Help text and schema notes checked against odi-oss: `VLAN_CFG_TYPE` other
+  than 1 no longer reads as transparent (omcid then applies the VLAN rules the
+  OLT provisioned, which may tag with another VLAN; transparent is type 1 with
+  router tags), in the help, the option label and the `settings.tsv` note;
+  `OMCI_POTS_PORTS` no longer says the voice does not reach the router (it
+  does, on the VLAN the OLT sets); `OMCI_UNKNOWN_ME_OK` answers Delete and Get
+  current data too; `VLAN_EAPOL_UNTAGGED` says every VID 0 tagged frame from
+  the OLT loses its tag, not only EAPOL; `OMCI_VEIP_SLOT_ID` keeps slot 6 for
+  the stock 255 as for an unset key; `LAN_ROUTES` refuses a destination that
+  is the network the stick is on. The `settings.tsv` header names the two keys
+  acted on without a row (`HOST_AUTONEG`, `HOST_SERDES`) and the `omci-live`
+  apply. `meta.tsv` had grown to 2 bytes under the 36864 bytes confd reads on
+  the write path (a table that does not fit loses its tail there), so
+  `META_CAP` is 40960; the table buffers sit in `filebuf`, which has the room,
+  so no RAM is added.
+
+- Docs, second pass, every claim checked against the code and odi-oss:
+  `DESIGN.md` now lists the Phone subtab, the whole Access and Logs subtabs and
+  `SFP_HOST_DDM` on Network; says `/api/switch` has four names (with
+  `login-pon-state.on`), that the Services tab reads seven classes (ME 47, how
+  the line is bridged, was missing) under the `omcli services` card, that a
+  reset puts nine keys back (the four LOIDs, `DEVICE_TYPE`, `DUAL_MGMT_MODE` and
+  three `OMCI_CUSTOM` masks) and on odi-oss keeps the PLOAM password, which it
+  used to say the reset clears; that the safe-mode `cleared=` list can name
+  `OMCI_UNI_LOCK`, that the `odi_wdt` heartbeat comes every ten minutes and
+  `rcS: alive` only with `breadcrumbs.on` (not both once a minute), that image
+  upload is done (phase 6) and the shell commands are the alternative, that
+  `consumers.tsv` also holds the 33 odi-only keys, that a baseline of 50 rows is
+  refused, that `LAN_SPEED_MODE` has no schema row but is refused by the
+  generator and the daemon, that the validation vectors leave out `fwdop`,
+  `mac` and `hex32` (which has no test at all), that confd alone refuses a route to the network the stick
+  is on, and that `web/` is 28 modules and two pages. `API.md` gives that route
+  rule too. README, `AGENTS.md` and `BUILDING.md`: the odi-oss image is the one
+  that consumes the releases (`src/fetch-releases.sh`), the stock-based
+  odi-sandbox image copies a checkout; `make check` also needs a C compiler on
+  the host; `BUILDING.md` lists all eight checks, the toolchain digest is in the
+  `manifest` job summary, and `confd` is about 130 KB, so `deploy.sh`
+  asks for about 456 KB, more than the 240 KB config partition, and refuses (its
+  estimate is pessimistic and has not been measured against a stick).
+
+- README: the link to the releases page is absolute. `../../releases` only
+  resolves on github.com, and a file-link checker reads it as a missing path.
+
+- Comments and `make help`: the firmware write comment said the route blocks for
+  eighty seconds (only a stock-based image does; odi-oss backgrounds the
+  flasher), the upload comment said 3 MB (the limit is 6 MiB), the diag batch
+  has eight questions, not seven, a stale count of stock keys went, the
+  `request_refusal` comment sits above `request_refusal`, `make help` lists
+  every target, `make release` includes `stamp` in AGENTS.md, and the
+  `check-schema.py` comment lists the actions it accepts, and two comments
+  cite the AGENTS.md section on bounded waits by its real title.
+
+- Help text and schema descriptions: they said the odi-oss image reads one bit
+  of `OMCI_CUSTOM_ME`, while omcid reads bits 64 and 256 of it and bit 1 of
+  `OMCI_CUSTOM_MCAST` (odi-oss `docs/SETTINGS.md`, "Keys this image stores
+  but does not use"). Fixed in the `settings.tsv` header, the help of the three
+  `OMCI_CUSTOM_*` keys on the Stock keys tab (which also said they are passed
+  to `omci_app`, true only on the stock firmware), the Reset list on System >
+  Backup & reset and the note after a restore. The `settings.tsv` header no
+  longer counts the keys ("31 of 194") and lists every action the page runs.
+
+- Docs: `docs/API.md` and `docs/DESIGN.md` brought back in line with the code,
+  found by reading every route in `src/routes.c` against the reference. The API
+  page now says which routes run a child process and for how long (confd serves
+  one request at a time), and gives the answers it left out: the upload route
+  413, 409 and 500, the `partition` check and the write-to-running-partition 400
+  of `/api/firmware`, the 404 of identity restore, SSH key and host-name
+  deletes, the `dump` variant of `/api/omci`, the 400 of `/api/reset` without
+  its confirmation, and that the cross-site navigation exemption never applies
+  under `/api/`. The identity snapshot lists 13 keys, not 12. `DESIGN.md`:
+  the Config subtabs list every key the page groups there, the apply-class
+  table follows `schema/settings.tsv` (five `VLAN_*` keys, the `sfp`, `pause`,
+  `mcast`, `tz`, `mgmt-vlan` and `igmp` actions, the keys per class), odi-oss
+  acts on 26 stock keys (the 24 with a row in `settings.tsv`, plus bits of
+  `OMCI_CUSTOM_ME` and `OMCI_CUSTOM_MCAST`), and the PBKDF2 code size is the
+  measured 2.8 KB.
 - Config > Network: the management VLAN refuses a VLAN ID the OLT uses for a
   service ("VLAN 2 is used by the OLT for a service: pick another VLAN ID"), on
   the page and in the daemon, because the switch would take that service's

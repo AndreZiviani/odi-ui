@@ -851,8 +851,8 @@ next:
 	 * The strongest class in the batch wins, and "untraced" is reported
 	 * separately from "reboot". They need different words: one is "this key
 	 * is known to need a reboot", the other is "nothing in the image was
-	 * seen reading this key, so assume the worst" -- and 159 of the 184 keys
-	 * are in the second group.
+	 * seen reading this key, so assume the worst" -- and most of the stock
+	 * keys are in the second group.
 	 */
 	put_fd(conn, "],\"apply\":\"");
 	if (any_reboot || any_untraced)
@@ -1832,7 +1832,7 @@ void serve(int conn)
 	 *
 	 * It is placed here on purpose: after authentication and after the
 	 * cross-site check, so nothing unauthenticated can make this device
-	 * write 3 MB into the ramfs every other process shares. The body is
+	 * write megabytes into the ramfs every other process shares. The body is
 	 * streamed straight to a file in 64 KB pieces and is never held whole
 	 * in memory -- which is what the Firmware tab used to say could not be
 	 * done, and the reason it handed out an scp command instead.
@@ -2463,7 +2463,7 @@ void serve(int conn)
 	 *
 	 * `flash default cs` is per-store, and cs only. On the stock firmware it
 	 * is the vendor's reset of the whole service store; on odi-oss it merges
-	 * /etc/config_default.xml (ten keys: the LOIDs, DEVICE_TYPE,
+	 * /etc/config_default.xml (nine keys: the LOIDs, DEVICE_TYPE,
 	 * DUAL_MGMT_MODE, the OMCI_CUSTOM masks) and leaves every other key as
 	 * it was, because the store is shared with the stock slot. Either way it
 	 * rewrites /var/config/lastgood.xml rather than erasing the partition,
@@ -2723,11 +2723,15 @@ void serve(int conn)
 			 * that matters is already in the image; this route does
 			 * not reimplement it.
 			 *
-			 * It blocks for about eighty seconds, and this server
-			 * is serial, so nothing else is answered meanwhile.
-			 * That is the honest behaviour for an operation you
-			 * must not interrupt: a page that looked responsive
-			 * during a flash would be inviting a second click.
+			 * On a stock-based image the starter blocks for about
+			 * eighty seconds, and this server is serial, so nothing
+			 * else is answered meanwhile. That is the honest
+			 * behaviour for an operation you must not interrupt: a
+			 * page that looked responsive during a flash would be
+			 * inviting a second click. On odi-oss the starter
+			 * backgrounds the flasher and returns within
+			 * FWU_TIMEOUT_MS, and /api/firmware reports the write
+			 * (see FWU_STATE in confd.h).
 			 */
 			if (seq(action, "write")) {
 				char *argv[4];

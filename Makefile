@@ -179,7 +179,7 @@ test: verify check smoke
 	@echo "ok"
 
 # The release assets, in the layout the odi-oss image builder unpacks
-# (src/fetch-releases.sh): the web files and the four schema tables flat in
+# (src/fetch-releases.sh): the web files and the schema tables flat in
 # one tarball, the daemon beside it, and one SHA256SUMS over both. What the
 # workflow publishes on a v* tag is exactly this, so a tag cannot fail on
 # something `make release` would have caught locally.
@@ -212,5 +212,12 @@ help:
 	@echo "make check    the data files against each other, no device needed"
 	@echo "make smoke    run the daemon under qemu and talk HTTP to it (~20s)"
 	@echo "make schema HOST=admin@<stick>   schema-vs-device drift check"
+	@echo "make test     verify + check + smoke"
+	@echo "make all      confd + verify + check + smoke"
+	@echo "make assets   confd-assets.tar.gz: the web files and the schema tables"
+	@echo "make sums     SHA256SUMS over confd and confd-assets.tar.gz"
+	@echo "make stamp    refuse a binary whose version is not exactly the v* tag of a clean tree"
+	@echo "make release  confd + stamp + verify + check + smoke + assets + sums (on a tag)"
+	@echo "make clean    remove build/"
 
 endif

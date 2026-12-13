@@ -237,8 +237,8 @@
  * leaving the parent parked in read()/waitpid() forever. confd is
  * single-threaded and serial: one wedged /bin/omcicli or /bin/diag would not
  * just fail its own route, it would freeze every other request behind it,
- * because the daemon never gets back to accept(). See AGENTS.md, "every wait
- * is bounded", and odi-sfp-exporter's syscall.h for the hardware incident
+ * because the daemon never gets back to accept(). See AGENTS.md, "Every wait
+ * on another process is bounded", and odi-sfp-exporter's syscall.h for the hardware incident
  * this mirrors (a respawn bug left omcid not answering its command queue,
  * and a blind read() on a child talking to it never returned).
  *
@@ -355,7 +355,8 @@
 #define UPLOAD_MAX   (6u * 1024u * 1024u)
 
 /* The image ships these; /etc/config wins so the UI can be iterated without a
- * reflash, exactly as the exporter binary can. */
+ * reflash (the stock-based image also prefers a confd and an exporter binary
+ * there; the odi-oss image starts only its own binaries). */
 #define WEB_DIR      "/etc/confd/"
 #define WEB_DIR_OVR  "/etc/config/confd/"
 #define SCHEMA_PATH     "/etc/confd/keys.tsv"

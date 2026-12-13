@@ -11,7 +11,8 @@ IP literal, a single label or a private suffix (`.local`, `.lan`, `.home.arpa`,
 `/etc/config/confd.hosts` (read on every request; edited with `/api/hosts`
 below); anything else is `403` (DNS rebinding). A request a
 browser marks `Sec-Fetch-Site: cross-site` or `same-site` is `403` unless it is a
-top-level navigation. (Browsers send `Sec-Fetch-*` only to HTTPS and
+top-level navigation (`Sec-Fetch-Mode: navigate`, `Sec-Fetch-Dest: document`),
+and never for a path under `/api/`. (Browsers send `Sec-Fetch-*` only to HTTPS and
 `localhost`, so over plain HTTP to the stick this rule rarely applies.)
 
 Every route but the sign-in ones (below) needs a credential: the session cookie
@@ -25,6 +26,27 @@ its own password dialog. Without a credential, a `GET` that accepts
 
 All writes refuse a cross-site `Origin`, and (for `/api/config`) read every
 value back before reporting success.
+
+confd serves one request at a time. A route that runs a child process holds
+every other request until it answers, up to the bound it is given (in
+`src/confd.h`): `/api/status` and `/api/l2` run `diag` (3 s); `/api/ping` runs
+`ping -c 3` (6 s); `/api/omci`, `/api/voip` and `/api/voip/secrets` run
+`omcicli` (2 s); `/api/values`, `/api/init`, `/api/backup`, `/api/config` and
+`/api/reset` run `flash` (5 s each run; a read is two runs, `cs` then `hs`);
+`/api/apply` runs `apply.sh` (25 s); `/api/hostlink` runs its scripts (20 s);
+`/api/netaddr` runs `mgmt-addr.sh` (30 s); `/api/diag` runs the bundle script
+(60 s); `/api/identity-snapshot` runs `identity.sh` (5 s to show, 20 s to
+restore or keep); `/api/firmware` and the `firmware` part of `/api/init` run
+`nv` twice (`env`, `fallback`, 2 s each), and a `POST` to `/api/firmware`
+also runs `nv setenv` (12 s) for a try or a cancel, `nv commit` (10 s) and then
+`slot-state.sh` (12 s) for a commit, `md5sum` (3 s) and the flash starter
+(20 s) for a write, and the reboot script (3 s, after the answer is sent) for
+a reboot; `/api/upload` runs `md5sum` (3 s). A bound that is hit is reported
+in the route own answer, never as an empty success. Adding an SSH key runs
+`mkdir -p` (2 s). Only file reads, with no fork, answer
+the sign-in routes, `/api/pon-state`, `/api/ponload`, `/api/ntp`, `/api/log`,
+the image-file routes, `/api/hosts`, `/api/switch`, `/api/voip/status`, a `GET`
+of `/api/hostlink` and `/api/netaddr`, and a `GET` of `/api/sshkeys`.
 
 A body is sent with one `Content-Length`, and is exactly that many bytes:
 anything sent after them is not read, and with no `Content-Length` there is no
@@ -135,14 +157,18 @@ every session but the one that made it.
                                           body with a field name that does not
                                           decode: neither is read as no `what`
     GET  /api/identity-snapshot            configured admin only; available false if absent,
-                                          otherwise image, taken, and 12 keys with
+                                          otherwise image, taken, and 13 keys with
                                           captured/current presence or equality only;
-                                          identity.sh show gets 5 s, then available false
+                                          identity.sh show gets 5 s, then available false;
+                                          403 while the built-in default is in force
+                                          (`defaultauth`), 503 while the credential file
+                                          cannot be read, on every method of the route
     POST /api/identity-snapshot  _confirm=identity
                                           configured admin only; calls identity.sh restore
                                           on the first on-stick snapshot; returns ok,
                                           omci and reboot flags (no apply or reboot);
-                                          identity.sh restore gets 20 s.
+                                          identity.sh restore gets 20 s; 404 when there is
+                                          no snapshot.
                                           No identity values or script output are returned
     POST /api/identity-snapshot  _confirm=identity&action=keep
                                           configured admin only; calls identity.sh replace
@@ -206,6 +232,13 @@ Refused regardless of schema: `LAN_SDS_MODE`, `LAN_SPEED_MODE`, `FIBER_MODE`.
                                           Services tab shows it as its first card
                                           and leaves the card out on an answer
                                           without a summary line
+                                          `cmd=dump&what=conn|srvflow|qmap|tasks`:
+                                          `omcicli dump <what>`, nothing else of
+                                          `dump` is reachable; any other `what` is 400
+                                          Any other `cmd` is 400; `cmd=tables` is
+                                          refused by name. The answer is
+                                          {"raw","truncated","ok"} (plus `error` when
+                                          omcicli failed, timed out or is absent)
 
     GET  /api/voip                       the phone lines the OLT provisioned:
                                           {"raw": `omcicli voip`, "truncated", "ok"},
@@ -349,7 +382,10 @@ Refused regardless of schema: `LAN_SDS_MODE`, `LAN_SPEED_MODE`, `FIBER_MODE`.
                                           clocks read together; via klogctl otherwise
                                           (stock), raw and truncated only
     POST /api/ping       host=<IPv4>      a literal a host can have (first number
-                                          1-223, not 127, no leading zeros), no DNS
+                                          1-223, not 127, no leading zeros), no DNS;
+                                          runs `ping -c 3` and holds the daemon for up
+                                          to 6 s; {"ok","output"}, plus `error` when
+                                          there is no ping in the image
     GET  /api/l2                         `diag l2-table get entry address valid`
                                           (stock and odi-oss, different column sets)
     GET  /api/diag                       the diagnostics bundle, a tar.gz download:
@@ -365,7 +401,13 @@ Refused regardless of schema: `LAN_SDS_MODE`, `LAN_SPEED_MODE`, `FIBER_MODE`.
     POST /api/upload                     raw tarball as the body (not multipart);
                                           1 byte to 6 MiB, and it must start like a
                                           tar archive (`ustar` at offset 257), else
-                                          400 and nothing is kept
+                                          400 and nothing is kept; 413 for no body or
+                                          one over 6 MiB, 409 while a firmware write
+                                          is running, 500 when the transfer did not
+                                          complete (the peer stopped, the 120 s budget,
+                                          /tmp full; nothing is kept). 200
+                                          `{"ok":true,"bytes":N,"md5":"..."}`, the md5
+                                          the stick took of the file
     POST /api/firmware   action=write&partition=N&md5=<md5 the upload answered>
                                           409 when md5 is not that of the last upload
                                           this confd received (another upload since,
@@ -450,6 +492,14 @@ Refused regardless of schema: `LAN_SDS_MODE`, `LAN_SPEED_MODE`, `FIBER_MODE`.
                                           400 {"ok":false,"error":...}; the one-copy
                                           setenv fallback needs that check too and runs
                                           only when nv prints its usage text
+                                          `partition` is `0` or `1` for try, commit,
+                                          write and cancel, else 400; a write to the
+                                          partition this stick is running is 400. On an
+                                          image whose `fwu_starter.sh` backgrounds the
+                                          flasher (odi-oss) a write answers within
+                                          about a second and `/api/firmware` reports
+                                          it under `write`; on a stock image the
+                                          answer comes when the flasher has finished
 
 ## Host port and safe mode (odi-oss)
 
@@ -500,7 +550,8 @@ Refused regardless of schema: `LAN_SDS_MODE`, `LAN_SPEED_MODE`, `FIBER_MODE`.
 
 `LAN_ROUTES`, the optional static routes of the management interface (up to 8
 entries `DEST via GW`, joined by commas; `DEST` is `default` or a CIDR with its
-host bits zero, `GW` an address inside the management subnet), is the sixth key
+host bits zero, never twice and not the network the stick is on, `GW` an
+address inside the management subnet), is the sixth key
 of the trial: `try` accepts it alone, or with the address keys, and an empty
 value turns the routes off. It is held to a character set (digits, dots,
 slashes, commas, spaces and the words `default` and `via`), then to the same
@@ -583,7 +634,10 @@ it with the rest of `/etc/config`.
                                           (`defaultauth`), 503 while the credential file
                                           cannot be read
     POST /api/reset      _confirm=reset   `flash default cs` (service store only;
-                                          `hs`, the hardware identity, is not reachable here)
+                                          `hs`, the hardware identity, is not reachable here);
+                                          400 without `_confirm=reset`; otherwise 200 with
+                                          `ok` and the script `output`, which says why when
+                                          `ok` is false
 
 The route always answers plain XML. The page encrypts it in the browser when
 you give a password (nothing about the password reaches the stick), and the
@@ -630,7 +684,9 @@ backup go through `/api/netaddr` instead when the image has the trial.
                                           file cannot be read
     POST /api/sshkeys    delete=<i>       rewrite the file without line i
                          [&line=<text>]   only while line i still reads <text>, as
-                                          the list gave it; 409 when it does not
+                                          the list gave it; 409 when it does not;
+                                          400 when `i` is not a number, 404 when the
+                                          file has no such line
 
 A missing `authorized_keys` is an empty list. One that cannot be read, or that
 does not fit the daemon's 4 KB buffer (4094 bytes fit), answers 500 with
@@ -656,14 +712,16 @@ list that is out of date removes whatever key holds that line now.
                                           cannot be read
     POST /api/hosts      delete=<i>       rewrite the file without entry i
                          [&name=<text>]   only while entry i still reads <text>, as the
-                                          list gave it; 409 when it does not
+                                          list gave it; 409 when it does not; 400 when
+                                          `i` is not a number, 404 when there is no such
+                                          entry
 
 `confd.hosts` is the list of extra names the `Host` check above accepts, one per
 line. A change is live on the next request: the file is read each time, so
 nothing restarts. A missing file is an empty list. A `#` line is kept and counted,
 so `i` is the entry number in the file (blank lines are skipped). A file that
-cannot be read, or that does not fit the 1 KB the check reads, answers 500 to all
-three and nothing is written: edit it over ssh. Adding is refused for the
+cannot be read, that does not fit the 1 KB the check reads, or that has more than
+64 entries (blank lines are not counted), answers 500 to all three and nothing is written: edit it over ssh. Adding is refused for the
 built-in credential as for an SSH key (a name widens who can address the stick);
 listing and removing work. Removing the name the browser is using ends that
 address, not the session: the stick is still reachable by its IP address.
