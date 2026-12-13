@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+## v1.23.0 (2026-12-12)
+
 - `BUILDING.md`: a binary override in `/etc/config/confd/` is preferred only by
   the stock-based image (its `rc35`); the odi-oss image always starts
   `/bin/confd`, so there a deployed binary runs until the next reboot, while the
