@@ -3874,6 +3874,67 @@ check "management VLAN: clearing both is accepted" yes \
 store_set MGMT_VLAN ''
 check "management VLAN: /api/firmware says whether the image has the switch parameter" yes \
 	"$(err "$(curl -s -u "$AUTH" "http://127.0.0.1:$PORT/api/firmware")" "\"mgmt_vlan\":$([ -e /sys/module/odi_switch/parameters/mgmt_vlan ] && echo true || echo false)")"
+# A VLAN the OLT uses for a service is refused. The switch driver reports the
+# list in a file this build reads from /tmp (build/confd-svcvids-test, the same
+# daemon with two paths changed), and the same daemon says it in /api/firmware.
+SVBIN=build/confd-svcvids-test
+[ -x "$SVBIN" ] || { echo "no $SVBIN -- run 'make confd' first" >&2; exit 1; }
+SVPORT=$((PORT + 2))
+SV="http://127.0.0.1:$SVPORT"
+rm -f /tmp/confd-service-vids /tmp/confd-mgmt-vlan-clash
+qemu-mips-static "$SVBIN" "$SVPORT" "$HWMON" &
+SVDAEMON=$!
+trap 'kill $DAEMON $SVDAEMON 2>/dev/null || true' EXIT
+for _ in $(seq 40); do
+	[ "$(code "$SV/login")" = 200 ] && break
+	sleep 0.25
+done
+svpost() { curl -s -u "$AUTH" -X POST --data "$1" "$SV/api/config"; }
+check "management VLAN, OLT services: no list, nothing refused" yes \
+	"$(err "$(svpost "$VL&MGMT_VLAN=2&MGMT_VLAN_ADDR=192.168.40.2/30")" '"name":"MGMT_VLAN","ok":true')"
+printf '2,100-110,4000\n' > /tmp/confd-service-vids
+check "management VLAN, OLT services: a VID the OLT uses is refused, and says why" yes \
+	"$(err "$(svpost "$VL&MGMT_VLAN=2&MGMT_VLAN_ADDR=192.168.40.2/30")" 'VLAN 2 is used by the OLT for a service: pick another VLAN ID')"
+check "management VLAN, OLT services: the inside of a range is refused" yes \
+	"$(err "$(svpost "$VL&MGMT_VLAN=105&MGMT_VLAN_ADDR=192.168.40.2/30")" 'VLAN 105 is used by the OLT for a service')"
+check "management VLAN, OLT services: the first of a range is refused" yes \
+	"$(err "$(svpost "$VL&MGMT_VLAN=100&MGMT_VLAN_ADDR=192.168.40.2/30")" 'VLAN 100 is used by')"
+check "management VLAN, OLT services: and the last" yes \
+	"$(err "$(svpost "$VL&MGMT_VLAN=110&MGMT_VLAN_ADDR=192.168.40.2/30")" 'VLAN 110 is used by')"
+check "management VLAN, OLT services: the last entry is refused" yes \
+	"$(err "$(svpost "$VL&MGMT_VLAN=4000&MGMT_VLAN_ADDR=192.168.40.2/30")" 'VLAN 4000 is used by')"
+check "management VLAN, OLT services: the address of a refused VID is refused with it" yes \
+	"$(err "$(svpost "$VL&MGMT_VLAN=2&MGMT_VLAN_ADDR=192.168.40.2/30")" '"name":"MGMT_VLAN_ADDR","ok":false')"
+check "management VLAN, OLT services: a VID beside the entries is accepted (2 is not 20)" yes \
+	"$(err "$(svpost "$VL&MGMT_VLAN=20&MGMT_VLAN_ADDR=192.168.40.2/30")" '"name":"MGMT_VLAN","ok":true')"
+check "management VLAN, OLT services: and one past a range" yes \
+	"$(err "$(svpost "$VL&MGMT_VLAN=111&MGMT_VLAN_ADDR=192.168.40.2/30")" '"name":"MGMT_VLAN","ok":true')"
+check "management VLAN, OLT services: off is never refused for it" yes \
+	"$(err "$(svpost "MGMT_VLAN=0")" '"name":"MGMT_VLAN","ok":true')"
+# The VID the driver already keeps out is the stored setting: not refused, so
+# the address can still be changed (network.sh leaves it alone too).
+printf '100\n' > /tmp/confd-mgmt-vlan-clash
+check "management VLAN, OLT services: the VID the driver keeps out is not refused" yes \
+	"$(err "$(svpost "$VL&MGMT_VLAN=100&MGMT_VLAN_ADDR=192.168.41.2/30")" '"name":"MGMT_VLAN_ADDR","ok":true')"
+check "management VLAN, OLT services: another VID of the list still is, while one is held" yes \
+	"$(err "$(svpost "$VL&MGMT_VLAN=105&MGMT_VLAN_ADDR=192.168.40.2/30")" 'VLAN 105 is used by')"
+rm -f /tmp/confd-mgmt-vlan-clash
+printf 'junk,,x-y,2-\n' > /tmp/confd-service-vids
+check "management VLAN, OLT services: a list it cannot read refuses nothing" yes \
+	"$(err "$(svpost "$VL&MGMT_VLAN=2&MGMT_VLAN_ADDR=192.168.40.2/30")" '"name":"MGMT_VLAN","ok":true')"
+printf '2,100-110,4000\n' > /tmp/confd-service-vids
+printf '100\n' > /tmp/confd-mgmt-vlan-clash
+FWS=$(curl -s -u "$AUTH" "$SV/api/firmware")
+check "management VLAN, OLT services: /api/firmware reports the list" yes "$(err "$FWS" '"service_vids":"2,100-110,4000"')"
+check "management VLAN, OLT services: and the VID the driver keeps out" yes "$(err "$FWS" '"mgmt_vlan_clash":100')"
+printf 'a<b",2\n' > /tmp/confd-service-vids
+rm -f /tmp/confd-mgmt-vlan-clash
+FWS=$(curl -s -u "$AUTH" "$SV/api/firmware")
+check "management VLAN, OLT services: only digits, commas and dashes are passed on, and none held is 0" yes \
+	"$(err "$FWS" '"service_vids":",2","mgmt_vlan_clash":0')"
+kill "$SVDAEMON" 2>/dev/null || true
+trap 'kill $DAEMON 2>/dev/null || true' EXIT
+rm -f /tmp/confd-service-vids /tmp/confd-mgmt-vlan-clash
 check "slot 128 says why" yes \
 	"$(err "$(curl -s -u "$AUTH" -X POST --data 'OMCI_VEIP_SLOT_ID=128' "http://127.0.0.1:$PORT/api/config")" 'omcid ignores it')"
 check "a NUL byte in a value is refused, not read as the text before it" yes \

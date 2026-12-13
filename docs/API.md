@@ -393,6 +393,13 @@ Refused regardless of schema: `LAN_SDS_MODE`, `LAN_SPEED_MODE`, `FIBER_MODE`.
                                           the `odi_switch.mgmt_vlan` parameter, which
                                           is what offers `MGMT_VLAN` and
                                           `MGMT_VLAN_ADDR` on Config > Network),
+                                          `service_vids` (the VLANs the OLT
+                                          provisions for a service, as the switch
+                                          driver reports them, `2,100-110`; a
+                                          `MGMT_VLAN` in it is refused; "" when
+                                          none or not known), `mgmt_vlan_clash`
+                                          (the VLAN the driver keeps out because a
+                                          service holds it, 0 for none),
                                           `defaultauth` (true when no credential was
                                           set: no `confd.auth` or an empty one, and on a
                                           safe-mode boot that opens the default,

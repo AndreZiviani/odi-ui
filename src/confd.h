@@ -103,6 +103,20 @@
 /* Exists only on an image whose switch driver has the management VLAN rules. */
 #define MGMT_VLAN_PARAM   "/sys/module/odi_switch/parameters/mgmt_vlan"
 /*
+ * The VLANs the OLT provisions for a service, as omcid last told the switch
+ * driver ("2,100-110", empty for none), and the VID of the management VLAN
+ * the driver keeps out because a service holds it (0 for none). The management
+ * VLAN is never given one of those VIDs: it would trap that service from the
+ * host port and drop it from the PON. Both exist only on an image with that
+ * guard; overridable at build time so a test can point them at fixtures.
+ */
+#ifndef MGMT_SERVICE_VIDS_PATH
+#define MGMT_SERVICE_VIDS_PATH "/sys/module/odi_switch/parameters/service_vids"
+#endif
+#ifndef MGMT_VLAN_CLASH_PATH
+#define MGMT_VLAN_CLASH_PATH   "/sys/module/odi_switch/parameters/mgmt_vlan_clash"
+#endif
+/*
  * The host-port SerDes mode (odi-oss HOST_SERDES, host-serdes.sh): the same
  * kind of trial, so the same verbs and the same reading, from its own state
  * file. `status` is the one verb that reads what the files do not hold (the

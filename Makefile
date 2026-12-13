@@ -105,6 +105,13 @@ $(BUILD)/confd-kdfcount: $(SRCS) $(HDRS) Makefile | $(BUILD)
 $(BUILD)/confd-pon-test: $(SRCS) $(HDRS) Makefile | $(BUILD)
 	$(CC) $(CFLAGS) -DGPON_STATUS='"/tmp/confd-pon-status"' $(LDFLAGS) -o $@ $(filter %.S %.c,$^)
 
+# Test-only binary with the two files the switch driver reports the OLT
+# service VLANs in pointing at fixtures, for scripts/smoke.sh.
+$(BUILD)/confd-svcvids-test: $(SRCS) $(HDRS) Makefile | $(BUILD)
+	$(CC) $(CFLAGS) -DMGMT_SERVICE_VIDS_PATH='"/tmp/confd-service-vids"' \
+		-DMGMT_VLAN_CLASH_PATH='"/tmp/confd-mgmt-vlan-clash"' \
+		$(LDFLAGS) -o $@ $(filter %.S %.c,$^)
+
 $(BUILD):
 	mkdir -p $@
 
@@ -120,7 +127,7 @@ image:
 	@TOOLCHAIN_IMAGE='$(IMAGE)' scripts/toolchain-image.sh >/dev/null
 
 confd: image
-	$(RUN) make IN_CONTAINER=1 BUILD_ID='$(BUILD_ID)' $(BUILD)/confd $(BUILD)/confd-kdfcount
+	$(RUN) make IN_CONTAINER=1 BUILD_ID='$(BUILD_ID)' $(BUILD)/confd $(BUILD)/confd-kdfcount $(BUILD)/confd-svcvids-test
 	@ls -l $(BUILD)/confd
 
 # The target cannot run anything this refuses.

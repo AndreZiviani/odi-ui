@@ -13,7 +13,7 @@ import {
   S, EDITS, provenance, applyOf, dependsUnmet, gatesOthers, dropIgnoredEdits, decodeMask,
   CLASS_LABEL, CLASS_MEANS, costBadge, imageAware, settingOf, identitySwitchOn,
 } from './state.js';
-import { hexAscii, snFromHex, snToHex, validateInput, serverWarning, mgmtVlanWarning } from './validate.js';
+import { hexAscii, snFromHex, snToHex, validateInput, serverWarning, mgmtVlanWarning, mgmtVlanSuspended } from './validate.js';
 import { renderFixedMeEditor } from './expert.js';
 import { renderRoutesEditor } from './lanroutes.js';
 import { fetchMe, unavailable } from './omci.js';
@@ -437,6 +437,10 @@ function renderValue(row, raw, readonly = false) {
      changed after the VLAN was saved. */
   const vlanStale = mgmtVlanWarning(row.name);
   if (vlanStale) box.append(el('div', 's-aside s-warn', vlanStale));
+
+  /* The VLAN the stick keeps off because the OLT uses its VID for a service. */
+  const vlanHeld = mgmtVlanSuspended(row.name);
+  if (vlanHeld) box.append(el('div', 's-aside s-warn', vlanHeld));
 
   /* The clock line is filled in from /api/ntp once the row is on the page. */
   if (row.name === 'NTP_SERVER') {

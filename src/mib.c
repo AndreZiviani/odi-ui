@@ -177,6 +177,75 @@ long mgmt_vid_parse(const char *v)
 }
 
 /*
+ * Whether `vid` is in `list`, as the switch driver prints the VLANs of the OLT
+ * services: VIDs and ranges separated by commas ("2,100-110"), a newline at the
+ * end. An entry that is not digits (and one dash) is skipped, as network.sh
+ * skips it, so a list that cannot be read refuses nothing.
+ */
+int vid_in_list(const char *list, unsigned long vid)
+{
+	unsigned long i = 0;
+
+	while (list[i]) {
+		unsigned long lo = 0, hi = 0, nd = 0;
+		int dash = 0, bad = 0;
+
+		for (; list[i] && list[i] != ','; i++) {
+			if (list[i] >= '0' && list[i] <= '9') {
+				unsigned long *p = dash ? &hi : &lo;
+
+				if (++nd > 5)
+					bad = 1;
+				else
+					*p = *p * 10 + (unsigned long)(list[i] - '0');
+			} else if (list[i] == '-' && !dash && nd) {
+				dash = 1;
+				nd = 0;
+			} else if (list[i] != '\n' && list[i] != '\r' && list[i] != ' ') {
+				bad = 1;
+			}
+		}
+		if (list[i] == ',')
+			i++;
+		if (bad || !nd)
+			continue;
+		if (!dash)
+			hi = lo;
+		if (vid >= lo && vid <= hi)
+			return 1;
+	}
+	return 0;
+}
+
+/* Whether the OLT provisions `vid` for a service, as the switch driver last
+ * heard. 0 when it has no list (an image without the guard, or nothing said
+ * yet). */
+int mgmt_vid_in_service(unsigned long vid)
+{
+	char b[2048];
+	long n = read_file(MGMT_SERVICE_VIDS_PATH, b, sizeof(b));
+
+	if (n <= 0)
+		return 0;
+	b[n] = 0;
+	return vid_in_list(b, vid);
+}
+
+/* The VID the switch driver keeps out because a service holds it, 0 for none
+ * (and for an image without the guard). It is the VID the stored MGMT_VLAN
+ * already holds, so network.sh does not refuse it either (vlan_parse). */
+unsigned long mgmt_vlan_clash_vid(void)
+{
+	char b[16];
+	long n = read_file(MGMT_VLAN_CLASH_PATH, b, sizeof(b));
+	unsigned long i, v = 0;
+
+	for (i = 0; n > 0 && i < (unsigned long)n && b[i] >= '0' && b[i] <= '9' && i < 5; i++)
+		v = v * 10 + (unsigned long)(b[i] - '0');
+	return v;
+}
+
+/*
  * MGMT_VLAN_ADDR, the stick address on the management VLAN, a.b.c.d/len: the
  * quad rules, first octet 1 to 223 and not 127, the length 8 to 30 with no
  * leading zero, and a host address of its network (neither the network nor the

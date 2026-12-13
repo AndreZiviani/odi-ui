@@ -6,6 +6,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- Config > Network: the management VLAN refuses a VLAN ID the OLT uses for a
+  service ("VLAN 2 is used by the OLT for a service: pick another VLAN ID"), on
+  the page and in the daemon, because the switch would take that service's
+  frames from the router and drop them from the fibre; a stick was lost to it.
+  `/api/firmware` gains `service_vids` (the list the switch driver reports,
+  `2,100-110`, empty when none or not known) and `mgmt_vlan_clash` (the VLAN
+  the driver keeps out because a service holds it, 0 for none), and the VLAN ID
+  field says when the saved VLAN is suspended for that reason. Needs the odi-oss
+  image that reports them; on an older one nothing is refused and nothing said.
+  A VLAN ID the stick already keeps out for that reason (the saved setting,
+  `mgmt_vlan_clash`) is not refused again, so the address of a suspended
+  management VLAN can be changed, as `network.sh` allows; the page and the
+  daemon agree.
+  Refs odi-oss#457.
 - The header and the browser tab no longer flash the fixed *ODI DFP-34X-2C2*
   before the saved device name arrives on the first load: the page ships the
   header empty and the tab title as *ODI*, and shows the fixed words only when

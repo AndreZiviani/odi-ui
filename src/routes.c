@@ -176,6 +176,19 @@ static void msg_add(char *msg, unsigned long cap, const char *s)
 		str_copy(msg + n, s, cap - n);
 }
 
+static void msg_uint(char *msg, unsigned long cap, unsigned long n)
+{
+	char t[12];
+	unsigned long i = sizeof(t) - 1;
+
+	t[i] = 0;
+	do {
+		t[--i] = (char)('0' + n % 10);
+		n /= 10;
+	} while (n && i);
+	msg_add(msg, cap, t + i);
+}
+
 static void msg_quad(char *msg, unsigned long cap, unsigned long a)
 {
 	char t[4];
@@ -381,9 +394,25 @@ static const char *mgmt_vlan_refusal(const char *body)
 	char v[64], ip1[64], m1[64], en[8], ip2[64], m2[64];
 	unsigned long a, l, n1, n2;
 
+	long vid;
+
 	effective(body, "MGMT_VLAN", "", v, sizeof(v));
-	if (mgmt_vid_parse(v) <= 0)
+	vid = mgmt_vid_parse(v);
+	if (vid <= 0)
 		return 0;
+	/* A VLAN the OLT uses for a service is the service's: the switch would
+	 * trap its frames from the host port and drop them from the PON. Not
+	 * the one the driver already keeps out for that reason: that is the
+	 * stored setting, kept for when the OLT lets go, and network.sh leaves
+	 * it alone too, so a change of the address is not refused for it. */
+	if (mgmt_vid_in_service((unsigned long)vid) &&
+	    (unsigned long)vid != mgmt_vlan_clash_vid()) {
+		vlan_msg[0] = 0;
+		msg_add(vlan_msg, sizeof(vlan_msg), "VLAN ");
+		msg_uint(vlan_msg, sizeof(vlan_msg), (unsigned long)vid);
+		msg_add(vlan_msg, sizeof(vlan_msg), " is used by the OLT for a service: pick another VLAN ID");
+		return vlan_msg;
+	}
 	effective(body, "MGMT_VLAN_ADDR", "", v, sizeof(v));
 	if (mgmt_cidr_parse(v, &a, &l) != 1)
 		return "the management VLAN needs its address (a.b.c.d/len): set the "

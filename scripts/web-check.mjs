@@ -3771,6 +3771,38 @@ ok(inputsOf('#sections') > 100,
   withS({});
   ok(V.mgmtVlanWarning('MGMT_VLAN_ADDR') === null, 'vlan: no warning while the VLAN is off');
 
+  /* a VLAN the OLT uses for a service: the driver list, from /api/firmware */
+  S.FW = { ...S.FW, service_vids: '2,100-110,4000' };
+  ok(/^VLAN 2 is used by the OLT for a service: pick another VLAN ID$/.test(pair('2', '192.168.40.2/30')[0])
+     && /^VLAN 2 is used by the OLT/.test(pair('2', '192.168.40.2/30')[1]),
+     'vlan: a VID the OLT uses is refused on both fields, and says why');
+  ok([100, 105, 110, 4000].every((v) => /is used by the OLT for a service/.test(pair(String(v), '192.168.40.2/30')[0])),
+     'vlan: the ends and the inside of a range, and the last entry, are refused');
+  ok(['3', '20', '99', '111', '3999', '4001'].every((v) => pair(v, '192.168.40.2/30').every((x) => x === null)),
+     'vlan: a VID next to the entries is fine, 2 is not 20');
+  ok(pair('0', '').every((x) => x === null) && pair('', '').every((x) => x === null), 'vlan: off is never refused for it');
+  S.FW = { ...S.FW, mgmt_vlan_clash: 100 };
+  ok(pair('100', '192.168.40.2/30').every((x) => x === null) && /^VLAN 105 is used by the OLT/.test(pair('105', '192.168.40.2/30')[0]),
+     'vlan: the VID the stick already keeps out is not refused (network.sh leaves it alone), another one of the list is');
+  delete S.FW.mgmt_vlan_clash;
+  S.FW = { ...S.FW, service_vids: '' };
+  ok(pair('2', '192.168.40.2/30').every((x) => x === null), 'vlan: an empty list refuses nothing');
+  S.FW = { ...S.FW, service_vids: 'junk,,x-y,2-' };
+  ok(pair('2', '192.168.40.2/30').every((x) => x === null), 'vlan: a list that cannot be read refuses nothing');
+  delete S.FW.service_vids;
+  ok(pair('2', '192.168.40.2/30').every((x) => x === null), 'vlan: an older confd that does not say refuses nothing');
+  ok(V.vidInList('2,100-110', 2) && V.vidInList('2,100-110', 105) && !V.vidInList('2,100-110', 20) && !V.vidInList('2,100-110', 111)
+     && !V.vidInList('', 2) && !V.vidInList(undefined, 2), 'vlan: the list reads as the daemon reads it');
+  S.FW = { ...S.FW, mgmt_vlan: true, mgmt_vlan_clash: 100 };
+  withS({ MGMT_VLAN: '100', MGMT_VLAN_ADDR: '192.168.40.2/30' });
+  ok(/^Suspended now: the OLT uses VLAN 100 for a service/.test(V.mgmtVlanSuspended('MGMT_VLAN')) && V.mgmtVlanSuspended('MGMT_VLAN_ADDR') === null,
+     'vlan: the VLAN ID says when the stick keeps the VLAN off for a service');
+  ok(/Suspended now: the OLT uses VLAN 100/.test(textOf(renderValue(rowOf('MGMT_VLAN'), '100'))), 'vlan: and it is drawn on the field');
+  S.FW = { ...S.FW, mgmt_vlan_clash: 0 };
+  ok(V.mgmtVlanSuspended('MGMT_VLAN') === null && !/Suspended now/.test(textOf(renderValue(rowOf('MGMT_VLAN'), '100'))), 'vlan: nothing when it is not suspended');
+  delete S.FW.mgmt_vlan_clash;
+  withS({});
+
   /* a page opened over the VLAN */
   withS({ MGMT_VLAN: '100', MGMT_VLAN_ADDR: '192.168.40.2/30' });
   ok(V.onMgmtVlan('192.168.40.2') && V.onMgmtVlan('192.168.40.1') && !V.onMgmtVlan('192.168.1.1') && !V.onMgmtVlan('stick.lan'),
