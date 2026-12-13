@@ -703,7 +703,7 @@ line. A change is live on the next request: the file is read each time, so
 nothing restarts. A missing file is an empty list. A `#` line is kept and counted,
 so `i` is the entry number in the file (blank lines are skipped). A file that
 cannot be read, that does not fit the 1 KB the check reads, or that has more than
-64 lines, answers 500 to all three and nothing is written: edit it over ssh. Adding is refused for the
+64 entries (blank lines are not counted), answers 500 to all three and nothing is written: edit it over ssh. Adding is refused for the
 built-in credential as for an SSH key (a name widens who can address the stick);
 listing and removing work. Removing the name the browser is using ends that
 address, not the session: the stick is still reachable by its IP address.
