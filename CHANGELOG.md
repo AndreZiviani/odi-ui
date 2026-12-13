@@ -39,8 +39,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   the line is bridged, was missing) under the `omcli services` card, that a
   reset puts nine keys back (the four LOIDs, `DEVICE_TYPE`, `DUAL_MGMT_MODE` and
   three `OMCI_CUSTOM` masks) and on odi-oss keeps the PLOAM password, which it
-  used to say the reset clears; that odi-oss acts on 26 stock keys (24 rows and
-  bits of two masks), that the safe-mode `cleared=` list can name
+  used to say the reset clears; that the safe-mode `cleared=` list can name
   `OMCI_UNI_LOCK`, that the `odi_wdt` heartbeat comes every ten minutes and
   `rcS: alive` only with `breadcrumbs.on` (not both once a minute), that image
   upload is done (phase 6) and the shell commands are the alternative, that
