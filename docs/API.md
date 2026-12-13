@@ -53,7 +53,7 @@ in that state waits up to 1.6 s more before it is answered: see DESIGN.md,
     GET  /api/device-name                 no credential needed; 200 {"name":"..."}, the
                                           saved ODI_DEVICE_NAME, or "" when none is saved
                                           (or it holds anything but printable ASCII without
-                                          a quote, < or &); only the name, nothing else of
+                                          a quote, < or &, or is over 32 characters); only the name, nothing else of
                                           the store, read from the odi-only key file
                                           without running `flash`, so it never waits
                                           on a child process. The sign-in page shows

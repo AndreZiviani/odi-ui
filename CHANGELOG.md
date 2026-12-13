@@ -14,7 +14,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - The sign-in page shows the saved device name too, in the header and the tab
   title, instead of always the fixed *ODI DFP-34X-2C2*. For that confd serves
   the name, and only the name, to anyone on the LAN before sign-in:
-  `GET /api/device-name` (see docs/API.md). Printable ASCII only, set as text,
+  `GET /api/device-name` (see docs/API.md). Printable ASCII only (at most 32
+  characters, no quote, < or &; anything else is served empty), set as text,
   and the fixed words when none is saved. confd reads the name from the
   odi-only key file (`/var/config/odi.conf`) itself and validates it as a
   `str32`, so this route, which needs no session, never runs `flash get` and
