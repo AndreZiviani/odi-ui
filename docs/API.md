@@ -35,10 +35,15 @@ every other request until it answers, up to the bound it is given (in
 `/api/reset` run `flash` (5 s each run; a read is two runs, `cs` then `hs`);
 `/api/apply` runs `apply.sh` (25 s); `/api/hostlink` runs its scripts (20 s);
 `/api/netaddr` runs `mgmt-addr.sh` (30 s); `/api/diag` runs the bundle script
-(60 s); `/api/firmware` and the `firmware` part of `/api/init` run `nv` twice
-(`env`, `fallback`, 2 s each), and a commit also runs `slot-state.sh`. A bound
-that is hit is reported in the route own answer, never as an empty success.
-Adding an SSH key runs `mkdir -p` (2 s). Only file reads, with no fork, answer
+(60 s); `/api/identity-snapshot` runs `identity.sh` (5 s to show, 20 s to
+restore or keep); `/api/firmware` and the `firmware` part of `/api/init` run
+`nv` twice (`env`, `fallback`, 2 s each), and a `POST` to `/api/firmware`
+also runs `nv setenv` (12 s) for a try or a cancel, `nv commit` (10 s) and then
+`slot-state.sh` (12 s) for a commit, `md5sum` (3 s) and the flash starter
+(20 s) for a write, and the reboot script (3 s, after the answer is sent) for
+a reboot; `/api/upload` runs `md5sum` (3 s). A bound that is hit is reported
+in the route own answer, never as an empty success. Adding an SSH key runs
+`mkdir -p` (2 s). Only file reads, with no fork, answer
 the sign-in routes, `/api/pon-state`, `/api/ponload`, `/api/ntp`, `/api/log`,
 the image-file routes, `/api/hosts`, `/api/switch`, `/api/voip/status`, a `GET`
 of `/api/hostlink` and `/api/netaddr`, and a `GET` of `/api/sshkeys`.
