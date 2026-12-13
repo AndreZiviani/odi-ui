@@ -3769,6 +3769,10 @@ ok(inputsOf('#sections') > 100,
   ok(['3', '20', '99', '111', '3999', '4001'].every((v) => pair(v, '192.168.40.2/30').every((x) => x === null)),
      'vlan: a VID next to the entries is fine, 2 is not 20');
   ok(pair('0', '').every((x) => x === null) && pair('', '').every((x) => x === null), 'vlan: off is never refused for it');
+  S.FW = { ...S.FW, mgmt_vlan_clash: 100 };
+  ok(pair('100', '192.168.40.2/30').every((x) => x === null) && /^VLAN 105 is used by the OLT/.test(pair('105', '192.168.40.2/30')[0]),
+     'vlan: the VID the stick already keeps out is not refused (network.sh leaves it alone), another one of the list is');
+  delete S.FW.mgmt_vlan_clash;
   S.FW = { ...S.FW, service_vids: '' };
   ok(pair('2', '192.168.40.2/30').every((x) => x === null), 'vlan: an empty list refuses nothing');
   S.FW = { ...S.FW, service_vids: 'junk,,x-y,2-' };

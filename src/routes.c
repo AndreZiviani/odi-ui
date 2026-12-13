@@ -401,8 +401,12 @@ static const char *mgmt_vlan_refusal(const char *body)
 	if (vid <= 0)
 		return 0;
 	/* A VLAN the OLT uses for a service is the service's: the switch would
-	 * trap its frames from the host port and drop them from the PON. */
-	if (mgmt_vid_in_service((unsigned long)vid)) {
+	 * trap its frames from the host port and drop them from the PON. Not
+	 * the one the driver already keeps out for that reason: that is the
+	 * stored setting, kept for when the OLT lets go, and network.sh leaves
+	 * it alone too, so a change of the address is not refused for it. */
+	if (mgmt_vid_in_service((unsigned long)vid) &&
+	    (unsigned long)vid != mgmt_vlan_clash_vid()) {
 		vlan_msg[0] = 0;
 		msg_add(vlan_msg, sizeof(vlan_msg), "VLAN ");
 		msg_uint(vlan_msg, sizeof(vlan_msg), (unsigned long)vid);

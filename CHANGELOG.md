@@ -15,6 +15,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   the driver keeps out because a service holds it, 0 for none), and the VLAN ID
   field says when the saved VLAN is suspended for that reason. Needs the odi-oss
   image that reports them; on an older one nothing is refused and nothing said.
+  A VLAN ID the stick already keeps out for that reason (the saved setting,
+  `mgmt_vlan_clash`) is not refused again, so the address of a suspended
+  management VLAN can be changed, as `network.sh` allows; the page and the
+  daemon agree.
   Refs odi-oss#457.
 
 ## v1.22.0 (2026-12-12)

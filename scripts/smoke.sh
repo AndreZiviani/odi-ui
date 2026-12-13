@@ -3856,6 +3856,14 @@ check "management VLAN, OLT services: and one past a range" yes \
 	"$(err "$(svpost "$VL&MGMT_VLAN=111&MGMT_VLAN_ADDR=192.168.40.2/30")" '"name":"MGMT_VLAN","ok":true')"
 check "management VLAN, OLT services: off is never refused for it" yes \
 	"$(err "$(svpost "MGMT_VLAN=0")" '"name":"MGMT_VLAN","ok":true')"
+# The VID the driver already keeps out is the stored setting: not refused, so
+# the address can still be changed (network.sh leaves it alone too).
+printf '100\n' > /tmp/confd-mgmt-vlan-clash
+check "management VLAN, OLT services: the VID the driver keeps out is not refused" yes \
+	"$(err "$(svpost "$VL&MGMT_VLAN=100&MGMT_VLAN_ADDR=192.168.41.2/30")" '"name":"MGMT_VLAN_ADDR","ok":true')"
+check "management VLAN, OLT services: another VID of the list still is, while one is held" yes \
+	"$(err "$(svpost "$VL&MGMT_VLAN=105&MGMT_VLAN_ADDR=192.168.40.2/30")" 'VLAN 105 is used by')"
+rm -f /tmp/confd-mgmt-vlan-clash
 printf 'junk,,x-y,2-\n' > /tmp/confd-service-vids
 check "management VLAN, OLT services: a list it cannot read refuses nothing" yes \
 	"$(err "$(svpost "$VL&MGMT_VLAN=2&MGMT_VLAN_ADDR=192.168.40.2/30")" '"name":"MGMT_VLAN","ok":true')"

@@ -616,7 +616,9 @@ function mgmtVlanProblem(name, raw, ctx = defaultCtx) {
   /* A VLAN the OLT uses for a service is the service's: the switch would trap
      its frames from the host port and drop them from the PON. */
   const svc = ctx.serviceVids !== undefined ? ctx.serviceVids : S.FW && S.FW.service_vids;
-  if (vidInList(svc, vid)) return `VLAN ${vid} is used by the OLT for a service: pick another VLAN ID`;
+  /* Not the one the stick already keeps out: that is the saved setting, and network.sh leaves it alone. */
+  const held = S.FW && S.FW.mgmt_vlan_clash;
+  if (vidInList(svc, vid) && vid !== held) return `VLAN ${vid} is used by the OLT for a service: pick another VLAN ID`;
   const addr = vlanAddrParse(get('MGMT_VLAN_ADDR') === undefined ? '' : get('MGMT_VLAN_ADDR'));
   if (!addr || addr.why) {
     return 'the management VLAN needs its address (' + VLAN_ADDR_HELP + '): set the address on the '

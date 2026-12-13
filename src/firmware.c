@@ -6,6 +6,7 @@
 #include "http.h"
 #include "firmware.h"
 #include "buffers.h"
+#include "mib.h"
 #include "uimage.h"
 
 /*
@@ -373,9 +374,9 @@ static void confirm_arp_addr(const char *buf, char *out, unsigned long cap)
  */
 static void emit_mgmt_vlan_guard(int fd)
 {
-	char b[2049], clash[16];
+	char b[2049];
 	long n = read_file(MGMT_SERVICE_VIDS_PATH, b, sizeof(b));
-	unsigned long i, k = 0, v = 0;
+	unsigned long i, k = 0;
 
 	put_fd(fd, ",\"service_vids\":\"");
 	for (i = 0; n > 0 && i < (unsigned long)n; i++)
@@ -386,10 +387,7 @@ static void emit_mgmt_vlan_guard(int fd)
 		put_fd(fd, b);
 	}
 	put_fd(fd, "\",\"mgmt_vlan_clash\":");
-	n = read_file(MGMT_VLAN_CLASH_PATH, clash, sizeof(clash));
-	for (i = 0; n > 0 && i < (unsigned long)n && clash[i] >= '0' && clash[i] <= '9' && i < 5; i++)
-		v = v * 10 + (unsigned long)(clash[i] - '0');
-	put_u32_fd(fd, v);
+	put_u32_fd(fd, mgmt_vlan_clash_vid());
 }
 
 static void emit_dev_files(int fd)

@@ -1403,6 +1403,9 @@ the OLT has provisioned anything, in which case nothing is refused and the drive
 keeps the rules out itself while a service holds the VID. The driver's answer
 `mgmt_vlan_clash` is shown under the VLAN ID (`mgmtVlanSuspended()`). A list that
 cannot be read refuses nothing.
+The VID the driver already keeps out (`mgmt_vlan_clash`) is the saved setting, not
+a new choice, and is not refused (`mgmt_vlan_clash_vid()`, `S.FW.mgmt_vlan_clash`),
+as `network.sh` leaves it alone: the address of a suspended VLAN can be changed.
 
 They are class live with the action `mgmt-vlan` (`apply.sh mgmt-vlan`), run once
 for either key right after the save. It prints its plan and applies one second

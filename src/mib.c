@@ -231,6 +231,20 @@ int mgmt_vid_in_service(unsigned long vid)
 	return vid_in_list(b, vid);
 }
 
+/* The VID the switch driver keeps out because a service holds it, 0 for none
+ * (and for an image without the guard). It is the VID the stored MGMT_VLAN
+ * already holds, so network.sh does not refuse it either (vlan_parse). */
+unsigned long mgmt_vlan_clash_vid(void)
+{
+	char b[16];
+	long n = read_file(MGMT_VLAN_CLASH_PATH, b, sizeof(b));
+	unsigned long i, v = 0;
+
+	for (i = 0; n > 0 && i < (unsigned long)n && b[i] >= '0' && b[i] <= '9' && i < 5; i++)
+		v = v * 10 + (unsigned long)(b[i] - '0');
+	return v;
+}
+
 /*
  * MGMT_VLAN_ADDR, the stick address on the management VLAN, a.b.c.d/len: the
  * quad rules, first octet 1 to 223 and not 127, the length 8 to 30 with no
