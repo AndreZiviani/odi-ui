@@ -3861,6 +3861,10 @@ ok(inputsOf('#sections') > 100,
     ok(/stick itself/.test(rtv('default via 192.168.2.254')) && /network or broadcast/.test(rtv('default via 192.168.2.255'))
        && /network or broadcast/.test(rtv('default via 192.168.2.0')),
        'vlan routes: the VLAN address of the stick and the network and broadcast addresses are not gateways');
+    ok(/network the stick is on/.test(rtv('192.168.2.0/24 via 192.168.1.9')) && /network the stick is on/.test(rtv('192.168.1.0/24 via 192.168.2.9'))
+       && rtv('192.168.2.0/24 via 192.168.1.9', { MGMT_VLAN: '' }) === null && rtv('192.168.2.0/25 via 192.168.1.9') === null
+       && rtv('10.0.0.0/8 via 192.168.2.9') === null && rtv('default via 192.168.2.9') === null,
+       'vlan routes: a destination that is the VLAN network, or a management subnet, is refused (same address and length)');
     ok(rtv(gw, { LAN_IP_ADDR: 'x' }) === null, 'vlan routes: while an address is not usable the gateway is not judged');
     /* a server on the VLAN network is reachable, only while it is configured */
     ok(V.serverReachProblem(0xc0a8020a, vctx({})) === null && /No route/.test(V.serverReachProblem(0xc0a8020a, vctx({ MGMT_VLAN: '' }))),

@@ -15,7 +15,7 @@
 
 import { el } from './dom.js';
 import {
-  routesParse, routesSerialise, routeRowProblems, routesSetProblem, routeGatewayProblem, ROUTES_MAX,
+  routesParse, routesSerialise, routeRowProblems, routesSetProblem, routeGatewayProblem, routeDestProblem, ROUTES_MAX,
 } from './validate.js';
 
 const COLS = [
@@ -54,7 +54,7 @@ function renderRoutesEditor(value, onChange) {
     const set = routesSetProblem(live);
     if (set) out.push(set[0].toUpperCase() + set.slice(1));
     for (const r of live) {
-      const why = routeGatewayProblem(r.gw);
+      const why = routeDestProblem(r.dest) || routeGatewayProblem(r.gw);
       if (why) out.push(`Route ${rows.indexOf(r) + 1}, ${why}`);
     }
     return out;
@@ -78,9 +78,10 @@ function renderRoutesEditor(value, onChange) {
     tr.inputs = [];
     tr.mark = () => {
       const p = blank(r) ? {} : routeRowProblems(r);
+      const dest = !p.dest && !blank(r) ? routeDestProblem(r.dest) : null;
       const gw = !p.gw && !blank(r) ? routeGatewayProblem(r.gw) : null;
       for (const input of tr.inputs) {
-        const why = input.dataset.col === 'gw' ? p.gw || gw : p.dest;
+        const why = input.dataset.col === 'gw' ? p.gw || gw : p.dest || dest;
         input.classList.toggle('invalid', !!why);
         input.title = why || input.dataset.tip;
       }

@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- Static routes: the page now refuses a destination that is the network the stick is
+  on (the first subnet, the second while it is on, the management VLAN network while it
+  is configured; same address and length), under the table and at Save, as the daemon
+  (`lan_routes_refusal()`) and the firmware (`route_own_net`) already did; it used to
+  accept it and leave the refusal to the write (`routeDestProblem()` in
+  `web/validate.js`). Tests: `scripts/web-check.mjs` (`vlan routes: a destination ...`).
+  Refs AndreZiviani/odi-oss#457.
+
 - LAN_ROUTES: a gateway inside the management VLAN network is accepted while the
   management VLAN is configured (`MGMT_VLAN` 2 to 4094 and a valid `MGMT_VLAN_ADDR`
   whose network overlaps neither management subnet), as the firmware now does

@@ -64,6 +64,24 @@ const fixedMeRowProblem = (r) => Object.values(fixedMeRowProblems(r))[0] || null
 
 const instNum = (i) => (/^0[xX]/.test(i) ? parseInt(i.slice(2), 16) : Number(i));
 
+/* Whether the destination is the network the stick is on (a subnet of
+   mgmtSubnets: same address and length): the kernel already routes it, and a
+   route there would replace the link route and cut the stick off when it is
+   flushed. network.sh route_own_net turns the key off for it and the daemon
+   refuses it (src/routes.c, lan_routes_refusal). Null when it is not, when the
+   row is not a valid destination or the subnets are not judgeable yet. */
+function routeDestProblem(dest, ctx = defaultCtx) {
+  const m = /^([0-9.]+)\/([1-9]\d?)$/.exec(dest);
+  const q = m && quadOf(m[1]);
+  const subs = mgmtSubnets(ctx);
+  if (!q || !subs || Number(m[2]) > 32) return null;
+  const d = quadNum(q);
+  const len = Number(m[2]);
+  const hit = subs.find((s) => s.net === d && s.text.endsWith(`/${len}`));
+  return hit ? `destination ${dest} is the network the stick is on: the kernel already routes it, `
+    + 'and a route there would cut the stick off when it is removed' : null;
+}
+
 /* What is wrong between rows that are each fine, or null: too many, a class
    in both forms, a class twice in the legacy form, a slot twice. */
 function fixedMeSetProblem(rows) {
@@ -293,7 +311,7 @@ function routesProblem(raw, ctx = defaultCtx) {
   const set = routesSetProblem(rows);
   if (set) return set;
   for (const [n, r] of rows.entries()) {
-    const why = routeGatewayProblem(r.gw, ctx);
+    const why = routeDestProblem(r.dest, ctx) || routeGatewayProblem(r.gw, ctx);
     if (why) return `route ${n + 1}: ${why}`;
   }
   return null;
@@ -1078,6 +1096,6 @@ export {
   restoreSizeProblem, UPLOAD_MAX, RESTORE_MAX,
   mgmtVlanProblem, mgmtVlanWarning, mgmtVlanSuspended, vidInList, onMgmtVlan, vlanVid, vlanAddrParse, VLAN_KEYS,
   serverProblem, serverWarning, setTrialProbe, NET_KEYS, dnsListParse, serverReachProblem, SERVER_KEYS,
-  routesParse, routesSerialise, routeRowProblems, routesSetProblem, routeGatewayProblem, routesProblem, mgmtSubnets, ROUTES_MAX,
+  routesParse, routesSerialise, routeRowProblems, routesSetProblem, routeGatewayProblem, routeDestProblem, routesProblem, mgmtSubnets, ROUTES_MAX,
   fwdopProblem, fixedMeRowProblem, fixedMeRowProblems, fixedMeSetProblem, fixedMeParse, fixedMeSerialise, FME_MAX_ENTRIES,
 };
