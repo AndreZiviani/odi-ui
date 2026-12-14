@@ -5013,6 +5013,27 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
   ok(!Ed.has('VLAN_MANU_TAG_VID') && Ed.get('LAN_IP_ADDR') === '10.0.0.2',
      'undo: drops this edit and keeps the others');
   Ed.clear();
+
+  /* The reason a value is refused is written under the field, not only in a
+     tooltip (odi-oss#457: Save greyed out with nothing to say why). */
+  const box2 = renderValue(row, '11');
+  let in2 = null, why2 = null;
+  walk(box2, (x) => {
+    if (x.tagName === 'input') in2 = x;
+    if (x.classList && x.classList.contains('s-why')) why2 = x;
+  });
+  ok(in2 && why2 && why2.hidden === true && in2.getAttribute('aria-invalid') === null,
+     'why: a field with a fine value shows no reason');
+  in2.value = '5000';
+  in2.oninput();
+  ok(why2.hidden === false && why2.textContent !== '' && why2.textContent === in2.title
+     && in2.getAttribute('aria-invalid') === 'true' && in2.getAttribute('aria-describedby') === why2.id,
+     'why: a refused value says why under the field, as the tooltip does: ' + why2.textContent);
+  in2.value = '12';
+  in2.oninput();
+  ok(why2.hidden === true && why2.textContent === '' && in2.getAttribute('aria-invalid') === null
+     && in2.getAttribute('aria-describedby') === null, 'why: and clears it once the value is fine');
+  Ed.clear();
 }
 
 /* --- get() with a timeout: a request with no answer gives up ------------- */

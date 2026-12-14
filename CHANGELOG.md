@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- Config: a value the page refuses now says why in words under its field. Until now the
+  only signs were the red border, a greyed-out Save and the reason in a tooltip, which
+  needs the mouse held over the field and never shows on a touch screen (odi-oss #457:
+  a management VLAN the OLT uses for a service). The field is also marked invalid and
+  tied to that line for screen readers.
+
 ## v1.24.0 (2026-12-14)
 
 - Config: *802.1X EAPOL without the service tag* (`VLAN_EAPOL_UNTAGGED`) is no longer
