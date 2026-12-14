@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+## v1.24.0 (2026-12-14)
+
 - Config: *802.1X EAPOL without the service tag* (`VLAN_EAPOL_UNTAGGED`) is no longer
   locked when VLAN config mode is 0 (the OLT rules): the firmware now builds the three
   EAPOL rules beside the OLT entry that tags untagged frames, as it does beside the
