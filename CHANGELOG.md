@@ -6,6 +6,30 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- Static routes: the page now refuses a destination that is the network the stick is
+  on (the first subnet, the second while it is on, the management VLAN network while it
+  is configured; same address and length), under the table and at Save, as the daemon
+  (`lan_routes_refusal()`) and the firmware (`route_own_net`) already did; it used to
+  accept it and leave the refusal to the write (`routeDestProblem()` in
+  `web/validate.js`). Tests: `scripts/web-check.mjs` (`vlan routes: a destination ...`).
+  Refs AndreZiviani/odi-oss#457.
+
+- LAN_ROUTES: a gateway inside the management VLAN network is accepted while the
+  management VLAN is configured (`MGMT_VLAN` 2 to 4094 and a valid `MGMT_VLAN_ADDR`
+  whose network overlaps neither management subnet), as the firmware now does
+  (odi-oss `network.sh` installs such a route on the VLAN device). The daemon
+  (`lan_routes_refusal()`, `mgmt_vlan_net()` in `src/routes.c`) and the page
+  (`mgmtSubnets()`, `vlanSubnet()` in `web/validate.js`, the same check under the
+  Static routes table) judge it from the keys of the request, else the store, as for
+  the second subnet; the stick VLAN address and the network and broadcast addresses
+  are not gateways, and the VLAN network is not a destination. A server on that
+  network is reachable for `DNS_SERVERS`, `NTP_SERVER` and `SYSLOG_SERVER` too.
+  Removing the management VLAN, or moving its network, while a stored route needs it
+  is refused with the reason (the firmware would turn every route off at the next
+  apply), on the daemon and on the page: change the routes first. Tests: smoke
+  (`VLAN routes: ...`) and `scripts/web-check.mjs` (`vlan routes: ...`). Refs
+  AndreZiviani/odi-oss#457.
+
 - The kernel log on the Tools page shows its times in the browser time zone,
   with the UTC time and the time since boot in the tooltip, and says so in its
   hint. It was UTC always, so with `POSIX_TZ_STRING` set it disagreed with

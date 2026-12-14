@@ -3871,6 +3871,64 @@ check "management VLAN: clearing the address of a stored VLAN is refused" yes \
 check "management VLAN: clearing both is accepted" yes \
 	"$(err "$(post 'MGMT_VLAN=&MGMT_VLAN_ADDR=')" '"name":"MGMT_VLAN_ADDR","ok":true')"
 store_set MGMT_VLAN ''
+# LAN_ROUTES with a gateway on the management VLAN network (odi-oss#457): a
+# subnet the stick holds while the VLAN is configured, judged from this request
+# else the store, the way the second management subnet is.
+VR='MGMT_VLAN=2104&MGMT_VLAN_ADDR=192.168.2.254/24'
+RV10='LAN_ROUTES=10.0.0.0/8%20via%20192.168.2.150'
+store_set LAN_ROUTES ''
+store_set MGMT_VLAN_ADDR ''
+check "VLAN routes: a gateway on the VLAN network is accepted with the VLAN in the same request" yes \
+	"$(err "$(post "$VL&$VR&$RV10")" '"name":"LAN_ROUTES","ok":true')"
+check "VLAN routes: the same gateway with no VLAN is refused as outside the management subnets" yes \
+	"$(err "$(post "$VL&$RV10")" 'outside the management subnets')"
+check "VLAN routes: ... and with the VLAN off in the same request" yes \
+	"$(err "$(post "$VL&MGMT_VLAN=0&MGMT_VLAN_ADDR=192.168.2.254/24&$RV10")" 'outside the management subnets')"
+check "VLAN routes: ... and with the VLAN but no address" yes \
+	"$(err "$(post "$VL&MGMT_VLAN=2104&MGMT_VLAN_ADDR=&$RV10")" 'outside the management subnets')"
+check "VLAN routes: a VLAN network that overlaps the first subnet is no subnet for a gateway" yes \
+	"$(err "$(post "$VL&MGMT_VLAN=2104&MGMT_VLAN_ADDR=192.168.1.200/25&LAN_ROUTES=default%20via%20192.168.1.250")" 'overlaps the management subnet')"
+check "VLAN routes: the VLAN address of the stick is not a gateway" yes \
+	"$(err "$(post "$VL&$VR&LAN_ROUTES=10.0.0.0/8%20via%20192.168.2.254")" 'address of the stick itself')"
+check "VLAN routes: nor the broadcast address of the VLAN network" yes \
+	"$(err "$(post "$VL&$VR&LAN_ROUTES=10.0.0.0/8%20via%20192.168.2.255")" 'network or broadcast address')"
+check "VLAN routes: a destination that is the VLAN network is refused" yes \
+	"$(err "$(post "$VL&$VR&LAN_ROUTES=192.168.2.0/24%20via%20192.168.1.254")" 'the network the stick is on')"
+check "VLAN routes: a gateway on either subnet in one list is accepted" yes \
+	"$(err "$(post "$VL&$VR&LAN_ROUTES=default%20via%20192.168.1.254,10.0.0.0/8%20via%20192.168.2.150")" '"name":"LAN_ROUTES","ok":true')"
+# The stored VLAN judges a route written alone, and the stored route judges a
+# change of the VLAN.
+store_set MGMT_VLAN 2104
+store_set MGMT_VLAN_ADDR 192.168.2.254/24
+check "VLAN routes: a stored VLAN judges a route written alone" yes \
+	"$(err "$(post "$VL&$RV10")" '"name":"LAN_ROUTES","ok":true')"
+store_set LAN_ROUTES '10.0.0.0/8 via 192.168.2.150'
+check "VLAN routes: removing the VLAN under a stored route that needs it is refused, and says so" yes \
+	"$(err "$(post 'MGMT_VLAN=')" 'the static routes would be turned off with this setting')"
+check "VLAN routes: ... also by 0" yes \
+	"$(err "$(post 'MGMT_VLAN=0')" 'change LAN_ROUTES')"
+check "VLAN routes: moving the VLAN address to another network is refused too" yes \
+	"$(err "$(post "$VL&MGMT_VLAN_ADDR=172.16.5.5/16")" 'the static routes would be turned off')"
+check "VLAN routes: ... but another address on the same network is fine" yes \
+	"$(err "$(post "$VL&MGMT_VLAN_ADDR=192.168.2.253/24")" '"name":"MGMT_VLAN_ADDR","ok":true')"
+check "VLAN routes: ... and a new VID" yes \
+	"$(err "$(post "$VL&MGMT_VLAN=2105")" '"name":"MGMT_VLAN","ok":true')"
+check "VLAN routes: removing the routes in the same request lets the VLAN go" yes \
+	"$(err "$(post "$VL&MGMT_VLAN=&MGMT_VLAN_ADDR=&LAN_ROUTES=")" '"name":"MGMT_VLAN","ok":true')"
+store_set LAN_ROUTES 'default via 192.168.1.254'
+check "VLAN routes: routes that do not need the VLAN do not hold it" yes \
+	"$(err "$(post 'MGMT_VLAN=')" '"name":"MGMT_VLAN","ok":true')"
+# A server on the VLAN network is reachable while the VLAN is configured.
+store_set LAN_ROUTES ''
+check "VLAN routes: a time server on the VLAN network is accepted with the VLAN" yes \
+	"$(err "$(post "$VL&$VR&NTP_SERVER=192.168.2.10")" '"name":"NTP_SERVER","ok":true')"
+check "VLAN routes: ... and has no route without it" yes \
+	"$(err "$(post "$VL&MGMT_VLAN=0&NTP_SERVER=192.168.2.10")" 'No route to 192.168.2.10')"
+check "VLAN routes: the VLAN address of the stick is not a server" yes \
+	"$(err "$(post "$VL&$VR&NTP_SERVER=192.168.2.254")" 'Not the stick itself')"
+store_set MGMT_VLAN ''
+store_set MGMT_VLAN_ADDR ''
+store_set LAN_ROUTES ''
 check "management VLAN: /api/firmware says whether the image has the switch parameter" yes \
 	"$(err "$(curl -s -u "$AUTH" "http://127.0.0.1:$PORT/api/firmware")" "\"mgmt_vlan\":$([ -e /sys/module/odi_switch/parameters/mgmt_vlan ] && echo true || echo false)")"
 # A VLAN the OLT uses for a service is refused. The switch driver reports the

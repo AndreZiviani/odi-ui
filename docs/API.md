@@ -551,13 +551,21 @@ Refused regardless of schema: `LAN_SDS_MODE`, `LAN_SPEED_MODE`, `FIBER_MODE`.
 `LAN_ROUTES`, the optional static routes of the management interface (up to 8
 entries `DEST via GW`, joined by commas; `DEST` is `default` or a CIDR with its
 host bits zero, never twice and not the network the stick is on, `GW` an
-address inside the management subnet), is the sixth key
+address inside a management subnet: the first, the second while it is on, or the
+network of `MGMT_VLAN_ADDR` while the management VLAN is configured), is the sixth key
 of the trial: `try` accepts it alone, or with the address keys, and an empty
 value turns the routes off. It is held to a character set (digits, dots,
 slashes, commas, spaces and the words `default` and `via`), then to the same
 grammar and gateway check as a write to `/api/config`, and goes to the script
 as one `KEY=VALUE` word with no shell. A gateway must be a host of a management
-subnet: not the stick own address, not a network or broadcast address. The script
+subnet (the management VLAN network included while `MGMT_VLAN` and `MGMT_VLAN_ADDR`
+are valid and clear of the other two): not the stick own address, not a network or
+broadcast address, and a destination is not the VLAN network either. The VLAN keys are
+judged against the routes in turn: a write of `MGMT_VLAN` or `MGMT_VLAN_ADDR` that would
+leave a stored (or same-request) route with no subnet for its gateway is refused, as
+the firmware turns the whole key off then (`vlan_routes_refusal()` in `src/routes.c`,
+`vlanRoutesProblem()` in `web/validate.js`). The routes of the address trial are the
+stored ones for that check. The script
 also refuses a trial that moves the addresses so that a stored gateway leaves the
 subnets, unless the same trial sets or clears `LAN_ROUTES`; the page therefore
 sends the stored routes with an address change. Where the firmware reports the trial in

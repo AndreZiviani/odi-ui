@@ -3852,6 +3852,58 @@ ok(inputsOf('#sections') > 100,
   delete S.FW.mgmt_vlan_clash;
   withS({});
 
+  /* LAN_ROUTES with a gateway on the management VLAN network (odi-oss#457):
+     judged like the second subnet, only while the VLAN is configured, as
+     network.sh vlan_cfg does. */
+  {
+    const vctx = (o) => ({ trial: false, lanipOverride: false,
+      get: (k) => ({ ...base, MGMT_VLAN: '2104', MGMT_VLAN_ADDR: '192.168.2.254/24', ...o })[k] });
+    const rtv = (v, o = {}) => V.valueProblem({ name: 'LAN_ROUTES', type: 'routes' }, v, vctx(o));
+    const gw = 'default via 192.168.2.150';
+    ok(rtv(gw) === null && rtv('10.0.0.0/8 via 192.168.2.150,default via 192.168.1.254') === null,
+       'vlan routes: a gateway on the VLAN network is fine while the VLAN is configured, beside one on the first subnet');
+    ok(/not inside 192\.168\.1\.0\/24 or 192\.168\.2\.0\/24/.test(rtv('default via 10.9.9.9')),
+       'vlan routes: a gateway outside says the VLAN network is one of the subnets');
+    ok(/not inside 192\.168\.1\.0\/24, the management subnet/.test(rtv(gw, { MGMT_VLAN: '' })) && /not inside/.test(rtv(gw, { MGMT_VLAN: '0' }))
+       && /not inside/.test(rtv(gw, { MGMT_VLAN_ADDR: '' })) && /not inside/.test(rtv(gw, { MGMT_VLAN: '4095' })),
+       'vlan routes: the same gateway is refused with the VLAN off, with no VLAN address, or with a VID out of range');
+    ok(/not inside/.test(rtv(gw, { MGMT_VLAN_ADDR: '192.168.2.254' })) && /not inside/.test(rtv(gw, { MGMT_VLAN_ADDR: '192.168.2.254/31' })),
+       'vlan routes: an address the VLAN would be turned off for does not make a subnet');
+    ok(/not inside/.test(rtv('default via 192.168.1.9', { LAN_IP_ADDR: '10.9.9.1', MGMT_VLAN_ADDR: '10.9.9.254/24' }))
+       && /not inside/.test(rtv('default via 10.9.9.9', { MGMT_VLAN_ADDR: '192.168.1.254/24' })),
+       'vlan routes: a VLAN network that overlaps the first subnet is not one (network.sh turns the VLAN off)');
+    const sec = (en) => ({ LAN_ENABLE_IP2: en, LAN_IP_ADDR2: '10.9.1.1', LAN_SUBNET2: '255.255.255.0', MGMT_VLAN_ADDR: '10.9.0.254/16' });
+    ok(/not inside/.test(rtv('default via 10.9.200.9', sec('1'))) && rtv('default via 10.9.200.9', sec('0')) === null,
+       'vlan routes: a VLAN network that overlaps the second subnet is not one, only while the second is on');
+    ok(/stick itself/.test(rtv('default via 192.168.2.254')) && /network or broadcast/.test(rtv('default via 192.168.2.255'))
+       && /network or broadcast/.test(rtv('default via 192.168.2.0')),
+       'vlan routes: the VLAN address of the stick and the network and broadcast addresses are not gateways');
+    ok(/network the stick is on/.test(rtv('192.168.2.0/24 via 192.168.1.9')) && /network the stick is on/.test(rtv('192.168.1.0/24 via 192.168.2.9'))
+       && rtv('192.168.2.0/24 via 192.168.1.9', { MGMT_VLAN: '' }) === null && rtv('192.168.2.0/25 via 192.168.1.9') === null
+       && rtv('10.0.0.0/8 via 192.168.2.9') === null && rtv('default via 192.168.2.9') === null,
+       'vlan routes: a destination that is the VLAN network, or a management subnet, is refused (same address and length)');
+    ok(rtv(gw, { LAN_IP_ADDR: 'x' }) === null, 'vlan routes: while an address is not usable the gateway is not judged');
+    /* a server on the VLAN network is reachable, only while it is configured */
+    ok(V.serverReachProblem(0xc0a8020a, vctx({})) === null && /No route/.test(V.serverReachProblem(0xc0a8020a, vctx({ MGMT_VLAN: '' }))),
+       'vlan routes: a server on the VLAN network is reachable only while the VLAN is configured');
+    ok(/Not the stick itself/.test(V.serverReachProblem(0xc0a802fe, vctx({}))),
+       'vlan routes: the VLAN address of the stick is not a server');
+    /* turning the VLAN off, or moving its network, with stored routes that need it */
+    const held = (o = {}) => vctx({ LAN_ROUTES: gw, ...o });
+    ok(/would be turned off.*not inside.*change or remove those routes first/.test(V.keyRuleProblem('MGMT_VLAN', '', held()))
+       && /would be turned off/.test(V.keyRuleProblem('MGMT_VLAN', '0', held()))
+       && /would be turned off/.test(V.keyRuleProblem('MGMT_VLAN_ADDR', '172.16.5.5/16', held()))
+       && V.keyRuleProblem('MGMT_VLAN', '2104', held()) === null,
+       'vlan routes: removing the VLAN or moving its network under a stored route that needs it is refused first');
+    ok(V.keyRuleProblem('MGMT_VLAN', '2105', held()) === null && V.keyRuleProblem('MGMT_VLAN_ADDR', '192.168.2.253/24', held()) === null,
+       'vlan routes: a new VID, or another address on the same network, keeps the routes valid');
+    ok(V.keyRuleProblem('MGMT_VLAN', '', vctx({ LAN_ROUTES: 'default via 192.168.1.254' })) === null
+       && V.keyRuleProblem('MGMT_VLAN', '', vctx({ LAN_ROUTES: '' })) === null,
+       'vlan routes: with no stored route that needs the VLAN it can be removed');
+    ok(!/turned off/.test(V.mgmtVlanWarning('MGMT_VLAN_ADDR', (k) => ({ ...base, MGMT_VLAN: '2104', MGMT_VLAN_ADDR: '192.168.2.254/24', LAN_ROUTES: gw })[k]) || ''),
+       'vlan routes: the saved-VLAN warning is about the VLAN, not the routes');
+  }
+
   /* a page opened over the VLAN */
   withS({ MGMT_VLAN: '100', MGMT_VLAN_ADDR: '192.168.40.2/30' });
   ok(V.onMgmtVlan('192.168.40.2') && V.onMgmtVlan('192.168.40.1') && !V.onMgmtVlan('192.168.1.1') && !V.onMgmtVlan('stick.lan'),

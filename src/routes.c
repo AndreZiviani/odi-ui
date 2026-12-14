@@ -79,9 +79,11 @@ static unsigned long quad_num(const char *v)
 }
 
 /*
- * The gateways of LAN_ROUTES must lie inside a subnet the stick holds on its
- * management device: the primary address and netmask, or the second pair
- * while LAN_ENABLE_IP2 is 1. Judged from the address keys of this request, else
+ * The gateways of LAN_ROUTES must lie inside a subnet the stick holds: the
+ * primary address and netmask, the second pair while LAN_ENABLE_IP2 is 1, or
+ * the network of MGMT_VLAN_ADDR while the management VLAN is configured
+ * (mgmt_vlan_net; network.sh installs those routes on the VLAN device).
+ * Judged from the address keys of this request, else
  * the store, else network.sh defaults (192.168.1.1, /24). The firmware turns
  * the whole key off on a gateway outside them, on the address of the stick,
  * or on a network or broadcast address, so the write is refused here.
@@ -108,12 +110,68 @@ static int mgmt_judgeable(void)
 	return !file_exists(LANIP_OVERRIDE);
 }
 
+/* Whether the networks a/la and b/lb share an address: the shorter prefix
+ * decides, as network.sh nets_overlap does. */
+static int nets_overlap(unsigned long a, unsigned long la, unsigned long b, unsigned long lb)
+{
+	unsigned long l = la < lb ? la : lb;
+	unsigned long m = l ? (0xffffffffUL << (32 - l)) & 0xffffffffUL : 0;
+
+	return (a & m) == (b & m);
+}
+
+/*
+ * Whether the management VLAN is configured, as network.sh vlan_cfg judges it
+ * for LAN_ROUTES: MGMT_VLAN 2 to 4094 and a valid MGMT_VLAN_ADDR whose network
+ * overlaps neither the primary management subnet nor, while LAN_ENABLE_IP2 is 1
+ * and the second address is usable, the second one. The OLT service list is
+ * not consulted (it changes while the stick runs, and the firmware leaves it
+ * out of this judgement too). Returns 1 with the address and length of
+ * MGMT_VLAN_ADDR, else 0. Keys of this request, else the store, else network.sh
+ * defaults.
+ */
+static int mgmt_vlan_net(const char *body, unsigned long *addr, unsigned long *len)
+{
+	char v[64], ip1[64], m1[64], en[8], ip2[64], m2[64];
+	unsigned long a, l;
+
+	effective(body, "MGMT_VLAN", "", v, sizeof(v));
+	if (mgmt_vid_parse(v) <= 0)
+		return 0;
+	effective(body, "MGMT_VLAN_ADDR", "", v, sizeof(v));
+	if (mgmt_cidr_parse(v, &a, &l) != 1)
+		return 0;
+	effective(body, "LAN_IP_ADDR", "192.168.1.1", ip1, sizeof(ip1));
+	effective(body, "LAN_SUBNET", "255.255.255.0", m1, sizeof(m1));
+	if (!ip1[0])
+		str_copy(ip1, "192.168.1.1", sizeof(ip1));
+	if (!m1[0])
+		str_copy(m1, "255.255.255.0", sizeof(m1));
+	if (nets_overlap(a, l, quad_num(ip1), mask_bits(quad_num(m1))))
+		return 0;
+	effective(body, "LAN_ENABLE_IP2", "0", en, sizeof(en));
+	effective(body, "LAN_IP_ADDR2", "", ip2, sizeof(ip2));
+	effective(body, "LAN_SUBNET2", "255.255.255.0", m2, sizeof(m2));
+	if (!m2[0])
+		str_copy(m2, "255.255.255.0", sizeof(m2));
+	if (seq(en, "1") && type_ok("netmask", m2) && type_ok("ipv4host", ip2)) {
+		unsigned long x = quad_num(ip2), mk = quad_num(m2);
+
+		if ((x & ~mk & 0xffffffffUL) && ((x | mk) != 0xffffffffUL) &&
+		    nets_overlap(a, l, x, mask_bits(mk)))
+			return 0;
+	}
+	*addr = a;
+	*len = l;
+	return 1;
+}
+
 static const char *lan_routes_refusal(const char *value, const char *body)
 {
 	unsigned long gw[LAN_ROUTES_MAX], dest[LAN_ROUTES_MAX], plen[LAN_ROUTES_MAX];
 	char ip1[64], m1[64], en[8], ip2[64], m2[64];
-	unsigned long net1, mask1, net2 = 0, mask2 = 0;
-	int n, i, have2;
+	unsigned long net1, mask1, net2 = 0, mask2 = 0, ipv, lenv = 0, netv = 0, maskv = 0;
+	int n, i, have2, havev;
 
 	if (!mgmt_judgeable())
 		return 0;
@@ -138,6 +196,11 @@ static const char *lan_routes_refusal(const char *value, const char *body)
 		mask2 = quad_num(m2);
 		net2 = quad_num(ip2) & mask2;
 	}
+	havev = mgmt_vlan_net(body, &ipv, &lenv);
+	if (havev) {
+		maskv = (0xffffffffUL << (32 - lenv)) & 0xffffffffUL;
+		netv = ipv & maskv;
+	}
 	for (i = 0; i < n; i++) {
 		/* A route to the network the stick is on replaces the kernel
 		 * link route, and the flush that removes the static routes
@@ -145,7 +208,8 @@ static const char *lan_routes_refusal(const char *value, const char *body)
 		 * so this does too. */
 		if (plen[i] && ((dest[i] == net1 && plen[i] == mask_bits(mask1)) ||
 				(have2 && quad_num(ip2) != quad_num(ip1) &&
-				 dest[i] == net2 && plen[i] == mask_bits(mask2))))
+				 dest[i] == net2 && plen[i] == mask_bits(mask2)) ||
+				(havev && dest[i] == netv && plen[i] == lenv)))
 			return "a destination is the network the stick is on: the "
 			       "kernel already routes it, and a route there would "
 			       "cut the stick off when it is removed";
@@ -155,13 +219,17 @@ static const char *lan_routes_refusal(const char *value, const char *body)
 			  gw[i] != ((net1 | ~mask1) & 0xffffffffUL);
 		int ok2 = have2 && (gw[i] & mask2) == net2 && gw[i] != net2 &&
 			  gw[i] != ((net2 | ~mask2) & 0xffffffffUL);
+		int okv = havev && (gw[i] & maskv) == netv && gw[i] != netv &&
+			  gw[i] != ((netv | ~maskv) & 0xffffffffUL);
 
-		if (gw[i] == quad_num(ip1) || (have2 && gw[i] == quad_num(ip2)))
+		if (gw[i] == quad_num(ip1) || (have2 && gw[i] == quad_num(ip2)) ||
+		    (havev && gw[i] == ipv))
 			return "a gateway is the address of the stick itself";
-		if (ok1 || ok2)
+		if (ok1 || ok2 || okv)
 			continue;
 		return "a gateway is outside the management subnets (the first "
-		       "address and netmask, or the second while it is on) or is the "
+		       "address and netmask, the second while it is on, or the "
+		       "management VLAN address while the VLAN is configured) or is the "
 		       "network or broadcast address of one: the stick cannot use it";
 	}
 	return 0;
@@ -215,7 +283,8 @@ static char srv_msg[160];
  * Whether the stick can send to the server address `a`, judged from the
  * management addresses and LAN_ROUTES of this request, else the store, else
  * network.sh defaults. Reachable is: inside the primary management subnet, or
- * the second while LAN_ENABLE_IP2 is 1, or covered by the destination prefix
+ * the second while LAN_ENABLE_IP2 is 1, or the management VLAN network while
+ * the VLAN is configured (mgmt_vlan_net), or covered by the destination prefix
  * of a LAN_ROUTES entry (0.0.0.0/0 covers everything). Never the address of
  * the stick, nor the network or broadcast address of a management subnet.
  * NULL when fine, else srv_msg.
@@ -223,7 +292,7 @@ static char srv_msg[160];
 static const char *server_reach_refusal(unsigned long a, const char *body)
 {
 	unsigned long gw[LAN_ROUTES_MAX], dest[LAN_ROUTES_MAX], plen[LAN_ROUTES_MAX];
-	unsigned long ip[2], net[2], mask[2];
+	unsigned long ip[3], net[3], mask[3], va, vl;
 	char v[64], rv[VALUE_MAX + 1], en[8];
 	int n, i, subs = 1, inside = 0;
 
@@ -242,6 +311,12 @@ static const char *server_reach_refusal(unsigned long a, const char *body)
 		mask[1] = quad_num(v[0] ? v : "255.255.255.0");
 		net[1] = ip[1] & mask[1];
 		subs = 2;
+	}
+	if (mgmt_vlan_net(body, &va, &vl)) {
+		ip[subs] = va;
+		mask[subs] = (0xffffffffUL << (32 - vl)) & 0xffffffffUL;
+		net[subs] = va & mask[subs];
+		subs++;
 	}
 
 	srv_msg[0] = 0;
@@ -366,17 +441,7 @@ static const char *server_refusal(const char *name, const char *value, const cha
 	return 0;
 }
 
-static char vlan_msg[200];
-
-/* Whether the networks a/la and b/lb share an address: the shorter prefix
- * decides, as network.sh nets_overlap does. */
-static int nets_overlap(unsigned long a, unsigned long la, unsigned long b, unsigned long lb)
-{
-	unsigned long l = la < lb ? la : lb;
-	unsigned long m = l ? (0xffffffffUL << (32 - l)) & 0xffffffffUL : 0;
-
-	return (a & m) == (b & m);
-}
+static char vlan_msg[420];
 
 /*
  * The management VLAN (odi-oss network.sh, vlan_parse): while MGMT_VLAN is set
@@ -456,6 +521,30 @@ static const char *mgmt_vlan_refusal(const char *body)
 }
 
 /*
+ * A change of the management VLAN keys is judged against the LAN_ROUTES the
+ * next boot will read (the one of this request, else the stored one): network.sh turns the
+ * whole key off on a gateway or destination that stops passing, and removing
+ * the VLAN, or moving its network, does that to an entry that needs it. Refused
+ * here so the routes of the primary device are not lost without a word. NULL
+ * when fine.
+ */
+static const char *vlan_routes_refusal(const char *body)
+{
+	char rv[VALUE_MAX + 1];
+	const char *why;
+
+	effective(body, "LAN_ROUTES", "", rv, sizeof(rv));
+	why = lan_routes_refusal(rv, body);
+	if (!why)
+		return 0;
+	vlan_msg[0] = 0;
+	msg_add(vlan_msg, sizeof(vlan_msg), "the static routes would be turned off with this setting (");
+	msg_add(vlan_msg, sizeof(vlan_msg), why);
+	msg_add(vlan_msg, sizeof(vlan_msg), "): change LAN_ROUTES in the same save");
+	return vlan_msg;
+}
+
+/*
  * Rules that name one key and a fact about another, which a type cannot say.
  * NULL when fine.
  *
@@ -482,8 +571,11 @@ static const char *key_refusal(const char *name, const char *value,
 	}
 	if (seq(name, "LAN_ROUTES"))
 		return lan_routes_refusal(value, body);
-	if (seq(name, "MGMT_VLAN") || seq(name, "MGMT_VLAN_ADDR"))
-		return mgmt_vlan_refusal(body);
+	if (seq(name, "MGMT_VLAN") || seq(name, "MGMT_VLAN_ADDR")) {
+		const char *why = mgmt_vlan_refusal(body);
+
+		return why ? why : vlan_routes_refusal(body);
+	}
 	if (seq(name, "DNS_SERVERS") || seq(name, "NTP_SERVER") ||
 	    seq(name, "SYSLOG_SERVER"))
 		return server_refusal(name, value, body);
