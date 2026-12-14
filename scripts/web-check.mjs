@@ -1428,11 +1428,27 @@ ok(oss2.children.length === 1 && oss2.children[0].classList.contains('warn'), 'a
 /* --- the kernel log, from /dev/kmsg, with times ------------------------- */
 {
   const { logTime } = await import(join(root, 'web', 'tools.js'));
+  /* The column is browser local time, so pin the zone: UTC for the checks
+     below, then Sao Paulo (UTC-3 all year since 2019) for the local ones. */
+  const TZ0 = process.env.TZ;
+  process.env.TZ = 'UTC';
   /* The stick booted at 2026-11-15 07:00:00 UTC; it is 600 s later. */
   const boot = Date.UTC(2026, 10, 15, 7, 0, 0) * 1000;
   const clock = { synced: true, uptime_us: 600e6, now_us: boot + 600e6 };
-  ok(logTime(12345678, clock).text === '07:00:12', 'log time: a record is dated now - (uptime - us), in UTC');
-  ok(logTime(12345678, clock).title === '12.346 s after boot', 'log time: the time since boot is in the tooltip');
+  ok(logTime(12345678, clock).text === '07:00:12', 'log time: a record is dated now - (uptime - us)');
+  ok(logTime(12345678, clock).title === '2026-11-15 07:00:12 UTC, 12.346 s after boot',
+     'log time: the tooltip has the UTC time and the time since boot');
+  process.env.TZ = 'America/Sao_Paulo';
+  ok(logTime(12345678, clock).text === '04:00:12', 'log time: shown in the browser time zone (UTC-3)');
+  ok(logTime(12345678, clock).title === '2026-11-15 07:00:12 UTC, 12.346 s after boot',
+     'log time: the tooltip stays UTC in another zone');
+  /* 01:40 UTC on the 16th is still the 15th, 22:40, in Sao Paulo: the day
+     compared with today is the local one, not the UTC one. */
+  const edge = { synced: true, uptime_us: 600e6, now_us: Date.UTC(2026, 10, 16, 1, 40, 0) * 1000 };
+  ok(logTime(1e6, edge).text === '22:30:01', 'log time: today is the local day, so no date after UTC midnight');
+  const nextDay = { synced: true, uptime_us: 7200e6, now_us: Date.UTC(2026, 10, 16, 3, 10, 0) * 1000 };
+  ok(logTime(1e6, nextDay).text === '2026-11-15 22:10:01', 'log time: a record from the previous local day carries its date');
+  process.env.TZ = 'UTC';
   ok(logTime(12345678, { ...clock, synced: false }).text === '12.346',
      'log time: before NTP has set the clock, seconds since boot');
   const late = { synced: true, uptime_us: 86400e6 + 600e6, now_us: boot + 86400e6 + 600e6 };
@@ -1456,6 +1472,7 @@ ok(oss2.children.length === 1 && oss2.children[0].classList.contains('warn'), 'a
   const old = doc.createElement('div');
   renderLogLines('<6>eth0: link up\n', old, {});
   ok(!old.children[0].classList.contains('timed'), 'without lines (stock kernel, older confd) no time column');
+  if (TZ0 === undefined) delete process.env.TZ; else process.env.TZ = TZ0;
 }
 
 /* --- what each firmware slot holds ---------------------------------------- */
