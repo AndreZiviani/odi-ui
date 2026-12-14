@@ -51,7 +51,8 @@ name of 1-63 character labels, or a whole IPv4 address. `ipv4list3` (the
 odi-only `DNS_SERVERS`) is one to three IPv4 addresses separated by single
 spaces, none twice; empty clears it. Every IPv4 literal of `DNS_SERVERS`,
 `NTP_SERVER` and `SYSLOG_SERVER` must be reachable at the write: on a management
-subnet (the second while it is on), or covered by a `LAN_ROUTES` destination
+subnet (the second while it is on, the management VLAN network while the VLAN is
+configured), or covered by a `LAN_ROUTES` destination
 (`default` covers all), and never the address of the stick or the network or
 broadcast address of a subnet; a host name is accepted only while the
 effective `DNS_SERVERS` is not empty (`server_refusal()` in `src/routes.c`,

@@ -189,11 +189,13 @@ function routeRowProblems(r) {
   return p;
 }
 
-/* The subnets the stick holds on its management device, as the routes see
-   them: [{net, mask, text}], the second only while it is on. Null when an
-   address or netmask is not usable yet (it has its own message), and while
-   /etc/config/lan-ip exists: network.sh then takes the address from that file,
-   so the keys here are not what the stick uses (src/routes.c, mgmt_judgeable). */
+/* The subnets the stick holds, as the routes see them: [{net, mask, text}],
+   the second only while it is on, and the network of MGMT_VLAN_ADDR while the
+   management VLAN is configured (vlanSubnet; network.sh installs those routes
+   on the VLAN device). Null when an address or netmask is not usable yet (it
+   has its own message), and while /etc/config/lan-ip exists: network.sh then
+   takes the address from that file, so the keys here are not what the stick
+   uses (src/routes.c, mgmt_judgeable). */
 function mgmtSubnets(ctx = defaultCtx) {
   if (ctx.lanipOverride !== undefined ? ctx.lanipOverride : S.FW && S.FW.lanip_override) return null;
   const val = (k, d) => {
@@ -218,7 +220,34 @@ function mgmtSubnets(ctx = defaultCtx) {
     if (!second) return null;
     out.push(second);
   }
+  const vlan = vlanSubnet(ctx);
+  if (vlan) out.push(vlan);
   return out;
+}
+
+/* The management VLAN network as a route subnet, or null: only while the VLAN
+   is configured, as network.sh vlan_cfg judges it (src/routes.c,
+   mgmt_vlan_net): MGMT_VLAN 2 to 4094, a valid MGMT_VLAN_ADDR whose network
+   overlaps neither management subnet. The OLT service list is not consulted:
+   it changes while the stick runs and does not decide whether the routes are
+   valid. */
+function vlanSubnet(ctx = defaultCtx) {
+  const vid = vlanVid(ctx.get('MGMT_VLAN') === undefined ? '' : ctx.get('MGMT_VLAN'));
+  const addr = vlanAddrParse(ctx.get('MGMT_VLAN_ADDR') === undefined ? '' : ctx.get('MGMT_VLAN_ADDR'));
+  if (!vid || !addr || addr.why) return null;
+  if (vlanOverlap(addr, vlanKeepOut(ctx))) return null;
+  return { net: addr.net, mask: addr.mask, ip: addr.ip, text: `${quadText(addr.net)}/${addr.len}` };
+}
+
+/* The first of the subnets `subs` (vlanKeepOut) that the VLAN address (vlanAddrParse)
+   shares an address with, or null. */
+function vlanOverlap(addr, subs) {
+  for (const s of subs || []) {
+    const l = Math.min(addr.len, s.len);
+    const m = l ? (0xffffffff << (32 - l)) >>> 0 : 0;
+    if (((addr.ip & m) >>> 0) === ((s.ip & m) >>> 0)) return s;
+  }
+  return null;
 }
 
 /* Whether the gateway is inside a management subnet; null when it is, or when
@@ -612,7 +641,7 @@ function mgmtVlanProblem(name, raw, ctx = defaultCtx) {
   const stored = ctx.stored || ((k) => S.VALUES[k]);
   const get = (k) => (k === name ? raw : trial && NET_KEYS.includes(k) ? stored(k) : ctx.get(k));
   const vid = vlanVid(get('MGMT_VLAN') === undefined ? '' : get('MGMT_VLAN'));
-  if (!vid) return null;
+  if (!vid) return vlanRoutesProblem(get, ctx);
   /* A VLAN the OLT uses for a service is the service's: the switch would trap
      its frames from the host port and drop them from the PON. */
   const svc = ctx.serviceVids !== undefined ? ctx.serviceVids : S.FW && S.FW.service_vids;
@@ -624,15 +653,25 @@ function mgmtVlanProblem(name, raw, ctx = defaultCtx) {
     return 'the management VLAN needs its address (' + VLAN_ADDR_HELP + '): set the address on the '
       + 'management VLAN in the same save, or turn the VLAN off';
   }
-  const subs = vlanKeepOut({ ...ctx, get });
-  for (const s of subs || []) {
-    const l = Math.min(addr.len, s.len);
-    const m = l ? (0xffffffff << (32 - l)) >>> 0 : 0;
-    if (((addr.ip & m) >>> 0) === ((s.ip & m) >>> 0)) {
-      return `the address on the management VLAN overlaps the ${s.what} ${quadText((s.ip & s.mask) >>> 0)}: pick another network`;
-    }
+  const clash = vlanOverlap(addr, vlanKeepOut({ ...ctx, get }));
+  if (clash) {
+    return `the address on the management VLAN overlaps the ${clash.what} ${quadText((clash.ip & clash.mask) >>> 0)}: pick another network`;
   }
-  return null;
+  return vlanRoutesProblem(get, ctx);
+}
+
+/* The static routes as they will stand after the save, judged with the VLAN
+   keys as they will stand: network.sh turns the whole LAN_ROUTES off when a
+   gateway or destination stops passing, which removing the VLAN, or moving its
+   network, does to an entry that needs it (src/routes.c, vlan_routes_refusal).
+   `get` reads the keys of the save; with the address trial the routes are
+   the stored ones, as the daemon sees them. Null when fine. */
+function vlanRoutesProblem(get, ctx) {
+  const raw = get('LAN_ROUTES');
+  if (!raw || ctx.noRoutes) return null;
+  const why = routesProblem(raw, { ...ctx, get });
+  return why ? `the static routes would be turned off with this setting (${why}): `
+    + 'change or remove those routes first (Static routes, Try, Keep), then this setting' : null;
 }
 
 /* What the page says under the VLAN address when the stored keys would be
@@ -640,7 +679,7 @@ function mgmtVlanProblem(name, raw, ctx = defaultCtx) {
    the stored values; null when fine. */
 function mgmtVlanWarning(name, get = (k) => S.VALUES[k]) {
   if (name !== 'MGMT_VLAN_ADDR' || !vlanVid(get('MGMT_VLAN') || '')) return null;
-  const why = mgmtVlanProblem(name, get(name) || '', { get, trial: false });
+  const why = mgmtVlanProblem(name, get(name) || '', { get, trial: false, noRoutes: true });
   return why ? 'The saved management VLAN is off in the stick now: ' + why : null;
 }
 

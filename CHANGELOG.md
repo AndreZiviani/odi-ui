@@ -6,6 +6,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- LAN_ROUTES: a gateway inside the management VLAN network is accepted while the
+  management VLAN is configured (`MGMT_VLAN` 2 to 4094 and a valid `MGMT_VLAN_ADDR`
+  whose network overlaps neither management subnet), as the firmware now does
+  (odi-oss `network.sh` installs such a route on the VLAN device). The daemon
+  (`lan_routes_refusal()`, `mgmt_vlan_net()` in `src/routes.c`) and the page
+  (`mgmtSubnets()`, `vlanSubnet()` in `web/validate.js`, the same check under the
+  Static routes table) judge it from the keys of the request, else the store, as for
+  the second subnet; the stick VLAN address and the network and broadcast addresses
+  are not gateways, and the VLAN network is not a destination. A server on that
+  network is reachable for `DNS_SERVERS`, `NTP_SERVER` and `SYSLOG_SERVER` too.
+  Removing the management VLAN, or moving its network, while a stored route needs it
+  is refused with the reason (the firmware would turn every route off at the next
+  apply), on the daemon and on the page: change the routes first. Tests: smoke
+  (`VLAN routes: ...`) and `scripts/web-check.mjs` (`vlan routes: ...`). Refs
+  AndreZiviani/odi-oss#457.
+
 - Tests: `web-check.mjs` reads the omcid dump of a table attribute (the name on a
   line of its own after the plain attributes, then one numbered row a line, an
   empty table as the name alone), the shape odi-oss `omcli mib` and `omcicli mib
