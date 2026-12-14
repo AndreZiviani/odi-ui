@@ -522,7 +522,7 @@ static const char *mgmt_vlan_refusal(const char *body)
 
 /*
  * A change of the management VLAN keys is judged against the LAN_ROUTES the
- * next boot will read (this request's, else the store's): network.sh turns the
+ * next boot will read (the one of this request, else the stored one): network.sh turns the
  * whole key off on a gateway or destination that stops passing, and removing
  * the VLAN, or moving its network, does that to an entry that needs it. Refused
  * here so the routes of the primary device are not lost without a word. NULL
