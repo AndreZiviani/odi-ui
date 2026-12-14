@@ -3242,10 +3242,18 @@ EDITS.clear();
        'gated: and shows no value in the field, only under Details');
     ok(!EDITS.has('VLAN_MANU_TAG_VID'), 'gated: and drops the VLAN ID edit made before');
     {
+      /* The firmware applies the key with the OLT rules (mode 0) as well as
+         with the manual tag, so mode 0 leaves the switch editable and keeps
+         a pending edit of it. */
       const eapRow = rowsOf('#set-vlan').find((r) => r.dataset.name === 'VLAN_EAPOL_UNTAGGED');
-      ok(field('VLAN_EAPOL_UNTAGGED') === null && eapRow && /Not editable now/.test(textOf(eapRow))
-         && /VLAN_CFG_TYPE=1/.test(textOf(eapRow)),
-         'gated: config mode 0 locks the EAPOL switch too, beside the VLAN ID');
+      ok(field('VLAN_EAPOL_UNTAGGED') !== null && field('VLAN_EAPOL_UNTAGGED').tagName === 'select'
+         && eapRow && !/Not editable now/.test(textOf(eapRow)),
+         'gated: config mode 0 leaves the EAPOL switch editable (OLT rules)');
+      ok(S.META.VLAN_EAPOL_UNTAGGED && !S.META.VLAN_EAPOL_UNTAGGED.depends
+         && /OLT rules/.test(S.META.VLAN_EAPOL_UNTAGGED.help || '')
+         && /does nothing/.test(S.META.VLAN_EAPOL_UNTAGGED.help || '')
+         && !/Used only when VLAN config mode is 1/.test(S.META.VLAN_EAPOL_UNTAGGED.help || ''),
+         'gated: the EAPOL help says it works with the OLT rules and when it does nothing');
     }
     field('VLAN_CFG_TYPE').value = '1';
     field('VLAN_CFG_TYPE').oninput();

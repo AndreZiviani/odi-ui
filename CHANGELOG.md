@@ -6,6 +6,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- Config: *802.1X EAPOL without the service tag* (`VLAN_EAPOL_UNTAGGED`) is no longer
+  locked when VLAN config mode is 0 (the OLT rules): the firmware now builds the three
+  EAPOL rules beside the OLT entry that tags untagged frames, as it does beside the
+  manual tag (odi-oss #629). The switch was greyed out unless config mode and manual
+  VLAN mode were both 1; it is now always editable, and the help says what it does in
+  each mode: it applies with the manual tag (mode 1, VLAN ID and priority set) and with
+  the OLT rules, and does nothing, with a log line from the stick, when no rule tags
+  the untagged frames (router tags, OLT rules that add no tag for untagged frames) or
+  the OLT table names EAPOL itself. The `settings.tsv` note says the same. Tests:
+  `scripts/web-check.mjs` (`gated: config mode 0 leaves the EAPOL switch editable`).
+  Refs AndreZiviani/odi-oss#526.
+
 - Static routes: the page now refuses a destination that is the network the stick is
   on (the first subnet, the second while it is on, the management VLAN network while it
   is configured; same address and length), under the table and at Save, as the daemon
