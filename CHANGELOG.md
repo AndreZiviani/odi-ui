@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- The kernel log on the Tools page shows its times in the browser time zone,
+  with the UTC time and the time since boot in the tooltip, and says so in its
+  hint. It was UTC always, so with `POSIX_TZ_STRING` set it disagreed with
+  `logread` and `date` on the stick. The day left out of today lines is the
+  local day. Refs AndreZiviani/odi-oss#606. The stick clock line under
+  `NTP_SERVER`, the NTP sync times, the build date and the backup file name stay
+  UTC and say so: they compare the stick clock with this browser or name a file.
 - Tests: `web-check.mjs` reads the omcid dump of a table attribute (the name on a
   line of its own after the plain attributes, then one numbered row a line, an
   empty table as the name alone), the shape odi-oss `omcli mib` and `omcicli mib
