@@ -971,6 +971,9 @@ button.mib-row:focus-visible { outline-offset: -2px; }
   .s-fieldline > .s-tags { min-height: 0; }
   .fme-tableline > .s-tags { margin-top: 0; }
   .s-help, .s-warn { margin-top: -4px; }
+  /* Not inside a field: the box has no gap to take the 4px from, so a warning
+     under the field would sit on its border. */
+  .s-field > .s-aside { margin-top: 6px; }
   .legend { display: none; }
   .dim em { display: none; }
   .device { font-size: 14px; }
