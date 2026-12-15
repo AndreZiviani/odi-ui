@@ -996,10 +996,23 @@ key that takes ssh, telnet and this page with it at once.
 It also makes a restore reviewable: the file is diffed against what the device
 holds and nothing is written until the differences are on screen. Keys that
 already match are not rewritten, because a restore reporting 184 writes tells
-you nothing about what actually changed. Identity keys are listed separately and
-left alone unless you tick the box — a backup restored onto a *different* stick
-would otherwise overwrite the serial number and MAC key that line authenticates
-on.
+you nothing about what actually changed. Identity keys are listed in the same
+table, each with its own tick box, unticked, and left alone unless ticked — a
+backup restored onto a *different* stick would otherwise overwrite the serial
+number and MAC key that line authenticates on, and copying one stick's serial to
+another while keeping the other's MAC key is a choice the page lets you make key
+by key. The confirmation names exactly the ticked ones, and `_confirm=identity`
+goes only with a request that carries a ticked key.
+
+The ONU identity switch (`omci-identity.on`) is a file, not a key, so the backup
+records it as its own comment line, `<!-- odi-switch omci-identity.on=on -->`.
+A comment, because `parseBackup` and anything reading the `flash` output only
+know `<Value/>` elements and skip it: an older page still parses a new file, and
+a new page reads a file without the line as "leave the switch alone". It counts as
+an identity item (it changes what the OLT is told), shown in the table when it
+differs from the stick and set through `/api/switch`, not `/api/config`, when
+ticked. The other switch files, the admin password, SSH keys and extra host names
+are not in the backup, and its header comment says so.
 
 ### Writing
 

@@ -6,6 +6,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- Backup and restore: the backup records the ONU identity switch (`omci-identity.on`) as
+  its own comment line, `<!-- odi-switch omci-identity.on=on -->`, which `<Value/>` parsers
+  and older restore pages skip, and its header comment now says what the file holds and
+  what it does not (admin password, SSH keys, extra host names, the other switch files).
+  Restore shows the switch in the diff when it differs from the stick and sets it through
+  `/api/switch`; a file with no such line leaves the switch alone. The single "Include
+  identity keys" checkbox is replaced by a tick box on each identity row (the keys and the
+  switch), all unticked: take `GPON_SN` from the file and keep the stick's own `ELAN_MAC_ADDR`
+  and `MAC_KEY`, for example. The confirmation names exactly the ticked items, with an extra
+  line for `MAC_KEY` and `ELAN_MAC_ADDR`, and `_confirm=identity` is sent only with a ticked
+  identity key; unticked ones are reported as left alone. Tests: `scripts/web-check.mjs`
+  (`restore: ...`), `scripts/smoke.sh` (`the backup records the identity switch ...`).
+  Refs AndreZiviani/odi-oss#633.
+
 ## v1.24.0 (2026-12-14)
 
 - Config: *802.1X EAPOL without the service tag* (`VLAN_EAPOL_UNTAGGED`) is no longer

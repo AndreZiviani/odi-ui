@@ -692,16 +692,16 @@
             <label>Password <input id="restore-pass" type="password" autocomplete="off"></label>
             <button id="restore-decrypt" type="button">Decrypt</button>
           </div>
-          <div class="formrow">
-            <label class="check"><input id="restore-identity" type="checkbox"> Include identity keys</label>
-          </div>
           <p class="help">Nothing is written until you have seen what differs.</p>
           <details class="more">
             <summary>What a restore is allowed to write</summary>
             <p>Every value goes through the same validation the Config fields use, so
-               the SerDes keys stay refused. The identity keys need the tick box: a
+               the SerDes keys stay refused. Each identity row (the serial number, PLOAM
+               password, MAC addresses and key, model, PON type and vendor id, and the
+               identity switch the backup records) has its own tick box, unticked: a
                backup restored onto a <em>different</em> stick would otherwise
-               overwrite the serial number and MAC key its line authenticates on.</p>
+               overwrite the serial number and MAC key its line authenticates on. Tick
+               only the rows to copy.</p>
           </details>
           <div id="restore-out"></div>
           <p><button id="restore-go" type="button">Write the differences</button></p>

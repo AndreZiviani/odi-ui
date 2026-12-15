@@ -635,7 +635,11 @@ it with the rest of `/etc/config`.
 
 ## Backup and reset
 
-    GET  /api/backup                      both config stores as a file, identity included
+    GET  /api/backup                      both config stores as a file, identity included,
+                                          then one comment line with the identity switch:
+                                          `<!-- odi-switch omci-identity.on=on -->` (or
+                                          `off`); not a <Value/> element, so a reader of
+                                          the `flash` output skips it
                                           500 when a dump (`flash all cs`, `flash all hs`)
                                           exits non-zero, prints nothing or does not fit;
                                           403 while the built-in default is in force
@@ -646,6 +650,15 @@ it with the rest of `/etc/config`.
                                           400 without `_confirm=reset`; otherwise 200 with
                                           `ok` and the script `output`, which says why when
                                           `ok` is false
+
+The file holds the two stores and the identity switch. It does not hold the admin
+password (`confd.auth`), SSH keys, the extra host names (`confd.hosts`), or the
+other switch files (`confd.setup`, `update-check.off`, `login-pon-state.on`); the
+header comment of the file says so. A restore reads the `odi-switch` line with its
+own pattern and offers the switch beside the identity keys, to be set through
+`POST /api/switch`; a file without the line leaves the switch alone. Identity rows
+of a restore are ticked one by one in the page: only a request that carries a
+ticked identity key sends `_confirm=identity`.
 
 The route always answers plain XML. The page encrypts it in the browser when
 you give a password (nothing about the password reaches the stick), and the
