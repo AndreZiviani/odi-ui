@@ -340,9 +340,17 @@ function renderValue(row, raw, readonly = false) {
        owns the bar, and importing each other would make that a cycle. */
     document.dispatchEvent(new Event('edits-changed'));
   };
+  /* Why a value is refused, in words under the field. The red border and a
+     tooltip were all there was, and a tooltip needs a mouse held over the
+     field: on a phone, or with the cursor elsewhere, Save was greyed out with
+     no reason in sight (odi-oss#457). */
+  const why = el('div', 's-aside s-warn s-why');
+  why.id = 'why-' + row.name;
+  why.hidden = true;
+  input.why = why;
   input.classList.toggle('changed', EDITS.has(row.name));
   validateInput(row, input);
-  box.append(input, undo);
+  box.append(input, undo, why);
 
   /* The OMCI_CUSTOM_* masks decode to the plugins the image will load, on
      every keystroke: the point is to see what a value DOES before saving it.

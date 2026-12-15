@@ -21,6 +21,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `scripts/web-check.mjs`, `scripts/smoke.sh`. Refs AndreZiviani/odi-oss#593
   AndreZiviani/odi-oss#586.
 
+- Config: a value the page refuses now says why in words under its field. Until now the
+  only signs were the red border, a greyed-out Save and the reason in a tooltip, which
+  needs the mouse held over the field and never shows on a touch screen (odi-oss #457:
+  a management VLAN the OLT uses for a service). The field is also marked invalid and
+  tied to that line for screen readers.
+
 - Backup and restore: the backup records the ONU identity switch (`omci-identity.on`) as
   its own comment line, `<!-- odi-switch omci-identity.on=on -->`, which `<Value/>` parsers
   and older restore pages skip, and its header comment now says what the file holds and

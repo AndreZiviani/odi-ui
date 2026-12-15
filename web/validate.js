@@ -944,6 +944,19 @@ function validateInput(row, input) {
   const bad = EDITS.has(row.name) ? valueProblem(row, input.value) : null;
   input.classList.toggle('invalid', !!bad);
   input.title = bad || '';
+  /* The same words under the field, where the row has a place for them
+     (config.js renderValue), tied to the field for a screen reader. */
+  if (input.why) {
+    input.why.textContent = bad || '';
+    input.why.hidden = !bad;
+    if (bad) {
+      input.setAttribute('aria-invalid', 'true');
+      input.setAttribute('aria-describedby', input.why.id);
+    } else {
+      input.removeAttribute('aria-invalid');
+      input.removeAttribute('aria-describedby');
+    }
+  }
   return !bad;
 }
 
