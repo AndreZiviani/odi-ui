@@ -801,9 +801,9 @@ static void handle_write(int conn, const char *body)
 			      "(POST /api/netaddr), which stores it only when confirmed "
 			      "over the new address";
 		/* Only the odi-only hostport, ascii14, ascii4, fixedme, routes,
-		 * ipv4list3, vlanid and cidr4host keys (SYSLOG_SERVER,
+		 * ipv4list3, vlanid, mcastvid and cidr4host keys (SYSLOG_SERVER,
 		 * NTP_SERVER, ONU_HW_VERSION, ONU_VENDOR_ID, OMCI_FIXED_ME,
-		 * LAN_ROUTES, DNS_SERVERS, MGMT_VLAN, MGMT_VLAN_ADDR)
+		 * LAN_ROUTES, DNS_SERVERS, MGMT_VLAN, OMCI_MCAST_VID, MGMT_VLAN_ADDR)
 		 * can be cleared: odi-oss flash keeps them in a plain file and
 		 * an empty value removes the key. Stock keys live in the vendor
 		 * XML, where an empty value is not a clear. The one exception
@@ -814,7 +814,7 @@ static void handle_write(int conn, const char *body)
 		else if (!value[0] && !seq(type, "hostport") && !seq(type, "ascii14") &&
 			 !seq(type, "ascii4") && !seq(type, "fixedme") && !seq(type, "fwdop") &&
 			 !seq(type, "routes") && !seq(type, "ipv4list3") &&
-			 !seq(type, "vlanid") && !seq(type, "cidr4host") &&
+			 !seq(type, "vlanid") && !seq(type, "mcastvid") && !seq(type, "cidr4host") &&
 			 !empty_ok_key(name))
 			err = "cannot be cleared: this key needs a value";
 		else if (!(empty_ok_key(name) && !value[0]) && !type_ok(type, value))

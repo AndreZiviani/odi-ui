@@ -1612,6 +1612,16 @@ check "VLAN_EAPOL_UNTAGGED is written and applied live by omci" yes \
 	"$(err "$(post 'VLAN_EAPOL_UNTAGGED=1')" '"needs":["omci"],"stock":false,"interrupts":false')"
 check "VLAN_EAPOL_UNTAGGED outside 0 and 1 is refused" yes \
 	"$(err "$(post 'VLAN_EAPOL_UNTAGGED=2')" 'not one of the values')"
+check "OMCI_MCAST_VID is written as typed, leading zeros kept, and applied live by omci" yes \
+	"$(err "$(post 'OMCI_MCAST_VID=0210')" '"value":"0210"}],"apply":"restart:omci","untraced":false,"needs":["omci"],"stock":false,"interrupts":false')"
+check "OMCI_MCAST_VID past 4094 is refused" yes \
+	"$(err "$(post 'OMCI_MCAST_VID=4095')" 'not valid for its type')"
+check "OMCI_MCAST_VID empty is a clear, not a refusal" yes \
+	"$(err "$(post 'OMCI_MCAST_VID=')" '"ok":true')"
+check "SVLAN_TPID_8100 needs a reboot only" yes \
+	"$(err "$(post 'SVLAN_TPID_8100=1')" '"needs":["reboot"]')"
+check "SVLAN_TPID_8100 outside 0 and 1 is refused" yes \
+	"$(err "$(post 'SVLAN_TPID_8100=2')" 'not one of the values')"
 check "transparent mode is a listed value and does not interrupt" yes \
 	"$(err "$(post 'VLAN_MANU_MODE=0')" '"ok":true,"value":"0"')"
 check "an identity key needs omci and interrupts" yes \

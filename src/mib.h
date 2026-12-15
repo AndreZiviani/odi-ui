@@ -19,6 +19,7 @@ int lan_routes_parse(const char *v, unsigned long *dest, unsigned long *plen,
 int ipv4_literal(const char *s, unsigned long len, unsigned long *out);
 int dns_list_parse(const char *v, unsigned long *out);
 long mgmt_vid_parse(const char *v);
+long mcast_vid_parse(const char *v);
 int vid_in_list(const char *list, unsigned long vid);
 int mgmt_vid_in_service(unsigned long vid);
 unsigned long mgmt_vlan_clash_vid(void);

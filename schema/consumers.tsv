@@ -217,3 +217,5 @@ GPON_MCAST_DROP	unknown
 DNS_SERVERS	unknown	
 MGMT_VLAN	unknown	
 MGMT_VLAN_ADDR	unknown	
+OMCI_MCAST_VID	unknown	
+SVLAN_TPID_8100	unknown	

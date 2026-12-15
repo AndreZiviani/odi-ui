@@ -218,3 +218,5 @@ GPON_MCAST_DROP	cs	GPON_MCAST_DROP	multicast	int	unknown	yes	no
 DNS_SERVERS	cs	DNS_SERVERS	other	ipv4list3	unknown	yes	no
 MGMT_VLAN	cs	MGMT_VLAN	lan	vlanid	unknown	yes	no
 MGMT_VLAN_ADDR	cs	MGMT_VLAN_ADDR	lan	cidr4host	unknown	yes	no
+OMCI_MCAST_VID	cs	OMCI_MCAST_VID	vlan	mcastvid	unknown	yes	no
+SVLAN_TPID_8100	cs	SVLAN_TPID_8100	vlan	int	unknown	yes	no

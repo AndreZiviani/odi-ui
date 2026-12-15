@@ -595,6 +595,18 @@ function vlanVid(raw) {
   return n >= 2 && n <= 4094 ? n : null;
 }
 
+/* OMCI_MCAST_VID, read as omcid reads it (cfgstore.c, mcast_vid_load): decimal
+   digits only, 1 to 7 characters, the value 2 to 4094; leading zeros are
+   allowed (0210 is 210). Empty is off. src/mib.c (mcast_vid_parse) is the
+   daemon copy. The VID as a number (0 for off), or null when it is not one. */
+const MCAST_VID_HELP = 'a VLAN ID from 2 to 4094 in digits (leading zeros allowed, at most 7 characters), or empty for off';
+function mcastVid(raw) {
+  if (raw === '') return 0;
+  if (!/^[0-9]{1,7}$/.test(raw)) return null;
+  const n = Number(raw);
+  return n >= 2 && n <= 4094 ? n : null;
+}
+
 /* {ip, len, mask} of an address/len value, or {why}. Empty gives null. */
 function vlanAddrParse(raw) {
   if (raw === '') return null;
@@ -757,7 +769,7 @@ function valueProblem(row, raw, ctx = defaultCtx) {
   /* hostport keys (SYSLOG_SERVER, NTP_SERVER), ascii14 (ONU_HW_VERSION),
      ascii4 (ONU_VENDOR_ID) and fixedme (OMCI_FIXED_ME) are odi-only and empty clears them; fwdop
      (RTK_DEVINFO_SPECVER) is a stock key whose empty value is its off state. */
-  if (['hostport', 'ascii14', 'ascii4', 'fixedme', 'fwdop', 'routes', 'ipv4list3', 'vlanid', 'cidr4host'].includes(row.type) && raw === '') {
+  if (['hostport', 'ascii14', 'ascii4', 'fixedme', 'fwdop', 'routes', 'ipv4list3', 'vlanid', 'mcastvid', 'cidr4host'].includes(row.type) && raw === '') {
     /* Empty clears the key; the VLAN keys still have a rule of their own (an empty address while the VLAN is on). */
     return VLAN_KEYS.includes(row.name) ? keyRuleProblem(row.name, raw, ctx) : null;
   }
@@ -825,6 +837,7 @@ function valueProblem(row, raw, ctx = defaultCtx) {
     if (l.why) return l.why;
   }
   if (row.type === 'vlanid' && vlanVid(raw) === null) return 'must be ' + VLAN_VID_HELP;
+  if (row.type === 'mcastvid' && mcastVid(raw) === null) return 'must be ' + MCAST_VID_HELP;
   if (row.type === 'cidr4host') {
     const a = vlanAddrParse(raw);
     if (a && a.why) return a.why;
