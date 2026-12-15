@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+## v1.25.0 (2026-12-15)
+
 - Config > VLAN: the odi-oss keys `OMCI_MCAST_VID` (*Multicast VID of a GEM the OLT never
   bridges*) and `SVLAN_TPID_8100` (*S-VLAN TPID 0x8100*) are now in the schema, so they can be
   seen and changed; `make check` failed the ODI_KEYS cross-check without them. Both are
