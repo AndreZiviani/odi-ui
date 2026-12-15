@@ -1149,6 +1149,9 @@ ok(wide.invalid.length === 0, 'an address is judged under the mask the backup ca
   const q2 = identityQuestion(['GPON_SN', 'MAC_KEY'], ['omci-identity.on']);
   ok(/MAC_KEY is unique to each stick/.test(q2) && /omci-identity\.on/.test(q2) && /same serial number/.test(q2),
      'restore: ticking MAC_KEY adds its own line, and the switch is named');
+  const q3 = identityQuestion([], ['omci-identity.on']);
+  ok(/omci-identity\.on/.test(q3) && !/same serial number/.test(q3),
+     'restore: the switch alone is asked about without the serial warning');
   S.FW = keepFW;
 
   /* _confirm=identity only goes with a request that carries a ticked identity key. */

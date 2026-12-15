@@ -175,9 +175,13 @@ function ticked(list) {
  */
 function identityQuestion(keys, switches) {
   const names = [...keys, ...switches];
-  let t = 'Write ' + names.length + ' identity item(s) (' + names.join(', ') + ')?\n\n'
-    + 'Only do this onto the stick the backup came from: on another stick the OLT would see '
-    + 'two ONUs with the same serial number on the line.';
+  let t = 'Write ' + names.length + ' identity item(s) (' + names.join(', ') + ')?';
+
+  /* The serial warning is for the keys the line authenticates on; the switch
+     alone only changes what the OLT is told about versions and model. */
+  if (keys.length)
+    t += '\n\nOnly do this onto the stick the backup came from: on another stick the OLT would see '
+      + 'two ONUs with the same serial number on the line.';
 
   if (keys.includes('MAC_KEY') || keys.includes('ELAN_MAC_ADDR'))
     t += '\n\n' + keys.filter((k) => k === 'MAC_KEY' || k === 'ELAN_MAC_ADDR').join(' and ')
@@ -426,7 +430,9 @@ function wireRestore() {
     const pairs = [...PLAN.change, ...ids];
 
     if (!pairs.length && !sws.length) {
-      out.append(line('warn', 'Nothing to write: only identity rows differ, and none is ticked.'));
+      /* Said once, however often the button is pressed. */
+      if (!out.querySelector('.nothing-ticked'))
+        out.append(line('warn nothing-ticked', 'Nothing to write: only identity rows differ, and none is ticked.'));
       return;
     }
     /* Identity items are what the OLT authenticates this ONU by: written onto
@@ -448,8 +454,10 @@ function wireRestore() {
     const bad = results.filter((r) => !r.ok);
     if (!fresh) out.append(line('warn', 'The stored values could not be read back: reload the page to see them.'));
 
-    out.append(line(bad.length ? 'warn' : 'good',
-      `${results.length - bad.length} written, ${bad.length} refused.`));
+    /* Only the switch ticked: no key was sent, so no count to report. */
+    if (pairs.length)
+      out.append(line(bad.length ? 'warn' : 'good',
+        `${results.length - bad.length} written, ${bad.length} refused.`));
     for (const r of bad) out.append(line('bad', `${r.name}: ${r.error}`));
 
     for (const [name, want] of sws) {
