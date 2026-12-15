@@ -3654,12 +3654,27 @@ void serve(int conn)
 		respond(conn, "200 OK", "text/plain; charset=utf-8",
 			"Content-Disposition: attachment; filename=\"odi-config-backup.xml\"\r\n");
 		put_fd(conn, "<!-- ODI DFP-34X-2C2 configuration backup.\n"
-			     "     Both stores, exactly as `flash all cs` and `flash all hs` print them.\n"
+			     "     Holds: both config stores, exactly as `flash all cs` and `flash all hs`\n"
+			     "     print them, and the state of the ONU identity switch (the odi-switch\n"
+			     "     line below).\n"
+			     "     Does not hold: the admin password (confd.auth), SSH keys, extra host\n"
+			     "     names (confd.hosts), the other switch files (setup, update check, PON\n"
+			     "     state on the login page), or anything outside the two stores.\n"
 			     "     Restore a key with:  flash set <NAME> <VALUE>\n"
 			     "     The ones you cannot regenerate are GPON_SN, ELAN_MAC_ADDR and\n"
 			     "     MAC_KEY: without them the ONU does not get past O0, and erasing\n"
 			     "     /dev/mtd3 is what takes them away.\n"
 			     "     confd build " BUILD_ID " -->\n");
+		/*
+		 * The identity switch is a file, not a key, so it is its own comment
+		 * line: no <Value .../> element for a parser of the flash output (or an
+		 * older restore page) to take as a key, and a comment is skipped by
+		 * anything that does not know it. The page reads it with its own
+		 * pattern; a file without the line leaves the switch alone.
+		 */
+		put_fd(conn, "<!-- odi-switch " SWITCH_OMCI_IDENTITY "=");
+		put_fd(conn, file_exists(SWITCH_DIR SWITCH_OMCI_IDENTITY) ? "on" : "off");
+		put_fd(conn, " -->\n");
 		write_all(conn, values, slen(values));
 		return;
 	}

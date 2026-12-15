@@ -1018,7 +1018,7 @@ ok(members('0x5') === 'host (port 0), fibre (port 2)', 'and each member, in port
 ok(members('0x0') === 'no ports', 'an empty mask says so');
 
 /* --- restoring a backup --------------------------------------------------- */
-const { parseBackup, classify, backupText } = await import(join(root, 'web', 'restore.js'));
+const { parseBackup, parseSwitches, classify, backupText, wireRestore, renderPlan, ticked, identityQuestion, applyAndRefresh: applyPairs } = await import(join(root, 'web', 'restore.js'));
 const { encryptBackup } = await import(join(root, 'web', 'crypto.js'));
 
 /* The shape `flash all` prints: hs first, then cs, both wrapped in <Dir>, with
@@ -1098,6 +1098,134 @@ ok(inv.change.some(([n]) => n === 'VLAN_MANU_TAG_VID') && !inv.change.some(([n])
    'and the rest of the backup still restores');
 const wide = classify(parseBackup('<Value Name="LAN_IP_ADDR" Value="192.168.1.0"/><Value Name="LAN_SUBNET" Value="255.255.0.0"/>'));
 ok(wide.invalid.length === 0, 'an address is judged under the mask the backup carries (192.168.1.0 is a host on a /16): ' + JSON.stringify(wide.invalid));
+
+/* The identity switch in a backup: its own comment line, read by its own
+   pattern, invisible to parseBackup, so an old page still parses a new file. */
+{
+  const withSwitch = BACKUP + '\n<!-- odi-switch omci-identity.on=on -->\n';
+  ok([...parseBackup(withSwitch)].join() === [...parsed].join(),
+     'restore: the switch line is not a key for parseBackup (an older page parses a new file as before)');
+  ok(parseSwitches(withSwitch).get('omci-identity.on') === true, 'restore: the switch line reads on');
+  ok(parseSwitches(BACKUP + '<!-- odi-switch omci-identity.on=off -->').get('omci-identity.on') === false, 'restore: and off');
+  ok(parseSwitches(BACKUP).size === 0, 'restore: a file with no switch line yields no switch (it is left alone)');
+  ok(parseSwitches('<!-- odi-switch confd.auth=on --><!-- odi-switch omci-identity.on=maybe -->').size === 0,
+     'restore: only the identity switch, and only on or off, is accepted');
+
+  const keepFW = S.FW;
+  S.FW = { switches: { 'omci-identity.on': false } };
+  ok(classify(parsed, parseSwitches(withSwitch)).switches.join() === 'omci-identity.on,true',
+     'restore: a switch that differs from the stick is in the plan');
+  ok(classify(parsed, parseSwitches(BACKUP)).switches.length === 0, 'restore: no switch line, nothing planned');
+  ok(classify(parsed, new Map([['omci-identity.on', false]])).switches.length === 0, 'restore: a switch that matches the stick is not planned');
+  S.FW = { switches: {} };
+  ok(classify(parsed, parseSwitches(withSwitch)).switches.length === 0, 'restore: an image that does not report the switch is not asked to set it');
+
+  /* Per-row selection: nothing ticked by default, only ticked rows are taken,
+     and the question names exactly them. */
+  S.FW = { switches: { 'omci-identity.on': false } };
+  const p2 = classify(parseBackup(BACKUP + '<Value Name="MAC_KEY" Value="00112233445566778899aabbccddeeff"/>'), parseSwitches(withSwitch));
+  const host = doc.createElement('div');
+  ok(renderPlan(p2, host) === true, 'restore: a plan with identity rows renders');
+  ok(ticked(p2.identity).length === 0 && ticked(p2.switches).length === 0, 'restore: every identity row starts unticked');
+  const boxes = [];
+  const labels = [];
+  const walk = (n) => {
+    if (n && n.tagName === 'input') boxes.push(n);
+    if (n && n.tagName === 'label') labels.push(n);
+    for (const c of n.children || []) walk(c);
+  };
+  walk(host);
+  ok(boxes.length === p2.identity.length + p2.switches.length && boxes.every((b) => b.type === 'checkbox'),
+     'restore: one checkbox per identity row and switch, none for the ordinary rows: ' + boxes.length);
+  const tick = (name) => { labels.find((l) => l.children[1].textContent.startsWith(name)).children[0].checked = true; };
+  tick('GPON_SN');
+  ok(ticked(p2.identity).map(([k]) => k).join() === 'GPON_SN' && ticked(p2.switches).length === 0,
+     'restore: ticking one row selects that row and no other');
+  tick('omci-identity.on');
+  ok(ticked(p2.switches).length === 1, 'restore: the switch row has its own box');
+  const q1 = identityQuestion(['GPON_SN'], []);
+  ok(/GPON_SN/.test(q1) && !/MAC_KEY|ELAN_MAC_ADDR/.test(q1) && /same serial number/.test(q1),
+     'restore: the question names the ticked key and keeps the serial warning, with no MAC line');
+  const q2 = identityQuestion(['GPON_SN', 'MAC_KEY'], ['omci-identity.on']);
+  ok(/MAC_KEY is unique to each stick/.test(q2) && /omci-identity\.on/.test(q2) && /same serial number/.test(q2),
+     'restore: ticking MAC_KEY adds its own line, and the switch is named');
+  const q3 = identityQuestion([], ['omci-identity.on']);
+  ok(/omci-identity\.on/.test(q3) && !/same serial number/.test(q3),
+     'restore: the switch alone is asked about without the serial warning');
+  S.FW = keepFW;
+
+  /* _confirm=identity only goes with a request that carries a ticked identity key. */
+  const keepFetch = globalThis.fetch;
+  const bodies = [];
+  globalThis.fetch = async (path, opts) => {
+    if (opts && opts.method === 'POST' && path === '/api/config') {
+      bodies.push(new URLSearchParams(opts.body));
+      return { ok: true, status: 200, json: async () => ({ results: [] }) };
+    }
+    if (String(path).startsWith('/api/values')) return { ok: true, status: 200, json: async () => ({ ...S.VALUES }) };
+    return keepFetch(path, opts);
+  };
+  const filler = Array.from({ length: 12 }, (_, i) => ['VLAN_MANU_TAG_VID', String(100 + i)]);
+  await applyPairs([...filler, ['GPON_SN', 'ODI012345678']], new Set(['GPON_SN']));
+  ok(bodies.length === 2 && !bodies[0].has('_confirm') && bodies[1].get('_confirm') === 'identity',
+     'restore: _confirm=identity is sent only with the request that carries a ticked identity key');
+  bodies.length = 0;
+  await applyPairs(filler, new Set());
+  ok(bodies.length === 1 && !bodies[0].has('_confirm'), 'restore: no ticked identity key, no _confirm');
+  globalThis.fetch = keepFetch;
+
+  /* The real button: a file with a switch line, GPON_SN ticked and MAC_KEY not.
+     The write carries GPON_SN with _confirm and no MAC_KEY, the question names
+     only the ticked items, and the switch goes through /api/switch. */
+  {
+    const keepConfirm = globalThis.confirm;
+    const keepFW2 = S.FW;
+    const keepValues = S.VALUES;
+    const asked = [];
+    const sent = [];
+    S.FW = { switches: { 'omci-identity.on': false } };
+    S.VALUES = { ...S.VALUES, GPON_SN: 'OLD', MAC_KEY: 'a'.repeat(32) };
+    globalThis.confirm = (t) => { asked.push(t); return true; };
+    globalThis.fetch = async (path, opts) => {
+      if (opts && opts.method === 'POST') {
+        sent.push([path, new URLSearchParams(opts.body)]);
+        return { ok: true, status: 200, json: async () => (path === '/api/switch' ? { ok: true, on: true } : { results: [] }) };
+      }
+      if (String(path).startsWith('/api/values')) return { ok: true, status: 200, json: async () => ({ ...S.VALUES }) };
+      return keepFetch(path, opts);
+    };
+    const text = '<Value Name="GPON_SN" Value="ODI012345678"/><Value Name="MAC_KEY" Value="' + 'b'.repeat(32) + '"/>'
+      + '<!-- odi-switch omci-identity.on=on -->';
+    const bytes = new TextEncoder().encode(text);
+    wireRestore();
+    const fileEl = doc.querySelector('#restore-file');
+    fileEl.files = [{ size: bytes.length, arrayBuffer: async () => bytes.buffer }];
+    await fileEl.onchange();
+    const goBtn = doc.querySelector('#restore-go');
+    const out = doc.querySelector('#restore-out');
+    const found = [];
+    const look = (n) => { if (n && n.tagName === 'label' && n.children[0] && n.children[0].tagName === 'input') found.push(n); for (const c of n.children || []) look(c); };
+    look(out);
+    await goBtn.onclick();
+    ok(sent.length === 0 && asked.length === 0, 'restore: with only identity rows and none ticked, nothing is asked or written');
+    found.find((l) => l.children[1].textContent === 'GPON_SN').children[0].checked = true;
+    found.find((l) => l.children[1].textContent.startsWith('omci-identity.on')).children[0].checked = true;
+    await goBtn.onclick();
+    const cfg = sent.find(([p]) => p === '/api/config');
+    const sw = sent.find(([p]) => p === '/api/switch');
+    ok(cfg && cfg[1].get('GPON_SN') === 'ODI012345678' && !cfg[1].has('MAC_KEY') && cfg[1].get('_confirm') === 'identity',
+       'restore: only the ticked key is written, with _confirm, and the unticked MAC_KEY is not');
+    ok(sw && sw[1].get('name') === 'omci-identity.on' && sw[1].get('on') === '1',
+       'restore: the ticked switch is set through /api/switch');
+    ok(asked.length === 1 && /GPON_SN/.test(asked[0]) && !/MAC_KEY/.test(asked[0]) && /omci-identity\.on/.test(asked[0]),
+       'restore: the confirmation names exactly the ticked items');
+    ok(/left alone: MAC_KEY/.test(out.textContent), 'restore: the unticked key is reported as left alone');
+    globalThis.confirm = keepConfirm;
+    globalThis.fetch = keepFetch;
+    S.FW = keepFW2;
+    S.VALUES = keepValues;
+  }
+}
 
 /* --- the OMCI_CUSTOM_* bitmask decode ------------------------------------ */
 const { decodeMask } = await import(join(root, 'web', 'state.js'));

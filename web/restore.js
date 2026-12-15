@@ -15,8 +15,9 @@
  */
 
 import { $, el, ask, get } from './dom.js';
-import { S } from './state.js';
+import { S, IDENTITY_SWITCH } from './state.js';
 import { renderAll } from './config.js';
+import { renderIdentitySwitch } from './save.js';
 import { valueProblem, restoreSizeProblem } from './validate.js';
 import { isNetKey, netaddrActive, startTrial } from './netaddr.js';
 import { isEncrypted, encryptBackup, decryptBackup } from './crypto.js';
@@ -41,10 +42,32 @@ function parseBackup(text) {
   return out;
 }
 
-/* What the schema says we may write, and what it costs. */
-function classify(backup) {
+/*
+ * The switch files a backup records, as name -> boolean. They are files on the
+ * stick, not keys, so /api/backup writes each as its own XML comment line,
+ * `<!-- odi-switch omci-identity.on=on -->`: parseBackup above only matches
+ * <Value .../> elements, so an older page (and anything else that reads the
+ * flash output) skips the line, and a file from before the line existed simply
+ * yields an empty map, which leaves the switch alone. Only names this page
+ * sets are accepted, and only the exact words on and off.
+ */
+function parseSwitches(text) {
+  const out = new Map();
+  const re = /<!--\s*odi-switch\s+([A-Za-z0-9._-]+)=(on|off)\s*-->/g;
+  let m;
+
+  while ((m = re.exec(text))) {
+    if (m[1] === IDENTITY_SWITCH) out.set(m[1], m[2] === 'on');
+  }
+  return out;
+}
+
+/* What the schema says we may write, and what it costs. `switches` is the
+   map parseSwitches gives; a switch that differs from the stick goes to
+   plan.switches as [name, wanted], and only when the image reports its state. */
+function classify(backup, switches) {
   const rows = new Map(S.SCHEMA.map((r) => [r.name, r]));
-  const plan = { same: [], change: [], identity: [], refused: [], unknown: [], invalid: [] };
+  const plan = { same: [], change: [], identity: [], refused: [], unknown: [], invalid: [], switches: [] };
   /* A backup is judged as a whole: the address and its mask, the second
      address and whether it is on are each read from the file first, as the
      daemon reads them from the same request. */
@@ -67,6 +90,13 @@ function classify(backup) {
     const why = valueProblem(row, value, ctx);
     if (why) { plan.invalid.push([name, value, why]); continue; }
     (row.writable === 'identity' ? plan.identity : plan.change).push([name, value]);
+  }
+  /* The stick says which switches it has: an image that does not report one
+     cannot be asked to set it, so it is left out rather than guessed. */
+  const have = (S.FW && S.FW.switches) || {};
+
+  for (const [name, want] of switches || []) {
+    if (typeof have[name] === 'boolean' && have[name] !== want) plan.switches.push([name, want]);
   }
   return plan;
 }
@@ -124,9 +154,48 @@ function backupText(bytes, password, out) {
   return null;
 }
 
+/*
+ * The tick boxes of the identity rows, by name, rebuilt with every plan. The
+ * selection lives in these elements and is read from them when the button is
+ * pressed: nothing is ticked by default, as before, and a new file or a new
+ * password starts again from none.
+ */
+let PICK = new Map();
+
+/* The identity rows (keys and switches) of `list`, [name, value] pairs, that are ticked. */
+function ticked(list) {
+  return list.filter(([name]) => PICK.has(name) && PICK.get(name).checked);
+}
+
+/*
+ * What the confirmation says about exactly these identity items. The serial
+ * warning is always there; MAC_KEY and ELAN_MAC_ADDR get their own line
+ * because they are unique per stick and, unlike the serial, are not something
+ * an OLT can be told to forget; the switch changes what the OLT is told.
+ */
+function identityQuestion(keys, switches) {
+  const names = [...keys, ...switches];
+  let t = 'Write ' + names.length + ' identity item(s) (' + names.join(', ') + ')?';
+
+  /* The serial warning is for the keys the line authenticates on; the switch
+     alone only changes what the OLT is told about versions and model. */
+  if (keys.length)
+    t += '\n\nOnly do this onto the stick the backup came from: on another stick the OLT would see '
+      + 'two ONUs with the same serial number on the line.';
+
+  if (keys.includes('MAC_KEY') || keys.includes('ELAN_MAC_ADDR'))
+    t += '\n\n' + keys.filter((k) => k === 'MAC_KEY' || k === 'ELAN_MAC_ADDR').join(' and ')
+      + ' is unique to each stick: copied onto another one, two sticks answer for the same hardware address.';
+  if (switches.length)
+    t += '\n\nThe identity switch decides whether the OLT is told the stored versions and model or the '
+      + 'image defaults; it takes effect when OMCI is applied, which interrupts internet while the ONU registers again.';
+  return t + '\n\nContinue?';
+}
+
 function renderPlan(plan, host) {
   host.textContent = '';
-  const n = plan.change.length + plan.identity.length;
+  PICK = new Map();
+  const n = plan.change.length + plan.identity.length + plan.switches.length;
 
   if (!n) {
     host.append(plan.invalid.length
@@ -137,8 +206,10 @@ function renderPlan(plan, host) {
     return false;
   }
 
+  const idn = plan.identity.length + plan.switches.length;
+
   host.append(line(null, `${plan.change.length} setting${plan.change.length === 1 ? '' : 's'} differ`
-    + (plan.identity.length ? `, plus ${plan.identity.length} identity key${plan.identity.length === 1 ? '' : 's'}` : '')
+    + (idn ? `, plus ${idn} identity item${idn === 1 ? '' : 's'} you choose below` : '')
     + `. ${plan.same.length} already match.`));
 
   const list = el('table', 'data diff');
@@ -146,23 +217,48 @@ function renderPlan(plan, host) {
   for (const h of ['Setting', 'On the stick', 'In the backup'])
     head.append(el('th', null, h));
   list.append(head);
-  const identity = new Set(plan.identity.map(([name]) => name));
 
-  for (const [name, value] of [...plan.change, ...plan.identity]) {
+  /* One row. An identity row has its own tick box, unticked: the name is the
+     box label, so a click on it and the keyboard both toggle it. */
+  const row = (name, shown, was, value, identity) => {
     const tr = el('tr');
-    const now = S.VALUES[name];
+    const key = el('td', 'mono');
 
-    const key = el('td', 'mono', name);
+    if (identity) {
+      const box = el('input');
+      const lab = el('label', 'check');
+
+      box.type = 'checkbox';
+      box.checked = false;
+      PICK.set(name, box);
+      lab.append(box, el('span', null, shown), el('span', 'tag identity', 'Identity'));
+      key.append(lab);
+    } else key.append(shown);
     tr.append(key);
-    if (identity.has(name)) key.append(el('span', 'tag identity', 'Identity'));
-
-    tr.append(el('td', 'mono was', now === undefined || now === '' ? '(empty)' : now));
-    tr.append(el('td', 'mono now', value === '' ? '(empty)' : value));
+    tr.append(el('td', 'mono was', was));
+    tr.append(el('td', 'mono now', value));
     list.append(tr);
-  }
+  };
+  const text = (v) => (v === undefined || v === '' ? '(empty)' : v);
+
+  for (const [name, value] of plan.change) row(name, name, text(S.VALUES[name]), text(value), false);
+  for (const [name, value] of plan.identity) row(name, name, text(S.VALUES[name]), text(value), true);
+  for (const [name, want] of plan.switches)
+    row(name, name + ' (switch)', want ? 'off' : 'on', want ? 'on' : 'off', true);
   const wrap = el('div', 'tablewrap');
   wrap.append(list);
   host.append(wrap);
+
+  if (idn) {
+    const all = el('button', 'quiet', 'Tick all identity rows');
+
+    all.type = 'button';
+    all.onclick = () => { for (const box of PICK.values()) box.checked = true; };
+    host.append(el('p', 'help', 'Identity rows are what the OLT knows this stick by. Tick only the ones to '
+      + 'copy: onto the stick the backup came from, all of them; onto another stick, only what that '
+      + 'stick should answer for. Unticked rows are left as they are.'));
+    host.append(all);
+  }
 
   for (const [name, value, why] of plan.invalid)
     host.append(line('warn', `${name} = ${value === '' ? '(empty)' : value} is skipped: ${why}.`));
@@ -209,7 +305,7 @@ function orderPairs(pairs) {
  * stop the others and each gets its own verdict -- so the batch size is only
  * about not building a request larger than the daemon will read.
  */
-async function apply(pairs, withIdentity) {
+async function apply(pairs, confirmed) {
   const results = [];
 
   pairs = orderPairs(pairs);
@@ -217,7 +313,9 @@ async function apply(pairs, withIdentity) {
     const chunk = pairs.slice(i, i + 12);
     const body = new URLSearchParams(chunk);
 
-    if (withIdentity) body.set('_confirm', 'identity');
+    /* Only a request that carries a ticked identity key says it is confirmed;
+       an identity key that was not ticked is never in `pairs` at all. */
+    if (confirmed && chunk.some(([k]) => confirmed.has(k))) body.set('_confirm', 'identity');
     const r = await fetch('/api/config', {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
@@ -229,12 +327,13 @@ async function apply(pairs, withIdentity) {
   return results;
 }
 
-/* Writes the pairs, then reads the stored values back and draws the page
+/* `confirmed` is the Set of ticked identity key names, or nothing.
+   Writes the pairs, then reads the stored values back and draws the page
    from them, as a save does, so the header, the title and the fields show
    what the stick now holds. A failed read-back leaves the page as it was and
    says so; the writes are done either way. */
-async function applyAndRefresh(pairs, withIdentity) {
-  const results = await apply(pairs, withIdentity);
+async function applyAndRefresh(pairs, confirmed) {
+  const results = await apply(pairs, confirmed);
   let fresh = true;
   try {
     S.VALUES = await get('/api/values');
@@ -310,7 +409,7 @@ function wireRestore() {
     const text = backupText(BYTES, $('#restore-pass').value, out);
 
     if (text === null) return;
-    PLAN = classify(parseBackup(text));
+    PLAN = classify(parseBackup(text), parseSwitches(text));
     go.disabled = !renderPlan(PLAN, out);
   };
 
@@ -326,35 +425,66 @@ function wireRestore() {
 
   go.onclick = async () => {
     if (!PLAN) return;
-    const withIdentity = $('#restore-identity').checked;
-    const pairs = [...PLAN.change, ...(withIdentity ? PLAN.identity : [])];
+    const ids = ticked(PLAN.identity);
+    const sws = ticked(PLAN.switches);
+    const pairs = [...PLAN.change, ...ids];
 
-    if (!pairs.length) return;
-    /* Identity keys are what the OLT authenticates this ONU by: written onto
+    if (!pairs.length && !sws.length) {
+      /* Said once, however often the button is pressed. */
+      if (!out.querySelector('.nothing-ticked'))
+        out.append(line('warn nothing-ticked', 'Nothing to write: only identity rows differ, and none is ticked.'));
+      return;
+    }
+    /* Identity items are what the OLT authenticates this ONU by: written onto
        another stick they put two ONUs on the line with one serial. The tick
-       box says so, and this asks once more with the keys named. */
-    if (withIdentity && PLAN.identity.length
-        && !(await ask('Write ' + PLAN.identity.length + ' identity key(s) (' + PLAN.identity.map(([k]) => k).join(', ')
-          + ')?\n\nOnly do this onto the stick the backup came from: on another stick the OLT would see '
-          + 'the same serial number twice.\n\nContinue?', { action: 'Write identity keys', danger: true }))) return;
+       boxes are the first guard, and this asks once more with the ticked
+       ones named. */
+    if ((ids.length || sws.length)
+        && !(await ask(identityQuestion(ids.map(([k]) => k), sws.map(([k]) => k)),
+          { action: 'Write identity items', danger: true }))) return;
     go.disabled = true;
-    out.append(line(null, `Writing ${pairs.length} setting(s)…`));
+    out.append(line(null, `Writing ${pairs.length + sws.length} setting(s)…`));
 
     /* The management addresses go through the trial, not the store: the
        stick keeps the old ones beside the new, and stores them only when the
        new ones answer. */
     const net = netaddrActive() ? pairs.filter(([k]) => isNetKey(k)) : [];
-    const { results, fresh } = await applyAndRefresh(net.length ? pairs.filter(([k]) => !isNetKey(k)) : pairs, withIdentity);
+    const { results, fresh } = await applyAndRefresh(net.length ? pairs.filter(([k]) => !isNetKey(k)) : pairs,
+      new Set(ids.map(([k]) => k)));
     const bad = results.filter((r) => !r.ok);
     if (!fresh) out.append(line('warn', 'The stored values could not be read back: reload the page to see them.'));
 
-    out.append(line(bad.length ? 'warn' : 'good',
-      `${results.length - bad.length} written, ${bad.length} refused.`));
+    /* Only the switch ticked: no key was sent, so no count to report. */
+    if (pairs.length)
+      out.append(line(bad.length ? 'warn' : 'good',
+        `${results.length - bad.length} written, ${bad.length} refused.`));
     for (const r of bad) out.append(line('bad', `${r.name}: ${r.error}`));
 
-    if (!withIdentity && PLAN.identity.length)
-      out.append(line('warn', PLAN.identity.length + ' identity key(s) were left '
-        + 'alone. Tick the box above to include them — only do that when '
+    for (const [name, want] of sws) {
+      try {
+        const r = await fetch('/api/switch', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+          body: new URLSearchParams({ name, on: want ? '1' : '0' }).toString(),
+        });
+        const j = await r.json();
+
+        if (!j.ok) throw new Error(j.error || 'refused');
+        S.FW.switches = { ...(S.FW.switches || {}), [name]: j.on };
+        renderIdentitySwitch();
+        renderAll();
+        out.append(line('warn', `${name} is now ${j.on ? 'on' : 'off'}. It takes effect when OMCI is applied.`));
+      } catch (e) {
+        out.append(line('bad', `${name}: ${String(e.message || e)}`));
+      }
+    }
+
+    const left = [...PLAN.identity.filter(([k]) => !ids.some(([i]) => i === k)).map(([k]) => k),
+      ...PLAN.switches.filter(([k]) => !sws.some(([i]) => i === k)).map(([k]) => k)];
+
+    if (left.length)
+      out.append(line('warn', left.length + ' identity item(s) were left alone: ' + left.join(', ')
+        + '. Tick them in the table and write again to include them: only do that when '
         + 'restoring onto the stick the backup came from.'));
 
     /* With the trial the routes and addresses are not stored yet, and the
@@ -377,4 +507,4 @@ function wireRestore() {
   };
 }
 
-export { parseBackup, classify, wireRestore, saveBackup, backupText, applyAndRefresh, orderPairs };
+export { parseBackup, parseSwitches, classify, renderPlan, ticked, identityQuestion, wireRestore, saveBackup, backupText, applyAndRefresh, orderPairs };
