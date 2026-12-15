@@ -773,6 +773,12 @@ table.data td { padding: 6px 16px 6px 0; border-bottom: 1px solid var(--line); v
 table.diff td.was { color: var(--ink-3); }
 table.diff td.now { color: var(--blue-ink); font-weight: 600; }
 table.diff .tag { margin-left: 8px; font-family: var(--sans); }
+/* An identity row carries its own tick box: the label is the whole name cell. */
+table.diff label.check { flex-wrap: wrap; font-family: var(--mono); font-size: inherit; }
+table.diff input[type=checkbox] { width: 18px; height: 18px; flex: none; }
+@media (max-width: 720px) {
+  table.diff label.check { align-items: flex-start; min-height: 32px; }
+}
 
 /* ------------------------------------------------------------- OMCI */
 .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 16px; }

@@ -2597,9 +2597,17 @@ check "it can be turned on" yes \
 check "which creates the file" yes "$([ -f /etc/config/omci-identity.on ] && echo yes)"
 check "and is reported" yes \
 	"$(err "$(curl -s -u "$AUTH" "http://127.0.0.1:$PORT/api/firmware")" '"switches":{"omci-identity.on":true,"confd.setup":false,"update-check.off":false,"login-pon-state.on":false}')"
+check "the backup records the identity switch as on" yes \
+	"$(err "$(curl -s -u "$AUTH" "http://127.0.0.1:$PORT/api/backup")" '<!-- odi-switch omci-identity.on=on -->')"
+check "  as a comment, not a Value element" 0 \
+	"$(curl -s -u "$AUTH" "http://127.0.0.1:$PORT/api/backup" | grep -c 'Value Name="omci-identity')"
+check "  and the header says what the file does not hold" yes \
+	"$(err "$(curl -s -u "$AUTH" "http://127.0.0.1:$PORT/api/backup")" 'Does not hold: the admin password')"
 check "and off again" yes \
 	"$(err "$(curl -s -u "$AUTH" -X POST -d 'name=omci-identity.on&on=0' "http://127.0.0.1:$PORT/api/switch")" '"ok":true,"on":false')"
 check "which removes it" no "$([ -f /etc/config/omci-identity.on ] && echo yes || echo no)"
+check "the backup records the identity switch as off" yes \
+	"$(err "$(curl -s -u "$AUTH" "http://127.0.0.1:$PORT/api/backup")" '<!-- odi-switch omci-identity.on=off -->')"
 for bad in 'name=confd.auth&on=0' 'name=../confd.auth&on=0' 'name=omci-identity.on&on=2' 'name=omci-identity.on'; do
 	check "switch refuses $bad" 400 \
 		"$(code -u "$AUTH" -X POST -d "$bad" "http://127.0.0.1:$PORT/api/switch")"
