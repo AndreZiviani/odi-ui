@@ -6,6 +6,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- Config > VLAN: the odi-oss keys `OMCI_MCAST_VID` (*Multicast VID of a GEM the OLT never
+  bridges*) and `SVLAN_TPID_8100` (*S-VLAN TPID 0x8100*) are now in the schema, so they can be
+  seen and changed; `make check` failed the ODI_KEYS cross-check without them. Both are
+  experimental and off by default. `OMCI_MCAST_VID` is for an OLT that sends IPTV on a GEM
+  port it never attaches to the bridge: a VLAN ID 2 to 4094 in digits only, checked as omcid
+  reads it (leading zeros allowed, so `0210` is 210, at most 7 characters; `0`, `1`, `4095`
+  and text refused), empty removes the key; it is applied at once like the other VLAN keys
+  (`apply.sh omci-live`, the fibre stays up). `SVLAN_TPID_8100` is an on/off choice for a
+  line with two stacked 0x8100 tags only; its help says it stops IGMP snooping, that on any
+  other line it dropped every downstream frame, and that it is read at boot, so a change
+  needs a reboot. New field type `mcastvid` in `src/mib.c`, `web/validate.js` and
+  `scripts/check-schema.py`. Tests: `scripts/fixtures/validation-vectors.tsv` (both layers),
+  `scripts/web-check.mjs`, `scripts/smoke.sh`. Refs AndreZiviani/odi-oss#593
+  AndreZiviani/odi-oss#586.
+
 - Backup and restore: the backup records the ONU identity switch (`omci-identity.on`) as
   its own comment line, `<!-- odi-switch omci-identity.on=on -->`, which `<Value/>` parsers
   and older restore pages skip, and its header comment now says what the file holds and

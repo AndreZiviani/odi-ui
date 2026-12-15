@@ -401,3 +401,27 @@ key	POSIX_TZ_STRING	%3AICT-7	bad	tzstr: a leading colon
 key	POSIX_TZ_STRING	ICT-7%C3%A9	bad	tzstr: printable ASCII only
 key	POSIX_TZ_STRING	AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA-7	ok	tzstr: 64 characters
 key	POSIX_TZ_STRING	AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA-7	bad	tzstr: 65 characters
+key	OMCI_MCAST_VID		ok	mcastvid: empty is off, and removes the key
+key	OMCI_MCAST_VID	2104	ok	mcastvid: a VID
+key	OMCI_MCAST_VID	2	ok	mcastvid: the lowest VID
+key	OMCI_MCAST_VID	4094	ok	mcastvid: the highest VID
+key	OMCI_MCAST_VID	0210	ok	mcastvid: a leading zero is read as the number, as omcid does
+key	OMCI_MCAST_VID	0000002	ok	mcastvid: seven characters is the cap, and 2 is a VID
+key	OMCI_MCAST_VID	00000002	bad	mcastvid: eight characters, omcid ignores it
+key	OMCI_MCAST_VID	0	bad	mcastvid: 0 is not a VID here, empty is off
+key	OMCI_MCAST_VID	00	bad	mcastvid: zero with a leading zero
+key	OMCI_MCAST_VID	1	bad	mcastvid: VID 1 is refused, 2 to 4094
+key	OMCI_MCAST_VID	4095	bad	mcastvid: past 4094
+key	OMCI_MCAST_VID	0004095	bad	mcastvid: past 4094 after the zeros
+key	OMCI_MCAST_VID	abc	bad	mcastvid: digits only
+key	OMCI_MCAST_VID	-5	bad	mcastvid: no sign
+key	OMCI_MCAST_VID	%2B5	bad	mcastvid: no plus
+key	OMCI_MCAST_VID	1e3	bad	mcastvid: no exponent
+key	OMCI_MCAST_VID	%20210	bad	mcastvid: no space
+key	OMCI_MCAST_VID	21.0	bad	mcastvid: no dot
+key	SVLAN_TPID_8100	0	ok	a 0/1 switch: 0 is off
+key	SVLAN_TPID_8100	1	ok	a 0/1 switch: 1 is on
+key	SVLAN_TPID_8100	2	bad	a 0/1 switch: only 0 and 1
+key	SVLAN_TPID_8100	01	bad	a 0/1 switch: no leading zero
+key	SVLAN_TPID_8100	on	bad	a 0/1 switch: digits only
+key	SVLAN_TPID_8100		bad	a 0/1 switch: it needs a value, 0 is off

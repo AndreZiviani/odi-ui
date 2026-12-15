@@ -155,6 +155,27 @@ int dns_list_parse(const char *v, unsigned long *out)
 }
 
 /*
+ * OMCI_MCAST_VID (odi-oss omcid, cfgstore.c, mcast_vid_load): decimal digits
+ * only, 1 to 7 characters, the value 2 to 4094; leading zeros count as
+ * nothing (0210 is 210). Empty is allowed here and means off (the key is
+ * removed); the caller decides whether the key may be cleared. Returns the
+ * VID (0 for off), or -1.
+ */
+long mcast_vid_parse(const char *v)
+{
+	unsigned long n = 0, i;
+
+	if (!v[0])
+		return 0;
+	for (i = 0; v[i]; i++) {
+		if (v[i] < '0' || v[i] > '9' || i >= 7)
+			return -1;
+		n = n * 10 + (unsigned long)(v[i] - '0');
+	}
+	return n >= 2 && n <= 4094 ? (long)n : -1;
+}
+
+/*
  * MGMT_VLAN, the VID of the management VLAN (odi-oss network.sh, vlan_parse):
  * a whole number 2 to 4094 with no leading zero, or 0 for off. Empty is allowed
  * here and means off too (the key is removed); the caller decides whether the
@@ -634,6 +655,8 @@ int type_ok(const char *type, const char *v)
 		return dns_list_parse(v, 0) >= 0;
 	if (seq(type, "vlanid"))
 		return mgmt_vid_parse(v) >= 0;
+	if (seq(type, "mcastvid"))
+		return mcast_vid_parse(v) >= 0;
 	if (seq(type, "cidr4host"))
 		return mgmt_cidr_parse(v, 0, 0) >= 0;
 	if (seq(type, "fixedme")) {

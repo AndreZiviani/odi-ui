@@ -69,7 +69,10 @@ so the daemon judges a server against the stored ones and the page does too
 (`serverProblem()` reads them from `S.VALUES` while `netaddrActive()`).
 `DNS_SERVERS` is judged as it will be after the request, so a name saved beside
 a `DNS_SERVERS` value that is itself refused does not count on it. `vlanid` (the odi-only
-`MGMT_VLAN`) is 2 to 4094 with no leading zero, or 0 or empty for off;
+`MGMT_VLAN`) is 2 to 4094 with no leading zero, or 0 or empty for off; `mcastvid`
+(`OMCI_MCAST_VID`) is 2 to 4094 in digits only, leading zeros allowed, at most 7
+characters, or empty for off, as omcid reads it (`mcast_vid_parse()` in `src/mib.c`,
+`mcastVid()` in `web/validate.js`);
 `cidr4host` (`MGMT_VLAN_ADDR`) is `a.b.c.d/len` with the first octet 1 to 223 and
 not 127, len 8 to 30 and a host address of its network, as `network.sh`
 (`vlan_parse`, `valid_host`) reads them, so what the page and the daemon accept is
@@ -370,10 +373,10 @@ in odi-oss is the prose version and the source of truth.
 
 | class | meaning | action | keys |
 |---|---|---|---|
-| **LIVE** | takes effect at once | `apply.sh network`, run straight after the save; `apply.sh omci-live` for the VLAN keys and `RTK_DEVINFO_SPECVER`, also run straight after the save (omcid rereads the store on SIGHUP and rebuilds the connections in place, the ONU stays in O5; with an identity change saved and not applied it applies nothing, and the page offers *Apply now* for both); `apply.sh sfp`, `pause`, `mcast`, `tz` and `mgmt-vlan`, each straight after the save; `none` where the daemon reads the key each time it uses it | `LAN_IP_ADDR`, `LAN_SUBNET`, `LAN_ENABLE_IP2`, `LAN_IP_ADDR2`, `LAN_SUBNET2`, `LAN_ROUTES`; the five `VLAN_*` keys; `RTK_DEVINFO_SPECVER`; `SFP_HOST_DDM`; `HOST_PAUSE`; `GPON_MCAST_DROP`; `POSIX_TZ_STRING`; `MGMT_VLAN`, `MGMT_VLAN_ADDR`; and, with action `none`, `OLT_SW_DOWNLOAD`, `OMCI_ACCEPT_REBOOT`, `OMCI_UNI_LOCK`, `OMCI_TCONT_ALLOC_UNSET`, `OMCI_VOIP_LINE_REPORT`, `ODI_DEVICE_NAME` |
+| **LIVE** | takes effect at once | `apply.sh network`, run straight after the save; `apply.sh omci-live` for the VLAN keys and `RTK_DEVINFO_SPECVER`, also run straight after the save (omcid rereads the store on SIGHUP and rebuilds the connections in place, the ONU stays in O5; with an identity change saved and not applied it applies nothing, and the page offers *Apply now* for both); `apply.sh sfp`, `pause`, `mcast`, `tz` and `mgmt-vlan`, each straight after the save; `none` where the daemon reads the key each time it uses it | `LAN_IP_ADDR`, `LAN_SUBNET`, `LAN_ENABLE_IP2`, `LAN_IP_ADDR2`, `LAN_SUBNET2`, `LAN_ROUTES`; the five `VLAN_*` keys; `RTK_DEVINFO_SPECVER`; `OMCI_MCAST_VID`; `SFP_HOST_DDM`; `HOST_PAUSE`; `GPON_MCAST_DROP`; `POSIX_TZ_STRING`; `MGMT_VLAN`, `MGMT_VLAN_ADDR`; and, with action `none`, `OLT_SW_DOWNLOAD`, `OMCI_ACCEPT_REBOOT`, `OMCI_UNI_LOCK`, `OMCI_TCONT_ALLOC_UNSET`, `OMCI_VOIP_LINE_REPORT`, `ODI_DEVICE_NAME` |
 | **SERVICE RESTART** | a daemon restarts, internet stays up | `apply.sh syslog` / `apply.sh ntp` / `apply.sh dns` / `apply.sh igmp`, run straight after the save (apply.sh kills the daemon, busybox init respawns it, bounded by `APPLY_TIMEOUT_MS`) | `SYSLOG_SERVER`, `NTP_SERVER`, `DNS_SERVERS`, `IGMP_SNOOPING`, `IGMP_PON_DROP`, `MLD_SNOOPING` |
 | **INTERRUPTS INTERNET** | applied without a reboot, the fibre service drops meanwhile | `apply.sh omci`, offered as *Apply now* behind a confirmation (omcid deactivates the ONU, clears its MIB and ranges it again, in the same process) | `GPON_SN`, `GPON_PLOAM_PASSWD`, the four `LOID*`, `OMCI_SW_VER1/2`, `GPON_ONU_MODEL`, `OMCC_VER`, `OMCI_VENDOR_PRODUCT_CODE`, `ONU_HW_VERSION`, `ONU_VENDOR_ID`, `OMCI_UNKNOWN_ME_OK`, `OMCI_FIXED_ME`, `OMCI_VEIP`, `OMCI_VEIP_SLOT_ID`, `OMCI_PRIVATE_ME`, `OMCI_POTS_PORTS`, `OMCI_POTS_SLOT_ID` |
-| **REBOOT** | read only at boot | *Reboot now*, behind a confirmation that names the slot it comes back on | `ELAN_MAC_ADDR`, `GPON_KEEP_DISABLE`, `GPON_DYING_GASP`, `ODI_LASER_UNVERIFIED`, `OMCI_GEM_US_RATE` |
+| **REBOOT** | read only at boot | *Reboot now*, behind a confirmation that names the slot it comes back on | `ELAN_MAC_ADDR`, `GPON_KEEP_DISABLE`, `GPON_DYING_GASP`, `ODI_LASER_UNVERIFIED`, `OMCI_GEM_US_RATE`, `SVLAN_TPID_8100` |
 
 The lists are `schema/settings.tsv` as it stands, and `make check` holds each class to its action; a key added there belongs in this table too.
 
@@ -1036,9 +1039,9 @@ request need not come from the page.
 
 Clearing a key is rejected with a message saying why, except two groups. The
 odi-only keys of types `hostport`, `ascii14`, `ascii4`, `fixedme`, `routes`,
-`ipv4list3`, `vlanid` and `cidr4host` (`SYSLOG_SERVER`, `NTP_SERVER`,
+`ipv4list3`, `vlanid`, `mcastvid` and `cidr4host` (`SYSLOG_SERVER`, `NTP_SERVER`,
 `ONU_HW_VERSION`, `ONU_VENDOR_ID`, `OMCI_FIXED_ME`, `LAN_ROUTES`, `DNS_SERVERS`,
-`MGMT_VLAN`, `MGMT_VLAN_ADDR`), and `ODI_DEVICE_NAME` (a `str32`, listed by name beside the
+`MGMT_VLAN`, `OMCI_MCAST_VID`, `MGMT_VLAN_ADDR`), and `ODI_DEVICE_NAME` (a `str32`, listed by name beside the
 LOID keys in `empty_ok_key`), which odi-oss `flash` keeps in its own file and
 removes on an empty value; and the stock keys whose empty value is their default or off
 state: `RTK_DEVINFO_SPECVER`, `LOID`, `LOID_PASSWD`, `LOID_OLD`,

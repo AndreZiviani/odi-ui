@@ -3383,6 +3383,30 @@ EDITS.clear();
          && !/Used only when VLAN config mode is 1/.test(S.META.VLAN_EAPOL_UNTAGGED.help || ''),
          'gated: the EAPOL help says it works with the OLT rules and when it does nothing');
     }
+    {
+      /* OMCI_MCAST_VID and SVLAN_TPID_8100 are VLAN-page rows, never gated on
+         the manual tag: omcid reads them with either VLAN config mode. */
+      const mv = rowsOf('#set-vlan').find((r) => r.dataset.name === 'OMCI_MCAST_VID');
+      const sv = rowsOf('#set-vlan').find((r) => r.dataset.name === 'SVLAN_TPID_8100');
+      ok(mv && !/Not editable now/.test(textOf(mv)) && field('OMCI_MCAST_VID') !== null
+         && field('OMCI_MCAST_VID').tagName === 'input',
+         'OMCI_MCAST_VID: a text field on the VLAN subtab, editable in config mode 0');
+      ok(sv && !/Not editable now/.test(textOf(sv)) && field('SVLAN_TPID_8100') !== null
+         && field('SVLAN_TPID_8100').tagName === 'select',
+         'SVLAN_TPID_8100: an on/off choice on the VLAN subtab, editable in config mode 0');
+      const hv = S.META.OMCI_MCAST_VID.help || '';
+      const hs = S.META.SVLAN_TPID_8100.help || '';
+      ok(!S.META.OMCI_MCAST_VID.depends && /never attaches/.test(hv) && /Leave it empty/.test(hv)
+         && /at once, no reboot/.test(hv),
+         'OMCI_MCAST_VID help: what it is for, when to leave it empty, and that it applies at once');
+      ok(!S.META.SVLAN_TPID_8100.depends && /Do not set it/.test(hs) && /IGMP snooping does not run/.test(hs)
+         && /Experimental/.test(hs) && /needs a reboot/.test(hs) && !/ISP1|ISP2/.test(hv + hs),
+         'SVLAN_TPID_8100 help: the limits, that it stops IGMP snooping, experimental and a reboot');
+      const svRow = { name: 'SVLAN_TPID_8100', type: 'int' };
+      ok(S.META.SVLAN_TPID_8100.options.split('|').length === 2
+         && valueProblem(svRow, '2') !== null && valueProblem(svRow, '1') === null,
+         'SVLAN_TPID_8100: only 0 and 1');
+    }
     field('VLAN_CFG_TYPE').value = '1';
     field('VLAN_CFG_TYPE').oninput();
     ok(field('VLAN_MANU_TAG_VID') !== null && !EDITS.has('VLAN_CFG_TYPE'),
