@@ -1057,6 +1057,11 @@ ok(members('0x1') === 'host (port 0)', 'a member mask names the host side');
 ok(members('0x5') === 'host (port 0), fibre (port 2)', 'and each member, in port order');
 ok(members('0x0') === 'no ports', 'an empty mask says so');
 
+/* The two downloads of System > Backup sit in one spaced row (.s-inline), so
+   the link keeps clear of the button and wraps whole on a phone. */
+ok(/<p class="s-inline"><button id="backup-go"[^>]*>[^<]*<\/button>\s*<a [^>]*id="backup-plain"/.test(readFileSync(join(root, 'web', 'index.html'), 'utf8')),
+   'backup: the button and the plain download link share a spaced row that wraps between them');
+
 /* --- restoring a backup --------------------------------------------------- */
 const { parseBackup, parseSwitches, classify, backupText, wireRestore, renderPlan, ticked, identityQuestion, applyAndRefresh: applyPairs } = await import(join(root, 'web', 'restore.js'));
 const { encryptBackup } = await import(join(root, 'web', 'crypto.js'));

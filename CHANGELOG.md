@@ -47,6 +47,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `scripts/web-check.mjs` (`routes editor: the column heads show only while there is a row`,
   `routes editor: Add route shows the column heads, removing the last row hides them`,
   `a table setting: the table is the last child of the row, and an empty field holds its place beside the badge`).
+- System > Backup & reset: *Download without encryption* no longer touches the
+  *Download encrypted backup* button. The two now sit in a spaced row (the existing
+  `.s-inline`), so on a phone the link moves to its own line whole instead of breaking in
+  the middle. No new style rule. Tests: `scripts/web-check.mjs` (`backup: the button
+  and the plain download link share a spaced row that wraps between them`).
 
 ## v1.25.0 (2026-12-15)
 
