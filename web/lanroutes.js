@@ -68,6 +68,8 @@ function renderRoutesEditor(value, onChange) {
         + 'without NAT: the routes stay on the management side, nothing is routed to or from the fibre.'));
     }
     for (const line of bad) msg.append(el('p', 's-warn', line));
+    /* No rows, no column heads: the line under the table says there are none. */
+    table.hidden = !rows.length;
     add.disabled = rows.length >= ROUTES_MAX;
     for (const tr of body.children) if (tr.mark) tr.mark();
   }

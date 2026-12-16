@@ -535,6 +535,8 @@ most a row carries (cost, Identity, Not reported: 205px at desktop height), a fo
 With no room left (a phone) they wrap under the table. */
 .fme-tableline { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px 12px; max-width: 100%; }
 .fme-tableline > .s-tags { margin-top: 23.5px; }
+/* An empty table is hidden (lanroutes.js): the tags then start the line. */
+.fme-tableline > [hidden] + .s-tags { margin-top: 0; }
 .settings.compact .setting { padding: 8px 0; gap: 2px 32px; }
 .settings.compact .s-help { font-size: 13px; margin-top: 2px; }
 .settings.compact .s-ro { padding: 0; }

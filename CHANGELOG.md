@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- Config > Network: the Static routes table shows its column heads (*Destination*,
+  *Gateway*) only while it has a row. With no routes the heads stood over nothing and the
+  apply badge hung below them; now the badge and the line that says there are no routes
+  start the block, and *Add route* brings the heads back with the first row. Tests:
+  `scripts/web-check.mjs` (`routes editor: the column heads show only while there is a row`,
+  `routes editor: Add route shows the column heads, removing the last row hides them`).
+
 ## v1.25.0 (2026-12-15)
 
 - Config > VLAN: the odi-oss keys `OMCI_MCAST_VID` (*Multicast VID of a GEM the OLT never
