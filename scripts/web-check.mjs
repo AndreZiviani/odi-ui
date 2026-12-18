@@ -2996,6 +2996,8 @@ ok(['188:0x8001:0:00', '188:0x8001:17:00', '188:0x8001:001:00x', '188:0x10000:1:
   const none = renderRoutesEditor('', () => {});
   ok(none.tableLine.children[0].children[1].children.length === 0 && /No static routes/.test(JSON.stringify(none.children[1])),
      'routes editor: with no value there are no rows, and a line says what routes are for');
+  ok(none.tableLine.children[0].hidden === true && ed.tableLine.children[0].hidden === false,
+     'routes editor: the column heads show only while there is a row');
   let seen = null;
   const ed3 = renderRoutesEditor('', (v) => { seen = v; });
   ed3.children[2].onclick();
@@ -3015,8 +3017,22 @@ ok(['188:0x8001:0:00', '188:0x8001:17:00', '188:0x8001:001:00x', '188:0x10000:1:
   ok(/listed twice/.test(JSON.stringify(ed3.children[1])), 'routes editor: default and 0.0.0.0/0 together say the destination is listed twice');
   r1b.children[2].children[0].onclick();
   ok(seen === 'default via 192.168.1.3' && !/listed twice/.test(JSON.stringify(ed3.children[1])), 'routes editor: removing a row removes its route');
+  const ed4 = renderRoutesEditor('', () => {});
+  ed4.children[2].onclick();
+  const shown = ed4.tableLine.children[0].hidden === false;
+  ed4.tableLine.children[0].children[1].children[0].children[2].children[0].onclick();
+  ok(shown && ed4.tableLine.children[0].hidden === true, 'routes editor: Add route shows the column heads, removing the last row hides them');
   for (let i = 0; i < 7; i++) ed3.children[2].onclick();
   ok(ed3.children[2].disabled === true && ed3.tableLine.children[0].children[1].children.length === 8, 'routes editor: Add is off at eight rows');
+  /* the row: the table runs under it, an empty field keeps the badge column */
+  const { renderRow } = await import(join(root, 'web', 'config.js'));
+  const wrapR = renderRow(S.SCHEMA.find((r) => r.name === 'LAN_ROUTES'), false);
+  const kids = wrapR.children;
+  const ctl = kids.find((c) => c.className === 's-control');
+  const line = ctl.children[0];
+  ok(kids[kids.length - 1].classList.contains('s-table') && !ctl.children.some((c) => c.classList.contains('s-table'))
+     && line.children[0].className === 's-field' && line.children[0].children.length === 0,
+     'a table setting: the table is the last child of the row, and an empty field holds its place beside the badge');
 }
 {
   const setting = (n) => SETT.find((r) => r.name === n);

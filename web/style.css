@@ -501,7 +501,8 @@ button.apply .cost { padding: 1px 6px; }
 .s-aside { font-size: 13px; color: var(--ink-3); margin-top: 6px; }
 /* A phone is narrower than the sentence; let it wrap rather than push the page sideways. */
 .ntpinfo { overflow-wrap: anywhere; }
-.setting.wide { grid-template-columns: minmax(0, 1fr); }
+/* A table editor runs under its row across both columns (config.js renderRow). */
+.setting > .s-table { grid-column: 1 / -1; }
 /* A settings block of one row (Device name on System > Access) has no table of rows to
    line the inputs up against, so label, field and badge stay together: the field goes under the label. */
 .settings.solo .setting { grid-template-columns: minmax(0, 1fr); }
@@ -530,11 +531,7 @@ most a row carries (cost, Identity, Not reported: 205px at desktop height), a fo
 .s-fieldline { display: grid; grid-template-columns: minmax(0, 560px) minmax(0, 210px); align-items: start; gap: 8px 12px; }
 .s-fieldline > .s-field { min-width: 0; }
 .s-fieldline > .s-tags { min-height: 36px; }
-.setting.wide .s-fieldline { grid-template-columns: minmax(0, max-content) auto; justify-content: start; }
-/* The fixed entity table and its tags: the tags start level with the first row of inputs, under the header line.
-With no room left (a phone) they wrap under the table. */
 .fme-tableline { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px 12px; max-width: 100%; }
-.fme-tableline > .s-tags { margin-top: 23.5px; }
 .settings.compact .setting { padding: 8px 0; gap: 2px 32px; }
 .settings.compact .s-help { font-size: 13px; margin-top: 2px; }
 .settings.compact .s-ro { padding: 0; }
@@ -972,10 +969,11 @@ button.mib-row:focus-visible { outline-offset: -2px; }
   /* No room beside the field on a phone: the tags go back under it, and the
      field takes the whole width, or a 560px cap leaves an empty strip beside
      it between 592px and 720px. */
-  .s-fieldline, .setting.wide .s-fieldline { grid-template-columns: minmax(0, 1fr); }
+  .s-fieldline { grid-template-columns: minmax(0, 1fr); }
+  .s-fieldline > .s-field:empty { display: none; }
+  .setting > .s-table { order: 3; }
   .s-fieldline .s-field input:not([type=checkbox]), .s-fieldline .s-field select { width: 100%; }
   .s-fieldline > .s-tags { min-height: 0; }
-  .fme-tableline > .s-tags { margin-top: 0; }
   .s-help, .s-warn { margin-top: -4px; }
   /* Not inside a field: the box has no gap to take the 4px from, so a warning
      under the field would sit on its border. */

@@ -68,6 +68,8 @@ function renderRoutesEditor(value, onChange) {
         + 'without NAT: the routes stay on the management side, nothing is routed to or from the fibre.'));
     }
     for (const line of bad) msg.append(el('p', 's-warn', line));
+    /* No rows, no column heads: the line under the table says there are none. */
+    table.hidden = !rows.length;
     add.disabled = rows.length >= ROUTES_MAX;
     for (const tr of body.children) if (tr.mark) tr.mark();
   }
@@ -141,8 +143,8 @@ function renderRoutesEditor(value, onChange) {
   const thead = el('thead');
   thead.append(head);
   table.append(thead, body);
-  /* The table sits in a line of its own, so the row can put its tags beside it
-     (config.js renderRow), level with the first row of inputs. */
+  /* The table sits in a line of its own, which the row keeps under its name across both columns
+     (config.js renderRow); its tags stand in the badge column. */
   const tableLine = el('div', 'fme-tableline');
   tableLine.append(table);
   box.append(tableLine, msg, add);

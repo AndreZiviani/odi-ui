@@ -6,6 +6,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- Config > Network: the Static routes table shows its column heads (*Destination*,
+  *Gateway*) only while it has a row. With no routes the heads stood over nothing and the
+  apply badge hung below them; *Add route* brings the heads back with the first row. The
+  badge of a table setting (*Static routes*, *Fixed entity answers*) now stands in the
+  column of every other setting's badges, level with the name, with the table under the row,
+  so rows coming and going no longer move it. Tests:
+  `scripts/web-check.mjs` (`routes editor: the column heads show only while there is a row`,
+  `routes editor: Add route shows the column heads, removing the last row hides them`,
+  `a table setting: the table is the last child of the row, and an empty field holds its place beside the badge`).
+
 ## v1.25.0 (2026-12-15)
 
 - Config > VLAN: the odi-oss keys `OMCI_MCAST_VID` (*Multicast VID of a GEM the OLT never
