@@ -13,7 +13,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   column of every other setting's badges, level with the name, with the table under the row,
   so rows coming and going no longer move it. Tests:
   `scripts/web-check.mjs` (`routes editor: the column heads show only while there is a row`,
-  `routes editor: Add route shows the column heads, removing the last row hides them`).
+  `routes editor: Add route shows the column heads, removing the last row hides them`,
+  `a table setting: the table is the last child of the row, and an empty field holds its place beside the badge`).
 
 ## v1.25.0 (2026-12-15)
 
