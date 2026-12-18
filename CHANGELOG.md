@@ -8,8 +8,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - Config > Network: the Static routes table shows its column heads (*Destination*,
   *Gateway*) only while it has a row. With no routes the heads stood over nothing and the
-  apply badge hung below them; now the badge and the line that says there are no routes
-  start the block, and *Add route* brings the heads back with the first row. Tests:
+  apply badge hung below them; *Add route* brings the heads back with the first row. The
+  badge of a table setting (*Static routes*, *Fixed entity answers*) now stands in the
+  column of every other setting's badges, level with the name, with the table under the row,
+  so rows coming and going no longer move it. Tests:
   `scripts/web-check.mjs` (`routes editor: the column heads show only while there is a row`,
   `routes editor: Add route shows the column heads, removing the last row hides them`).
 

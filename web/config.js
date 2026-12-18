@@ -246,7 +246,7 @@ function renderValue(row, raw, readonly = false) {
     });
     ed.classList.toggle('changed', EDITS.has(row.name));
     box.append(ed);
-    box.tableLine = ed.tableLine;
+    box.classList.add('s-table');
     return box;
   }
 
@@ -463,7 +463,7 @@ function renderRow(row, readonly) {
   const meta = S.META[row.name] || {};
   const set = settingOf(row.name);
   const prov = provenance(row, S.VALUES[row.name]);
-  const wrap = el('div', row.type === 'fixedme' || row.type === 'routes' ? 'setting wide' : 'setting');
+  const wrap = el('div', 'setting');
   wrap.dataset.name = row.name;
 
   const left = el('div', 's-label');
@@ -564,7 +564,10 @@ function renderRow(row, readonly) {
   const right = el('div', 's-control');
   const fieldWithTags = el('div', 's-fieldline');
   const field = renderValue(row, S.VALUES[row.name], readonly);
-  fieldWithTags.append(field);
+  /* A table editor (OMCI_FIXED_ME, LAN_ROUTES) goes under the row, across both columns, and an empty field
+  holds its place here, so its tags stand in the same column as every other row, level with the name. */
+  const isTable = field.classList.contains('s-table');
+  fieldWithTags.append(isTable ? el('div', 's-field') : field);
   const tags = el('div', 's-tags');
   const addCostIcon = (cls, text) => {
     const badge = costBadge(cls, text);
@@ -599,11 +602,10 @@ function renderRow(row, readonly) {
       : `${prov.from}: ${prov.was === '' ? '(empty)' : prov.was}`;
     tags.append(t);
   }
-  /* The OMCI_FIXED_ME editor is a table, not one field:
-  its tags go right after the table rather than at the far end of the row. */
-  if (tags.children.length) (field.tableLine || fieldWithTags).append(tags);
+  if (tags.children.length) fieldWithTags.append(tags);
   right.append(fieldWithTags);
   wrap.append(right);
+  if (isTable) wrap.append(field);
   return wrap;
 }
 
