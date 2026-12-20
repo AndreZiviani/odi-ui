@@ -235,25 +235,29 @@ async function downloadBundle(d = {}) {
   const clock = el('span', null, '');
   const paint = () => { clock.textContent = `Building the bundle\u2026 ${secs()} s`; };
 
+  /* Everything after the flag is inside the try, so no exception can leave
+     S.BUNDLING set and the polls paused for good. */
+  let tick = null;
+  let timer = null;
   S.BUNDLING = true;
-  holdLive(true, t0);
-  btn.disabled = true;
-  reload.disabled = true;
-  /* The counter changes every second and is hidden from a screen reader, so
-     the live region speaks the explanation once, not every tick. */
-  clock.setAttribute('aria-hidden', 'true');
-  paint();
-  out.textContent = '';
-  const box = el('div', 'hint');
-  box.setAttribute('role', 'status');
-  box.append(clock, el('div', null, 'This usually takes under a minute, longer on a busy stick '
-    + '(up to 3 minutes). The page pauses its live updates meanwhile, and the stick answers '
-    + 'nothing else until the bundle is done. The download starts by itself.'));
-  out.append(box);
-  const tick = every(paint, 1000);
-  const ctl = new AbortController();
-  const timer = setTimeout(() => ctl.abort(), BUNDLE_WAIT_MS);
   try {
+    holdLive(true, t0);
+    btn.disabled = true;
+    reload.disabled = true;
+    /* The counter changes every second and is hidden from a screen reader, so
+       the live region speaks the explanation once, not every tick. */
+    clock.setAttribute('aria-hidden', 'true');
+    paint();
+    out.textContent = '';
+    const box = el('div', 'hint');
+    box.setAttribute('role', 'status');
+    box.append(clock, el('div', null, 'This usually takes under a minute, longer on a busy stick '
+      + '(up to 3 minutes). The page pauses its live updates meanwhile, and the stick answers '
+      + 'nothing else until the bundle is done. The download starts by itself.'));
+    out.append(box);
+    tick = every(paint, 1000);
+    const ctl = new AbortController();
+    timer = setTimeout(() => ctl.abort(), BUNDLE_WAIT_MS);
     let res = null;
     let err = null;
     try { res = await fetchFn('/api/diag', { cache: 'no-store', signal: ctl.signal }); } catch (e) { err = e; }
@@ -275,8 +279,8 @@ async function downloadBundle(d = {}) {
     if (f.output) out.append(el('pre', null, f.output));
     if (f.ssh) out.append(el('div', 'hint', BUNDLE_SSH));
   } finally {
-    stop(tick);
-    clearTimeout(timer);
+    if (tick !== null) stop(tick);
+    if (timer !== null) clearTimeout(timer);
     S.BUNDLING = false;
     holdLive(false, now());
     btn.disabled = false;

@@ -5348,6 +5348,14 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
   f = await fails(null, ab);
   ok(new RegExp(`did not answer in ${BUNDLE_WAIT_MS / 1000} s`).test(f.t), 'bundle: giving up after the wait names it');
 
+  /* A step of the setup that throws must not leave the polls paused for good. */
+  let threw = false;
+  try {
+    await downloadBundle({ fetchFn: async () => ({}), now: () => 0, every: () => { throw new Error('no timer'); }, stop: () => {}, save: () => {} });
+  } catch (e) { threw = true; }
+  ok(threw && S.BUNDLING === false && btn.disabled === false && reload.disabled === false,
+     'bundle: an exception while the build is being set up still clears S.BUNDLING and frees the button');
+
   /* The polls: paused while it builds, and a missed answer is not an outage. */
   const T = 5e10;
   markFresh(T);
