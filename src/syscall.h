@@ -36,6 +36,8 @@
 #define __NR_rename 4038
 #define __NR_fsync  4118
 #define __NR_close 4006
+#define __NR_lseek 4019
+#define SEEK_SET 0
 #define __NR_ioctl 4054
 
 #define __NR_fork       4002

@@ -6,6 +6,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- confd serves static files in chunks, so a web file is no longer limited to 65,534 bytes
+  (the size of its file buffer, which the largest stylesheet was approaching at 65,024).
+  It reads the file once for the ETag and the length, then streams it, and the answer now
+  carries `Content-Length`; `If-None-Match` and the 304 work as before. A file over 4 MiB
+  (`STATIC_MAX`, a guard so a stray huge file cannot hold the single-threaded daemon) is
+  still refused with a 500, now naming that limit; `scripts/check-assets.py` checks `web/`
+  against the same number. Sending a file may take at most 30 s (`STATIC_SEND_MS`), so a
+  client that reads a few bytes at a time cannot hold the single-threaded daemon through
+  4 MiB. A file replaced while it is being sent cuts the answer short
+  (logged on stderr) instead of sending a body that disagrees with its length.
+  Tests: `scripts/smoke.sh` (`static: ...`): a 200 KB override is served whole with its
+  Content-Length, byte for byte, a stable tag, a bodyless 304, a different tag for another
+  file of the same size, 4 MiB served and 4 MiB plus one refused.
 - web/style.css: 996 bytes smaller (65,024 to 64,028), so the next change has room under
   the 65,534-byte file limit confd serves. Looks the same: the four rules for the retired
   `.me-inst` block and `#me-select`, which no page code or markup uses, are gone; five
