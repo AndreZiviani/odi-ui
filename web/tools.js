@@ -305,7 +305,7 @@ async function downloadBundle(d = {}) {
       el('p', null, 'It is collecting the logs, the line and OMCI state, and the settings with passwords removed.'),
       el('p', null, 'This usually takes under a minute, and up to about 3 minutes on a busy stick.'),
       el('p', null, 'The page pauses its live updates meanwhile, and the stick does not answer other requests. '
-        + 'This window closes when the bundle is ready, and the file is saved by itself.'));
+        + 'When the bundle is ready the file is saved by itself, and this window shows the result.'));
     mask.textContent = 'The serial number, the MACs and the LOID are masked to their last four characters and every '
       + 'password is removed, so the file can go in a public issue. ';
     const link = maskNote();
