@@ -699,12 +699,36 @@ function markFresh(now, wall = Date.now()) {
   LAST_WALL = wall;
   paintStale(false);
 }
+/*
+ * A request that holds confd for a long time on purpose (the diagnostics
+ * bundle, tools.js) pauses the polls and stops the clock: confd answers nothing
+ * else meanwhile, so a missed answer is expected, not an outage. While held, a
+ * failed poll marks nothing and the checks only report what is already shown.
+ * On release the held time is taken off the age of the last answer, so the
+ * pause alone never turns the figures grey, and a real outage that began
+ * before the hold still shows. `now` is the monotonic clock, as above.
+ */
+let HELD_AT = null;
+function holdLive(on, now) {
+  if (on) {
+    if (HELD_AT === null) HELD_AT = now;
+    return;
+  }
+  if (HELD_AT === null) return;
+  /* Only an answer from before the hold is shifted: one that landed during it
+     (a poll that was out when the build began) is already on the new clock, and
+     shifting it would put LAST_OK in the future and blind checkStale. */
+  if (LAST_OK !== null && LAST_OK < HELD_AT && !document.documentElement.dataset.stale) LAST_OK += now - HELD_AT;
+  HELD_AT = null;
+}
 /* The status poll got no usable answer at `now`: the figures are old now. */
 function markFailed(now) {
+  if (HELD_AT !== null) return;
   if (LAST_OK !== null) paintStale(true, now);
 }
 /* Cheap, no request: true while the figures are old. */
 function checkStale(now) {
+  if (HELD_AT !== null) return !!document.documentElement.dataset.stale;
   const old = LAST_OK !== null && (!!document.documentElement.dataset.stale || now - LAST_OK > STALE_MS);
   if (old) paintStale(true, now);
   return old;
@@ -758,4 +782,4 @@ function renderLinkCheck(r) {
   p.textContent = r.finding.text;
 }
 
-export { markFresh, markFailed, checkStale, setTitle, STALE_MS, renderStatus, renderLinkCheck, renderPon, sections, upFor, prevBoot, lineFacts, ponLoad, pathLoss, eqd, OPTICS, STATES, tight };
+export { markFresh, markFailed, checkStale, holdLive, setTitle, STALE_MS, renderStatus, renderLinkCheck, renderPon, sections, upFor, prevBoot, lineFacts, ponLoad, pathLoss, eqd, OPTICS, STATES, tight };

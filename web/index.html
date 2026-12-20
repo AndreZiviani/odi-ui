@@ -131,8 +131,8 @@
             <ol class="stages" id="lc-stages" aria-label="Link check"></ol>
             <p class="state-note" id="lc-finding"></p>
             <p class="help" id="lc-help" hidden>Asking for help with this?
-               <a href="/api/diag" download>Download the diagnostics bundle</a> and attach it;
-               <a href="#system/logs">System &rsaquo; Logs</a> says what to write with it.</p>
+               <a href="#system/logs">System &rsaquo; Logs</a> has the diagnostics bundle to download
+               and attach, and says what to write with it.</p>
           </div>
           <dl class="env" id="lineup" hidden></dl>
           <dl class="env" id="ranging" hidden></dl>
@@ -784,8 +784,10 @@
         <p class="help">Logs, the previous boot&rsquo;s kernel log, slot state and the config with every
            password redacted, as one <code>.tar.gz</code> to attach to a bug report. The serial number,
            the MACs and the LOID are masked to their last four characters, so the bundle can go in a
-           public issue. <code>SUMMARY.txt</code> inside is one screen of the main facts. Takes a few seconds.</p>
-        <p><a class="button" href="/api/diag" download>Download diagnostics</a></p>
+           public issue. <code>SUMMARY.txt</code> inside is one screen of the main facts. Building it takes under a minute,
+           longer on a busy stick, and the page pauses its live updates while it does.</p>
+        <p><button id="diag-go" type="button" class="button">Download diagnostics</button></p>
+        <div id="diag-out"></div>
         <details class="more">
           <summary>What to write with it</summary>
           <p>The bundle cannot tell these. Copy the lines into the report and fill them in:</p>
@@ -881,6 +883,20 @@ Does the stock firmware work on the same line:</pre>
   <p class="help">The fibre service comes back a little after this page.</p>
   <div id="reboot-acts" class="switchrow" hidden>
     <button id="reboot-reload" class="primary" type="button">Reload</button>
+  </div>
+</dialog>
+
+<!-- The diagnostics bundle (tools.js): modal while confd builds it. It cannot be
+     dismissed then, since the stick answers nothing else and the polls are paused
+     anyway; after the answer it closes by itself or with Close. -->
+<dialog id="diag-dialog" aria-labelledby="diag-title" aria-describedby="diag-body">
+  <h2 id="diag-title" tabindex="-1">Building the diagnostics bundle</h2>
+  <div id="diag-bar" class="progress" aria-hidden="true"><div class="fill"></div></div>
+  <p id="diag-clock" aria-hidden="true"></p>
+  <div id="diag-body" role="status"></div>
+  <p id="diag-mask" class="help"></p>
+  <div id="diag-acts" class="switchrow" hidden>
+    <button id="diag-close" class="primary" type="button" hidden>Close</button>
   </div>
 </dialog>
 

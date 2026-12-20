@@ -4,6 +4,8 @@
  */
 
 import { $, el, get } from './dom.js';
+import { S } from './state.js';
+import { holdLive } from './status.js';
 import { pingProblem } from './validate.js';
 
 /*
@@ -105,6 +107,10 @@ function renderLogLines(text, host, opts = {}) {
 async function renderLog() {
   const host = $('#log-out');
 
+  /* confd answers nothing else while the bundle is built: keep what is shown
+     rather than empty the pane for a read that would only fail. */
+  if (S.BUNDLING) return;
+
   host.textContent = 'Reading…';
   let d;
   try { d = await get('/api/log'); } catch (e) {
@@ -169,6 +175,209 @@ async function runPing() {
   }
 }
 
+/*
+ * The diagnostics bundle. confd runs the image script and answers nothing else
+ * until it ends (DIAG_BUNDLE_TIMEOUT_MS in src/confd.h, 180 s; 65 s was measured
+ * on a stick), so a plain link left the page with no sign of life and the
+ * status poll calling a busy stick dead. It is fetched here instead: the button
+ * is off and a modal dialog (#diag-dialog, the pattern of the reboot dialog)
+ * says what is happening, how long it usually takes and counts the seconds, the
+ * polls pause (S.BUNDLING, holdLive) and the file is saved when it arrives. The
+ * dialog cannot be dismissed while it builds, since nothing else works then; it
+ * ends with the result (a good bundle closes it after a few seconds) and the
+ * focus goes back to the button.
+ *
+ * There is no progress bar on purpose: confd blocks on the child and reads its
+ * output only when it ends, so nothing knows how far the script is, and a bar
+ * driven by the clock would be a guess shown as a measurement. The counter and
+ * the usual duration are what is known, so the bar in the dialog only shows
+ * that something is running.
+ *
+ * BUNDLE_WAIT_MS must stay above the confd bound (scripts/web-check.mjs reads
+ * both), or the page would give up on a bundle confd is still going to deliver.
+ */
+const BUNDLE_WAIT_MS = 200000;
+const BUNDLE_SSH = 'To get it another way, log in over ssh, run /etc/scripts/diag-bundle.sh '
+  + 'and copy /tmp/odi-diag.tar.gz to your computer.';
+
+function saveBlob(blob, name) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+}
+
+/* Why the stick did not hand over a bundle: what its answer says, else the
+   transport failure. `res` is the fetch response, or null when there was none. */
+async function bundleFailure(res, err) {
+  if (!res) {
+    return { why: err && err.name === 'AbortError'
+      ? `the stick did not answer in ${BUNDLE_WAIT_MS / 1000} s`
+      : 'the stick did not answer (' + String((err && err.message) || err) + ')', output: '', ssh: true };
+  }
+  let j = {};
+  try { j = await res.json(); } catch (e) { /* not JSON */ }
+  const why = j.error || 'HTTP ' + res.status;
+  /* 501: this image has no script, so the ssh route has nothing to run either. */
+  return { why, output: String(j.output || '').trim().slice(-600), ssh: res.status !== 501 };
+}
+
+/* What the bundle holds and masks: the page text says it in short, this is the long form. */
+const BUNDLE_DOC = 'https://github.com/AndreZiviani/odi-oss/blob/main/docs/DIAGNOSTICS.md';
+const BUNDLE_FILE = 'odi-diag.tar.gz';
+/* How long the dialog stays after a good bundle, unless it is closed first. */
+const BUNDLE_CLOSE_MS = 8000;
+
+/* The note under every state of the dialog: what is masked, and where it is written down. */
+function maskNote() {
+  const a = el('a', null, 'What the bundle holds and what is masked');
+  a.href = BUNDLE_DOC;
+  a.target = '_blank';
+  a.rel = 'noopener';
+  return a;
+}
+
+async function downloadBundle(d = {}) {
+  if (S.BUNDLING) return;
+  const fetchFn = d.fetchFn || ((...a) => fetch(...a));
+  const now = d.now || (() => performance.now());
+  const every = d.every || ((f, ms) => setInterval(f, ms));
+  const stop = d.stop || ((h) => clearInterval(h));
+  const save = d.save || saveBlob;
+  const later = d.later || ((f, ms) => setTimeout(f, ms));
+  const unlater = d.unlater || ((h) => clearTimeout(h));
+  const btn = $('#diag-go');
+  const out = $('#diag-out');
+  const reload = $('#log-reload');
+  const dlg = $('#diag-dialog');
+  const title = $('#diag-title');
+  const bar = $('#diag-bar');
+  const clock = $('#diag-clock');
+  const body = $('#diag-body');
+  const mask = $('#diag-mask');
+  const close = $('#diag-close');
+  /* The row is a bordered box: hidden with its button, as the reboot dialog does, or it shows empty. */
+  const acts = $('#diag-acts');
+  const modal = typeof dlg.showModal === 'function';
+  const t0 = now();
+  const secs = () => Math.floor((now() - t0) / 1000);
+  const paint = () => { clock.textContent = `Elapsed: ${secs()} s`; };
+
+  /* Not dismissible while it builds: the page behind is paused and the stick
+     answers nothing else, so hiding the window would only leave a dead page
+     with a button. Escape is refused, and a close that gets through anyway
+     (a second Escape, in some browsers) reopens it. After the answer it is an
+     ordinary dialog: Escape, Close, or the timer after a good bundle. */
+  let building = true;
+  let closer = null;
+  const finish = () => {
+    if (building) { if (modal && !dlg.open) dlg.showModal(); return; }
+    if (closer !== null) { unlater(closer); closer = null; }
+    dlg.oncancel = dlg.onclose = close.onclick = null;
+    btn.focus();
+  };
+  const hide = () => {
+    if (modal) { if (dlg.open) dlg.close(); } else dlg.hidden = true;
+    finish();
+  };
+
+  /* Everything after the flag is inside the try, so no exception can leave
+     S.BUNDLING set, the polls paused or the page behind an open dialog. */
+  let tick = null;
+  let timer = null;
+  let settled = false;
+  S.BUNDLING = true;
+  try {
+    holdLive(true, t0);
+    btn.disabled = true;
+    reload.disabled = true;
+    out.textContent = '';
+    title.textContent = 'Building the diagnostics bundle';
+    bar.hidden = false;
+    clock.hidden = false;
+    close.hidden = true;
+    if (acts) acts.hidden = true;
+    paint();
+    body.textContent = '';
+    /* The counter changes every second and is hidden from a screen reader, so
+       the live region speaks the explanation once, not every tick. */
+    body.append(
+      el('p', null, 'It is collecting the logs, the line and OMCI state, and the settings with passwords removed.'),
+      el('p', null, 'This usually takes under a minute, and up to about 3 minutes on a busy stick.'),
+      el('p', null, 'The page pauses its live updates meanwhile, and the stick does not answer other requests. '
+        + 'When the bundle is ready the file is saved by itself, and this window shows the result.'));
+    mask.textContent = 'The serial number, the MACs and the LOID are masked to their last four characters and every '
+      + 'password is removed, so the file can go in a public issue. ';
+    const link = maskNote();
+    mask.append(link);
+    dlg.oncancel = (e) => { if (building) e.preventDefault(); };
+    dlg.onclose = finish;
+    close.onclick = hide;
+    if (modal) { if (!dlg.open) dlg.showModal(); } else dlg.hidden = false;
+    title.focus();
+    tick = every(paint, 1000);
+    const ctl = new AbortController();
+    timer = setTimeout(() => ctl.abort(), BUNDLE_WAIT_MS);
+    let res = null;
+    let err = null;
+    try { res = await fetchFn('/api/diag', { cache: 'no-store', signal: ctl.signal }); } catch (e) { err = e; }
+    let blob = null;
+    if (res && res.ok) {
+      try { blob = await res.blob(); } catch (e) { err = e; }
+      if (blob && !blob.size) { blob = null; err = new Error('the bundle came back empty'); }
+    }
+    const took = secs();
+    /* The same words go in the dialog and on the page, which keeps the answer
+       once the dialog is closed. */
+    let head;
+    let nodes;
+    if (blob) {
+      save(blob, BUNDLE_FILE);
+      head = 'The diagnostics bundle is ready';
+      nodes = () => [el('div', 'good', `The bundle is ready (${Math.max(1, Math.round(blob.size / 1024))} KB, built in ${took} s). `
+        + `The download has started: look for ${BUNDLE_FILE} in your downloads folder.`)];
+    } else {
+      const f = await bundleFailure(res && !res.ok ? res : null, err);
+      head = 'The bundle could not be made';
+      nodes = () => {
+        const n = [el('div', 'bad', `The bundle could not be made: ${f.why}.`)];
+        if (f.output) n.push(el('pre', null, f.output));
+        if (f.ssh) n.push(el('div', 'hint', BUNDLE_SSH));
+        return n;
+      };
+    }
+    building = false;
+    title.textContent = head;
+    bar.hidden = true;
+    clock.hidden = true;
+    body.textContent = '';
+    body.append(...nodes());
+    out.textContent = '';
+    out.append(...nodes());
+    close.hidden = false;
+    if (acts) acts.hidden = false;
+    close.focus();
+    settled = true;
+    if (blob) {
+      closer = later(hide, BUNDLE_CLOSE_MS);
+      /* Someone reading the link is not interrupted. */
+      link.onfocus = () => { if (closer !== null) { unlater(closer); closer = null; } };
+    }
+  } finally {
+    building = false;
+    if (tick !== null) stop(tick);
+    if (timer !== null) clearTimeout(timer);
+    S.BUNDLING = false;
+    holdLive(false, now());
+    btn.disabled = false;
+    reload.disabled = false;
+    if (!settled) hide();
+  }
+}
+
 let wired = false;
 
 function renderTools() {
@@ -177,9 +386,10 @@ function renderTools() {
     $('#log-reload').onclick = renderLog;
     $('#log-heartbeat').onchange = renderLog;
     $('#ping-go').onclick = runPing;
+    $('#diag-go').onclick = () => downloadBundle().catch((e) => $('#diag-out').append(el('div', 'bad', String(e.message || e))));
     $('#ping-host').onkeydown = (e) => { if (e.key === 'Enter') runPing(); };
   }
   renderLog();
 }
 
-export { logTime, renderLogLines, renderTools };
+export { logTime, renderLogLines, renderTools, downloadBundle, BUNDLE_WAIT_MS, BUNDLE_SSH, BUNDLE_DOC, BUNDLE_FILE, BUNDLE_CLOSE_MS };
