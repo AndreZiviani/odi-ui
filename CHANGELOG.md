@@ -12,7 +12,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   carries `Content-Length`; `If-None-Match` and the 304 work as before. A file over 4 MiB
   (`STATIC_MAX`, a guard so a stray huge file cannot hold the single-threaded daemon) is
   still refused with a 500, now naming that limit; `scripts/check-assets.py` checks `web/`
-  against the same number. A file replaced while it is being sent cuts the answer short
+  against the same number. Sending a file may take at most 30 s (`STATIC_SEND_MS`), so a
+  client that reads a few bytes at a time cannot hold the single-threaded daemon through
+  4 MiB. A file replaced while it is being sent cuts the answer short
   (logged on stderr) instead of sending a body that disagrees with its length.
   Tests: `scripts/smoke.sh` (`static: ...`): a 200 KB override is served whole with its
   Content-Length, byte for byte, a stable tag, a bodyless 304, a different tag for another

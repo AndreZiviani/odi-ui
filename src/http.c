@@ -2104,6 +2104,16 @@ int form_valid(const char *body)
 #define STATIC_MAX (4UL * 1024 * 1024)
 
 /*
+ * The most a static answer may take to send, headers to last byte. The send
+ * timeout (15 s, main.c) bounds one write, and a client that keeps taking a
+ * few bytes at a time restarts it each time. Before the streaming, a file of
+ * at most 64 KiB went into the socket buffer in one write and the daemon was
+ * free at once whatever the client did; a 4 MiB file waits on the client, so
+ * the whole send gets a bound of its own.
+ */
+#define STATIC_SEND_MS 30000
+
+/*
  * First pass over a static file: open it and read it chunk by chunk through
  * filebuf for the FNV-1a tag and the length, so the headers can carry both
  * before any body byte is sent. Returns the open descriptor (at the end of
@@ -2151,7 +2161,7 @@ static long static_scan(const char *path, unsigned long *len, unsigned long *h)
 void serve_static(int fd, const char *name, const char *ctype)
 {
 	char path[128];
-	unsigned long n = 0, k, len = 0, h = 0, sent = 0;
+	unsigned long n = 0, k, len = 0, h = 0, sent = 0, t0;
 	long in;
 
 	for (k = 0; WEB_DIR_OVR[k] && n + 1 < sizeof(path); k++)
@@ -2186,6 +2196,7 @@ void serve_static(int fd, const char *name, const char *ctype)
 	}
 	if (syscall3(__NR_lseek, in, 0, SEEK_SET) != 0)
 		goto cut;
+	t0 = mono_ms();
 	/*
 	 * Headers are out, so a failure now cannot become a status. A read
 	 * error, or the file ending short of the length already announced (it
@@ -2200,6 +2211,8 @@ void serve_static(int fd, const char *name, const char *ctype)
 
 		if (want > sizeof(filebuf))
 			want = sizeof(filebuf);
+		if (mono_ms() - t0 > STATIC_SEND_MS)
+			break;	/* a client reading too slowly: drop it */
 		got = syscall3(__NR_read, in, (long)filebuf, (long)want);
 		if (got <= 0)
 			goto cut;
