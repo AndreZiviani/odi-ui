@@ -6,6 +6,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- confd serves static files in chunks, so a web file is no longer limited to 65,534 bytes
+  (the size of its file buffer, which the largest stylesheet was approaching at 65,024).
+  It reads the file once for the ETag and the length, then streams it, and the answer now
+  carries `Content-Length`; `If-None-Match` and the 304 work as before. A file over 4 MiB
+  (`STATIC_MAX`, a guard so a stray huge file cannot hold the single-threaded daemon) is
+  still refused with a 500, now naming that limit; `scripts/check-assets.py` checks `web/`
+  against the same number. A file replaced while it is being sent cuts the answer short
+  (logged on stderr) instead of sending a body that disagrees with its length.
+  Tests: `scripts/smoke.sh` (`static: ...`): a 200 KB override is served whole with its
+  Content-Length, byte for byte, a stable tag, a bodyless 304, a different tag for another
+  file of the same size, 4 MiB served and 4 MiB plus one refused.
+
 - System > Backup & reset: *Download without encryption* is a button, styled like *Download
   encrypted backup* (it was a link). The two password fields and the two buttons share a
   two-column grid (`.grid2`), so each button stands under a field and the second no longer

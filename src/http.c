@@ -92,11 +92,14 @@ unsigned long etag_start(void)
 	return etag_add(2166136261UL, build, sizeof(build) - 1);
 }
 
-int respond_tagged(int fd, const char *ctype, unsigned long h)
+/* The tag header, and with `clen` set a Content-Length after it. A 304 has
+ * no body and is sent without one. */
+static int respond_tagged_len(int fd, const char *ctype, unsigned long h,
+			      int clen, unsigned long len)
 {
 	static const char hexd[] = "0123456789abcdef";
-	char tag[11], hdr[32];
-	unsigned long i, n = 0;
+	char tag[11], hdr[80], dec[12];
+	unsigned long i, n = 0, d = 0;
 
 	tag[0] = '"';
 	for (i = 0; i < 8; i++)
@@ -116,8 +119,27 @@ int respond_tagged(int fd, const char *ctype, unsigned long h)
 		respond_head(fd, "304 Not Modified", ctype, "private, no-cache", hdr);
 		return 1;
 	}
+	if (clen) {
+		/* A length below 2^32 is at most 10 digits. */
+		do {
+			dec[d++] = (char)('0' + len % 10);
+			len /= 10;
+		} while (len && d < sizeof(dec));
+		for (i = 0; "Content-Length: "[i]; i++)
+			hdr[n++] = "Content-Length: "[i];
+		while (d)
+			hdr[n++] = dec[--d];
+		hdr[n++] = '\r';
+		hdr[n++] = '\n';
+		hdr[n] = 0;
+	}
 	respond_head(fd, "200 OK", ctype, "private, no-cache", hdr);
 	return 0;
+}
+
+int respond_tagged(int fd, const char *ctype, unsigned long h)
+{
+	return respond_tagged_len(fd, ctype, h, 0, 0);
 }
 
 int respond_cached(int fd, const char *ctype, const char *body, unsigned long len)
@@ -2069,12 +2091,68 @@ int form_valid(const char *body)
 	return 1;
 }
 
-/* Serve a static file, preferring the /etc/config override. */
+/*
+ * The most a static file may be. Files are streamed through filebuf in
+ * chunks, so the buffer no longer sets a limit; this one only keeps a stray
+ * huge file (a wrong file dropped in /etc/config/confd) from tying up the
+ * single-threaded daemon: each request reads the file twice (tag, then body)
+ * and the client is served alone. 4 MiB is 64 chunks, about 8 MiB of jffs2
+ * reads, well under a second on the stick, and sixty times the largest asset
+ * (web/ stays under 600 KB in total); the RAM cost is nil, as filebuf already
+ * exists. scripts/check-assets.py keeps web/ to the same bound.
+ */
+#define STATIC_MAX (4UL * 1024 * 1024)
+
+/*
+ * First pass over a static file: open it and read it chunk by chunk through
+ * filebuf for the FNV-1a tag and the length, so the headers can carry both
+ * before any body byte is sent. Returns the open descriptor (at the end of
+ * the file; the caller seeks back), -1 when it cannot be opened, read or is
+ * empty, -2 when it is longer than STATIC_MAX. The descriptor is closed on
+ * every failure.
+ */
+static long static_scan(const char *path, unsigned long *len, unsigned long *h)
+{
+	long fd = syscall3(__NR_open, (long)path, O_RDONLY, 0);
+	unsigned long total = 0;
+
+	if (fd < 0)
+		return -1;
+	*h = etag_start();
+	for (;;) {
+		long n = syscall3(__NR_read, fd, (long)filebuf, (long)sizeof(filebuf));
+
+		if (n < 0) {
+			syscall3(__NR_close, fd, 0, 0);
+			return -1;
+		}
+		if (n == 0)
+			break;
+		total += (unsigned long)n;
+		if (total > STATIC_MAX) {
+			syscall3(__NR_close, fd, 0, 0);
+			return -2;
+		}
+		*h = etag_add(*h, filebuf, (unsigned long)n);
+	}
+	if (!total) {
+		syscall3(__NR_close, fd, 0, 0);
+		return -1;
+	}
+	*len = total;
+	return fd;
+}
+
+/* Serve a static file, preferring the /etc/config override. The file is read
+ * in chunks through filebuf, twice: static_scan for the tag and length, then
+ * the body. confd is single-threaded and nothing else holds filebuf across a
+ * request (the write path loads its tables inside its own handler, the
+ * firmware and diag routes use it as scratch), so the buffer is free here. */
 void serve_static(int fd, const char *name, const char *ctype)
 {
 	char path[128];
-	unsigned long n = 0, k;
-	long got;
+	unsigned long n = 0, k, len = 0, h = 0, sent = 0;
+	long in;
 
 	for (k = 0; WEB_DIR_OVR[k] && n + 1 < sizeof(path); k++)
 		path[n++] = WEB_DIR_OVR[k];
@@ -2082,36 +2160,58 @@ void serve_static(int fd, const char *name, const char *ctype)
 		path[n++] = name[k];
 	path[n] = 0;
 
-	got = read_file(path, filebuf, sizeof(filebuf));
-	if (got <= 0) {
+	in = static_scan(path, &len, &h);
+	if (in == -1) {
 		n = 0;
 		for (k = 0; WEB_DIR[k] && n + 1 < sizeof(path); k++)
 			path[n++] = WEB_DIR[k];
 		for (k = 0; name[k] && n + 1 < sizeof(path); k++)
 			path[n++] = name[k];
 		path[n] = 0;
-		got = read_file(path, filebuf, sizeof(filebuf));
+		in = static_scan(path, &len, &h);
 	}
-	if (got <= 0) {
+	if (in == -1) {
 		respond(fd, "404 Not Found", "text/plain", 0);
 		put_fd(fd, "not found\n");
 		return;
 	}
-	/* read_file stops one byte short of the buffer without an error, so a
-	 * file that filled it may have been cut. Served, it would be a 200 with
-	 * a valid ETag for a stylesheet that ends mid-rule or a module that does
-	 * not parse. A file of 65,535 bytes fits the buffer but cannot be told
-	 * from a cut one, so 65,534 is the most served. scripts/check-assets.py
-	 * keeps web/ to that. */
-	_Static_assert(sizeof(filebuf) == 65536, "the 500 below names the limit");
-	if ((unsigned long)got + 1 >= sizeof(filebuf)) {
+	if (in == -2) {
 		respond(fd, "500 Internal Server Error", "text/plain", 0);
-		put_fd(fd, "asset not served: confd serves files of at most 65,534 bytes\n");
+		put_fd(fd, "asset not served: confd serves files of at most 4,194,304 bytes\n");
 		return;
 	}
-	if (respond_cached(fd, ctype, filebuf, (unsigned long)got))
+	if (respond_tagged_len(fd, ctype, h, 1, len)) {
+		syscall3(__NR_close, in, 0, 0);
 		return;
-	write_all(fd, filebuf, (unsigned long)got);
+	}
+	if (syscall3(__NR_lseek, in, 0, SEEK_SET) != 0)
+		goto cut;
+	/*
+	 * Headers are out, so a failure now cannot become a status. A read
+	 * error, or the file ending short of the length already announced (it
+	 * was replaced between the passes), stops here: the caller closes the
+	 * connection, and the client sees fewer bytes than Content-Length and
+	 * discards the answer. Logged once, on stderr. A file that grew is sent
+	 * only up to the announced length, for the same reason.
+	 */
+	while (sent < len) {
+		unsigned long want = len - sent;
+		long got;
+
+		if (want > sizeof(filebuf))
+			want = sizeof(filebuf);
+		got = syscall3(__NR_read, in, (long)filebuf, (long)want);
+		if (got <= 0)
+			goto cut;
+		if (write_all(fd, filebuf, (unsigned long)got) != got)
+			break;	/* the client went away or timed out */
+		sent += (unsigned long)got;
+	}
+	syscall3(__NR_close, in, 0, 0);
+	return;
+cut:
+	syscall3(__NR_close, in, 0, 0);
+	put_fd(2, "confd: static file changed while serving, answer cut\n");
 }
 
 /*

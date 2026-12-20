@@ -373,21 +373,41 @@ check "cache: meta has its own tag" no \
 	"$([ "$(curl -s -i -u "$AUTH" "$U/api/meta" | tr -d '\r' | sed -n 's/^ETag: //p')" = "$tag" ] && echo yes || echo no)"
 atag=$(curl -s -i -u "$AUTH" "$U/app.js" | tr -d '\r' | sed -n 's/^ETag: //p')
 check "cache: an asset answers 304 to its tag" 304 "$(code -u "$AUTH" -H "If-None-Match: $atag" "$U/app.js")"
-# An asset that does not fit the file buffer is refused, not served cut with
-# a 200 and a tag the browser would keep: an override of 70000 bytes here.
-# The edge, filebuf[65536]: 65,534 bytes are served whole; 65,535 fill what
-# read_file reads and cannot be told from a longer file, so they are refused.
+# Static files are streamed in chunks, so no buffer size limits them: an
+# override of 200 KB (three chunks, the last one short) is served whole, with
+# its length, a stable tag and a bodyless 304. Only STATIC_MAX (4 MiB) in
+# src/http.c refuses a file, with a 500 and not a cut 200.
 mkdir -p /etc/config/confd
-head -c 70000 /dev/zero | tr '\0' 'a' > /etc/config/confd/style.css
-check "an asset larger than the file buffer is a 500, not a cut 200" 500 "$(code -u "$AUTH" "$U/style.css")"
-head -c 65534 /dev/zero | tr '\0' 'a' > /etc/config/confd/style.css
-check "  one of 65,534 bytes is served" 200 "$(code -u "$AUTH" "$U/style.css")"
-check "  whole" 65534 "$(curl -s -u "$AUTH" "$U/style.css" | wc -c | tr -d ' ')"
-head -c 65535 /dev/zero | tr '\0' 'a' > /etc/config/confd/style.css
-check "  one of 65,535 bytes is refused" 500 "$(code -u "$AUTH" "$U/style.css")"
+big=/tmp/smoke-big.css
+head -c 200000 /dev/urandom > "$big"
+cp "$big" /etc/config/confd/style.css
+check "static: a file over 64 KiB is served" 200 "$(code -u "$AUTH" "$U/style.css")"
+curl -s -i -u "$AUTH" -o /tmp/smoke-big.resp "$U/style.css"
+check "static: its Content-Length is the file size" 200000 \
+	"$(tr -d '\r' < /tmp/smoke-big.resp | sed -n '1,/^$/s/^Content-Length: //p')"
+curl -s -u "$AUTH" -o /tmp/smoke-big.out "$U/style.css"
+check "static: the body is the file, byte for byte" yes \
+	"$(cmp -s "$big" /tmp/smoke-big.out && echo yes || echo no)"
+btag=$(tr -d '\r' < /tmp/smoke-big.resp | sed -n 's/^ETag: //p')
+check "static: it has a quoted tag" yes "$(printf '%s' "$btag" | grep -qE '^"[0-9a-f]{8}"$' && echo yes || echo "no: $btag")"
+check "static: the same tag on the next request" "$btag" \
+	"$(curl -s -i -u "$AUTH" "$U/style.css" | tr -d '\r' | sed -n 's/^ETag: //p')"
+check "static: the tag answers 304" 304 "$(code -u "$AUTH" -H "If-None-Match: $btag" "$U/style.css")"
+check "static: and the 304 has no body" 0 \
+	"$(curl -s -u "$AUTH" -H "If-None-Match: $btag" "$U/style.css" | wc -c | tr -d ' ')"
+# The tag follows the bytes: the same length with one byte changed.
+{ head -c 199999 "$big"; printf 'Z'; } > /etc/config/confd/style.css
+check "static: another file of the same size has another tag" no \
+	"$([ "$(curl -s -i -u "$AUTH" "$U/style.css" | tr -d '\r' | sed -n 's/^ETag: //p')" = "$btag" ] && echo yes || echo no)"
+# The edges of the bound: 4,194,304 bytes are served, one more is refused.
+head -c 4194304 /dev/zero | tr '\0' 'a' > /etc/config/confd/style.css
+check "static: a file of exactly 4 MiB is served" 200 "$(code -u "$AUTH" "$U/style.css")"
+check "  whole" 4194304 "$(curl -s -u "$AUTH" "$U/style.css" | wc -c | tr -d ' ')"
+head -c 4194305 /dev/zero | tr '\0' 'a' > /etc/config/confd/style.css
+check "static: a file of 4 MiB and one byte is a 500, not a cut 200" 500 "$(code -u "$AUTH" "$U/style.css")"
 check "  and the answer says what is served" yes \
-	"$(err "$(curl -s -u "$AUTH" "$U/style.css")" 'confd serves files of at most 65,534 bytes')"
-rm -f /etc/config/confd/style.css
+	"$(err "$(curl -s -u "$AUTH" "$U/style.css")" 'confd serves files of at most 4,194,304 bytes')"
+rm -f /etc/config/confd/style.css "$big" /tmp/smoke-big.resp /tmp/smoke-big.out
 check "  and the stylesheet is served again without it" 200 "$(code -u "$AUTH" "$U/style.css")"
 check "cache: values stay no-store" yes "$(err "$(curl -s -i -u "$AUTH" "$U/api/values")" 'Cache-Control: no-store')"
 check "cache: status stays no-store" yes "$(err "$(curl -s -i -u "$AUTH" "$U/api/status")" 'Cache-Control: no-store')"
