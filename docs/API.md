@@ -371,7 +371,10 @@ Refused regardless of schema: `LAN_SDS_MODE`, `LAN_SPEED_MODE`, `FIBER_MODE`.
                                           "ntp": null, or {"event","time","offset",
                                           "stratum","last_sync"} from /tmp/ntp-status
                                           (odi-oss; known events only, values digits,
-                                          `.` and `-`)}
+                                          `.` and `-`), "tz": the first line of /etc/TZ,
+                                          the zone the stick applied (tz.sh), or "" when
+                                          there is no file or the line is over 64
+                                          characters; JSON-escaped}
     GET  /api/log                        the kernel ring buffer: {"raw": one <prio>message
                                           per line, "truncated"}. From /dev/kmsg where the
                                           kernel offers its records (odi-oss), which adds

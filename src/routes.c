@@ -1156,6 +1156,28 @@ static int upload_is_tar(void)
 }
 
 /*
+ * The first line of TZ_FILE as the "tz" member, "" when the file is absent,
+ * empty or longer than the 64 characters tz.sh allows. One bounded read, no
+ * fork; escaped here although tz.sh has checked the charset, since the file
+ * is the image's and not ours to trust.
+ */
+static void emit_tz_member(int conn)
+{
+	char buf[TZ_MAX + 8];
+	unsigned long n = 0;
+	long got = read_file(TZ_FILE, buf, sizeof(buf));
+
+	put_fd(conn, ",\"tz\":\"");
+	if (got > 0) {
+		while (buf[n] && buf[n] != '\n')
+			n++;
+		if (n <= TZ_MAX)
+			put_json_str(conn, buf, n);
+	}
+	put_fd(conn, "\"");
+}
+
+/*
  * The ntpd hook leaves /tmp/ntp-status as five key=value lines (event, time,
  * offset, stratum, last_sync). The file is the image's, not ours to trust:
  * only those keys are passed on, and a value goes out only if it is short
@@ -3683,7 +3705,7 @@ void serve(int conn)
 	 * The stick's own clock and what ntpd last said, for the Config tab:
 	 * "now" is read here, so the page can compare it with the browser.
 	 * No fork, one small file; "ntp" is null while the file is absent
-	 * (NTP off, or ntpd just started).
+	 * (NTP off, or ntpd just started). "tz" is the zone the stick applied.
 	 */
 	if (seq(path, "/api/ntp")) {
 		respond(conn, "200 OK", "application/json", 0);
@@ -3692,6 +3714,7 @@ void serve(int conn)
 		put_fd(conn, ",\"ntp\":");
 		if (!emit_ntp_status(conn))
 			put_fd(conn, "null");
+		emit_tz_member(conn);
 		put_fd(conn, "}");
 		return;
 	}
