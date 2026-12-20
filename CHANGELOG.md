@@ -19,6 +19,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   Tests: `scripts/smoke.sh` (`static: ...`): a 200 KB override is served whole with its
   Content-Length, byte for byte, a stable tag, a bodyless 304, a different tag for another
   file of the same size, 4 MiB served and 4 MiB plus one refused.
+- web/style.css: 996 bytes smaller (65,024 to 64,028), so the next change has room under
+  the 65,534-byte file limit confd serves. Looks the same: the four rules for the retired
+  `.me-inst` block and `#me-select`, which no page code or markup uses, are gone; five
+  pairs of neighbouring rules with the same declarations share one selector list; the
+  section banners are shorter. Every other rule is unchanged and in the same order.
 
 - System > Backup & reset: *Download without encryption* is a button, styled like *Download
   encrypted backup* (it was a link). The two password fields and the two buttons share a

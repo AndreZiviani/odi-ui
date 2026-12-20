@@ -114,7 +114,7 @@ h3 { font-size: 14px; font-weight: 600; margin: 0 0 6px; }
 p { margin: 0 0 10px; }
 .num { font-variant-numeric: tabular-nums; }
 
-/* ---------------------------------------------------------------- header */
+/* --- header --- */
 .top {
   display: flex; align-items: center; gap: 24px; flex-wrap: wrap;
   padding: 0 24px; background: var(--surface); border-bottom: 1px solid var(--line);
@@ -176,7 +176,7 @@ button.themetoggle svg { width: 18px; height: 18px; fill: none; stroke: currentC
 .trial a { font-size: 14px; white-space: nowrap; }
 .trial + .trial { margin-top: -24px; border-top-width: 1px; } /* cancels the header row gap */
 
-/* --------------------------------------------------------------- layout */
+/* --- layout --- */
 main { padding: 24px 24px 120px; }
 .block-row { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 0 48px; align-items: start; }
 /* First in a subtab, the subtab bar already rules the row off. */
@@ -368,7 +368,7 @@ pre {
   padding: 10px 12px; overflow: auto; max-height: 420px; white-space: pre; font-size: 12.5px; line-height: 1.5;
 }
 
-/* ------------------------------------------------------------- controls */
+/* --- controls --- */
 button, .button {
   font: inherit; font-size: 14px; color: var(--ink); background: var(--surface);
   border: 1px solid var(--line-2); border-radius: var(--r); padding: 7px 14px;
@@ -408,7 +408,7 @@ input.mono { font-family: var(--mono); font-size: 13.5px; }
 label.check { flex-direction: row !important; align-items: center; gap: 8px; font-size: 14px; color: var(--ink); cursor: pointer; }
 #filter { width: min(360px, 100%); margin-bottom: 10px; }
 
-/* ------------------------------------------------------ the cost language */
+/* --- the cost language --- */
 /* One to four bars, rising with what a change costs. The same mark is on the
    badge beside a key, in the save bar, and on the buttons that apply it. */
 .cost {
@@ -452,7 +452,7 @@ button.apply .cost { padding: 1px 6px; }
 .legend-item { display: inline-flex; align-items: center; gap: 6px; }
 .legend-lead { color: var(--ink-2); }
 
-/* -------------------------------------------------------------- subtabs */
+/* --- subtabs --- */
 .subtabs { display: flex; flex-wrap: wrap; gap: 4px; margin: 0 0 14px; border-bottom: 1px solid var(--line); }
 .subtabs [role=tab] {
   background: none; border: 0; border-radius: var(--r) var(--r) 0 0; color: var(--ink-2); font-size: 14px;
@@ -465,7 +465,7 @@ button.apply .cost { padding: 1px 6px; }
   min-width: 18px; height: 18px; border-radius: 9px; padding: 0 5px; display: inline-grid; place-items: center;
 }
 
-/* ------------------------------------------------------------- settings */
+/* --- settings --- */
 .setting {
   display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px 32px;
   padding: 16px 0; border-top: 1px solid var(--line);
@@ -488,8 +488,7 @@ button.apply .cost { padding: 1px 6px; }
 .s-helpbox { display: none; margin-top: 6px; padding: 2px 0 2px 10px; border-left: 2px solid var(--line-2); }
 .s-helpbox.open, html[data-help=full] .s-helpbox { display: block; }
 .s-helpbox .s-help { margin-top: 0; }
-.s-helpbox .s-help + .s-help { margin-top: 4px; }
-.s-helpbox .s-more { margin-top: 4px; }
+.s-helpbox .s-help + .s-help, .s-helpbox .s-more { margin-top: 4px; }
 .s-more { margin-top: 6px; }
 .s-more dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; margin: 8px 0 0; font-size: 13.5px; color: var(--ink-2); }
 .s-more dt { color: var(--ink-3); }
@@ -556,7 +555,7 @@ h3.sec { margin: 24px 0 0; padding-bottom: 6px; color: var(--ink-2); font-size: 
 .switch-text { flex: 1 1 320px; }
 .switch-acts { display: flex; gap: 10px; align-items: center; }
 
-/* ------------------------------------------------------------ save bar */
+/* --- save bar --- */
 .savebar {
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 30;
   background: var(--surface); border-top: 1px solid var(--line-2);
@@ -651,7 +650,7 @@ h3.sec { margin: 24px 0 0; padding-bottom: 6px; color: var(--ink-2); font-size: 
   .ov-val { white-space: normal; }
 }
 
-/* ------------------------------------------------------------- status */
+/* --- status --- */
 .status-grid { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(260px, 1fr); gap: 32px 48px; margin-bottom: 8px; }
 .optics { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr)); gap: 28px 48px; }
 .status-side .block:first-child { border-top: 0; padding-top: 0; }
@@ -788,7 +787,7 @@ table.diff input[type=checkbox] { width: 18px; height: 18px; flex: none; }
   table.diff label.check { align-items: flex-start; min-height: 32px; }
 }
 
-/* ------------------------------------------------------------- OMCI */
+/* --- OMCI --- */
 .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 16px; }
 .me-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); padding: 14px 16px; min-width: 0; }
 .me-card h3 { font-size: 15px; margin: 0; }
@@ -818,9 +817,6 @@ p.hint, .me-card > p, #topo-facts > * { max-width: 72ch; }
 .me-to { color: var(--yellow-ink); }
 .me-pri { font-size: 12px; color: var(--ink-3); }
 .me-raw { margin-top: 8px; }
-.me-inst { padding: 12px 0; border-top: 1px solid var(--line); }
-.me-inst h4 { font-family: var(--mono); font-size: 13.5px; margin: 0 0 6px; }
-.me-inst h5 { font-size: 13px; color: var(--ink-2); margin: 8px 0 4px; }
 
 /* The MIB browser: tables, the entities of the selected one, the attributes
    of the selected entity, side by side. Each pane scrolls on its own so the
@@ -862,8 +858,7 @@ button.mib-row:focus-visible { outline-offset: -2px; }
 .mib-tables .mib-row > span.mib-name { font-family: var(--sans); white-space: normal; line-height: 1.35; padding: 2px 0; }
 .mib-dim { color: var(--ink-3); }
 .mib-row .bad { color: var(--red-ink); }
-.mib-empty { margin: 10px 12px; }
-.mib-list > .me-note, .mib-list > .me-raw { margin: 10px 12px; }
+.mib-empty, .mib-list > .me-note, .mib-list > .me-raw { margin: 10px 12px; }
 .mib-body { padding: 4px 12px 10px; border-top: 1px solid var(--line-2); }
 .mib-body .me-kv { margin: 6px 0 4px; }
 .mib-body .mib-empty { margin: 6px 0; }
@@ -878,7 +873,6 @@ button.mib-row:focus-visible { outline-offset: -2px; }
 .mib-back { display: none; }
 .mib-status { min-height: 1.5em; margin: -2px 0 8px; }
 .mib-dumps-head { margin-top: 4px; }
-#me-select { max-width: 320px; }
 
 /* The topology: nine columns that scroll sideways on a narrow screen, the
    connectors in one SVG behind them. OLT-made boxes carry the UPC blue
@@ -916,7 +910,7 @@ button.mib-row:focus-visible { outline-offset: -2px; }
 .topo-key.onu { border-left-color: var(--green); background: color-mix(in srgb, var(--green) 14%, var(--surface)); }
 .topo-key.unused { border-style: dashed; }
 
-/* ------------------------------------------------------------- system */
+/* --- system --- */
 .slots { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; margin-bottom: 20px; }
 .slot { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
 .slot.running { border-color: color-mix(in srgb, var(--green) 55%, var(--line)); }
@@ -956,7 +950,7 @@ button.mib-row:focus-visible { outline-offset: -2px; }
 .logline.warn .lvl, .logline.warn .msg { color: var(--yellow-ink); }
 .logline.bad .lvl, .logline.bad .msg { color: var(--red-ink); }
 
-/* ------------------------------------------------------------- narrow */
+/* --- narrow --- */
 @media (max-width: 900px) {
   .status-grid { grid-template-columns: minmax(0, 1fr); }
   .block-row { grid-auto-flow: row; grid-template-columns: minmax(0, 1fr); }
@@ -989,11 +983,9 @@ button.mib-row:focus-visible { outline-offset: -2px; }
   /* Not inside a field: the box has no gap to take the 4px from, so a warning
      under the field would sit on its border. */
   .s-field > .s-aside { margin-top: 6px; }
-  .legend { display: none; }
-  .dim em { display: none; }
+  .legend, .dim em { display: none; }
   .device { font-size: 14px; }
-  .fme-table td:nth-child(4) input { width: 100%; }
-  .routes-table td:nth-child(1) input, .routes-table td:nth-child(2) input { width: 100%; }
+  .fme-table td:nth-child(4) input, .routes-table td:nth-child(1) input, .routes-table td:nth-child(2) input { width: 100%; }
   .subtabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
   .subtabs [role=tab] { white-space: nowrap; }
   .savebar-in { padding: 10px 16px; }
@@ -1030,8 +1022,7 @@ button.mib-row:focus-visible { outline-offset: -2px; }
   .logline .lvl, .logline .ts { font-size: 11px; }
   .logline .ts { text-align: left; min-width: 0; }
   .top-end { gap: 8px; }
-  .helptoggle span { display: none; }
-  .linepill .num { display: none; }
+  .helptoggle span, .linepill .num { display: none; }
 }
 @media (max-width: 480px) {
   .device { display: none; }
@@ -1041,7 +1032,7 @@ input[type=file]::file-selector-button {
   border: 1px solid var(--line-2); border-radius: 4px; padding: 4px 10px; margin-right: 10px; cursor: pointer;
 }
 
-/* -------------------------------------------------------------- sign in */
+/* --- sign in --- */
 /* login.html: one narrow column, the header's device name above it. */
 .signin-page { min-height: 100vh; display: grid; place-items: start center; }
 .signin {
