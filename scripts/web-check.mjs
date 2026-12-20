@@ -5309,7 +5309,7 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
 
 /* --- the diagnostics bundle: a counter, paused polls, a clear failure ------ */
 {
-  const { downloadBundle, renderTools, BUNDLE_WAIT_MS, BUNDLE_SSH } = await import(join(root, 'web', 'tools.js'));
+  const { downloadBundle, renderTools, BUNDLE_WAIT_MS, BUNDLE_SSH, BUNDLE_DOC, BUNDLE_FILE, BUNDLE_CLOSE_MS } = await import(join(root, 'web', 'tools.js'));
   const { markFresh, markFailed, checkStale, holdLive, STALE_MS } = await import(join(root, 'web', 'status.js'));
   const { refresh } = await import(join(root, 'web', 'app.js'));
   const btn = doc.querySelector('#diag-go');
@@ -5319,6 +5319,26 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
   const keepFetch = globalThis.fetch;
   const keepReboot = S.REBOOTING;
   S.REBOOTING = false;
+
+  /* The dialog, with the two methods of a real one and a log of who got the focus. */
+  const dlg = doc.querySelector('#diag-dialog');
+  const dTitle = doc.querySelector('#diag-title');
+  const dBar = doc.querySelector('#diag-bar');
+  const dClock = doc.querySelector('#diag-clock');
+  const dBody = doc.querySelector('#diag-body');
+  const dMask = doc.querySelector('#diag-mask');
+  const dClose = doc.querySelector('#diag-close');
+  const focused = [];
+  let shown = 0;
+  dlg.open = false;
+  dlg.showModal = () => { dlg.open = true; shown++; };
+  dlg.close = () => { dlg.open = false; };
+  btn.focus = () => focused.push('button');
+  dTitle.focus = () => focused.push('title');
+  dClose.focus = () => focused.push('close');
+  const dtext = () => [dTitle, dClock, dBody, dMask].map(textOf).join(' | ');
+  const laters = [];
+  const unlaters = [];
 
   /* One build, with the clock and the timer under the test: `end` answers it. */
   const build = (done) => {
@@ -5334,6 +5354,8 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
       every: (f) => { tick = f; return 7; },
       stop: (h) => { if (h === 7) stopped++; },
       save: (b, n) => saved.push([b.size, n]),
+      later: (f, ms) => { laters.push([f, ms]); return laters.length; },
+      unlater: (h) => unlaters.push(h),
     });
     return { run, saved, end: gate, at: (ms) => { clock = ms; tick(); }, stopped: () => stopped };
   };
@@ -5345,40 +5367,88 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
   const g = build();
   ok(S.BUNDLING === true && btn.disabled === true && reload.disabled === true,
      'bundle: while it builds the button is off, the polls are paused and the log refresh is off');
-  ok(/Building the bundle… 0 s/.test(text()) && /usually takes under a minute/.test(text())
-     && /longer on a busy stick/.test(text()) && /pauses its live updates/.test(text()),
-     'bundle: the page says it usually takes under a minute, more on a busy stick, and that it pauses');
+  ok(dlg.open === true && shown === 1 && focused.at(-1) === 'title',
+     'bundle: clicking opens the dialog as a modal, and the focus moves into it');
+  ok(/Building the diagnostics bundle/.test(dtext()) && /logs, the line and OMCI state, and the settings with passwords removed/.test(dtext())
+     && /usually takes under a minute, and up to about 3 minutes on a busy stick/.test(dtext())
+     && /pauses its live updates/.test(dtext()) && /does not answer other requests/.test(dtext())
+     && /Elapsed: 0 s/.test(dtext()) && dBar.hidden === false && dClose.hidden === true,
+     'bundle: the dialog says what it builds, how long it takes, that the page pauses, and shows the counter and the activity bar');
+  ok(/masked to their last four characters/.test(textOf(dMask)) && dMask.children.at(-1).href === BUNDLE_DOC
+     && dMask.children.at(-1).rel === 'noopener' && BUNDLE_DOC === 'https://github.com/AndreZiviani/odi-oss/blob/main/docs/DIAGNOSTICS.md',
+     'bundle: the dialog says what is masked and links the docs page');
   markFresh(1e9);
   markFailed(1e9 + 500);
   ok(!rootData.stale, 'bundle: starting a build holds the stale marker, so a missed poll during it is not an outage');
   g.at(23400);
-  ok(/Building the bundle… 23 s/.test(text()), 'bundle: an elapsed-seconds counter runs');
-  const clockEl = out.children[0].children[0];
-  ok(clockEl.getAttribute('aria-hidden') === 'true' && out.children[0].getAttribute('role') === 'status',
-     'bundle: the counter is not read out each second; the explanation is a status region');
+  ok(/Elapsed: 23 s/.test(textOf(dClock)), 'bundle: an elapsed-seconds counter runs in the dialog');
+  const pageHtml = readFileSync(join(root, 'web', 'index.html'), 'utf8');
+  ok(/id="diag-clock" aria-hidden="true"/.test(pageHtml) && /id="diag-bar" class="progress" aria-hidden="true"/.test(pageHtml),
+     'bundle: the counter and the bar are not read out each second');
+  let prevented = false;
+  dlg.oncancel({ preventDefault: () => { prevented = true; } });
+  ok(prevented === true && dlg.open === true, 'bundle: Escape does not dismiss the dialog while it builds');
+  dlg.open = false;
+  dlg.onclose();
+  ok(dlg.open === true && shown === 2, 'bundle: a close that gets through while it builds reopens the dialog');
   ok((await downloadBundle({ fetchFn: async () => { calls.push('second'); return {}; } })) === undefined && !calls.includes('second'),
      'bundle: a second click while one is building asks for nothing');
   g.end({ ok: true, status: 200, blob: async () => ({ size: 2048 }) });
   await g.run;
-  ok(g.saved.length === 1 && g.saved[0][0] === 2048 && g.saved[0][1] === 'odi-diag.tar.gz'
+  ok(g.saved.length === 1 && g.saved[0][0] === 2048 && g.saved[0][1] === 'odi-diag.tar.gz' && BUNDLE_FILE === 'odi-diag.tar.gz'
      && /ready \(2 KB, built in \d+ s\)/.test(text()) && /download has started/.test(text())
      && S.BUNDLING === false && btn.disabled === false && reload.disabled === false && g.stopped() === 1,
      'bundle: on success the file is saved as odi-diag.tar.gz and the page is released');
+  ok(dlg.open === true && /is ready/.test(textOf(dTitle)) && /ready \(2 KB, built in \d+ s\)/.test(textOf(dBody))
+     && textOf(dBody).includes('odi-diag.tar.gz') && dBar.hidden === true && dClock.hidden === true
+     && dClose.hidden === false && focused.at(-1) === 'close',
+     'bundle: on success the dialog names the file, stops the bar and offers Close, with the focus on it');
+  ok(laters.at(-1)[1] === BUNDLE_CLOSE_MS && BUNDLE_CLOSE_MS >= 5000, 'bundle: a good bundle closes the dialog by itself after a moment');
+  const focusN = focused.length;
+  laters.at(-1)[0]();
+  ok(dlg.open === false && focused.length === focusN + 1 && focused.at(-1) === 'button' && dlg.oncancel === null && dlg.onclose === null,
+     'bundle: when it closes, the focus goes back to the button and the handlers are gone');
+
+  /* Close, and the link read for longer than the timer. */
+  let g2 = build();
+  g2.end({ ok: true, status: 200, blob: async () => ({ size: 1024 }) });
+  await g2.run;
+  const nl = unlaters.length;
+  dMask.children.at(-1).onfocus();
+  ok(unlaters.length === nl + 1, 'bundle: reading the docs link cancels the timed close');
+  dClose.onclick();
+  ok(dlg.open === false && focused.at(-1) === 'button' && /ready \(1 KB/.test(text()),
+     'bundle: Close closes the dialog, returns the focus to the button, and the answer stays on the page');
+  g2 = build();
+  g2.end({ ok: true, status: 200, blob: async () => ({ size: 1024 }) });
+  await g2.run;
+  prevented = false;
+  dlg.oncancel({ preventDefault: () => { prevented = true; } });
+  ok(prevented === false, 'bundle: once the answer is in, Escape closes the dialog as in any other');
+  dClose.onclick();
 
   /* Failures: what happened, and what to do. */
   const fails = async (res, throws) => {
     const b = build();
     if (throws) b.end(Promise.reject(throws)); else b.end(res);
     await b.run;
-    return { t: text(), saved: b.saved.length, free: S.BUNDLING === false && btn.disabled === false };
+    return { t: text(), d: dtext(), open: dlg.open, timers: laters.length, saved: b.saved.length, free: S.BUNDLING === false && btn.disabled === false };
   };
   let f = await fails({ ok: false, status: 500, json: async () => ({ ok: false, error: 'diag-bundle.sh did not finish in time', output: 'step 14 of 20' }) });
   ok(/could not be made: diag-bundle\.sh did not finish in time/.test(f.t) && /step 14 of 20/.test(f.t)
      && f.t.includes(BUNDLE_SSH) && /\/etc\/scripts\/diag-bundle\.sh/.test(f.t) && /\/tmp\/odi-diag\.tar\.gz/.test(f.t)
      && f.saved === 0 && f.free, 'bundle: a 500 says why, shows the script output and the ssh way, saves nothing');
+  const lat = laters.length;
+  ok(f.open === true && /could not be made/.test(f.d) && /did not finish in time/.test(f.d) && /step 14 of 20/.test(f.d)
+     && f.d.includes(BUNDLE_SSH) && dClose.hidden === false && dBar.hidden === true && focused.at(-1) === 'close' && f.timers === lat,
+     'bundle: a failure stays in the dialog with the reason, the output and the ssh way, with Close and no timer');
+  dClose.onclick();
+  ok(dlg.open === false && focused.at(-1) === 'button', 'bundle: closing a failure returns the focus to the button');
   f = await fails({ ok: false, status: 501, json: async () => ({ ok: false, error: 'this image has no /etc/scripts/diag-bundle.sh' }) });
   ok(/could not be made: this image has no/.test(f.t) && !f.t.includes(BUNDLE_SSH) && f.free,
      'bundle: an image without the script says so and offers no ssh route that cannot work');
+  ok(f.open === true && /this image has no/.test(f.d) && !f.d.includes(BUNDLE_SSH), 'bundle: a 501 in the dialog is just the reason');
+  dClose.onclick();
   f = await fails(null, new TypeError('Failed to fetch'));
   ok(/did not answer \(Failed to fetch\)/.test(f.t) && f.t.includes(BUNDLE_SSH) && f.free,
      'bundle: no answer at all is reported, with the ssh way');
@@ -5393,8 +5463,8 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
   try {
     await downloadBundle({ fetchFn: async () => ({}), now: () => 0, every: () => { throw new Error('no timer'); }, stop: () => {}, save: () => {} });
   } catch (e) { threw = true; }
-  ok(threw && S.BUNDLING === false && btn.disabled === false && reload.disabled === false,
-     'bundle: an exception while the build is being set up still clears S.BUNDLING and frees the button');
+  ok(threw && S.BUNDLING === false && btn.disabled === false && reload.disabled === false && dlg.open === false,
+     'bundle: an exception while the build is being set up still clears S.BUNDLING, frees the button and closes the dialog');
 
   /* The polls: paused while it builds, and a missed answer is not an outage. */
   const T = 5e10;
@@ -5468,7 +5538,11 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
   ok(bound >= 110000, 'bundle: confd gives the script at least its 110 s worst case (the old 60 s cut off a 65 s run)');
   ok(BUNDLE_WAIT_MS > bound, 'bundle: the page waits longer than confd does, so confd answers first');
   ok(/id="diag-go"/.test(html) && /id="diag-out"/.test(html) && !/href="\/api\/diag"/.test(html)
-     && !/Takes a few seconds/.test(html) && /under a minute/.test(html),
+     && !/Takes a few seconds/.test(html) && /under a minute/.test(html)
+     && /<dialog id="diag-dialog" aria-labelledby="diag-title" aria-describedby="diag-body">/.test(html)
+     && /id="diag-body" role="status"/.test(html) && /id="diag-title" tabindex="-1"/.test(html)
+     && /id="diag-close"/.test(html) && /#diag-dialog::backdrop/.test(readFileSync(join(root, 'web', 'style.css'), 'utf8'))
+     && /prefers-reduced-motion: reduce\) \{ #diag-bar \{ display: none/.test(readFileSync(join(root, 'web', 'style.css'), 'utf8')),
      'bundle: the page has the button and no bare download link, and the help no longer says a few seconds');
 
   globalThis.fetch = keepFetch;

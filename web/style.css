@@ -262,12 +262,19 @@ main { padding: 24px 24px 120px; }
 #netaddr-dialog-out > div { margin: 6px 0; font-size: 14px; }
 #netaddr-link { word-break: break-all; }
 /* Following a reboot: the same shape, with the progress bar at full width. */
-#reboot-dialog {
-  width: min(56ch, calc(100vw - 32px)); padding: 18px 20px; border-radius: var(--r);
+#reboot-dialog, #diag-dialog {
+  max-height: calc(100vh - 32px); overflow-y: auto; width: min(56ch, calc(100vw - 32px)); padding: 18px 20px; border-radius: var(--r);
   background: var(--surface); color: var(--ink); border: 1px solid var(--line-2);
 }
-#reboot-dialog::backdrop { background: rgba(0, 0, 0, 0.55); }
-#reboot-dialog .progress { max-width: none; margin: 12px 0; }
+#reboot-dialog::backdrop, #diag-dialog::backdrop { background: rgba(0, 0, 0, 0.55); }
+#reboot-dialog .progress, #diag-dialog .progress { max-width: none; margin: 12px 0; }
+/* The diagnostics bundle: no progress is known, so the bar only shows activity. */
+#diag-dialog h2 { margin: 0 0 8px; font-size: 18px; }
+#diag-dialog pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 30vh; }
+#diag-bar .fill { width: 35%; animation: diag-run 1.4s ease-in-out infinite alternate; }
+#diag-clock { margin: 0 0 8px; color: var(--ink-2); }
+@keyframes diag-run { to { margin-left: 65%; } }
+@media (prefers-reduced-motion: reduce) { #diag-bar { display: none; } }
 #reboot-fill { transition: width 1.8s linear; }
 #reboot-secs { color: var(--ink-3); font-variant-numeric: tabular-nums; }
 @media (prefers-reduced-motion: reduce) { #reboot-fill { transition: none; } }

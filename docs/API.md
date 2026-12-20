@@ -397,7 +397,7 @@ Refused regardless of schema: `LAN_SDS_MODE`, `LAN_SPEED_MODE`, `FIBER_MODE`.
                                           streams what it wrote, up to 2 MiB.
                                           500 with {"ok":false,"error","output"}
                                           when the script fails or passes 180 s (65 s was measured on one
-                                          stick; the page shows a counter while it waits);
+                                          stick; the page shows a dialog with a counter while it waits);
                                           501 on an image without the script
 
 ## Firmware

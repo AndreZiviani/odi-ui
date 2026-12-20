@@ -10,9 +10,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   (odi-oss#641: 65 s measured on a stick). confd gave `diag-bundle.sh` 60 s and answered
   500 "did not finish in time"; `DIAG_BUNDLE_TIMEOUT_MS` is now 180 s, the script worst case
   of about 110 s with margin. confd answers nothing else while the script runs, so the page no
-  longer follows a plain link: it fetches the bundle, turns the button off and says that it
-  usually takes under a minute, longer on a busy stick, with an elapsed-seconds counter, then
-  saves the file. No progress bar: confd blocks on the child and cannot tell how far it is.
+  longer follows a plain link: it fetches the bundle and turns the button off. A dialog over a
+  dimmed page, with the focus moved into it, says what is being built (logs, the line and OMCI
+  state, the settings with passwords removed), that it usually takes under a minute and up to
+  about 3 minutes on a busy stick, that the page pauses and the stick answers nothing else, and
+  counts the elapsed seconds; it links the docs page on what is masked. It cannot be dismissed
+  while it builds (nothing else works then). On success it names `odi-diag.tar.gz` and closes by
+  itself after a few seconds or with *Close*; a failure stays with the reason and the ssh way
+  until *Close*; the focus returns to the button. No progress bar: confd blocks on the child
+  and cannot tell how far it is, so the bar only shows activity (and is hidden with reduced
+  motion).
   Meanwhile the status and fibre-line polls pause, a poll caught in the middle raises no
   *Not live* bar or red error, the kernel log pane keeps its lines, and the held time does not
   age the figures, and an answer that arrives while it builds does not hide a later outage. A failure says what happened and how to make the bundle over ssh (run

@@ -886,6 +886,20 @@ Does the stock firmware work on the same line:</pre>
   </div>
 </dialog>
 
+<!-- The diagnostics bundle (tools.js): modal while confd builds it. It cannot be
+     dismissed then, since the stick answers nothing else and the polls are paused
+     anyway; after the answer it closes by itself or with Close. -->
+<dialog id="diag-dialog" aria-labelledby="diag-title" aria-describedby="diag-body">
+  <h2 id="diag-title" tabindex="-1">Building the diagnostics bundle</h2>
+  <div id="diag-bar" class="progress" aria-hidden="true"><div class="fill"></div></div>
+  <p id="diag-clock" aria-hidden="true"></p>
+  <div id="diag-body" role="status"></div>
+  <p id="diag-mask" class="help"></p>
+  <div class="switchrow">
+    <button id="diag-close" class="primary" type="button" hidden>Close</button>
+  </div>
+</dialog>
+
 <!-- Notes of the odi-oss releases newer than this image (updates.js). -->
 <dialog id="update-dialog" aria-labelledby="update-dialog-title">
   <h2 id="update-dialog-title">Newer odi-oss releases</h2>
