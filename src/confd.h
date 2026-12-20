@@ -153,6 +153,16 @@
 #define PREV_BOOT_MAX     200
 #define NTP_STATUS_FILE   "/tmp/ntp-status"
 /*
+ * The zone the stick applied: tz.sh writes the POSIX TZ string here (a link
+ * to /var/run/TZ in RAM), one line, and removes the file for no zone or an
+ * invalid key. /api/ntp passes the first line on; the page works out the
+ * offset, because this daemon has no localtime.
+ */
+#ifndef TZ_FILE
+#define TZ_FILE           "/etc/TZ"
+#endif
+#define TZ_MAX            64
+/*
  * What the router says its SIP client is doing, per phone port, for omcid to
  * show the OLT (OMCI_VOIP_LINE_REPORT in odi-oss). One `LINE<port>=<state>
  * <seconds>` line a port, the seconds being the stick's uptime when the report

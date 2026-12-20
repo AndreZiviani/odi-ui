@@ -6,6 +6,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- Config > Services: the clock line under *NTP server* shows the stick's local time, in the
+  zone the stick applied, with UTC beside it: `Stick clock 2026-12-20 08:14:57 ICT (UTC+7),
+  01:14:57 UTC, matches this browser`. The *Last NTP sync* time uses the same zone. Only the
+  standard offset of the zone is used: for a string with daylight saving rules (`CET-1CEST,...`)
+  the line shows the standard offset and says `daylight saving not shown`. With no zone set,
+  or one the page cannot read, the line is the UTC text it always was. The line now ticks every
+  second from the last answer (no extra requests; the poll every 10 s still corrects it).
+  `/api/ntp` gains `"tz"`, the first line of `/etc/TZ` (what `tz.sh` applied; empty when the file
+  is missing), read with one bounded file read, no fork, and escaped. The *Time zone* help names
+  the clock line. Refs odi-oss#606. Tests: `scripts/web-check.mjs` (the POSIX TZ parser and the
+  line with and without a zone), `scripts/smoke.sh` (the `tz` member present and absent).
+
 - Config > Network: the Static routes table shows its column heads (*Destination*,
   *Gateway*) only while it has a row. With no routes the heads stood over nothing and the
   apply badge hung below them; *Add route* brings the heads back with the first row. The

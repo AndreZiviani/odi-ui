@@ -106,10 +106,12 @@ $(BUILD)/confd-pon-test: $(SRCS) $(HDRS) Makefile | $(BUILD)
 	$(CC) $(CFLAGS) -DGPON_STATUS='"/tmp/confd-pon-status"' $(LDFLAGS) -o $@ $(filter %.S %.c,$^)
 
 # Test-only binary with the two files the switch driver reports the OLT
-# service VLANs in pointing at fixtures, for scripts/smoke.sh.
+# service VLANs in pointing at fixtures, and the time zone file (TZ_FILE), for
+# scripts/smoke.sh.
 $(BUILD)/confd-svcvids-test: $(SRCS) $(HDRS) Makefile | $(BUILD)
 	$(CC) $(CFLAGS) -DMGMT_SERVICE_VIDS_PATH='"/tmp/confd-service-vids"' \
 		-DMGMT_VLAN_CLASH_PATH='"/tmp/confd-mgmt-vlan-clash"' \
+		-DTZ_FILE='"/tmp/confd-tz"' \
 		$(LDFLAGS) -o $@ $(filter %.S %.c,$^)
 
 $(BUILD):

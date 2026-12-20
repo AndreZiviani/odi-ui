@@ -3084,21 +3084,21 @@ echo "== the stick clock and the ntpd status file"
 ntpj() { curl -s -u "$AUTH" "http://127.0.0.1:$PORT/api/ntp"; }
 rm -f /tmp/ntp-status
 check "no status file: the clock and a null status" yes \
-	"$(err "$(ntpj)" ',"ntp":null}')"
+	"$(err "$(ntpj)" ',"ntp":null,"tz":')"
 check "the clock is a plausible epoch" yes \
 	"$(err "$(ntpj)" '{"now":1')"
 printf 'event=step\ntime=1760773900\noffset=-0.004\nstratum=2\nlast_sync=1760773900\n' > /tmp/ntp-status
 check "a status file is passed on, field by field" yes \
-	"$(err "$(ntpj)" '"ntp":{"event":"step","time":"1760773900","offset":"-0.004","stratum":"2","last_sync":"1760773900"}}')"
+	"$(err "$(ntpj)" '"ntp":{"event":"step","time":"1760773900","offset":"-0.004","stratum":"2","last_sync":"1760773900"},"tz":')"
 printf 'event=unsync\ntime=1760773900\noffset=\nstratum=16\nlast_sync=\nextra=<script>\n' > /tmp/ntp-status
 check "empty values stay empty, unknown keys are dropped" yes \
-	"$(err "$(ntpj)" '"offset":"","stratum":"16","last_sync":""}}')"
+	"$(err "$(ntpj)" '"offset":"","stratum":"16","last_sync":""},"tz":')"
 printf 'event=periodic\ntime=17\"x\noffset=1e5<b>\nstratum=2\nlast_sync=5\n' > /tmp/ntp-status
 check "a value with other characters is blanked, never echoed" yes \
-	"$(err "$(ntpj)" '"time":"","offset":"","stratum":"2","last_sync":"5"}}')"
+	"$(err "$(ntpj)" '"time":"","offset":"","stratum":"2","last_sync":"5"},"tz":')"
 printf 'event=<b>hi</b>\ntime=1\n' > /tmp/ntp-status
 check "an unknown event is not a status" yes \
-	"$(err "$(ntpj)" ',"ntp":null}')"
+	"$(err "$(ntpj)" ',"ntp":null,"tz":')"
 rm -f /tmp/ntp-status
 
 echo "== the chip temperature sensor"
@@ -3956,7 +3956,7 @@ SVBIN=build/confd-svcvids-test
 [ -x "$SVBIN" ] || { echo "no $SVBIN -- run 'make confd' first" >&2; exit 1; }
 SVPORT=$((PORT + 2))
 SV="http://127.0.0.1:$SVPORT"
-rm -f /tmp/confd-service-vids /tmp/confd-mgmt-vlan-clash
+rm -f /tmp/confd-service-vids /tmp/confd-mgmt-vlan-clash /tmp/confd-tz
 qemu-mips-static "$SVBIN" "$SVPORT" "$HWMON" &
 SVDAEMON=$!
 trap 'kill $DAEMON $SVDAEMON 2>/dev/null || true' EXIT
@@ -3965,6 +3965,25 @@ for _ in $(seq 40); do
 	sleep 0.25
 done
 svpost() { curl -s -u "$AUTH" -X POST --data "$1" "$SV/api/config"; }
+# /api/ntp "tz" is the first line of the file the zone is applied in (this
+# build reads /tmp/confd-tz instead of /etc/TZ): "" without the file, the line
+# as it is, escaped, and "" for a line longer than the 64 characters tz.sh allows.
+svntp() { curl -s -u "$AUTH" "$SV/api/ntp"; }
+check "tz: no file, an empty tz" yes "$(err "$(svntp)" ',"tz":""}')"
+printf 'ICT-7\n' > /tmp/confd-tz
+check "tz: the first line of the file" yes "$(err "$(svntp)" ',"tz":"ICT-7"}')"
+printf 'CET-1CEST,M3.5.0,M10.5.0/3\nsecond line\n' > /tmp/confd-tz
+check "tz: only the first line, rules kept" yes "$(err "$(svntp)" ',"tz":"CET-1CEST,M3.5.0,M10.5.0/3"}')"
+printf 'BRT3' > /tmp/confd-tz
+check "tz: a file with no newline" yes "$(err "$(svntp)" ',"tz":"BRT3"}')"
+printf 'X"\\<b>\n' > /tmp/confd-tz
+check "tz: quotes and backslashes are escaped, never echoed raw" yes "$(err "$(svntp)" ',"tz":"X\"\\<b>"}')"
+printf '%s\n' "$(printf 'A%.0s' $(seq 65))" > /tmp/confd-tz
+check "tz: a line over 64 characters is not passed on" yes "$(err "$(svntp)" ',"tz":""}')"
+: > /tmp/confd-tz
+check "tz: an empty file is an empty tz" yes "$(err "$(svntp)" ',"tz":""}')"
+rm -f /tmp/confd-tz
+check "tz: the answer is still one JSON object with now and ntp" yes "$(err "$(svntp)" '{"now":1')"
 check "management VLAN, OLT services: no list, nothing refused" yes \
 	"$(err "$(svpost "$VL&MGMT_VLAN=2&MGMT_VLAN_ADDR=192.168.40.2/30")" '"name":"MGMT_VLAN","ok":true')"
 printf '2,100-110,4000\n' > /tmp/confd-service-vids

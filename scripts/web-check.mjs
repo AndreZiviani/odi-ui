@@ -807,7 +807,7 @@ ok(true, 'renderStatus runs against a diag capture');
 
 /* --- the stick clock under NTP_SERVER ------------------------------------ */
 {
-  const { ntpLine } = await import(join(root, 'web', 'config.js'));
+  const { ntpLine, parseTz } = await import(join(root, 'web', 'config.js'));
   const seen = Date.UTC(2026, 9, 18, 7, 52, 10) ;           /* browser: 2026-10-18 07:52:10 UTC */
   const at = (hms) => Date.UTC(2026, 9, 18, ...hms.split(':').map(Number)) / 1000;
   const synced = { event: 'step', time: String(at('07:41:00')), offset: '0.004', stratum: '2', last_sync: String(at('07:41:00')) };
@@ -849,6 +849,46 @@ ok(true, 'renderStatus runs against a diag capture');
   ok(p.ntp === 'Last NTP sync 07:41 UTC, set the clock (it was 57 years off)', 'ntp line: the boot step from 1970 reads as setting the clock');
   p = ntpLine(null, seen, 'x');
   ok(p.clock === '' && p.ntp.startsWith('No sync yet'), 'ntp line: no answer at all does not throw');
+
+  /* The zone the stick applied (confd sends it as "tz"). */
+  const tzs = (tz) => JSON.stringify(parseTz(tz));
+  ok(tzs('BRT3') === '{"name":"BRT","east":-10800,"dst":false}', 'tz: BRT3 is UTC-3');
+  ok(tzs('ICT-7') === '{"name":"ICT","east":25200,"dst":false}', 'tz: ICT-7 is UTC+7 (the POSIX sign is inverted)');
+  ok(tzs('IST-5:30') === '{"name":"IST","east":19800,"dst":false}', 'tz: IST-5:30 is UTC+5:30');
+  ok(tzs('CET-1CEST,M3.5.0,M10.5.0/3') === '{"name":"CET","east":3600,"dst":true}', 'tz: CET-1CEST,rules is the standard offset, flagged as having DST');
+  ok(tzs('<+0330>-3:30') === '{"name":"+0330","east":12600,"dst":false}', 'tz: a quoted name is read');
+  ok(tzs('EST5EDT') === '{"name":"EST","east":-18000,"dst":true}', 'tz: a DST name with no rules still means DST');
+  ok(tzs('UTC0') === '{"name":"UTC","east":0,"dst":false}', 'tz: UTC0 is offset 0, not null');
+  ok(parseTz('') === null && parseTz(undefined) === null && parseTz('garbage') === null && parseTz('AB3') === null
+     && parseTz('ICT-99') === null && parseTz('ICT-7:75') === null && parseTz('<>3') === null && parseTz('ICT') === null,
+     'tz: empty, garbage, a short name, an offset out of range, an empty quote or no offset all give null');
+
+  const zsynced = { event: 'step', time: String(at('01:14:00')), offset: '0.001557', stratum: '2', last_sync: String(at('01:14:00')) };
+  const seenz = Date.UTC(2026, 11, 20, 1, 14, 57);
+  const atz = (hms) => Date.UTC(2026, 11, 20, ...hms.split(':').map(Number)) / 1000;
+  p = ntpLine({ now: atz('01:14:57'), ntp: { ...zsynced, time: String(atz('01:14:00')), last_sync: String(atz('01:14:00')) }, tz: 'ICT-7' }, seenz, 'pool.ntp.org');
+  ok(p.clock === 'Stick clock 2026-12-20 08:14:57 ICT (UTC+7), 01:14:57 UTC, matches this browser', 'ntp line: local time, the zone, UTC beside it: ' + p.clock);
+  ok(p.ntp === 'Last NTP sync 08:14 ICT, corrected 0.001557 s', 'ntp line: the sync time is in the same zone: ' + p.ntp);
+  p = ntpLine({ now: atz('01:14:57'), ntp: null, tz: '' }, seenz, 'x');
+  ok(p.clock === 'Stick clock 2026-12-20 01:14:57 UTC, matches this browser', 'ntp line: an empty tz keeps the UTC text');
+  p = ntpLine({ now: atz('01:14:57'), ntp: null }, seenz, 'x');
+  ok(p.clock === 'Stick clock 2026-12-20 01:14:57 UTC, matches this browser', 'ntp line: no tz member (an older confd) keeps the UTC text');
+  p = ntpLine({ now: atz('01:14:57'), ntp: null, tz: 'garbage' }, seenz, 'x');
+  ok(p.clock === 'Stick clock 2026-12-20 01:14:57 UTC, matches this browser', 'ntp line: an unreadable tz falls back to the UTC text');
+  p = ntpLine({ now: atz('23:30:00'), ntp: null, tz: 'ICT-7' }, atz('23:30:00') * 1000, 'x');
+  ok(p.clock.startsWith('Stick clock 2026-12-21 06:30:00 ICT (UTC+7), 23:30:00 UTC'), 'ntp line: the local date moves on past midnight UTC');
+  p = ntpLine({ now: atz('01:14:57'), ntp: null, tz: 'BRT3' }, seenz, 'x');
+  ok(p.clock === 'Stick clock 2026-12-19 22:14:57 BRT (UTC-3), 01:14:57 UTC, matches this browser', 'ntp line: a zone behind UTC goes to the day before');
+  p = ntpLine({ now: atz('01:14:57'), ntp: null, tz: 'CET-1CEST,M3.5.0,M10.5.0/3' }, seenz, 'x');
+  ok(p.clock === 'Stick clock 2026-12-20 02:14:57 CET (UTC+1, daylight saving not shown), 01:14:57 UTC, matches this browser', 'ntp line: DST rules are named as not shown: ' + p.clock);
+  p = ntpLine({ now: atz('01:14:57') + 300, ntp: null, tz: 'IST-5:30' }, seenz, 'x');
+  ok(p.clockWarn && p.clock.includes('IST (UTC+5:30)') && p.clock.includes('5 min ahead of this browser'), 'ntp line: the gap to the browser is the same in any zone');
+  p = ntpLine({ now: atz('01:14:57'), ntp: { event: 'unsync', time: '1', offset: '', stratum: '16', last_sync: String(atz('00:50:00') - 86400) }, tz: 'BRT3' }, seenz, 'x');
+  ok(p.ntp === 'Lost sync (last sync 2026-12-18 21:50 BRT)', 'ntp line: a sync on another local day carries its local date: ' + p.ntp);
+  /* The tick: the line is redrawn from the last answer moved on by the elapsed
+     time (config.js drawNtp), so a later "now" reads later and still matches. */
+  p = ntpLine({ now: atz('01:14:57') + 5.4, ntp: null, tz: 'ICT-7' }, seenz + 5400, 'x');
+  ok(p.clock === 'Stick clock 2026-12-20 08:15:02 ICT (UTC+7), 01:15:02 UTC, matches this browser', 'ntp line: a fractional now ticks on: ' + p.clock);
 }
 
 /* --- the kernel log ------------------------------------------------------- */
