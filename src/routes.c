@@ -1156,15 +1156,6 @@ static int upload_is_tar(void)
 }
 
 /*
- * The ntpd hook leaves /tmp/ntp-status as five key=value lines (event, time,
- * offset, stratum, last_sync). The file is the image's, not ours to trust:
- * only those keys are passed on, and a value goes out only if it is short
- * and made of digits, '.' and '-' (an empty one stays empty); the event must
- * be one of the four known words. Anything else becomes "", so the file can
- * never put arbitrary text into the answer. Returns 0, and writes nothing,
- * when the file is absent or names no known event.
- */
-/*
  * The first line of TZ_FILE as the "tz" member, "" when the file is absent,
  * empty or longer than the 64 characters tz.sh allows. One bounded read, no
  * fork; escaped here although tz.sh has checked the charset, since the file
@@ -1186,6 +1177,15 @@ static void emit_tz_member(int conn)
 	put_fd(conn, "\"");
 }
 
+/*
+ * The ntpd hook leaves /tmp/ntp-status as five key=value lines (event, time,
+ * offset, stratum, last_sync). The file is the image's, not ours to trust:
+ * only those keys are passed on, and a value goes out only if it is short
+ * and made of digits, '.' and '-' (an empty one stays empty); the event must
+ * be one of the four known words. Anything else becomes "", so the file can
+ * never put arbitrary text into the answer. Returns 0, and writes nothing,
+ * when the file is absent or names no known event.
+ */
 static int emit_ntp_status(int conn)
 {
 	static const char *const keys[] = { "event", "time", "offset", "stratum", "last_sync" };
