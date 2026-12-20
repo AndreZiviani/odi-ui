@@ -369,6 +369,19 @@ function wireBackup() {
     }
     go.disabled = false;
   };
+
+  /* A button, not a link, so it looks and reads as the one beside it. The
+     click does what the old link did: a download link to confd, which names
+     the file (Content-Disposition) and leaves the page where it is. */
+  $('#backup-plain').onclick = () => {
+    const a = document.createElement('a');
+
+    a.href = '/api/backup';
+    a.download = '';
+    document.body.append(a);
+    a.click();
+    a.remove();
+  };
 }
 
 function wireRestore() {

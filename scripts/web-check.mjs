@@ -1058,9 +1058,15 @@ ok(members('0x5') === 'host (port 0), fibre (port 2)', 'and each member, in port
 ok(members('0x0') === 'no ports', 'an empty mask says so');
 
 /* The two downloads of System > Backup sit in one spaced row (.s-inline), so
-   the link keeps clear of the button and wraps whole on a phone. */
-ok(/<p class="s-inline"><button id="backup-go"[^>]*>[^<]*<\/button>\s*<a [^>]*id="backup-plain"/.test(readFileSync(join(root, 'web', 'index.html'), 'utf8')),
-   'backup: the button and the plain download link share a spaced row that wraps between them');
+   the second keeps clear of the first and wraps whole on a phone. Both are
+   plain buttons: the plain download is a button that downloads, not a link. */
+{
+  const html = readFileSync(join(root, 'web', 'index.html'), 'utf8');
+  ok(/<p class="s-inline"><button id="backup-go" type="button">[^<]*<\/button>\s*<button id="backup-plain" type="button">[^<]*<\/button><\/p>/.test(html),
+     'backup: the encrypted and the plain download are two buttons in one spaced row that wraps between them');
+  ok(!/<a [^>]*id="backup-plain"/.test(html) && !/id="backup-plain"[^>]*class="[^"]*primary/.test(html),
+     'backup: the plain download is no link and not styled as the primary action');
+}
 
 /* --- restoring a backup --------------------------------------------------- */
 const { parseBackup, parseSwitches, classify, backupText, wireRestore, renderPlan, ticked, identityQuestion, applyAndRefresh: applyPairs } = await import(join(root, 'web', 'restore.js'));
@@ -1269,6 +1275,26 @@ ok(wide.invalid.length === 0, 'an address is judged under the mask the backup ca
     globalThis.fetch = keepFetch;
     S.FW = keepFW2;
     S.VALUES = keepValues;
+  }
+
+  /* The plain download button hands the browser a download link to /api/backup
+     (the daemon names the file), and leaves no stray link in the page. */
+  {
+    const keepCreate = doc.createElement;
+    const made = [];
+    doc.createElement = (t) => {
+      const e = keepCreate(t);
+      if (t === 'a') { e.click = () => made.push({ href: e.href, download: e.download, inPage: !!PARENT.get(e) }); }
+      return e;
+    };
+    wireRestore();
+    doc.querySelector('#backup-plain').onclick();
+    doc.createElement = keepCreate;
+    const hit = made.find((m) => m.href);
+    ok(hit && hit.href === '/api/backup' && hit.download === '' && hit.inPage,
+       'backup: the plain download button clicks a download link to /api/backup, attached while it is clicked');
+    ok(!doc.body.children.some((c) => c.tagName === 'a' && c.href === '/api/backup'),
+       'backup: and the link is removed again');
   }
 }
 
