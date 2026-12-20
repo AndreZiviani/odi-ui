@@ -35,7 +35,7 @@ every other request until it answers, up to the bound it is given (in
 `/api/reset` run `flash` (5 s each run; a read is two runs, `cs` then `hs`);
 `/api/apply` runs `apply.sh` (25 s); `/api/hostlink` runs its scripts (20 s);
 `/api/netaddr` runs `mgmt-addr.sh` (30 s); `/api/diag` runs the bundle script
-(60 s); `/api/identity-snapshot` runs `identity.sh` (5 s to show, 20 s to
+(180 s); `/api/identity-snapshot` runs `identity.sh` (5 s to show, 20 s to
 restore or keep); `/api/firmware` and the `firmware` part of `/api/init` run
 `nv` twice (`env`, `fallback`, 2 s each), and a `POST` to `/api/firmware`
 also runs `nv setenv` (12 s) for a try or a cancel, `nv commit` (10 s) and then
@@ -393,7 +393,8 @@ Refused regardless of schema: `LAN_SDS_MODE`, `LAN_SPEED_MODE`, `FIBER_MODE`.
                                           (odi-oss; it collects and redacts) and
                                           streams what it wrote, up to 2 MiB.
                                           500 with {"ok":false,"error","output"}
-                                          when the script fails or passes 60 s;
+                                          when the script fails or passes 180 s (65 s was measured on one
+                                          stick; the page shows a counter while it waits);
                                           501 on an image without the script
 
 ## Firmware

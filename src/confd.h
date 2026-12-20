@@ -275,10 +275,14 @@
 				   * 8 KB environment partition, each read back */
 #define SLOT_STATE_TIMEOUT_MS 12000 /* slot-state.sh: two nv reads, 10 s each at
 				   * the very worst; milliseconds in practice */
-#define DIAG_BUNDLE_TIMEOUT_MS 60000 /* diag-bundle.sh: about 20 steps of
+#define DIAG_BUNDLE_TIMEOUT_MS 180000 /* diag-bundle.sh: about 20 steps of
 				   * busybox timeout 5 s each plus a 10 s
-				   * exporter scrape at worst; seconds in
-				   * practice (status.c) */
+				   * exporter scrape, 110 s at worst; 65 s
+				   * measured on a stick (odi-oss#641), so
+				   * the old 60 s cut it off. web/tools.js
+				   * waits a little longer than this
+				   * (BUNDLE_WAIT_MS), and web-check holds
+				   * the two together */
 /* The override network.sh prefers over LAN_IP_ADDR; reported so the page can
  * say the key is ignored while it exists. */
 #define LANIP_OVERRIDE "/etc/config/lan-ip"

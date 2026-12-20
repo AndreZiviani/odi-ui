@@ -556,11 +556,13 @@ async function linkStatus(st) {
  * it, and the link check took its samples twice and out of order. A tick
  * that finds a poll still going is skipped; the next one comes 15 s later.
  * Each read of the poll gives up after POLL_READ_MS, so one that never gets
- * an answer cannot stop the polling for good. The setup wizard's marker write
+ * an answer cannot stop the polling for good. While the diagnostics bundle is
+ * built (S.BUNDLING, tools.js) the ticks do nothing: confd answers nothing else.
+ * The setup wizard's marker write
  * is not waited for: it has its own guard (wizard.js) and is advisory.
  */
-const refresh = oneAtATime(async () => {
-  if (S.REBOOTING) return;
+export const refresh = oneAtATime(async () => {
+  if (S.REBOOTING || S.BUNDLING) return;
   try {
     let st;
     try {
@@ -576,7 +578,11 @@ const refresh = oneAtATime(async () => {
     await linkStatus(st);
     /* The setup wizard decides from the same read: open, mark, or leave alone. */
     wizardSeen(lineFacts(st.raw)).catch(fail);
-  } catch (e) { fail(e); }
+  } catch (e) {
+    /* A poll that failed while the diagnostics bundle was being built is the
+       stick being busy, not an error to put in the red box (tools.js). */
+    if (!S.BUNDLING) fail(e);
+  }
 });
 
 /*
@@ -599,7 +605,7 @@ let PON_BUSY = false;
 let PON_MISS = 0;
 let PON_PAUSE = 0;
 async function ponTick() {
-  if (PON_BUSY || S.REBOOTING || document.hidden || VIEW !== 'status') return;
+  if (PON_BUSY || S.REBOOTING || S.BUNDLING || document.hidden || VIEW !== 'status') return;
   if (PON_PAUSE > 0) { PON_PAUSE--; return; }
   PON_BUSY = true;
   let got = false;

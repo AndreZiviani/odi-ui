@@ -23,6 +23,9 @@ const S = {
   FW: {},
   /* Set once a reboot is asked for: the page follows it, and polls nothing else. */
   REBOOTING: false,
+  /* Set while the diagnostics bundle is being built (tools.js): confd answers
+     nothing else meanwhile, so the polls pause and a failed one is no outage. */
+  BUNDLING: false,
 };
 
 /*

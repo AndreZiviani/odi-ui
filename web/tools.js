@@ -4,6 +4,8 @@
  */
 
 import { $, el, get } from './dom.js';
+import { S } from './state.js';
+import { holdLive } from './status.js';
 import { pingProblem } from './validate.js';
 
 /*
@@ -105,6 +107,10 @@ function renderLogLines(text, host, opts = {}) {
 async function renderLog() {
   const host = $('#log-out');
 
+  /* confd answers nothing else while the bundle is built: keep what is shown
+     rather than empty the pane for a read that would only fail. */
+  if (S.BUNDLING) return;
+
   host.textContent = 'Reading…';
   let d;
   try { d = await get('/api/log'); } catch (e) {
@@ -169,6 +175,115 @@ async function runPing() {
   }
 }
 
+/*
+ * The diagnostics bundle. confd runs the image script and answers nothing else
+ * until it ends (DIAG_BUNDLE_TIMEOUT_MS in src/confd.h, 180 s; 65 s was measured
+ * on a stick), so a plain link left the page with no sign of life and the
+ * status poll calling a busy stick dead. It is fetched here instead: the button
+ * is off, the page says how long it usually takes and counts the seconds, the
+ * polls pause (S.BUNDLING, holdLive) and the file is saved when it arrives.
+ *
+ * There is no progress bar on purpose: confd blocks on the child and reads its
+ * output only when it ends, so nothing knows how far the script is, and a bar
+ * driven by the clock would be a guess shown as a measurement. The counter and
+ * the usual duration are what is known.
+ *
+ * BUNDLE_WAIT_MS must stay above the confd bound (scripts/web-check.mjs reads
+ * both), or the page would give up on a bundle confd is still going to deliver.
+ */
+const BUNDLE_WAIT_MS = 200000;
+const BUNDLE_SSH = 'To get it another way, log in over ssh, run /etc/scripts/diag-bundle.sh '
+  + 'and copy /tmp/odi-diag.tar.gz to your computer.';
+
+function saveBlob(blob, name) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+}
+
+/* Why the stick did not hand over a bundle: what its answer says, else the
+   transport failure. `res` is the fetch response, or null when there was none. */
+async function bundleFailure(res, err) {
+  if (!res) {
+    return { why: err && err.name === 'AbortError'
+      ? `the stick did not answer in ${BUNDLE_WAIT_MS / 1000} s`
+      : 'the stick did not answer (' + String((err && err.message) || err) + ')', output: '', ssh: true };
+  }
+  let j = {};
+  try { j = await res.json(); } catch (e) { /* not JSON */ }
+  const why = j.error || 'HTTP ' + res.status;
+  /* 501: this image has no script, so the ssh route has nothing to run either. */
+  return { why, output: String(j.output || '').trim().slice(-600), ssh: res.status !== 501 };
+}
+
+async function downloadBundle(d = {}) {
+  if (S.BUNDLING) return;
+  const fetchFn = d.fetchFn || ((...a) => fetch(...a));
+  const now = d.now || (() => performance.now());
+  const every = d.every || ((f, ms) => setInterval(f, ms));
+  const stop = d.stop || ((h) => clearInterval(h));
+  const save = d.save || saveBlob;
+  const btn = $('#diag-go');
+  const out = $('#diag-out');
+  const reload = $('#log-reload');
+  const t0 = now();
+  const secs = () => Math.floor((now() - t0) / 1000);
+  const clock = el('span', null, '');
+  const paint = () => { clock.textContent = `Building the bundle\u2026 ${secs()} s`; };
+
+  S.BUNDLING = true;
+  holdLive(true, t0);
+  btn.disabled = true;
+  reload.disabled = true;
+  /* The counter changes every second and is hidden from a screen reader, so
+     the live region speaks the explanation once, not every tick. */
+  clock.setAttribute('aria-hidden', 'true');
+  paint();
+  out.textContent = '';
+  const box = el('div', 'hint');
+  box.setAttribute('role', 'status');
+  box.append(clock, el('div', null, 'This usually takes under a minute, longer on a busy stick '
+    + '(up to 3 minutes). The page pauses its live updates meanwhile, and the stick answers '
+    + 'nothing else until the bundle is done. The download starts by itself.'));
+  out.append(box);
+  const tick = every(paint, 1000);
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), BUNDLE_WAIT_MS);
+  try {
+    let res = null;
+    let err = null;
+    try { res = await fetchFn('/api/diag', { cache: 'no-store', signal: ctl.signal }); } catch (e) { err = e; }
+    let blob = null;
+    if (res && res.ok) {
+      try { blob = await res.blob(); } catch (e) { err = e; }
+      if (blob && !blob.size) { blob = null; err = new Error('the bundle came back empty'); }
+    }
+    const took = secs();
+    out.textContent = '';
+    if (blob) {
+      save(blob, 'odi-diag.tar.gz');
+      out.append(el('div', 'good', `The bundle is ready (${Math.max(1, Math.round(blob.size / 1024))} KB, built in ${took} s). `
+        + 'The download has started.'));
+      return;
+    }
+    const f = await bundleFailure(res && !res.ok ? res : null, err);
+    out.append(el('div', 'bad', `The bundle could not be made: ${f.why}.`));
+    if (f.output) out.append(el('pre', null, f.output));
+    if (f.ssh) out.append(el('div', 'hint', BUNDLE_SSH));
+  } finally {
+    stop(tick);
+    clearTimeout(timer);
+    S.BUNDLING = false;
+    holdLive(false, now());
+    btn.disabled = false;
+    reload.disabled = false;
+  }
+}
+
 let wired = false;
 
 function renderTools() {
@@ -177,9 +292,10 @@ function renderTools() {
     $('#log-reload').onclick = renderLog;
     $('#log-heartbeat').onchange = renderLog;
     $('#ping-go').onclick = runPing;
+    $('#diag-go').onclick = () => downloadBundle().catch((e) => $('#diag-out').append(el('div', 'bad', String(e.message || e))));
     $('#ping-host').onkeydown = (e) => { if (e.key === 'Enter') runPing(); };
   }
   renderLog();
 }
 
-export { logTime, renderLogLines, renderTools };
+export { logTime, renderLogLines, renderTools, downloadBundle, BUNDLE_WAIT_MS, BUNDLE_SSH };

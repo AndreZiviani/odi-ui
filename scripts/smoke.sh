@@ -2014,6 +2014,7 @@ cat > /etc/scripts/diag-bundle.sh <<'STUB'
 #!/bin/sh
 case "$(cat /tmp/diag-stub.mode 2>/dev/null)" in
 fail) echo "diag-bundle: the bundle came to 3000000 bytes, over BUNDLE_MAX" >&2; exit 1 ;;
+slow) sleep 62 ;;
 esac
 cp /tmp/diag-stub.tar.gz "$1" && echo "$1"
 STUB
@@ -2034,6 +2035,13 @@ check "a failed bundle answers 500" 500 \
 	"$(code -u "$AUTH" "http://127.0.0.1:$PORT/api/diag")"
 check "a failed bundle says why" yes \
 	"$(err "$(curl -s -u "$AUTH" "http://127.0.0.1:$PORT/api/diag")" 'over BUNDLE_MAX')"
+# A bundle that takes 62 s, longer than the old 60 s bound: odi-oss#641 measured
+# 65 s on a stick. confd must wait for it and serve it, not answer 500.
+echo slow > /tmp/diag-stub.mode
+check "a bundle that takes 62 s is waited for and served" 200 \
+	"$(curl -s -m 150 -u "$AUTH" -o /tmp/diag-got.tar.gz -w '%{http_code}' "http://127.0.0.1:$PORT/api/diag")"
+check "and arrives byte for byte" "$(md5sum < /tmp/diag-stub.tar.gz)" \
+	"$(md5sum < /tmp/diag-got.tar.gz)"
 rm -f /etc/scripts/diag-bundle.sh /tmp/diag-stub.mode /tmp/diag-stub.tar.gz /tmp/diag-got.tar.gz
 rm -rf /tmp/diag-src
 
