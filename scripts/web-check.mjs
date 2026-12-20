@@ -5366,6 +5366,13 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
   holdLive(false, T + 5e5 + 90000);
   ok(rootData.stale === '1', 'live: and after it');
   markFresh(T + 6e5);
+  /* A poll that was out when the build began and is answered during it. */
+  holdLive(true, T + 6e5 + 1000);
+  markFresh(T + 6e5 + 2000);
+  holdLive(false, T + 6e5 + 100000);
+  ok(checkStale(T + 6e5 + 100000 + STALE_MS + 1000) && rootData.stale === '1',
+     'live: an answer that landed during the build is not moved into the future, so a later outage is still found in time');
+  markFresh(T + 7e5);
 
   /* app.js: no tick asks the stick while it builds, and a poll caught in the
      middle fails quietly. The control run, without the flag, does ask and does

@@ -15,7 +15,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   saves the file. No progress bar: confd blocks on the child and cannot tell how far it is.
   Meanwhile the status and fibre-line polls pause, a poll caught in the middle raises no
   *Not live* bar or red error, the kernel log pane keeps its lines, and the held time does not
-  age the figures. A failure says what happened and how to make the bundle over ssh (run
+  age the figures, and an answer that arrives while it builds does not hide a later outage. A failure says what happened and how to make the bundle over ssh (run
   `/etc/scripts/diag-bundle.sh`, copy `/tmp/odi-diag.tar.gz`). The help no longer says it takes
   a few seconds. Tests: `scripts/web-check.mjs` (`bundle: ...`, `live: ...`), `make smoke`
   (`a bundle that takes 62 s is waited for and served`).

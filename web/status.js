@@ -715,7 +715,10 @@ function holdLive(on, now) {
     return;
   }
   if (HELD_AT === null) return;
-  if (LAST_OK !== null && !document.documentElement.dataset.stale) LAST_OK += now - HELD_AT;
+  /* Only an answer from before the hold is shifted: one that landed during it
+     (a poll that was out when the build began) is already on the new clock, and
+     shifting it would put LAST_OK in the future and blind checkStale. */
+  if (LAST_OK !== null && LAST_OK < HELD_AT && !document.documentElement.dataset.stale) LAST_OK += now - HELD_AT;
   HELD_AT = null;
 }
 /* The status poll got no usable answer at `now`: the figures are old now. */
