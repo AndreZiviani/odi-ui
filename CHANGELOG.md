@@ -6,6 +6,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- System > Backup & reset: *Download without encryption* is a button, styled like *Download
+  encrypted backup* (it was a link). The two password fields and the two buttons share a
+  two-column grid (`.grid2`), so each button stands under a field and the second no longer
+  touches the first; on a phone it is one column. The click downloads the same file from
+  `/api/backup` as before (confd names it); it is still hidden under the factory password.
+  Tests: `scripts/web-check.mjs` (`backup: the two fields and the two downloads share a
+  two-column grid, each button under a field, one column on a phone`, `backup: the plain
+  download is no link and not styled as the primary action`, `backup: the plain download
+  button clicks a download link to /api/backup, attached while it is clicked`).
+
 - ci: the release job uses softprops/action-gh-release 3.0.6 (was 3.0.5,
   #180).
 

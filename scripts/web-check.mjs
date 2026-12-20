@@ -1057,6 +1057,21 @@ ok(members('0x1') === 'host (port 0)', 'a member mask names the host side');
 ok(members('0x5') === 'host (port 0), fibre (port 2)', 'and each member, in port order');
 ok(members('0x0') === 'no ports', 'an empty mask says so');
 
+/* The two downloads of System > Backup share a two-column grid (.grid2) with
+   the two password fields, so each button stands under a field, and the grid
+   is one column on a phone. Both are plain buttons: the plain download is a
+   button that downloads, not a link. */
+{
+  const html = readFileSync(join(root, 'web', 'index.html'), 'utf8');
+  const css = readFileSync(join(root, 'web', 'style.css'), 'utf8');
+  ok(/<div class="grid2">\s*<label>Password <input id="backup-pass"[^>]*><\/label>\s*<label>Again <input id="backup-pass2"[^>]*><\/label>[\s\S]*?<button id="backup-go" type="button">[^<]*<\/button>\s*<button id="backup-plain" type="button">[^<]*<\/button>\s*<\/div>/.test(html)
+     && /\.grid2 \{ display: grid; grid-template-columns: repeat\(2, max-content\)/.test(css)
+     && /\.grid2 \{ grid-template-columns: minmax\(0, 1fr\); \}/.test(css),
+     'backup: the two fields and the two downloads share a two-column grid, each button under a field, one column on a phone');
+  ok(!/<a [^>]*id="backup-plain"/.test(html) && !/id="backup-plain"[^>]*class="[^"]*primary/.test(html),
+     'backup: the plain download is no link and not styled as the primary action');
+}
+
 /* --- restoring a backup --------------------------------------------------- */
 const { parseBackup, parseSwitches, classify, backupText, wireRestore, renderPlan, ticked, identityQuestion, applyAndRefresh: applyPairs } = await import(join(root, 'web', 'restore.js'));
 const { encryptBackup } = await import(join(root, 'web', 'crypto.js'));
@@ -1264,6 +1279,26 @@ ok(wide.invalid.length === 0, 'an address is judged under the mask the backup ca
     globalThis.fetch = keepFetch;
     S.FW = keepFW2;
     S.VALUES = keepValues;
+  }
+
+  /* The plain download button hands the browser a download link to /api/backup
+     (the daemon names the file), and leaves no stray link in the page. */
+  {
+    const keepCreate = doc.createElement;
+    const made = [];
+    doc.createElement = (t) => {
+      const e = keepCreate(t);
+      if (t === 'a') { e.click = () => made.push({ href: e.href, download: e.download, inPage: !!PARENT.get(e) }); }
+      return e;
+    };
+    wireRestore();
+    doc.querySelector('#backup-plain').onclick();
+    doc.createElement = keepCreate;
+    const hit = made.find((m) => m.href);
+    ok(hit && hit.href === '/api/backup' && hit.download === '' && hit.inPage,
+       'backup: the plain download button clicks a download link to /api/backup, attached while it is clicked');
+    ok(!doc.body.children.some((c) => c.tagName === 'a' && c.href === '/api/backup'),
+       'backup: and the link is removed again');
   }
 }
 
