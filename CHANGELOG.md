@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- web/style.css: 996 bytes smaller (65,024 to 64,028), so the next change has room under
+  the 65,534-byte file limit confd serves. Looks the same: the four rules for the retired
+  `.me-inst` block and `#me-select`, which no page code or markup uses, are gone; five
+  pairs of neighbouring rules with the same declarations share one selector list; the
+  section banners are shorter. Every other rule is unchanged and in the same order.
+
 - System > Backup & reset: *Download without encryption* is a button, styled like *Download
   encrypted backup* (it was a link). The two password fields and the two buttons share a
   two-column grid (`.grid2`), so each button stands under a field and the second no longer
