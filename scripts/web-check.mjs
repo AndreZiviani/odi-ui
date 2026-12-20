@@ -1057,13 +1057,17 @@ ok(members('0x1') === 'host (port 0)', 'a member mask names the host side');
 ok(members('0x5') === 'host (port 0), fibre (port 2)', 'and each member, in port order');
 ok(members('0x0') === 'no ports', 'an empty mask says so');
 
-/* The two downloads of System > Backup sit in one spaced row (.s-inline), so
-   the second keeps clear of the first and wraps whole on a phone. Both are
-   plain buttons: the plain download is a button that downloads, not a link. */
+/* The two downloads of System > Backup share a two-column grid (.grid2) with
+   the two password fields, so each button stands under a field, and the grid
+   is one column on a phone. Both are plain buttons: the plain download is a
+   button that downloads, not a link. */
 {
   const html = readFileSync(join(root, 'web', 'index.html'), 'utf8');
-  ok(/<p class="s-inline"><button id="backup-go" type="button">[^<]*<\/button>\s*<button id="backup-plain" type="button">[^<]*<\/button><\/p>/.test(html),
-     'backup: the encrypted and the plain download are two buttons in one spaced row that wraps between them');
+  const css = readFileSync(join(root, 'web', 'style.css'), 'utf8');
+  ok(/<div class="grid2">\s*<label>Password <input id="backup-pass"[^>]*><\/label>\s*<label>Again <input id="backup-pass2"[^>]*><\/label>[\s\S]*?<button id="backup-go" type="button">[^<]*<\/button>\s*<button id="backup-plain" type="button">[^<]*<\/button>\s*<\/div>/.test(html)
+     && /\.grid2 \{ display: grid; grid-template-columns: repeat\(2, max-content\)/.test(css)
+     && /\.grid2 \{ grid-template-columns: minmax\(0, 1fr\); \}/.test(css),
+     'backup: the two fields and the two downloads share a two-column grid, each button under a field, one column on a phone');
   ok(!/<a [^>]*id="backup-plain"/.test(html) && !/id="backup-plain"[^>]*class="[^"]*primary/.test(html),
      'backup: the plain download is no link and not styled as the primary action');
 }

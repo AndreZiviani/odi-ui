@@ -7,12 +7,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## Unreleased
 
 - System > Backup & reset: *Download without encryption* is a button, styled like *Download
-  encrypted backup* (it was a link), and the two sit in a spaced row (the existing
-  `.s-inline`) so the second no longer touches the first and, on a phone, moves to its own
-  line whole instead of breaking in the middle. The click downloads the same file from
+  encrypted backup* (it was a link). The two password fields and the two buttons share a
+  two-column grid (`.grid2`), so each button stands under a field and the second no longer
+  touches the first; on a phone it is one column. The click downloads the same file from
   `/api/backup` as before (confd names it); it is still hidden under the factory password.
-  No new style rule. Tests: `scripts/web-check.mjs` (`backup: the encrypted and the plain
-  download are two buttons in one spaced row that wraps between them`, `backup: the plain
+  Tests: `scripts/web-check.mjs` (`backup: the two fields and the two downloads share a
+  two-column grid, each button under a field, one column on a phone`, `backup: the plain
   download is no link and not styled as the primary action`, `backup: the plain download
   button clicks a download link to /api/backup, attached while it is clicked`).
 

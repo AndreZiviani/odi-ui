@@ -668,15 +668,15 @@
           <h2>Backup</h2>
           <p class="help">Both config stores, identity included: the serial number, the line login and the keys.
              Take one before anything you cannot undo, and protect it with a password.</p>
-          <div class="formrow">
+          <div class="grid2">
             <label>Password <input id="backup-pass" type="password" autocomplete="new-password"></label>
             <label>Again <input id="backup-pass2" type="password" autocomplete="new-password"></label>
+            <p id="backup-locked" class="callout warn" hidden>No backup while this page answers to the built-in
+               <code>admin</code> / <code>admin</code>. On a safe-mode boot that is the whole boot: take the
+               backup after the reboot.</p>
+            <button id="backup-go" type="button">Download encrypted backup</button>
+            <button id="backup-plain" type="button">Download without encryption</button>
           </div>
-          <p id="backup-locked" class="callout warn" hidden>No backup while this page answers to the built-in
-             <code>admin</code> / <code>admin</code>. On a safe-mode boot that is the whole boot: take the
-             backup after the reboot.</p>
-          <p class="s-inline"><button id="backup-go" type="button">Download encrypted backup</button>
-             <button id="backup-plain" type="button">Download without encryption</button></p>
           <p class="help">The password is not stored anywhere: without it the file cannot be read, here or
              anywhere else.<span id="backup-plain-help"> The plain file keeps every secret readable by anyone
              who gets it.</span></p>

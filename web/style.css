@@ -397,10 +397,14 @@ input[type=file] { padding: 5px; border-style: dashed; }
 input[type=checkbox] { width: 16px; height: 16px; accent-color: var(--blue); margin: 0; }
 input.mono { font-family: var(--mono); font-size: 13.5px; }
 .formrow { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; margin: 0 0 10px; }
-.formrow label, #filter { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--ink-2); }
+.formrow label, .grid2 label, #filter { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--ink-2); }
 /* A wide field stops at the width of a setting field (.s-field), so a lone
    input does not run to the edge of a wide window. */
 .formrow label.grow { flex: 0 1 560px; }
+/* Two fields over two buttons, each button under its field (System > Backup). */
+.grid2 { display: grid; grid-template-columns: repeat(2, max-content); align-items: end; gap: 10px 12px; margin: 0 0 10px; }
+.grid2 input { width: 100%; }
+.grid2 > .callout { grid-column: 1 / -1; margin: 0; }
 label.check { flex-direction: row !important; align-items: center; gap: 8px; font-size: 14px; color: var(--ink); cursor: pointer; }
 #filter { width: min(360px, 100%); margin-bottom: 10px; }
 
@@ -1019,6 +1023,7 @@ button.mib-row:focus-visible { outline-offset: -2px; }
   .keylist .k-comment { display: none; }
   .formrow > label, .formrow > label.grow { flex: 1 1 100%; }
   .formrow input:not([type=checkbox]), .formrow select { width: 100%; }
+  .grid2 { grid-template-columns: minmax(0, 1fr); }
   .logline { grid-template-columns: minmax(0, 1fr); gap: 0; padding: 3px 12px; }
   .logline.timed { grid-template-columns: max-content minmax(0, 1fr); column-gap: 8px; }
   .logline.timed .msg { grid-column: 1 / -1; }
