@@ -6,6 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- ci: the release job uses softprops/action-gh-release 3.0.6 (was 3.0.5,
+  #180).
+
 - System > Logs: *Download diagnostics* copes with a bundle that takes a minute or more
   (odi-oss#641: 65 s measured on a stick). confd gave `diag-bundle.sh` 60 s and answered
   500 "did not finish in time"; `DIAG_BUNDLE_TIMEOUT_MS` is now 180 s, the script worst case
