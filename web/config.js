@@ -90,11 +90,14 @@ function splitHelp(help, note) {
 /*
  * The stick's clock and NTP state, drawn under the NTP_SERVER field.
  *
- * Times are UTC, as the other dates this page prints (the backup file name,
- * the build date), because the stick has no time zone of its own and a local
- * time here would look like a disagreement with its log.
+ * The clock runs on UTC; the zone is the one the stick applied (the first line
+ * of /etc/TZ, sent by confd as "tz"), so this line agrees with date and logread.
+ * With no zone, or one this page cannot read, the times stay UTC as before.
+ * Only the STANDARD offset of the string is used: a zone with daylight saving
+ * rules (a name after the offset) is shown at its standard offset and the line
+ * says so, because evaluating the rules is not worth the code here.
  *
- * `d` is the /api/ntp answer ({ now, ntp }, ntp null while the stick has no
+ * `d` is the /api/ntp answer ({ now, ntp, tz }, ntp null while the stick has no
  * status file), `seen` is Date.now() when it arrived, `server` the stored
  * NTP_SERVER. Returns { clock, clockWarn, ntp, ntpWarn }. Pure, so make check
  * can drive it without a stick.
@@ -102,25 +105,55 @@ function splitHelp(help, note) {
 const utcDate = (t) => new Date(t * 1000).toISOString().slice(0, 10);
 const utcHms = (t) => new Date(t * 1000).toISOString().slice(11, 19);
 
+/*
+ * A POSIX TZ string to { name, east, dst }: `east` is seconds east of UTC (the
+ * string has the opposite sign: BRT3 is UTC-3, ICT-7 is UTC+7, IST-5:30 is
+ * UTC+5:30), `dst` is true when anything follows the offset. The name is three
+ * or more letters, or <quoted>. null when it does not parse.
+ */
+function parseTz(tz) {
+  const m = /^(?:([A-Za-z]{3,})|<([A-Za-z0-9+-]{3,})>)([+-]?)(\d{1,2})(?::(\d{1,2}))?(?::(\d{1,2}))?(.*)$/.exec(String(tz || ''));
+  if (!m) return null;
+  const h = Number(m[4]), mi = Number(m[5] || 0), se = Number(m[6] || 0);
+  if (h > 24 || mi > 59 || se > 59) return null;
+  const west = (h * 3600 + mi * 60 + se) * (m[3] === '-' ? -1 : 1);
+  return { name: m[1] || m[2], east: -west || 0, dst: m[7] !== '' };
+}
+
+/* UTC+7, UTC-3, UTC+5:30, UTC+0. */
+function utcLabel(east) {
+  const a = Math.abs(east), h = Math.floor(a / 3600), mi = Math.floor((a % 3600) / 60), se = a % 60;
+  const p = (n) => String(n).padStart(2, '0');
+  return 'UTC' + (east < 0 ? '-' : '+') + h + (mi || se ? ':' + p(mi) : '') + (se ? ':' + p(se) : '');
+}
+
 const span = (abs) => (abs < 60 ? abs + ' s' : abs < 3600 ? Math.round(abs / 60) + ' min'
   : abs < 172800 ? Math.round(abs / 3600) + ' h' : abs < 63115200 ? Math.round(abs / 86400) + ' days'
   : Math.round(abs / 31557600) + ' years');
 
 function ntpLine(d, seen, server) {
   const out = { clock: '', clockWarn: false, ntp: '', ntpWarn: false };
+  const zone = parseTz(d && d.tz);
+  /* The date and time of t as the stick shows it, and the label after it. */
+  const east = zone ? zone.east : 0;
+  const tag = zone ? zone.name : 'UTC';
+  const ldate = (t) => utcDate(t + east);
+  const lhms = (t) => utcHms(t + east);
   const now = Number(d && d.now);
   if (Number.isFinite(now) && now > 0) {
     const diff = Math.round(now - seen / 1000);
     const abs = Math.abs(diff);
     const gap = span(abs);
-    out.clock = 'Stick clock ' + utcDate(now) + ' ' + utcHms(now) + ' UTC, ';
+    out.clock = 'Stick clock ' + ldate(now) + ' ' + lhms(now) + ' ' + tag;
+    if (zone) out.clock += ' (' + utcLabel(east) + (zone.dst ? ', daylight saving not shown' : '') + '), ' + utcHms(now) + ' UTC';
+    out.clock += ', ';
     if (abs < 2) out.clock += 'matches this browser';
     else out.clock += gap + (diff > 0 ? ' ahead of' : ' behind') + ' this browser';
     /* Past a minute it is no rounding error: logs, certificates and the
        OLT's timestamps will not line up with anything. */
     if (abs > 60) { out.clockWarn = true; out.clock += ', one of the two clocks is wrong'; }
   }
-  const hm = (t) => (utcDate(t) === utcDate(now) ? '' : utcDate(t) + ' ') + utcHms(t).slice(0, 5) + ' UTC';
+  const hm = (t) => (ldate(t) === ldate(now) ? '' : ldate(t) + ' ') + lhms(t).slice(0, 5) + ' ' + tag;
   const n = d && d.ntp;
   const num = (v) => (v !== '' && v !== undefined && Number.isFinite(Number(v)) ? Number(v) : null);
   if (!String(server || '').trim()) {
@@ -148,7 +181,22 @@ function ntpLine(d, seen, server) {
 /* One shared timer, started with the first row: the rows are rebuilt on every
    render, so it looks the line up each time and does nothing while the
    Services subtab (or the whole tab) is hidden. */
-let ntpTimer = 0;
+let ntpTimer = 0, ntpTick = 0, ntpLast = null;
+/* Draws the line from the last answer, moved on by the time since it arrived,
+   so the clock ticks between polls and the gap to the browser stays what the
+   answer said. */
+function drawNtp() {
+  const box = document.querySelector('#set-services .ntpinfo');
+  if (!box || !ntpLast) return;
+  const { d, seen } = ntpLast;
+  const nowMs = Date.now();
+  const p = ntpLine({ ...d, now: Number(d.now) + (nowMs - seen) / 1000 }, nowMs, S.VALUES.NTP_SERVER);
+  box.textContent = '';
+  const part = (text, warn) => { if (text) box.append(el('span', warn ? 's-warn' : null, text)); };
+  part(p.clock, p.clockWarn);
+  if (p.clock && p.ntp) box.append(document.createTextNode(' · '));
+  part(p.ntp, p.ntpWarn);
+}
 async function refreshNtp() {
   let d, seen;
   try { d = await get('/api/ntp'); seen = Date.now(); } catch (e) { d = null; }
@@ -156,13 +204,9 @@ async function refreshNtp() {
      being built, before it is on the page. */
   const box = document.querySelector('#set-services .ntpinfo');
   if (!box) return;
+  ntpLast = d ? { d, seen } : null;
   box.textContent = '';
-  if (!d) return;
-  const p = ntpLine(d, seen, S.VALUES.NTP_SERVER);
-  const part = (text, warn) => { if (text) box.append(el('span', warn ? 's-warn' : null, text)); };
-  part(p.clock, p.clockWarn);
-  if (p.clock && p.ntp) box.append(document.createTextNode(' · '));
-  part(p.ntp, p.ntpWarn);
+  drawNtp();
 }
 function startNtpTimer() {
   refreshNtp();
@@ -171,6 +215,11 @@ function startNtpTimer() {
     const box = document.querySelector('#set-services .ntpinfo');
     if (box && box.offsetParent !== null && !document.hidden) refreshNtp();
   }, 10000);
+  /* The redraw alone: no request, so once a second costs the stick nothing. */
+  ntpTick = setInterval(() => {
+    const box = document.querySelector('#set-services .ntpinfo');
+    if (box && box.offsetParent !== null && !document.hidden) drawNtp();
+  }, 1000);
 }
 
 /* Set by the user turning the manual tag on, and taken by the first VLAN ID
@@ -735,4 +784,4 @@ function renderAll() {
   markPending();
 }
 
-export { renderDeviceNameFallback, forgetFilterVids, ntpLine, renderValue, renderConfig, renderAll, renderRow, splitHelp, groupOf, markPending, GROUPS, OWN_CONTROL };
+export { renderDeviceNameFallback, forgetFilterVids, ntpLine, parseTz, renderValue, renderConfig, renderAll, renderRow, splitHelp, groupOf, markPending, GROUPS, OWN_CONTROL };
