@@ -259,6 +259,8 @@ async function downloadBundle(d = {}) {
   const body = $('#diag-body');
   const mask = $('#diag-mask');
   const close = $('#diag-close');
+  /* The row is a bordered box: hidden with its button, as the reboot dialog does, or it shows empty. */
+  const acts = $('#diag-acts');
   const modal = typeof dlg.showModal === 'function';
   const t0 = now();
   const secs = () => Math.floor((now() - t0) / 1000);
@@ -297,6 +299,7 @@ async function downloadBundle(d = {}) {
     bar.hidden = false;
     clock.hidden = false;
     close.hidden = true;
+    if (acts) acts.hidden = true;
     paint();
     body.textContent = '';
     /* The counter changes every second and is hidden from a screen reader, so
@@ -355,6 +358,7 @@ async function downloadBundle(d = {}) {
     out.textContent = '';
     out.append(...nodes());
     close.hidden = false;
+    if (acts) acts.hidden = false;
     close.focus();
     settled = true;
     if (blob) {

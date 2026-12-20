@@ -5328,6 +5328,7 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
   const dBody = doc.querySelector('#diag-body');
   const dMask = doc.querySelector('#diag-mask');
   const dClose = doc.querySelector('#diag-close');
+  const dActs = doc.querySelector('#diag-acts');
   const focused = [];
   let shown = 0;
   dlg.open = false;
@@ -5372,7 +5373,7 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
   ok(/Building the diagnostics bundle/.test(dtext()) && /logs, the line and OMCI state, and the settings with passwords removed/.test(dtext())
      && /usually takes under a minute, and up to about 3 minutes on a busy stick/.test(dtext())
      && /pauses its live updates/.test(dtext()) && /does not answer other requests/.test(dtext())
-     && /Elapsed: 0 s/.test(dtext()) && dBar.hidden === false && dClose.hidden === true,
+     && /Elapsed: 0 s/.test(dtext()) && dBar.hidden === false && dClose.hidden === true && dActs.hidden === true,
      'bundle: the dialog says what it builds, how long it takes, that the page pauses, and shows the counter and the activity bar');
   ok(/masked to their last four characters/.test(textOf(dMask)) && dMask.children.at(-1).href === BUNDLE_DOC
      && dMask.children.at(-1).rel === 'noopener' && BUNDLE_DOC === 'https://github.com/AndreZiviani/odi-oss/blob/main/docs/DIAGNOSTICS.md',
@@ -5401,7 +5402,7 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
      'bundle: on success the file is saved as odi-diag.tar.gz and the page is released');
   ok(dlg.open === true && /is ready/.test(textOf(dTitle)) && /ready \(2 KB, built in \d+ s\)/.test(textOf(dBody))
      && textOf(dBody).includes('odi-diag.tar.gz') && dBar.hidden === true && dClock.hidden === true
-     && dClose.hidden === false && focused.at(-1) === 'close',
+     && dClose.hidden === false && dActs.hidden === false && focused.at(-1) === 'close',
      'bundle: on success the dialog names the file, stops the bar and offers Close, with the focus on it');
   ok(laters.at(-1)[1] === BUNDLE_CLOSE_MS && BUNDLE_CLOSE_MS >= 5000, 'bundle: a good bundle closes the dialog by itself after a moment');
   const focusN = focused.length;
