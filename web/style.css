@@ -811,8 +811,10 @@ p.hint, .me-card > p, #topo-facts > * { max-width: 72ch; }
 .me-kv dt { color: var(--ink-3); }
 .me-kv dd { margin: 0; font-family: var(--mono); font-size: 13px; overflow-wrap: anywhere; }
 .me-rules { font-family: var(--mono); font-size: 13.5px; margin-bottom: 8px; }
-.me-rule { display: flex; gap: 8px; flex-wrap: wrap; align-items: baseline; }
+.me-rule { padding-left: 2ch; text-indent: -2ch; }
 .me-from { color: var(--ink-2); }
+.me-result { display: inline-block; text-indent: 0; margin-left: 1ch; }
+.me-result > * + * { margin-left: 1ch; }
 .me-arrow { color: var(--ink-3); }
 .me-to { color: var(--yellow-ink); }
 .me-pri { font-size: 12px; color: var(--ink-3); }

@@ -6,6 +6,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- The VLAN translation card reads a rewrite correctly and explains it for this firmware
+  (odi-oss #669). A rule on double-tagged frames that removes one tag and adds one (VLAN 7
+  to VLAN 196) now reads "VLAN 7 ... outside any VLAN → VLAN 196", like the single-tagged
+  rewrite, instead of "adds VLAN 196"; a rule that removes nothing and adds a tag still says
+  "adds". The arrow and the result are one unit, and a result that does not fit on the
+  line of its rule wraps indented under it, instead of leaving the arrow alone at the end
+  of a line and the result flush with the next rule. The note under the translation no longer repeats advice about
+  the stock firmware: it says what each VLAN config mode does (any value but 1: your router
+  tags the VLAN the OLT names on your side and the stick rewrites it; 1 with Stick tags and a VLAN ID and priority
+  set: your router sends untagged frames; 1 with Router tags: your router tags the fibre VLAN).
+  Tests: `scripts/web-check.mjs` with a new capture, `scripts/fixtures/omci/171-rewrite.txt`.
 - confd serves static files in chunks, so a web file is no longer limited to 65,534 bytes
   (the size of its file buffer, which the largest stylesheet was approaching at 65,024).
   It reads the file once for the ETag and the length, then streams it, and the answer now
