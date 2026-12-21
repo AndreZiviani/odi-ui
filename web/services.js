@@ -141,8 +141,8 @@ function ruleAction(r, m) {
 
   if (!added.length)
     text = kept === m.tags ? 'unchanged' : kept === 0 ? 'sent untagged' : 'outer tag removed';
-  else if (kept === 0)
-    text = added.join(' outside ');
+  else if (kept === 0 || added.length <= rm)
+    text = added.join(' outside ');  /* a rewrite: each removed tag is replaced */
   else
     text = 'adds ' + added.join(' outside ');  /* outside the tags it kept */
 
@@ -315,9 +315,13 @@ function renderExtVlan(box, dump) {
     }
     const act = ruleAction(r, m);
     line.append(el('span', 'me-from', m.what));
-    line.append(el('span', 'me-arrow', '→'));
-    line.append(el('span', 'me-to', act.text));
-    if (act.pri) line.append(el('span', 'me-pri', act.pri));
+    /* The arrow and the result are one unit, so a narrow card wraps them
+       together instead of leaving the arrow alone at the end of a line. */
+    const res = el('span', 'me-result');
+    res.append(el('span', 'me-arrow', '→'));
+    res.append(el('span', 'me-to', act.text));
+    if (act.pri) res.append(el('span', 'me-pri', act.pri));
+    line.append(res);
     list.append(line);
 
     if (m.vid && act.to && act.to !== m.vid && translated === null)
@@ -328,11 +332,13 @@ function renderExtVlan(box, dump) {
   if (translated) {
     box.append(el('p', 'me-lead', 'The OLT expects VLAN ' + translated.to
       + ' on the fibre and calls it VLAN ' + translated.from + ' on your side.'));
-    box.append(note('Which of the two your router should tag is the most common '
-      + 'thing to get wrong here. An ONU that applies this rule wants '
-      + translated.from + '. Users of this Realtek chipset report it does not '
-      + 'apply the rule, and that ' + translated.to + ' is what works. If one '
-      + 'carries no traffic, try the other.'));
+    box.append(note('Which VLAN your router should tag depends on VLAN config mode on '
+      + 'the Config page. With 0 (the OLT VLAN rules decide) the stick applies these rules: '
+      + 'your router tags VLAN ' + translated.from + ' and the stick turns it into VLAN '
+      + translated.to + ' on the fibre. With 1 the OLT rules are not applied. Then Manual '
+      + 'VLAN mode Stick tags adds the Service VLAN ID itself and your router sends untagged '
+      + 'frames, and Router tags (transparent) passes your tags as they are, so your router '
+      + 'tags the VLAN the fibre carries, ' + translated.to + '.'));
   }
 }
 

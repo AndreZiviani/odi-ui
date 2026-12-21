@@ -1346,7 +1346,10 @@ const { renderServices } = await import(join(root, 'web', 'services.js'));
 /* The ME 171 card, one string per rule line ("from -> to priority"). */
 const ruleLines = (n, out = []) => {
   if (n.classList && n.classList.contains('me-rule'))
-    out.push(n.children.map((c) => textOf(c)).join(' '));
+    out.push(n.children.map(function part(c) {
+      return c.classList && c.classList.contains('me-result')
+        ? c.children.map(part).join(' ') : textOf(c);
+    }).join(' '));
   else for (const c of n.children || []) ruleLines(c, out);
   return out;
 };
@@ -1411,6 +1414,31 @@ ok(JSON.stringify(qinq) === JSON.stringify(want), 'ME 171 at OMCC 160: each row 
 if (JSON.stringify(qinq) !== JSON.stringify(want)) console.log(qinq);
 const qinqText = textOf(doc.querySelector('#services-cards'));
 ok(!/expects VLAN/.test(qinqText), 'a tag added outside is not described as a translation');
+
+/* odi-oss #669: an OLT that rewrites VLAN 7 to 196, on double-tagged and
+   single-tagged frames. A rewrite removes a tag and adds one, so it never
+   reads "adds", and the note describes this firmware (VLAN config mode). */
+OMCI[171] = fx('171-rewrite.txt');
+await renderServices(true);
+const rw = ruleLines(doc.querySelector('#services-cards'));
+const wantRw = [
+  'VLAN 7 priority 7 outside any VLAN → VLAN 196 priority 0',
+  'VLAN 7 priority 5 outside any VLAN → VLAN 196 priority 5',
+  'VLAN 7 priority 7 → VLAN 196 priority 0',
+  'VLAN 7 priority 5 → VLAN 196 priority 5',
+  'untagged → dropped',
+  'other double-tagged → dropped',
+  'other tagged → dropped',
+];
+ok(JSON.stringify(rw) === JSON.stringify(wantRw), 'ME 171 rewrite rows: double-tagged reads like single-tagged, drops stay drops');
+if (JSON.stringify(rw) !== JSON.stringify(wantRw)) console.log(rw);
+const rwText = textOf(doc.querySelector('#services-cards'));
+ok(/calls it VLAN 7 on your side/.test(rwText), 'the rewrite still leads with the translation');
+ok(/VLAN config mode/.test(rwText) && /your router tags VLAN 7 and the stick turns it into VLAN 196/.test(rwText)
+   && /Stick tags adds the Service VLAN ID itself/.test(rwText) && /your router tags the VLAN the fibre carries, 196/.test(rwText),
+   'the translation note explains VLAN config mode and Manual VLAN mode');
+ok(!/Realtek|most common thing to get wrong|try the other/.test(rwText), 'the stale chipset note is gone');
+ok(!rw.some((l) => /adds/.test(l)), 'a rewrite never says adds');
 
 OMCI[171] = fx('171-ExtVlanTagOperCfgData.txt');
 

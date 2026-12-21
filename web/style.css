@@ -813,7 +813,8 @@ p.hint, .me-card > p, #topo-facts > * { max-width: 72ch; }
 .me-rules { font-family: var(--mono); font-size: 13.5px; margin-bottom: 8px; }
 .me-rule { display: flex; gap: 8px; flex-wrap: wrap; align-items: baseline; }
 .me-from { color: var(--ink-2); }
-.me-arrow { color: var(--ink-3); }
+.me-result { display: flex; gap: 8px; align-items: baseline; }
+.me-arrow { color: var(--ink-3); flex: none; }
 .me-to { color: var(--yellow-ink); }
 .me-pri { font-size: 12px; color: var(--ink-3); }
 .me-raw { margin-top: 8px; }
