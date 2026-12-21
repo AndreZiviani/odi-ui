@@ -1434,8 +1434,8 @@ ok(JSON.stringify(rw) === JSON.stringify(wantRw), 'ME 171 rewrite rows: double-t
 if (JSON.stringify(rw) !== JSON.stringify(wantRw)) console.log(rw);
 const rwText = textOf(doc.querySelector('#services-cards'));
 ok(/calls it VLAN 7 on your side/.test(rwText), 'the rewrite still leads with the translation');
-ok(/VLAN config mode/.test(rwText) && /your router tags VLAN 7 and the stick turns it into VLAN 196/.test(rwText)
-   && /Stick tags adds the Service VLAN ID itself/.test(rwText) && /your router tags the VLAN the fibre carries, 196/.test(rwText),
+ok(/VLAN config mode/.test(rwText) && /your router tags VLAN 7 and the stick sends it as VLAN 196 on the fibre/.test(rwText)
+   && /with Stick tags your router sends untagged frames/.test(rwText) && /Router tags \(transparent\) it tags VLAN 196\./.test(rwText),
    'the translation note explains VLAN config mode and Manual VLAN mode');
 ok(!/Realtek|most common thing to get wrong|try the other/.test(rwText), 'the stale chipset note is gone');
 ok(!rw.some((l) => /adds/.test(l)), 'a rewrite never says adds');

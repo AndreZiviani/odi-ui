@@ -332,13 +332,12 @@ function renderExtVlan(box, dump) {
   if (translated) {
     box.append(el('p', 'me-lead', 'The OLT expects VLAN ' + translated.to
       + ' on the fibre and calls it VLAN ' + translated.from + ' on your side.'));
-    box.append(note('Which VLAN your router should tag depends on VLAN config mode on '
-      + 'the Config page. With 0 (the OLT VLAN rules decide) the stick applies these rules: '
-      + 'your router tags VLAN ' + translated.from + ' and the stick turns it into VLAN '
-      + translated.to + ' on the fibre. With 1 the OLT rules are not applied. Then Manual '
-      + 'VLAN mode Stick tags adds the Service VLAN ID itself and your router sends untagged '
-      + 'frames, and Router tags (transparent) passes your tags as they are, so your router '
-      + 'tags the VLAN the fibre carries, ' + translated.to + '.'));
+    box.append(note('Which VLAN your router should tag depends on VLAN config mode '
+      + '(Config page). With any value but 1 the stick applies these rules: your router '
+      + 'tags VLAN ' + translated.from + ' and the stick sends it as VLAN ' + translated.to
+      + ' on the fibre. With 1 the rules are not applied: with Stick tags your router '
+      + 'sends untagged frames, and with Router tags (transparent) it tags VLAN '
+      + translated.to + '.'));
   }
 }
 

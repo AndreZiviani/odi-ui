@@ -12,9 +12,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   rewrite, instead of "adds VLAN 196"; a rule that removes nothing and adds a tag still says
   "adds". The arrow and the result are one unit, so a narrow card no longer leaves the arrow
   alone at the end of a line. The note under the translation no longer repeats advice about
-  the stock firmware: it says what each VLAN config mode does (0: your router tags the VLAN
-  the OLT names on your side and the stick rewrites it; 1 with Stick tags: your router sends
-  untagged frames; 1 with Router tags: your router tags the fibre VLAN).
+  the stock firmware: it says what each VLAN config mode does (any value but 1: your router
+  tags the VLAN the OLT names on your side and the stick rewrites it; 1 with Stick tags: your
+  router sends untagged frames; 1 with Router tags: your router tags the fibre VLAN).
   Tests: `scripts/web-check.mjs` with a new capture, `scripts/fixtures/omci/171-rewrite.txt`.
 - confd serves static files in chunks, so a web file is no longer limited to 65,534 bytes
   (the size of its file buffer, which the largest stylesheet was approaching at 65,024).
