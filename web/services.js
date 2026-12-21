@@ -335,7 +335,7 @@ function renderExtVlan(box, dump) {
     box.append(note('Which VLAN your router should tag depends on VLAN config mode '
       + '(Config page). With any value but 1 the stick applies these rules: your router '
       + 'tags VLAN ' + translated.from + ' and the stick sends it as VLAN ' + translated.to
-      + ' on the fibre. With 1 the rules are not applied: with Stick tags your router '
+      + ' on the fibre. With 1 the rules are not applied: with Stick tags (and a VLAN ID and priority set) your router '
       + 'sends untagged frames, and with Router tags (transparent) it tags VLAN '
       + translated.to + '.'));
   }
