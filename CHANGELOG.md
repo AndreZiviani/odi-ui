@@ -10,8 +10,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   (odi-oss #669). A rule on double-tagged frames that removes one tag and adds one (VLAN 7
   to VLAN 196) now reads "VLAN 7 ... outside any VLAN → VLAN 196", like the single-tagged
   rewrite, instead of "adds VLAN 196"; a rule that removes nothing and adds a tag still says
-  "adds". The arrow and the result are one unit, so a narrow card no longer leaves the arrow
-  alone at the end of a line. The note under the translation no longer repeats advice about
+  "adds". The arrow and the result are one unit, and a result that does not fit on the
+  line of its rule wraps indented under it, instead of leaving the arrow alone at the end
+  of a line and the result flush with the next rule. The note under the translation no longer repeats advice about
   the stock firmware: it says what each VLAN config mode does (any value but 1: your router
   tags the VLAN the OLT names on your side and the stick rewrites it; 1 with Stick tags and a VLAN ID and priority
   set: your router sends untagged frames; 1 with Router tags: your router tags the fibre VLAN).
