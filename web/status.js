@@ -652,13 +652,13 @@ function renderErrors(p) {
 }
 
 /* The signal fail and signal degrade alarms come with the status poll, not
-   the tick: the lines diag prints for them, in either spelling. */
-function errAlarms(lines) {
+   the tick: the lines diag prints for them, in either spelling. odi-oss clears
+   both outside O5, where nothing is measured, so none is not said there. */
+function errAlarms(lines, state) {
   const known = lines.map((l) => /\b(SF|SD)\b/.exec(l) && [/\b(SF|SD)\b/.exec(l)[1], !/clear/i.test(l)]).filter(Boolean);
   const up = known.filter((a) => a[1]).map((a) => (a[0] === 'SF' ? 'signal fail (SF)' : 'signal degrade (SD)'));
-  ERR.alarms = !known.length ? ''
-    : up.length ? 'Signal alarm raised: ' + up.join(' and ') + '. The fibre line has too many errors.'
-      : 'Signal quality alarms: none.';
+  ERR.alarms = up.length ? 'Signal alarm raised: ' + up.join(' and ') + '. The fibre line has too many errors.'
+    : known.length && (!state || state === 'O5') ? 'Signal quality alarms: none.' : '';
   errPaint();
 }
 
@@ -699,7 +699,7 @@ function renderStatus(raw, chip, st) {
 
   const alarms = (s['gpon get alarm-status'] || '').split('\n').filter((l) => /Alarm /.test(l));
   const asserted = alarms.filter((l) => !/clear/i.test(l));
-  errAlarms(alarms);
+  errAlarms(alarms, state);
 
   /*
    * Loss of signal costs you more than the fibre. The stick reports RX_LOS on

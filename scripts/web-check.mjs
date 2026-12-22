@@ -770,6 +770,8 @@ ok(true, 'renderStatus runs against a diag capture');
     ok(textOf(q('#erralarms')) === 'Signal quality alarms: none.', 'errors: the SF and SD alarms, clear');
     status(alarms('occur'), null, {});
     ok(textOf(q('#erralarms')).startsWith('Signal alarm raised: signal fail (SF).'), 'errors: a raised SF alarm');
+    status('RTK.0> gpon get onu-state\nONU state: Initial State(O1)\n' + alarms('clear'), null, {});
+    ok(q('#erralarms').hidden === true, 'errors: outside O5 the alarms are not said to be clear');
     errForget();
   }
   Date.now = realNow;
