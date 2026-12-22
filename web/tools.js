@@ -169,6 +169,12 @@ function applyLogFilter() {
   say(text);
 }
 
+/* The log on screen is going away: nothing left to count. */
+function forgetLog() {
+  shown = null;
+  $('#log-count').hidden = true;
+}
+
 async function renderLog() {
   const host = $('#log-out');
 
@@ -177,16 +183,18 @@ async function renderLog() {
   if (S.BUNDLING) return;
 
   host.textContent = 'Reading…';
-  shown = null;
-  $('#log-count').hidden = true;
+  forgetLog();
   let d;
   try { d = await get('/api/log'); } catch (e) {
+    forgetLog();
     say('');
     host.textContent = '';
     host.append(el('p', 'callout bad', 'Could not read the log: ' + String(e.message || e)));
     return;
   }
   host.textContent = '';
+  /* A second read may have drawn a log while this one was waiting. */
+  forgetLog();
 
   if (d.error) { say(''); host.append(el('p', 'callout bad', d.error)); return; }
   if (!String(d.raw || '').trim()) {

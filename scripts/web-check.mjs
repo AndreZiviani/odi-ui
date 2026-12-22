@@ -1806,6 +1806,27 @@ ok(oss2.children.length === 1 && oss2.children[0].classList.contains('warn'), 'a
   await settle();
   ok(count.hidden === true && said.textContent === '', 'log search: an empty buffer has no count');
 
+  /* Two reads in flight, a second Refresh before the first answer: the first
+     one draws the log, then the second fails. Nothing is left to count. */
+  {
+    const stub = globalThis.fetch;
+    const pending = [];
+    globalThis.fetch = () => new Promise((done) => pending.push(done));
+    const reply = (body) => ({ ok: true, status: 200, json: async () => body });
+    type('');
+    doc.querySelector('#log-reload').onclick();
+    doc.querySelector('#log-reload').onclick();
+    pending[0](reply({ raw: '<6>eth0: link up\n' }));
+    await settle();
+    type('eth0');
+    pending[1](reply({ error: 'the kernel would not hand over its log buffer' }));
+    await settle();
+    ok(count.hidden === true, 'log search: a failed read that follows a good one takes its count away');
+    type('eth');
+    ok(count.hidden === true, 'log search: and typing does not count a log that is no longer shown');
+    globalThis.fetch = stub;
+  }
+
   type('');
   globalThis.fetch = keepFetch;
   if (TZ0 === undefined) delete process.env.TZ; else process.env.TZ = TZ0;
