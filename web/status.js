@@ -554,6 +554,10 @@ const ERR_KEYS = ERR_GROUPS.flatMap(([, rows]) => rows.map((r) => r[0]));
 const ERR_PORT = /^(host|pon)_/;
 const ERR_WRAP_FROM = 0xc0000000n;
 const ERR_SLACK_S = 30;
+/* A read older than this at the press of Count from now is no baseline for it:
+   what it counted up to the next read may be from before the press. Two ticks
+   and a repeated driver sample fit inside. */
+const ERR_BASE_MS = 3500;
 let ERR = { read: {}, up: null, at: 0, since: null, all: false, note: '', fec: '', alarms: '' };
 
 const errForget = () => { ERR = { read: {}, up: null, at: 0, since: null, all: false, note: '', fec: '', alarms: '' }; };
@@ -587,7 +591,7 @@ function errRead(p) {
        would read as nothing and then twice as much. */
     if (dt < 0.5 || (!ERR_PORT.test(k) && dt < 2 && p.ds_superframe !== undefined && p.ds_superframe === r.sf)) continue;
     const d = v < r.v ? v + 0x100000000n - r.v : v - r.v;
-    if (ERR.since !== null) ERR.since.n[k] = (ERR.since.n[k] || 0n) + d;
+    if (ERR.since !== null && r.at >= ERR.since.at - ERR_BASE_MS) ERR.since.n[k] = (ERR.since.n[k] || 0n) + d;
     ERR.read[k] = { v, at: now, sf: p.ds_superframe, rate: Number(d) / dt };
   }
 }

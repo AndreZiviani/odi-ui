@@ -13,7 +13,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   the fibre side of the switch the frames not forwarded, overload drops and (router side)
   PAUSE sent and received, each as a total since the stick started and as the increase per
   second, updated every second. Count from now shows only what is new since the button was
-  pressed. An upload faster than the line takes shows as frames not forwarded on the router
+  pressed (nothing from a pause in the reads before the press is counted). An upload faster than the line takes shows as frames not forwarded on the router
   side (odi-oss #546). Zero rows are hidden, with Show all rows to list them. The SF and SD alarms of
   the status poll are said under it. All of the counting is in the browser: confd answers
   with current totals only and keeps no history. `GET /api/ponload` carries the new members

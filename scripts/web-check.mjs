@@ -743,6 +743,14 @@ ok(true, 'renderStatus runs against a diag capture');
     ok(textOf(q('#errnote')).startsWith('A counter started over, so the count from ') && textOf(q('#errsincehead')) === 'Per second'
        && row('pon_discards') === '2|\u2014', 'errors: a counter that fell drops the count and says so');
     errForget();
+    tick({ pon_discards: '7' });
+    t += 20000; up += 20;
+    errCountFromNow();
+    tick({ pon_discards: '500' });
+    ok(row('pon_discards') === '500|0', 'errors: a press after a pause in the reads counts nothing from before it');
+    tick({ pon_discards: '505' });
+    ok(row('pon_discards') === '505|5', 'errors: and counts from the next read on');
+    errForget();
     tick({ pon_discards: '50' });
     errCountFromNow();
     up = 40;
