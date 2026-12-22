@@ -88,6 +88,7 @@ struct pollfd {
 	short revents;
 };
 #define POLLIN 0x0001
+#define POLLHUP 0x0010
 
 #define __NR_socket     4183
 #define __NR_bind       4169
@@ -512,8 +513,10 @@ static long wait_exitcode(long status)
 	return (status >> 8) & 0xff;
 }
 
+#define WNOHANG 1
+
 /*
- * SIGKILL a child that has gone silent and reap it. Every bounded wait below
+ * SIGKILL a child that is past its bound and reap it. Every bounded wait below
  * ends here on expiry, instead of leaving the parent parked in read() or
  * waitpid() forever.
  *
@@ -525,9 +528,31 @@ static long wait_exitcode(long status)
 static void kill_and_reap(long pid)
 {
 	long status = 0;
+	int i;
 
 	syscall3(__NR_kill, pid, SIGKILL, 0);
-	syscall3(__NR_waitpid, pid, (long)&status, 0);
+	/* Bounded too: a child in uninterruptible sleep (a wedged driver) does
+	 * not die at once, and a blocking waitpid() would park the daemon
+	 * behind it all the same. About a second, then it is left to
+	 * reap_leftovers(). */
+	for (i = 0; i < 50; i++) {
+		if (syscall3(__NR_waitpid, pid, (long)&status, WNOHANG) != 0)
+			return;		/* reaped, or not ours any more */
+		syscall3(__NR_poll, 0, 0, 20);
+	}
+}
+
+/*
+ * Reap what kill_and_reap() gave up on and has exited since. For the accept
+ * loop only: between two requests every other child has been waited for, so
+ * any pid will do, and no caller is left whose exit status this could take.
+ */
+__attribute__((unused)) static void reap_leftovers(void)
+{
+	long status = 0;
+
+	while (syscall3(__NR_waitpid, -1, (long)&status, WNOHANG) > 0)
+		;
 }
 
 /* How long a child that has closed its output may take to exit. */
@@ -536,7 +561,7 @@ static void kill_and_reap(long pid)
 /*
  * Wait for a child that has closed its output to exit, for at most `ms`.
  * Returns 1 and the raw status in *status when it exited, 0 when it did not
- * and was killed and reaped. A child that closes stdout is normally gone
+ * and was killed. A child that closes stdout is normally gone
  * within a few milliseconds; one that is not is stuck, and a blocking
  * waitpid() would take the daemon with it.
  */
@@ -545,7 +570,7 @@ static int reap_bounded(long pid, long ms, long *status)
 	long waited = 0;
 
 	for (;;) {
-		long r = syscall3(__NR_waitpid, pid, (long)status, 1 /* WNOHANG */);
+		long r = syscall3(__NR_waitpid, pid, (long)status, WNOHANG);
 		long ts[2];
 
 		if (r == pid)
@@ -569,9 +594,11 @@ static int reap_bounded(long pid, long ms, long *status)
 }
 
 /*
- * Drain a pipe into buf, bounded by timeout_ms of overall inactivity: each
- * read is gated by poll() so a child that goes silent (not merely slow) is
- * caught and killed instead of hung on forever.
+ * Drain a pipe into buf, bounded by one deadline of timeout_ms from the call:
+ * each read is gated by poll() for what is left of it, so a child that goes
+ * silent and one that keeps writing are both caught and killed instead of
+ * waited for. When the clock cannot be read (mono_ms() is then 0) nothing is
+ * ever used up, and the bound is timeout_ms of silence.
  *
  * Found on hardware in the sibling exporter (odi-sfp-exporter, rc3, ISP1,
  * 2026-09-28): omcid can stop answering its command queue after a respawn
@@ -588,20 +615,25 @@ static int reap_bounded(long pid, long ms, long *status)
 static long drain_bounded(int fd, long pid, char *buf, unsigned long cap,
 			  int timeout_ms, int *timed_out)
 {
-	unsigned long got = 0;
+	unsigned long got = 0, t0 = mono_ms();
 
 	*timed_out = 0;
 	for (;;) {
 		struct pollfd pfd;
+		long left = timeout_ms - (long)(mono_ms() - t0);
 		long pr, n;
 		char sink[256];
 
 		pfd.fd = fd;
 		pfd.events = POLLIN;
 		pfd.revents = 0;
-		pr = syscall3(__NR_poll, (long)&pfd, 1, timeout_ms);
-		if (pr <= 0) {
-			/* 0: timed out with nothing ready. <0: poll itself
+		pr = syscall3(__NR_poll, (long)&pfd, 1, left > 0 ? left : 0);
+		/* Past the deadline a hung-up pipe is still read to its end:
+		 * the child is done writing, this daemon may only have come
+		 * late, and with no writer left there is no more than the pipe
+		 * holds. */
+		if (pr <= 0 || (left <= 0 && !(pfd.revents & POLLHUP))) {
+			/* 0: the deadline has passed. <0: poll itself
 			 * failed -- treat the same way rather than spin. */
 			*timed_out = 1;
 			kill_and_reap(pid);
@@ -612,7 +644,7 @@ static long drain_bounded(int fd, long pid, char *buf, unsigned long cap,
 		 * "full" used to hand straight to a blocking waitpid() while the
 		 * child, still talking (omcicli printing a MIB larger than the
 		 * buffer), waited on something that never came. Keep reading and
-		 * throw the rest away, under the same inactivity bound.
+		 * throw the rest away, under the same deadline.
 		 */
 		if (got + 1 < cap)
 			n = syscall3(__NR_read, fd, (long)(buf + got), cap - got - 1);
@@ -628,8 +660,8 @@ static long drain_bounded(int fd, long pid, char *buf, unsigned long cap,
 }
 
 /*
- * Run a command and capture its output, bounded by timeout_ms of overall
- * inactivity.
+ * Run a command and capture its output, bounded by timeout_ms from its start
+ * to the end of its output, and by REAP_MS for its exit after that.
  *
  * A pipe, not a temporary file. The file version needed a writable directory,
  * and the one it used (/var/exp) was created by the dev-time helper script but
@@ -695,7 +727,7 @@ static long run_to_buf_ex(const char *path, char *const argv[],
 		}
 		timed_out = 1;	/* closed its output and never exited */
 	}
-	/* Already SIGKILLed and reaped by drain_bounded. -2 is a distinguishable
+	/* Already SIGKILLed by kill_and_reap(). -2 is a distinguishable
 	 * sentinel: the caller must not read a timeout as "ran and said
 	 * nothing" (byte count 0) or as any ordinary exit code. */
 	if (exitcode)

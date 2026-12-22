@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- confd: a command it runs is now stopped at its time limit even while it keeps printing.
+  The limit used to start again with every output, so a command that never went quiet held
+  the whole web UI until it ended by itself. The wait for a killed command to go away is
+  limited too, to about a second. A stock-based image flashes in the foreground for about
+  80 s, so `fwu_starter.sh` now gets 180 s instead of 20 s. metricsd has worked this way
+  since v1.13.0. Tests: `scripts/smoke.sh`, `scripts/web-check.mjs`
+  (`firmware: confd gives the flash starter at least twice the 80 s of a foreground flash`).
+
 - Config: on a wide screen a field stays near its label. A row used to give the label and
   the field half the width each, so at 1920 px the label sat at the left edge and its field
   began past the middle of the screen. The label column now stops growing at 576 px and

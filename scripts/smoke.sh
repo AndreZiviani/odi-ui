@@ -3791,6 +3791,22 @@ t1=$(date +%s)
 check "a child that closes its output and hangs is cut off in a few seconds" yes \
 	"$([ $((t1 - t0)) -lt 10 ] && echo yes || echo "no: $((t1 - t0)) s")"
 check "and the server answers right after" 200 "$(code -u "$AUTH" "$U/api/schema")"
+# Never silent for long and never done: a bound on silence alone let it hold
+# the daemon until it ended by itself, 20 s here.
+cat > /bin/omcicli <<'STUB'
+#!/bin/sh
+i=0
+while [ $i -lt 80 ]; do echo x; sleep 0.25; i=$((i + 1)); done
+STUB
+t0=$(date +%s)
+r=$(curl -s --max-time 25 -u "$AUTH" "$U/api/omci?cmd=me&me=84")
+t1=$(date +%s)
+check "a child that keeps writing is cut off in a few seconds" yes \
+	"$([ $((t1 - t0)) -lt 10 ] && echo yes || echo "no: $((t1 - t0)) s")"
+check "and the answer says it timed out" yes "$(err "$r" 'timed out')"
+check "  not before its time" yes "$([ $((t1 - t0)) -ge 1 ] && echo yes || echo no)"
+check "  and it has what was written until then" yes \
+	"$(case $r in *'x\u000ax\u000ax'*) echo yes ;; *) echo "no: $r" ;; esac)"
 # SIGPIPE is the default again in a child (the daemon ignores it itself).
 cat > /bin/omcicli <<'STUB'
 #!/bin/sh

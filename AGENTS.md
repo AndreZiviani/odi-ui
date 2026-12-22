@@ -144,7 +144,8 @@ v1.0.1 (a hand upload reporting `v1.0.0-dirty`) is why.
   sibling exporter, rc3, ISP1, 2026-09-28: a stuck omcid left a forked child
   never answering, and a blind `read()` on it took the whole daemon down).
   `run_to_buf()`, `run_to_buf_ex()` and `run_script_to_buf()` (`src/syscall.h`)
-  all take a `timeout_ms` and poll the child's pipe rather than block on it,
+  all take a `timeout_ms`, counted from the start of the child whether it is
+  silent or still writing, and poll the child's pipe rather than block on it,
   SIGKILL + reap on expiry (`drain_bounded()`/`kill_and_reap()`), and return a
   distinguishable `-2` instead of a byte count so a timeout is never mistaken
   for "ran and said nothing". Every new caller must pass a real bound (see the
