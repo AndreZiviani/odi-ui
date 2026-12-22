@@ -732,7 +732,10 @@ ok(true, 'renderStatus runs against a diag capture');
     tick({ ds_fec_corr: '18446744073709551615', pon_discards: '12' });
     ok(row('pon_discards') === '12|5' && row('ds_fec_corr') === (18446744073709551615n).toLocaleString() + '|' + (1615n).toLocaleString(),
        'errors: the count since the button, whole above 2^53');
+    let focused = false;
+    q('#errcount').focus = () => { focused = true; };
     errShowRate();
+    ok(focused, 'errors: the focus goes to Count from now when its neighbour hides');
     ok(textOf(q('#errsincehead')) === 'Per second' && row('pon_discards') === '12|3.0', 'errors: back to the rate');
     errForget();
     tick({ pon_discards: '4294967290' });

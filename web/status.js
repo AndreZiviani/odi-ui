@@ -671,6 +671,8 @@ function errShowRate() {
   ERR.since = null;
   ERR.note = '';
   errPaint();
+  /* The button just hid itself, and the focus would go with it. */
+  $('#errcount').focus();
 }
 function errShowAll() {
   ERR.all = !ERR.all;
