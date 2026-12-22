@@ -1789,6 +1789,24 @@ ok(oss2.children.length === 1 && oss2.children[0].classList.contains('warn'), 'a
   ok(said.textContent === '' && /id="log-said" class="vh" role="status"/.test(readFileSync(join(root, 'web', 'index.html'), 'utf8')),
      'log search: the announcement is a polite status region, emptied with the box');
 
+  /* A Refresh before the pause ends: the count of the log being replaced is
+     not announced while the new one is read. */
+  {
+    const stub = globalThis.fetch;
+    let done;
+    globalThis.fetch = () => new Promise((r) => { done = r; });
+    type('eth0');
+    doc.querySelector('#log-reload').onclick();
+    await new Promise((r) => setTimeout(r, 900));
+    ok(said.textContent === '', 'log search: nothing is announced for a log that is being read again');
+    done({ ok: true, status: 200, json: async () => answer });
+    await settle();
+    await new Promise((r) => setTimeout(r, 900));
+    ok(said.textContent === '1 of 4 lines', 'log search: the new count is announced');
+    globalThis.fetch = stub;
+    type('');
+  }
+
   /* The klogctl text of the stock kernel, or of an older confd. */
   beat.checked = false;
   answer = { raw: '<4>create ani vlan fail\n[WARNING] Return Error\n<6>eth0: link up\n' };

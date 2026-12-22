@@ -173,6 +173,7 @@ function applyLogFilter() {
 function forgetLog() {
   shown = null;
   $('#log-count').hidden = true;
+  say('');
 }
 
 async function renderLog() {
@@ -187,7 +188,6 @@ async function renderLog() {
   let d;
   try { d = await get('/api/log'); } catch (e) {
     forgetLog();
-    say('');
     host.textContent = '';
     host.append(el('p', 'callout bad', 'Could not read the log: ' + String(e.message || e)));
     return;
@@ -196,9 +196,8 @@ async function renderLog() {
   /* A second read may have drawn a log while this one was waiting. */
   forgetLog();
 
-  if (d.error) { say(''); host.append(el('p', 'callout bad', d.error)); return; }
+  if (d.error) { host.append(el('p', 'callout bad', d.error)); return; }
   if (!String(d.raw || '').trim()) {
-    say('');
     host.append(el('p', 'hint', 'The ring buffer is empty.'));
     return;
   }
