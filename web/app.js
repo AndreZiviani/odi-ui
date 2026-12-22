@@ -9,7 +9,7 @@
 import { $, el, fail, get, oneAtATime, ask, once, wireTheme, wireHelp } from './dom.js';
 import { S, EDITS, pwGate } from './state.js';
 import { liveFibreRates } from './overview.js';
-import { markFresh, markFailed, checkStale, renderStatus, renderLinkCheck, renderPon, sections, lineFacts } from './status.js';
+import { markFresh, markFailed, checkStale, renderStatus, renderLinkCheck, renderPon, renderErrors, sections, lineFacts } from './status.js';
 import { parsePorts } from './flow.js';
 import { linkCheck, trackLink, omciState } from './linkcheck.js';
 import { parseOmci } from './omci.js';
@@ -613,6 +613,7 @@ async function ponTick() {
     const p = await get('/api/ponload');
     const m = /\((O\d)\)/.exec(p.onu_state || '');
     renderPon(p, m ? m[1] : null);
+    renderErrors(p);
     got = typeof p.ds_superframe === 'string';
     if (liveFibreRates(p) !== null || typeof p.pon_in_octets === 'string') got = true;
   } catch (e) { /* the status poll reports a stick that does not answer */ }

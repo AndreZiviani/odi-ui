@@ -140,8 +140,12 @@
 #ifndef GPON_STATUS
 #define GPON_STATUS       "/proc/odi_gpon/status"
 #endif
+#ifndef GPON_COUNTERS
 #define GPON_COUNTERS     "/proc/odi_gpon/counters"
+#endif
+#ifndef ODI_SW_DEV
 #define ODI_SW_DEV        "/dev/odi_sw"
+#endif
 #define UPTIME_FILE       "/proc/uptime"
 /*
  * Why the previous boot ended, as the odi-oss kernel recorded it in the two

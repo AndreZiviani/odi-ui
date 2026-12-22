@@ -522,6 +522,166 @@ function renderPon(st, state) {
   host.append(bar, lab);
 }
 
+/*
+ * Errors and drops: the totals /api/ponload carries, every second. The stick
+ * keeps no history, so every subtraction here is against what this page read
+ * before, and it goes when the page does. A member the answer does not carry
+ * hides its row; it is never shown as 0.
+ *
+ * Restart: the uptime went back, or grew much less than the time between the
+ * two reads (the stick restarted while the tab was hidden). The port counters
+ * are 32 bits and wrap; a fall from the top quarter of the range is a wrap,
+ * any other fall means the counters started over. Either drops the count.
+ */
+const ERR_GROUPS = [
+  ['Fibre line, from the OLT', [
+    ['ds_fec_uncorr', 'Uncorrectable blocks', 'Data damaged beyond repair on the fibre. If it keeps rising, check the fibre and the signal level.'],
+    ['ds_bip_err', 'Blocks with bit errors', 'The line check found a damaged bit. A few are normal.'],
+    ['ds_fec_corr', 'Repaired blocks', 'Error correction fixed these, so nothing was lost.'],
+  ]],
+  ['Router side of the switch', [
+    ['host_discards', 'Frames not forwarded', 'Frames from your router that the switch did not pass on. An upload faster than the line takes shows up here.'],
+    ['host_drop_events', 'Overload drops', 'The switch ran short of room for frames from your router.'],
+    ['host_pause_tx', 'PAUSE sent', 'The stick asked your router to wait a moment.'],
+    ['host_pause_rx', 'PAUSE received', 'Your router asked the stick to wait a moment.'],
+  ]],
+  ['Fibre side of the switch', [
+    ['pon_discards', 'Frames not forwarded', 'Often traffic of another service on the line, which is harmless. Fast downloads can add some too.'],
+    ['pon_drop_events', 'Overload drops', 'The switch ran short of room for frames from the fibre.'],
+  ]],
+];
+const ERR_KEYS = ERR_GROUPS.flatMap(([, rows]) => rows.map((r) => r[0]));
+const ERR_PORT = /^(host|pon)_/;
+const ERR_WRAP_FROM = 0xc0000000n;
+const ERR_SLACK_S = 30;
+/* A read older than this at the press of Count from now is no baseline for it:
+   what it counted up to the next read may be from before the press. Two ticks
+   and a repeated driver sample fit inside. */
+const ERR_BASE_MS = 3500;
+let ERR = { read: {}, up: null, at: 0, since: null, all: false, note: '', fec: '', alarms: '' };
+
+const errForget = () => { ERR = { read: {}, up: null, at: 0, since: null, all: false, note: '', fec: '', alarms: '' }; };
+
+function errRead(p) {
+  const now = Date.now();
+  const vals = {};
+  for (const k of ERR_KEYS) {
+    try { if (typeof p[k] === 'string') vals[k] = BigInt(p[k].trim()); } catch (e) { /* not a number */ }
+  }
+  const up = /^\d+$/.test(p.uptime || '') ? Number(p.uptime) : null;
+  const startOver = (what) => {
+    ERR.note = ERR.since === null ? what + '.'
+      : what + ', so the count from ' + errClock(ERR.since.at) + ' was dropped.';
+    ERR.since = null;
+    ERR.read = {};
+  };
+  if (up !== null && ERR.up !== null && (up < ERR.up || (now - ERR.at) / 1000 - (up - ERR.up) > ERR_SLACK_S)) startOver('The stick restarted');
+  else if (Object.entries(vals).some(([k, v]) => {
+    const r = ERR.read[k];
+    return r && v < r.v && !(ERR_PORT.test(k) && r.v >= ERR_WRAP_FROM);
+  })) startOver('A counter started over');
+  if (up !== null) { ERR.up = up; ERR.at = now; }
+  ERR.shown = vals;
+  ERR.fec = typeof p.ds_fec === 'string' ? p.ds_fec.trim() : '';
+  for (const [k, v] of Object.entries(vals)) {
+    const r = ERR.read[k];
+    if (!r) { ERR.read[k] = { v, at: now, sf: p.ds_superframe, rate: null }; continue; }
+    const dt = (now - r.at) / 1000;
+    /* The line totals move once per driver sample: two reads of one sample
+       would read as nothing and then twice as much. */
+    if (dt < 0.5 || (!ERR_PORT.test(k) && dt < 2 && p.ds_superframe !== undefined && p.ds_superframe === r.sf)) continue;
+    const d = v < r.v ? v + 0x100000000n - r.v : v - r.v;
+    if (ERR.since !== null && r.at >= ERR.since.at - ERR_BASE_MS) ERR.since.n[k] = (ERR.since.n[k] || 0n) + d;
+    ERR.read[k] = { v, at: now, sf: p.ds_superframe, rate: Number(d) / dt };
+  }
+}
+
+const errClock = (at) => new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+const errRate = (r) => (r === null ? '\u2014' : r === 0 ? '0' : r < 0.1 ? '<0.1' : r < 10 ? r.toFixed(1) : Math.round(r).toLocaleString());
+
+function errPaint() {
+  const block = $('#errblock');
+  const vals = ERR.shown || {};
+  const have = Object.keys(vals).length > 0;
+  block.hidden = !have;
+  if (!have) return;
+  const rows = [];
+  let hidden = 0;
+  for (const [title, group] of ERR_GROUPS) {
+    const body = [];
+    for (const [k, name, what] of group) {
+      if (vals[k] === undefined) continue;
+      if (!ERR.all && vals[k] === 0n) { hidden++; continue; }
+      const tr = el('tr');
+      tr.dataset.k = k;
+      const th = el('th');
+      th.setAttribute('scope', 'row');
+      th.append(el('span', 'err-name', name), el('span', 'err-what', what));
+      tr.append(th, el('td', 'num', vals[k].toLocaleString()),
+        el('td', 'num', ERR.since === null ? errRate(ERR.read[k].rate) : (ERR.since.n[k] || 0n).toLocaleString()));
+      body.push(tr);
+    }
+    if (body.length) {
+      const head = el('tr', 'err-group');
+      head.dataset.k = title;
+      const th = el('th', null, title);
+      th.setAttribute('colspan', '3');
+      head.append(th);
+      rows.push(head, ...body);
+    }
+  }
+  const table = $('#errtable');
+  table.hidden = !rows.length;
+  reconcile($('#errrows'), ...rows);
+  const set = (id, text) => { const n = $(id); if (n.textContent !== text) n.textContent = text; n.hidden = !text; };
+  set('#errsincehead', ERR.since === null ? 'Per second' : 'Since then');
+  set('#errquiet', rows.length ? (hidden ? 'The other counters are zero.' : '') : 'No errors or drops.');
+  set('#errfec', ERR.fec === '0' ? 'Error correction (FEC) is off on this line now, so no new FEC blocks are counted.' : '');
+  set('#erralarms', ERR.alarms);
+  set('#errnote', ERR.note);
+  $('#errrate').hidden = ERR.since === null;
+  const all = $('#errall');
+  all.hidden = !hidden && !ERR.all;
+  all.textContent = ERR.all ? 'Hide zero rows' : 'Show all rows';
+}
+
+/* The one-second tick. */
+function renderErrors(p) {
+  errRead(p || {});
+  errPaint();
+}
+
+/* The signal fail and signal degrade alarms come with the status poll, not
+   the tick: the lines diag prints for them, in either spelling. odi-oss clears
+   both outside O5, where nothing is measured, so none is not said there. */
+function errAlarms(lines, state) {
+  const known = lines.map((l) => /\b(SF|SD)\b/.exec(l) && [/\b(SF|SD)\b/.exec(l)[1], !/clear/i.test(l)]).filter(Boolean);
+  const up = known.filter((a) => a[1]).map((a) => (a[0] === 'SF' ? 'signal fail (SF)' : 'signal degrade (SD)'));
+  ERR.alarms = up.length ? 'Signal alarm raised: ' + up.join(' and ') + '. The fibre line has too many errors.'
+    : known.length && (!state || state === 'O5') ? 'Signal quality alarms: none.' : '';
+  errPaint();
+}
+
+function errCountFromNow() {
+  ERR.since = { at: Date.now(), n: {} };
+  ERR.note = 'Counting from ' + errClock(ERR.since.at) + '.';
+  errPaint();
+}
+function errShowRate() {
+  ERR.since = null;
+  ERR.note = '';
+  errPaint();
+  /* The button just hid itself, and the focus would go with it. */
+  $('#errcount').focus();
+}
+function errShowAll() {
+  ERR.all = !ERR.all;
+  errPaint();
+}
+$('#errcount').onclick = errCountFromNow;
+$('#errrate').onclick = errShowRate;
+$('#errall').onclick = errShowAll;
+
 function renderStatus(raw, chip, st) {
   const s = sections(raw);
   $('#raw').textContent = raw;
@@ -541,6 +701,7 @@ function renderStatus(raw, chip, st) {
 
   const alarms = (s['gpon get alarm-status'] || '').split('\n').filter((l) => /Alarm /.test(l));
   const asserted = alarms.filter((l) => !/clear/i.test(l));
+  errAlarms(alarms, state);
 
   /*
    * Loss of signal costs you more than the fibre. The stick reports RX_LOS on
@@ -782,4 +943,4 @@ function renderLinkCheck(r) {
   p.textContent = r.finding.text;
 }
 
-export { markFresh, markFailed, checkStale, holdLive, setTitle, STALE_MS, renderStatus, renderLinkCheck, renderPon, sections, upFor, prevBoot, lineFacts, ponLoad, pathLoss, eqd, OPTICS, STATES, tight };
+export { markFresh, markFailed, checkStale, holdLive, setTitle, STALE_MS, renderStatus, renderLinkCheck, renderPon, sections, upFor, prevBoot, lineFacts, ponLoad, pathLoss, eqd, renderErrors, errForget, errCountFromNow, errShowRate, errShowAll, OPTICS, STATES, tight };
