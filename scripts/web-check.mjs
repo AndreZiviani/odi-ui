@@ -1706,6 +1706,150 @@ ok(oss2.children.length === 1 && oss2.children[0].classList.contains('warn'), 'a
   if (TZ0 === undefined) delete process.env.TZ; else process.env.TZ = TZ0;
 }
 
+/* --- the kernel log search box ------------------------------------------- */
+{
+  const { renderTools } = await import(join(root, 'web', 'tools.js'));
+  const keepFetch = globalThis.fetch;
+  const TZ0 = process.env.TZ;
+  process.env.TZ = 'UTC';
+  const pane = doc.querySelector('#log-out');
+  const input = doc.querySelector('#log-filter');
+  const count = doc.querySelector('#log-count');
+  const said = doc.querySelector('#log-said');
+  const beat = doc.querySelector('#log-heartbeat');
+  const boot = Date.UTC(2026, 10, 15, 7, 0, 0) * 1000;
+  let answer = {
+    raw: 'x', truncated: true, synced: true, uptime_us: 600e6, now_us: boot + 600e6,
+    lines: [
+      { p: 4, us: 1000000, msg: 'create ani vlan fail\n[WARNING] Return Error (0x10088)' },
+      { p: 12, us: 2000000, msg: 'rcS: alive 517.79 s, free 13912 kB' },
+      { p: 6, us: 3000000, msg: 'eth0: link up <img src=x>' },
+    ],
+  };
+  let fetches = 0;
+  globalThis.fetch = async () => { fetches++; return { ok: true, status: 200, json: async () => answer }; };
+  const settle = () => new Promise((r) => setTimeout(r, 5));
+  const box = () => pane.children.find((n) => n.classList && n.classList.contains('log'));
+  const visible = () => box().children.filter((n) => !n.hidden);
+  const type = (v) => { input.value = v; if (input.oninput) input.oninput(); };
+
+  beat.checked = false;
+  input.value = '';
+  renderTools();
+  await settle();
+  const first = box().children[0];
+  const before = fetches;
+  type('ETH0');
+  ok(visible().length === 1 && /link up/.test(textOf(visible()[0])) && count.textContent === '1 of 3 lines' && !count.hidden,
+     'log search: case is ignored, and the count says how many of the lines match');
+  ok(visible().length === 1 && fetches === before && box().children[0] === first,
+     'log search: typing filters the rows drawn, without reading or redrawing');
+  type('return error');
+  ok(visible().length === 2 && /create ani/.test(textOf(visible()[0])),
+     'log search: a match in a continuation row shows its whole record');
+  type('create ani');
+  ok(visible().length === 2 && /WARNING/.test(textOf(visible()[1])),
+     'log search: a match in the first row brings the continuation rows');
+  type('07:00:03');
+  ok(visible().length === 1 && /link up/.test(textOf(visible()[0])), 'log search: the time shown is searched');
+  type('info');
+  ok(visible().length === 1, 'log search: the level shown is searched');
+  type('[warning]');
+  ok(visible().length === 2, 'log search: plain text, not a pattern');
+  type('<img');
+  ok(visible().length === 1 && count.textContent === '1 of 3 lines', 'log search: markup in a line is plain text');
+  type('nosuchthing');
+  ok(box().hidden === true && count.textContent === 'No log line contains \u201cnosuchthing\u201d.'
+     && pane.children.some((n) => /Only the newest part/.test(textOf(n)) && !n.hidden),
+     'log search: an empty result says so, and the truncated note stays');
+  type('13912');
+  ok(box().hidden === true && count.textContent === 'No log line shown contains \u201c13912\u201d. '
+     + '1 hidden heartbeat line does: tick Show heartbeats to see it.',
+     'log search: matches only in hidden heartbeats are mentioned');
+  beat.checked = true;
+  beat.onchange();
+  await settle();
+  ok(visible().length === 1 && /13912/.test(textOf(visible()[0])) && count.textContent === '1 of 4 lines',
+     'log search: it works with Show heartbeats');
+  doc.querySelector('#log-reload').onclick();
+  await settle();
+  ok(visible().length === 1 && count.textContent === '1 of 4 lines', 'log search: it stays applied after Refresh');
+  let prevented = false;
+  input.onkeydown?.({ key: 'Escape', target: input, preventDefault: () => { prevented = true; } });
+  ok(prevented && input.value === '' && visible().length === 4 && box().hidden === false && count.hidden === true,
+     'log search: Escape empties the box');
+
+  /* What a screen reader hears waits for a pause in the typing. */
+  type('eth');
+  type('eth0');
+  const early = said.textContent;
+  await new Promise((r) => setTimeout(r, 900));
+  ok(early === '' && said.textContent === '1 of 4 lines', 'log search: the count is announced once typing pauses');
+  type('');
+  ok(said.textContent === '' && /id="log-said" class="vh" role="status"/.test(readFileSync(join(root, 'web', 'index.html'), 'utf8')),
+     'log search: the announcement is a polite status region, emptied with the box');
+
+  /* A Refresh before the pause ends: the count of the log being replaced is
+     not announced while the new one is read. */
+  {
+    const stub = globalThis.fetch;
+    let done;
+    globalThis.fetch = () => new Promise((r) => { done = r; });
+    type('eth0');
+    doc.querySelector('#log-reload').onclick();
+    await new Promise((r) => setTimeout(r, 900));
+    ok(said.textContent === '', 'log search: nothing is announced for a log that is being read again');
+    done({ ok: true, status: 200, json: async () => answer });
+    await settle();
+    await new Promise((r) => setTimeout(r, 900));
+    ok(said.textContent === '1 of 4 lines', 'log search: the new count is announced');
+    globalThis.fetch = stub;
+    type('');
+  }
+
+  /* The klogctl text of the stock kernel, or of an older confd. */
+  beat.checked = false;
+  answer = { raw: '<4>create ani vlan fail\n[WARNING] Return Error\n<6>eth0: link up\n' };
+  type('return');
+  doc.querySelector('#log-reload').onclick();
+  await settle();
+  ok(visible().length === 2 && count.textContent === '2 of 3 lines',
+     'log search: raw text keeps the continuation lines with their record');
+  type('link up');
+  ok(visible().length === 1, 'log search: and a later prefixed line is a record of its own');
+
+  /* No log on screen, no count. */
+  answer = { raw: '' };
+  doc.querySelector('#log-reload').onclick();
+  await settle();
+  ok(count.hidden === true && said.textContent === '', 'log search: an empty buffer has no count');
+
+  /* Two reads in flight, a second Refresh before the first answer: the first
+     one draws the log, then the second fails. Nothing is left to count. */
+  {
+    const stub = globalThis.fetch;
+    const pending = [];
+    globalThis.fetch = () => new Promise((done) => pending.push(done));
+    const reply = (body) => ({ ok: true, status: 200, json: async () => body });
+    type('');
+    doc.querySelector('#log-reload').onclick();
+    doc.querySelector('#log-reload').onclick();
+    pending[0](reply({ raw: '<6>eth0: link up\n' }));
+    await settle();
+    type('eth0');
+    pending[1](reply({ error: 'the kernel would not hand over its log buffer' }));
+    await settle();
+    ok(count.hidden === true, 'log search: a failed read that follows a good one takes its count away');
+    type('eth');
+    ok(count.hidden === true, 'log search: and typing does not count a log that is no longer shown');
+    globalThis.fetch = stub;
+  }
+
+  type('');
+  globalThis.fetch = keepFetch;
+  if (TZ0 === undefined) delete process.env.TZ; else process.env.TZ = TZ0;
+}
+
 /* --- what each firmware slot holds ---------------------------------------- */
 const { slotKind } = await import(join(root, 'web', 'firmware.js'));
 const fwStock = { slots: { 0: { kernel: 'Linux Kernel Image 6.18', built: 1759028976 },
