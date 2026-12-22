@@ -799,6 +799,8 @@ table.err .err-group th { padding-top: 14px; font-weight: 600; font-size: 13px; 
 #errblock .block-head { max-width: 760px; }
 @media (max-width: 720px) {
   table.err thead th:not(:first-child), table.err td { width: 6.4em; padding-right: 4px; }
+  /* Show per second wraps here, not Count from now, which was just pressed. */
+  #errrate { order: 1; }
 }
 
 /* --- OMCI --- */

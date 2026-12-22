@@ -21,7 +21,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   (docs/API.md), from the same read of /proc/odi_gpon/counters and the same open of
   /dev/odi_sw; a member whose source is missing is left out, so a stock slot or an older
   image hides the row or the card. Tests: `scripts/web-check.mjs` (`errors: ...`) and
-  `scripts/pon-state-test.sh`.
+  `scripts/pon-state-test.sh`. On a narrow screen Count from now stays where it was pressed.
 - The VLAN translation card reads a rewrite correctly and explains it for this firmware
   (odi-oss #669). A rule on double-tagged frames that removes one tag and adds one (VLAN 7
   to VLAN 196) now reads "VLAN 7 ... outside any VLAN → VLAN 196", like the single-tagged
