@@ -28,7 +28,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   identity fields without a page reload. confd leaves them empty while the default login is
   in force, and the page kept those empty values after the password was saved, so Config
   looked as if the settings were lost. If that read fails, the page still opens and says
-  to reload it. Test: `scripts/web-check.mjs`.
+  to reload it. On a safe-mode boot with the default login they stay empty until the
+  reboot. Test: `scripts/web-check.mjs`.
 - The VLAN translation card reads a rewrite correctly and explains it for this firmware
   (odi-oss #669). A rule on double-tagged frames that removes one tag and adds one (VLAN 7
   to VLAN 196) now reads "VLAN 7 ... outside any VLAN → VLAN 196", like the single-tagged
