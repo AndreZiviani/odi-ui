@@ -540,13 +540,13 @@ const ERR_GROUPS = [
     ['ds_fec_corr', 'Repaired blocks', 'Error correction fixed these, so nothing was lost.'],
   ]],
   ['Router side of the switch', [
-    ['host_discards', 'Frames not forwarded', 'Frames from your router that the switch did not pass on, often ones nothing asked for.'],
-    ['host_drop_events', 'Overload drops', 'The switch ran short of room, which can happen when the upload is full.'],
+    ['host_discards', 'Frames not forwarded', 'Frames from your router that the switch did not pass on. An upload faster than the line takes shows up here.'],
+    ['host_drop_events', 'Overload drops', 'The switch ran short of room for frames from your router.'],
     ['host_pause_tx', 'PAUSE sent', 'The stick asked your router to wait a moment.'],
     ['host_pause_rx', 'PAUSE received', 'Your router asked the stick to wait a moment.'],
   ]],
   ['Fibre side of the switch', [
-    ['pon_discards', 'Frames not forwarded', 'Often traffic of another service on the line, which is harmless.'],
+    ['pon_discards', 'Frames not forwarded', 'Often traffic of another service on the line, which is harmless. Fast downloads can add some too.'],
     ['pon_drop_events', 'Overload drops', 'The switch ran short of room for frames from the fibre.'],
   ]],
 ];
