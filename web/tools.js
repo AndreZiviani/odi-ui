@@ -118,9 +118,8 @@ function renderLogLines(text, host, opts = {}) {
 
 /*
  * The search box of the log. It only hides rows already drawn, so typing asks
- * the stick for nothing, a selection survives, and hidden rows are left out of
- * a copy. A match in any row of a record shows the whole record. Plain text,
- * case ignored.
+ * the stick for nothing, and hidden rows are left out of a copy. A match in any
+ * row of a record shows the whole record. Plain text, case ignored.
  *
  * `shown` is the log on screen, or null when there is none. The count is drawn
  * at once; a screen reader is told (#log-said) only after a pause in typing.
