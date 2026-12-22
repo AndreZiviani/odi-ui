@@ -22,6 +22,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   /dev/odi_sw; a member whose source is missing is left out, so a stock slot or an older
   image hides the row or the card. Tests: `scripts/web-check.mjs` (`errors: ...`) and
   `scripts/pon-state-test.sh`. On a narrow screen Count from now stays where it was pressed.
+- System > Logs: a search box filters the kernel log in the browser, without reading it again. It matches plain text (not a pattern), case ignored, against what a row shows (time, level and text), keeps the continuation rows of a line together, stays applied after *Refresh* and works with *Show heartbeats*. While searching, a count such as "12 of 340 lines" is shown; when nothing shown matches, the page says so, and says when hidden heartbeat lines do match. Escape empties the box. A read that fails or returns nothing clears the count, also when an earlier read drew a log while it was waiting; a count not yet announced to a screen reader is dropped when a new read starts. Refs AndreZiviani/odi-oss#673.
+
 - The VLAN translation card reads a rewrite correctly and explains it for this firmware
   (odi-oss #669). A rule on double-tagged frames that removes one tag and adds one (VLAN 7
   to VLAN 196) now reads "VLAN 7 ... outside any VLAN → VLAN 196", like the single-tagged

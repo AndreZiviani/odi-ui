@@ -781,9 +781,12 @@
           <h2>Kernel log</h2>
           <label class="check"><input id="log-heartbeat" type="checkbox"> Show heartbeats</label>
           <button id="log-reload" type="button">Refresh</button>
+          <input id="log-filter" type="search" placeholder="Filter lines" autocomplete="off" aria-label="Filter log lines">
         </div>
         <p class="help">The ring buffer the kernel and the boot scripts write to. To keep daemon logs, set a
            <a href="#config/services">remote syslog server</a>.</p>
+        <p id="log-count" class="hint" hidden></p>
+        <p id="log-said" class="vh" role="status"></p>
         <div id="log-out"></div>
         <details class="more">
           <summary>How it is read</summary>

@@ -60,48 +60,119 @@ function logTime(us, clock) {
  * from logTime(us, opts.clock); a record that holds a newline becomes
  * continuation rows, the way klogctl showed it. Without them -- an older
  * confd, or a stock kernel -- the rows have no time column, as before.
+ *
+ * For the search box the answer also has `rows`, one {node, record, text} per
+ * row drawn, and `beats`, the text of each heartbeat left out. `text` is what
+ * the row shows (time, level, message) in lower case. Rows with one `record`
+ * number are a line and its continuation rows.
  */
 function renderLogLines(text, host, opts = {}) {
   let level = null;
-  let hidden = 0;
+  let record = 0;
+  const rows = [];
+  const beats = [];
   const timed = Array.isArray(opts.lines);
   const entries = [];
 
   if (timed) {
     for (const r of opts.lines) {
       String(r.msg || '').split('\n').forEach((msg, i) => {
-        entries.push({ p: i ? null : Number(r.p), us: i ? null : Number(r.us), msg });
+        entries.push({ head: !i, p: i ? null : Number(r.p), us: i ? null : Number(r.us), msg });
       });
     }
   } else {
     for (const raw of String(text || '').split('\n')) {
       const line = raw.replace(/\r$/, '');
       const m = /^<(\d{1,3})>(.*)$/.exec(line);
-      entries.push(m ? { p: Number(m[1]), us: null, msg: m[2] } : { p: null, us: null, msg: line });
+      entries.push(m ? { head: true, p: Number(m[1]), us: null, msg: m[2] }
+                     : { head: false, p: null, us: null, msg: line });
     }
   }
 
   for (const e of entries) {
+    if (e.head) record++;
     if (e.p !== null && Number.isFinite(e.p)) level = e.p & 7;
     const body = e.msg;
     /* A bare `<4>` with nothing after it is real -- the kernel emits them --
        and rendering it as an empty row is noise. Take the level from it and
        drop the row. */
     if (!body.trim()) continue;
-    if (!opts.heartbeats && HEARTBEAT.test(body)) { hidden++; continue; }
+    const time = timed ? logTime(e.us, opts.clock) : null;
+    const lvl = level === null ? '' : LEVELS[level];
+    const text = [time ? time.text : '', lvl, body].filter(Boolean).join(' ').toLowerCase();
+    if (!opts.heartbeats && HEARTBEAT.test(body)) { beats.push(text); continue; }
 
     const cls = level === null ? '' : level <= 3 ? 'bad' : level === 4 ? 'warn' : '';
     const row = el('div', 'logline ' + (timed ? 'timed ' : '') + cls);
     if (timed) {
-      const t = logTime(e.us, opts.clock);
-      const ts = el('span', 'ts', t ? t.text : '');
-      if (t) ts.title = t.title;
+      const ts = el('span', 'ts', time ? time.text : '');
+      if (time) ts.title = time.title;
       row.append(ts);
     }
-    row.append(el('span', 'lvl', level === null ? '' : LEVELS[level]), el('span', 'msg', body));
+    row.append(el('span', 'lvl', lvl), el('span', 'msg', body));
     host.append(row);
+    rows.push({ node: row, record, text });
   }
-  return { hidden };
+  return { hidden: beats.length, rows, beats };
+}
+
+/*
+ * The search box of the log. It only hides rows already drawn, so typing asks
+ * the stick for nothing, and hidden rows are left out of a copy. A match in any
+ * row of a record shows the whole record. Plain text, case ignored.
+ *
+ * `shown` is the log on screen, or null when there is none. The count is drawn
+ * at once; a screen reader is told (#log-said) only after a pause in typing.
+ */
+const SAY_AFTER_MS = 800;
+let shown = null;
+let sayTimer = null;
+
+const plural = (n, word) => n + ' ' + word + (n === 1 ? '' : 's');
+
+function say(text) {
+  clearTimeout(sayTimer);
+  if (!text) { $('#log-said').textContent = ''; return; }
+  sayTimer = setTimeout(() => { $('#log-said').textContent = text; }, SAY_AFTER_MS);
+}
+
+function applyLogFilter() {
+  const typed = String($('#log-filter').value || '').trim();
+  const wanted = typed.toLowerCase();
+  const count = $('#log-count');
+  let text = '';
+
+  if (shown) {
+    const { box, rows, beats } = shown;
+    const has = (s) => s.includes(wanted);
+    const records = new Set(wanted ? rows.filter((r) => has(r.text)).map((r) => r.record) : []);
+    let n = 0;
+    for (const r of rows) {
+      const hide = !!wanted && !records.has(r.record);
+      if (r.node.hidden !== hide) r.node.hidden = hide;
+      if (!hide) n++;
+    }
+    box.hidden = !!wanted && !n;
+    if (wanted && n) {
+      text = `${n} of ${plural(rows.length, 'line')}`;
+    } else if (wanted) {
+      const b = beats.filter(has).length;
+      text = `No log line contains \u201c${typed}\u201d.`;
+      if (b) text = `No log line shown contains \u201c${typed}\u201d. ` + plural(b, 'hidden heartbeat line')
+        + (b === 1 ? ' does: tick Show heartbeats to see it.' : ' do: tick Show heartbeats to see them.');
+    }
+    box.scrollTop = box.scrollHeight;
+  }
+  count.textContent = text;
+  count.hidden = !text;
+  say(text);
+}
+
+/* The log on screen is going away: nothing left to count. */
+function forgetLog() {
+  shown = null;
+  $('#log-count').hidden = true;
+  say('');
 }
 
 async function renderLog() {
@@ -112,13 +183,17 @@ async function renderLog() {
   if (S.BUNDLING) return;
 
   host.textContent = 'Reading…';
+  forgetLog();
   let d;
   try { d = await get('/api/log'); } catch (e) {
+    forgetLog();
     host.textContent = '';
     host.append(el('p', 'callout bad', 'Could not read the log: ' + String(e.message || e)));
     return;
   }
   host.textContent = '';
+  /* A second read may have drawn a log while this one was waiting. */
+  forgetLog();
 
   if (d.error) { host.append(el('p', 'callout bad', d.error)); return; }
   if (!String(d.raw || '').trim()) {
@@ -141,6 +216,8 @@ async function renderLog() {
   /* Newest last, like a terminal. Scroll there so a refresh lands on what just
      happened rather than on what happened at boot. */
   box.scrollTop = box.scrollHeight;
+  shown = { box, rows: r.rows, beats: r.beats };
+  applyLogFilter();
 }
 
 async function runPing() {
@@ -385,6 +462,15 @@ function renderTools() {
     wired = true;
     $('#log-reload').onclick = renderLog;
     $('#log-heartbeat').onchange = renderLog;
+    $('#log-filter').oninput = applyLogFilter;
+    /* Chrome and Safari clear a search box on Escape by themselves; not every
+       browser does. */
+    $('#log-filter').onkeydown = (e) => {
+      if (e.key !== 'Escape' || !e.target.value) return;
+      e.preventDefault();
+      e.target.value = '';
+      applyLogFilter();
+    };
     $('#ping-go').onclick = runPing;
     $('#diag-go').onclick = () => downloadBundle().catch((e) => $('#diag-out').append(el('div', 'bad', String(e.message || e))));
     $('#ping-host').onkeydown = (e) => { if (e.key === 'Enter') runPing(); };
