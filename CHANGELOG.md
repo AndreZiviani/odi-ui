@@ -6,6 +6,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- New Errors and drops card on the Status page (Refs AndreZiviani/odi-oss#673): downstream
+  blocks with bit errors, uncorrectable and repaired FEC blocks, and for the router side and
+  the fibre side of the switch the frames not forwarded, overload drops and (router side)
+  PAUSE sent and received, each as a total since the stick started and as the increase per
+  second, updated every second. Count from now shows only what is new since the button was
+  pressed. Zero rows are hidden, with Show all rows to list them. The SF and SD alarms of
+  the status poll are said under it. All of the counting is in the browser: confd answers
+  with current totals only and keeps no history. `GET /api/ponload` carries the new members
+  (docs/API.md), from the same read of /proc/odi_gpon/counters and the same open of
+  /dev/odi_sw; a member whose source is missing is left out, so a stock slot or an older
+  image hides the row or the card. Tests: `scripts/web-check.mjs` (`errors: ...`) and
+  `scripts/pon-state-test.sh`.
 - The VLAN translation card reads a rewrite correctly and explains it for this firmware
   (odi-oss #669). A rule on double-tagged frames that removes one tag and adds one (VLAN 7
   to VLAN 196) now reads "VLAN 7 ... outside any VLAN → VLAN 196", like the single-tagged

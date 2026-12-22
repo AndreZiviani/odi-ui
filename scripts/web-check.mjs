@@ -689,6 +689,81 @@ ok(true, 'renderStatus runs against a diag capture');
     ok(r && r.down === 1000, 'live rates: a counter above 2^53 is read whole');
     liveFibreRates({});
   }
+  /* Errors and drops: totals from /api/ponload, subtracted in the page. */
+  {
+    const { renderErrors, errForget, errCountFromNow, errShowRate, errShowAll, renderStatus: status } = await import(join(root, 'web', 'status.js'));
+    const q = (id) => doc.querySelector(id);
+    const rows = () => q('#errrows').children.filter((r) => !r.classList.contains('err-group'));
+    const row = (k) => { const r = rows().find((n) => n.dataset.k === k); return r && r.children.slice(1).map(textOf).join('|'); };
+    const zero = { ds_bip_err: '0', ds_fec_uncorr: '0', ds_fec_corr: '0', host_discards: '0', host_drop_events: '0',
+      host_pause_tx: '0', host_pause_rx: '0', pon_discards: '0', pon_drop_events: '0' };
+    let up = 1000, sf = 0;
+    const tick = (o, secs = 1) => { t += secs * 1000; up += secs; sf += secs * 8000; renderErrors({ ...zero, ...o, uptime: String(up), ds_superframe: String(sf), ds_fec: '1' }); };
+    errForget();
+    renderErrors({ ok: true });
+    ok(q('#errblock').hidden === true, 'errors: no card without any counter');
+    tick({});
+    ok(q('#errblock').hidden === false && rows().length === 0 && textOf(q('#errquiet')) === 'No errors or drops.'
+       && q('#errtable').hidden === true && q('#errall').hidden === false, 'errors: all zero is one quiet line');
+    errShowAll();
+    ok(rows().length === 9 && row('pon_discards') === '0|\u2014', 'errors: show all lists every row');
+    errShowAll();
+    ok(rows().length === 0, 'errors: and hides the zero rows again');
+    renderErrors({ ds_bip_err: '3' });
+    ok(rows().length === 1 && row('ds_bip_err') === '3|\u2014' && q('#errall').hidden === true,
+       'errors: a member that is absent has no row, never a zero one');
+    errForget();
+    tick({ host_pause_tx: '100', ds_bip_err: '5' });
+    tick({ host_pause_tx: '130', ds_bip_err: '5' });
+    ok(row('host_pause_tx') === '130|30' && row('ds_bip_err') === '5|0' && textOf(q('#errquiet')) === 'The other counters are zero.',
+       'errors: totals and the increase per second');
+    tick({ host_pause_tx: '730', ds_bip_err: '5' }, 60);
+    ok(row('host_pause_tx') === '730|10', 'errors: a missed minute is divided by its length');
+    tick({ ds_bip_err: '25', host_pause_tx: '730' });
+    t += 1000; up += 1;
+    renderErrors({ ...zero, ds_bip_err: '25', host_pause_tx: '730', uptime: String(up), ds_superframe: String(sf), ds_fec: '1' });
+    ok(row('ds_bip_err') === '25|20', 'errors: a second read of one driver sample keeps the rate');
+    errForget();
+    tick({ ds_fec_corr: '18446744073709550000', pon_discards: '7' });
+    errCountFromNow();
+    ok(textOf(q('#errsincehead')) === 'Since then' && row('pon_discards') === '7|0' && q('#errrate').hidden === false,
+       'errors: count from now starts every row at zero and keeps the totals');
+    tick({ ds_fec_corr: '18446744073709551615', pon_discards: '9' });
+    tick({ ds_fec_corr: '18446744073709551615', pon_discards: '12' });
+    ok(row('pon_discards') === '12|5' && row('ds_fec_corr') === (18446744073709551615n).toLocaleString() + '|' + (1615n).toLocaleString(),
+       'errors: the count since the button, whole above 2^53');
+    errShowRate();
+    ok(textOf(q('#errsincehead')) === 'Per second' && row('pon_discards') === '12|3.0', 'errors: back to the rate');
+    errForget();
+    tick({ pon_discards: '4294967290' });
+    errCountFromNow();
+    tick({ pon_discards: '4' });
+    ok(row('pon_discards') === '4|10' && !/restarted/.test(textOf(q('#errnote'))), 'errors: a 32-bit port counter that wrapped is not a restart');
+    tick({ pon_discards: '2' });
+    ok(textOf(q('#errnote')).startsWith('A counter started over, so the count from ') && textOf(q('#errsincehead')) === 'Per second'
+       && row('pon_discards') === '2|\u2014', 'errors: a counter that fell drops the count and says so');
+    errForget();
+    tick({ pon_discards: '50' });
+    errCountFromNow();
+    up = 40;
+    tick({ pon_discards: '60' });
+    ok(textOf(q('#errnote')).startsWith('The stick restarted') && row('pon_discards') === '60|\u2014',
+       'errors: an uptime that went back is a restart, even with larger counters');
+    errForget();
+    tick({ pon_discards: '50' });
+    t += 600000;
+    tick({ pon_discards: '60' });
+    ok(textOf(q('#errnote')) === 'The stick restarted.', 'errors: an uptime that grew far less than the time passed is a restart');
+    errForget();
+    renderErrors({ ds_bip_err: '1', ds_fec: '0' });
+    ok(q('#errfec').hidden === false && /FEC\) is off/.test(textOf(q('#errfec'))), 'errors: says when FEC is off');
+    const alarms = (sfs) => 'RTK.0> gpon get alarm-status\nAlarm LOS, status: clear\nAlarm SF, status: ' + sfs + '\nAlarm SD, status: clear\n';
+    status(alarms('clear'), null, {});
+    ok(textOf(q('#erralarms')) === 'Signal quality alarms: none.', 'errors: the SF and SD alarms, clear');
+    status(alarms('occur'), null, {});
+    ok(textOf(q('#erralarms')).startsWith('Signal alarm raised: signal fail (SF).'), 'errors: a raised SF alarm');
+    errForget();
+  }
   Date.now = realNow;
 }
 
