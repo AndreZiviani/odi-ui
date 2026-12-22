@@ -267,8 +267,13 @@ async function savePasswordOnce() {
     $('#pw-pass2').value = '';
     /* confd leaves the identity and secret keys empty until a password is
        set (emit_values_for_caller in routes.c): read them before the gate lifts. */
-    S.VALUES = await get('/api/values');
-    renderAll();
+    try {
+      S.VALUES = await get('/api/values', { timeout: 10000 });
+      renderAll();
+    } catch (e) {
+      /* The password is saved: a failed read must not leave the page locked. */
+      out.append(el('div', 'warn', 'The settings could not be read again. Reload the page before you change them.'));
+    }
     /* The safe-mode bar says whether a password is saved (defaultauth), so
        it is drawn again from the answer checkAuth just read. */
     await checkAuth();

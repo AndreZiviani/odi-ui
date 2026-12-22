@@ -27,7 +27,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Setting the first password fills in the serial number, the PLOAM password and the other
   identity fields without a page reload. confd leaves them empty while the default login is
   in force, and the page kept those empty values after the password was saved, so Config
-  looked as if the settings were lost. Test: `scripts/web-check.mjs`.
+  looked as if the settings were lost. If that read fails, the page still opens and says
+  to reload it. Test: `scripts/web-check.mjs`.
 - The VLAN translation card reads a rewrite correctly and explains it for this firmware
   (odi-oss #669). A rule on double-tagged frames that removes one tag and adds one (VLAN 7
   to VLAN 196) now reads "VLAN 7 ... outside any VLAN → VLAN 196", like the single-tagged
