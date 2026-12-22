@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- System > Logs: a search box filters the kernel log in the browser, without reading it again. It matches plain text (not a pattern), case ignored, against what a row shows (time, level and text), keeps the continuation rows of a line together, stays applied after *Refresh* and works with *Show heartbeats*. While searching, a count such as "12 of 340 lines" is shown; when nothing shown matches, the page says so, and says when hidden heartbeat lines do match. Escape empties the box. Refs AndreZiviani/odi-oss#673.
+
 - The VLAN translation card reads a rewrite correctly and explains it for this firmware
   (odi-oss #669). A rule on double-tagged frames that removes one tag and adds one (VLAN 7
   to VLAN 196) now reads "VLAN 7 ... outside any VLAN → VLAN 196", like the single-tagged

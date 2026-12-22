@@ -407,6 +407,9 @@ input.mono { font-family: var(--mono); font-size: 13.5px; }
 .grid2 > .callout { grid-column: 1 / -1; margin: 0; }
 label.check { flex-direction: row !important; align-items: center; gap: 8px; font-size: 14px; color: var(--ink); cursor: pointer; }
 #filter { width: min(360px, 100%); margin-bottom: 10px; }
+#log-filter { width: min(240px, 100%); }
+/* Read by a screen reader, not drawn. */
+.vh { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 /* --- the cost language --- */
 /* One to four bars, rising with what a change costs. The same mark is on the
@@ -1018,6 +1021,8 @@ button.mib-row:focus-visible { outline-offset: -2px; }
   .formrow > label, .formrow > label.grow { flex: 1 1 100%; }
   .formrow input:not([type=checkbox]), .formrow select { width: 100%; }
   .grid2 { grid-template-columns: minmax(0, 1fr); }
+  /* The search box takes its own line under the heading of the log. */
+  #log-filter { width: 100%; }
   .logline { grid-template-columns: minmax(0, 1fr); gap: 0; padding: 3px 12px; }
   .logline.timed { grid-template-columns: max-content minmax(0, 1fr); column-gap: 8px; }
   .logline.timed .msg { grid-column: 1 / -1; }
