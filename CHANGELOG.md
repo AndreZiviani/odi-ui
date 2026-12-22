@@ -11,7 +11,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   the whole web UI until it ended by itself. The wait for a killed command to go away is
   limited too, to about a second. A stock-based image flashes in the foreground for about
   80 s, so `fwu_starter.sh` now gets 180 s instead of 20 s. metricsd has worked this way
-  since v1.13.0. Test: `scripts/smoke.sh`.
+  since v1.13.0. Tests: `scripts/smoke.sh`, `scripts/web-check.mjs`
+  (`firmware: confd gives the flash starter at least twice the 80 s of a foreground flash`).
 
 ## v1.26.0 (2026-12-22)
 

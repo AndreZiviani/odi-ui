@@ -5835,6 +5835,10 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
   const bound = Number((/#define DIAG_BUNDLE_TIMEOUT_MS (\d+)/.exec(confd) || [])[1]);
   ok(bound >= 110000, 'bundle: confd gives the script at least its 110 s worst case (the old 60 s cut off a 65 s run)');
   ok(BUNDLE_WAIT_MS > bound, 'bundle: the page waits longer than confd does, so confd answers first');
+  /* A stock-based image flashes in the foreground, about 80 s, and the bound
+     is on the whole run: at least twice that. */
+  const fwu = Number((/#define FWU_TIMEOUT_MS +(\d+)/.exec(confd) || [])[1]);
+  ok(fwu >= 160000, 'firmware: confd gives the flash starter at least twice the 80 s of a foreground flash');
   ok(/id="diag-go"/.test(html) && /id="diag-out"/.test(html) && !/href="\/api\/diag"/.test(html)
      && !/Takes a few seconds/.test(html) && /under a minute/.test(html)
      && /<dialog id="diag-dialog" aria-labelledby="diag-title" aria-describedby="diag-body">/.test(html)
