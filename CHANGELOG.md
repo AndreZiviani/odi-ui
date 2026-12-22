@@ -24,6 +24,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `scripts/pon-state-test.sh`. On a narrow screen Count from now stays where it was pressed.
 - System > Logs: a search box filters the kernel log in the browser, without reading it again. It matches plain text (not a pattern), case ignored, against what a row shows (time, level and text), keeps the continuation rows of a line together, stays applied after *Refresh* and works with *Show heartbeats*. While searching, a count such as "12 of 340 lines" is shown; when nothing shown matches, the page says so, and says when hidden heartbeat lines do match. Escape empties the box. A read that fails or returns nothing clears the count, also when an earlier read drew a log while it was waiting; a count not yet announced to a screen reader is dropped when a new read starts. Refs AndreZiviani/odi-oss#673.
 
+- Setting the first password fills in the serial number, the PLOAM password and the other
+  identity fields without a page reload. confd leaves them empty while the default login is
+  in force, and the page kept those empty values after the password was saved, so Config
+  looked as if the settings were lost. If that read fails, the page still opens and says
+  to reload it. On a safe-mode boot with the default login they stay empty until the
+  reboot. Test: `scripts/web-check.mjs`.
 - The VLAN translation card reads a rewrite correctly and explains it for this firmware
   (odi-oss #669). A rule on double-tagged frames that removes one tag and adds one (VLAN 7
   to VLAN 196) now reads "VLAN 7 ... outside any VLAN → VLAN 196", like the single-tagged
