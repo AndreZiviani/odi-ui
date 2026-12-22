@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- Status page, "Why rates, not totals": it said the host side counters are cleared every
+  fifteen minutes. That is the stock firmware only; odi-oss never clears them.
 - New Errors and drops card on the Status page (Refs AndreZiviani/odi-oss#673): downstream
   blocks with bit errors, uncorrectable and repaired FEC blocks, and for the router side and
   the fibre side of the switch the frames not forwarded, overload drops and (router side)

@@ -197,11 +197,10 @@
         <details class="more">
           <summary>Why rates, not totals</summary>
           <p>Traffic crosses the switch in hardware, so these counters are the only
-             place forwarding is visible. The fibre side counts without
-             interruption; the host side is cleared by the performance-monitoring
-             cycle every fifteen minutes. So the two running totals cannot be held
-             against each other &mdash; only the rates, measured between two
-             refreshes of this page, mirror.</p>
+             place forwarding is visible. Compare the rates, measured between two
+             refreshes of this page, not the running totals: a side can count
+             frames that never reach the other one, and the stock firmware clears
+             the host side every fifteen minutes.</p>
         </details>
       </section>
 
