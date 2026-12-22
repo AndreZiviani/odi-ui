@@ -2154,6 +2154,8 @@ ok(slotKind({ slots: { 1: {} } }, '1').kind === 'unknown', 'an unreadable slot i
     const save = app.slice(app.indexOf('async function savePasswordOnce'));
     ok(/await checkAuth\(\);\s*renderBanner\(\);/.test(save.slice(0, save.indexOf('\n}\n'))),
        'password: a save reads /api/firmware again and then draws the safe-mode bar again');
+    ok(/S\.VALUES = await get\('\/api\/values'\);\s*renderAll\(\);[\s\S]*await checkAuth\(\);/.test(save.slice(0, save.indexOf('\n}\n'))),
+       'password: a save reads the values confd withheld and draws the settings before the gate lifts');
     S.FW = keepFW;
   }
 

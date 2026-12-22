@@ -265,6 +265,10 @@ async function savePasswordOnce() {
     $('#pw-cur').value = '';
     $('#pw-pass').value = '';
     $('#pw-pass2').value = '';
+    /* confd leaves the identity and secret keys empty until a password is
+       set (emit_values_for_caller in routes.c): read them before the gate lifts. */
+    S.VALUES = await get('/api/values');
+    renderAll();
     /* The safe-mode bar says whether a password is saved (defaultauth), so
        it is drawn again from the answer checkAuth just read. */
     await checkAuth();
