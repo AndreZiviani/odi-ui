@@ -790,6 +790,22 @@ table.diff input[type=checkbox] { width: 18px; height: 18px; flex: none; }
   table.diff label.check { align-items: flex-start; min-height: 32px; }
 }
 
+/* Errors and drops: fixed number columns, so a growing figure moves nothing. */
+table.data.err { table-layout: fixed; width: 100%; max-width: 760px; min-width: 0; }
+table.err thead th:not(:first-child), table.err td { width: 8.5em; text-align: right; overflow-wrap: anywhere; }
+table.err td:last-child, table.err thead th:last-child { padding-right: 0; }
+table.err tbody th { font-weight: 400; font-size: inherit; color: var(--ink); border-bottom: 1px solid var(--line); vertical-align: top; }
+table.err .err-group th { padding-top: 14px; font-weight: 600; font-size: 13px; color: var(--ink-2); }
+.err-name { display: block; }
+.err-what { display: block; font-size: 13px; color: var(--ink-3); }
+.err-quiet { margin: 8px 0; }
+#errblock .block-head { max-width: 760px; }
+@media (max-width: 720px) {
+  table.err thead th:not(:first-child), table.err td { width: 6.4em; padding-right: 4px; }
+  /* Show per second wraps here, not Count from now, which was just pressed. */
+  #errrate { order: 1; }
+}
+
 /* --- OMCI --- */
 .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 16px; }
 .me-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); padding: 14px 16px; min-width: 0; }

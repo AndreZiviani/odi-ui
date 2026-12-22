@@ -6,6 +6,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- Status page, "Why rates, not totals": it said the host side counters are cleared every
+  fifteen minutes. That is the stock firmware only; odi-oss never clears them.
+- New Errors and drops card on the Status page (Refs AndreZiviani/odi-oss#673): downstream
+  blocks with bit errors, uncorrectable and repaired FEC blocks, and for the router side and
+  the fibre side of the switch the frames not forwarded, overload drops and (router side)
+  PAUSE sent and received, each as a total since the stick started and as the increase per
+  second, updated every second. Count from now shows only what is new since the button was
+  pressed (nothing from a pause in the reads before the press is counted). An upload faster than the line takes shows as frames not forwarded on the router
+  side (odi-oss #546). Zero rows are hidden, with Show all rows to list them. The SF and SD alarms of
+  the status poll are said under it; that there are none is said only in O5, where they are
+  measured. With FEC off it says that no new FEC blocks are counted; earlier ones stay. All of the counting is in the browser: confd answers
+  with current totals only and keeps no history. `GET /api/ponload` carries the new members
+  (docs/API.md), from the same read of /proc/odi_gpon/counters and the same open of
+  /dev/odi_sw; a member whose source is missing is left out, so a stock slot or an older
+  image hides the row or the card. Tests: `scripts/web-check.mjs` (`errors: ...`) and
+  `scripts/pon-state-test.sh`. On a narrow screen Count from now stays where it was pressed.
 - System > Logs: a search box filters the kernel log in the browser, without reading it again. It matches plain text (not a pattern), case ignored, against what a row shows (time, level and text), keeps the continuation rows of a line together, stays applied after *Refresh* and works with *Show heartbeats*. While searching, a count such as "12 of 340 lines" is shown; when nothing shown matches, the page says so, and says when hidden heartbeat lines do match. Escape empties the box. A read that fails or returns nothing clears the count, also when an earlier read drew a log while it was waiting; a count not yet announced to a screen reader is dropped when a new read starts. Refs AndreZiviani/odi-oss#673.
 
 - The VLAN translation card reads a rewrite correctly and explains it for this firmware

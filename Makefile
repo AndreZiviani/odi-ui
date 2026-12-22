@@ -103,7 +103,9 @@ $(BUILD)/confd-kdfcount: $(SRCS) $(HDRS) Makefile | $(BUILD)
 
 # Test-only binary with the kernel status path pointing at a fixture.
 $(BUILD)/confd-pon-test: $(SRCS) $(HDRS) Makefile | $(BUILD)
-	$(CC) $(CFLAGS) -DGPON_STATUS='"/tmp/confd-pon-status"' $(LDFLAGS) -o $@ $(filter %.S %.c,$^)
+	$(CC) $(CFLAGS) -DGPON_STATUS='"/tmp/confd-pon-status"' \
+		-DGPON_COUNTERS='"/tmp/confd-pon-counters"' \
+		-DODI_SW_DEV='"/tmp/confd-pon-sw"' $(LDFLAGS) -o $@ $(filter %.S %.c,$^)
 
 # Test-only binary with the two files the switch driver reports the OLT
 # service VLANs in pointing at fixtures, and the time zone file (TZ_FILE), for

@@ -184,21 +184,43 @@ static void emit_line(int fd, const char *name, const char *path,
  * leaves the section out.
  * ds_gem_idle_sat is how many samples read the idle register full (it is
  * 32 bits, cleared on read, and fills in about 70 s); absent when none did.
+ *
+ * With `errors` (/api/ponload only) the same read also gives the downstream
+ * error totals, each on its own, for the Errors and drops card. They are the
+ * software totals of the driver: reading the file clears nothing.
+ * Returns whether any of those was emitted.
  */
-static void emit_pon_load(int fd)
+static int emit_pon_load(int fd, int errors)
 {
 	/* counters ends with one ctr_saturated line per counter that ever
 	 * read full, so it can outgrow the 2 KB the other reads use. */
 	char ct[4096];
 	const char *sf, *idle, *v;
 	unsigned long nsf, nidle, n;
+	int any = 0;
 
 	if (read_file(GPON_COUNTERS, ct, sizeof(ct)) <= 0)
-		return;
+		return 0;
+	if (errors) {
+		static const char *const lines[][2] = {
+			{ "ds_bip_err", "ctr ds_bip_err_blocks " },
+			{ "ds_fec_uncorr", "ctr ds_fec_uncorrectable_cw " },
+			{ "ds_fec_corr", "ctr ds_fec_corrected_cw " },
+		};
+		unsigned int k;
+
+		for (k = 0; k < 3; k++) {
+			v = find_line(ct, lines[k][1], &n);
+			if (v) {
+				emit_member(fd, lines[k][0], v, n);
+				any = 1;
+			}
+		}
+	}
 	sf = find_line(ct, "ctr_ds_superframe ", &nsf);
 	idle = find_line(ct, "ctr ds_gem_idle ", &nidle);
 	if (!sf || !idle)
-		return;
+		return any;
 	emit_member(fd, "ds_superframe", sf, nsf);
 	emit_member(fd, "ds_gem_idle", idle, nidle);
 	v = find_line(ct, "ctr_fec_now ds ", &n);
@@ -207,12 +229,16 @@ static void emit_pon_load(int fd)
 	v = find_line(ct, "ctr_saturated ds_gem_idle ", &n);
 	if (v)
 		emit_member(fd, "ds_gem_idle_sat", v, n);
+	return any;
 }
 
 /*
- * The fibre port octet counters, straight from the switch driver: ioctl
- * MIB_GET on /dev/odi_sw, the call our own diag makes, so no fork. Port 2 is
- * the PON port, counter is the diag index 0 (ifInOctets) or 5 (ifOutOctets).
+ * Port counters, straight from the switch driver: ioctl MIB_GET on
+ * /dev/odi_sw, the call our own diag makes, so no fork. Port 2 is the PON
+ * port and port 0 the host port; the counter is the diag index, 0
+ * (ifInOctets), 5 (ifOutOctets), 11 (dot1dTpPortInDiscards), 13 and 14
+ * (dot3In and dot3OutPauseFrames) or 26 (etherStatsDropEvents). The driver
+ * reads a register and clears nothing. Only the octet counters are 64 bits.
  * The request is _IOWR('S', 4, struct odi_sw_mib): MIPS builds the direction
  * bits as read 2 and write 4, which for read plus write gives the same number
  * as the generic header, 0xC0105304 (odi-oss odi_reg.h has the same value).
@@ -221,6 +247,7 @@ static void emit_pon_load(int fd)
  */
 #define ODI_SW_IOC_MIB_GET 0xC0105304UL
 #define ODI_PON_PORT       2
+#define ODI_HOST_PORT      0
 #define ODI_MIB_IN_OCTETS  0
 #define ODI_MIB_OUT_OCTETS 5
 
@@ -257,11 +284,12 @@ static unsigned long u64_dec(char *out, unsigned long long v)
 }
 
 /* One counter, or 0 when the ioctl failed. */
-static int sw_mib_get(long dev, unsigned int counter, unsigned long long *v)
+static int sw_mib_get(long dev, unsigned int port, unsigned int counter,
+		      unsigned long long *v)
 {
 	struct odi_sw_mib m;
 
-	m.port = ODI_PON_PORT;
+	m.port = port;
 	m.counter = counter;
 	m.value = 0;
 	if (syscall3(__NR_ioctl, dev, (long)ODI_SW_IOC_MIB_GET, (long)&m) != 0)
@@ -271,48 +299,44 @@ static int sw_mib_get(long dev, unsigned int counter, unsigned long long *v)
 }
 
 /* pon_in_octets and pon_out_octets, both or neither: a stock slot has no
- * /dev/odi_sw, and a failed read leaves the page on the 15 s figure. */
-static void emit_pon_octets(int fd)
+ * /dev/odi_sw, and a failed read leaves the page on the 15 s figure. With
+ * `errors` (/api/ponload only) the drop and PAUSE counters follow, each on
+ * its own. Returns whether any of those was emitted. */
+static int emit_pon_octets(int fd)
 {
-	unsigned long long in = 0, out = 0;
+	static const struct {
+		unsigned char port, counter;
+		const char *name;
+	} errors[] = {
+		{ ODI_HOST_PORT, 11, "host_discards" },
+		{ ODI_HOST_PORT, 26, "host_drop_events" },
+		{ ODI_HOST_PORT, 14, "host_pause_tx" },
+		{ ODI_HOST_PORT, 13, "host_pause_rx" },
+		{ ODI_PON_PORT, 11, "pon_discards" },
+		{ ODI_PON_PORT, 26, "pon_drop_events" },
+	};
+	unsigned long long in = 0, out = 0, v;
+	unsigned int k;
 	char num[21];
 	long dev;
-	int good;
+	int any = 0;
 
 	dev = syscall3(__NR_open, (long)ODI_SW_DEV, O_RDONLY, 0);
 	if (dev < 0)
-		return;
-	good = sw_mib_get(dev, ODI_MIB_IN_OCTETS, &in)
-	       && sw_mib_get(dev, ODI_MIB_OUT_OCTETS, &out);
+		return 0;
+	if (sw_mib_get(dev, ODI_PON_PORT, ODI_MIB_IN_OCTETS, &in)
+	    && sw_mib_get(dev, ODI_PON_PORT, ODI_MIB_OUT_OCTETS, &out)) {
+		emit_member(fd, "pon_in_octets", num, u64_dec(num, in));
+		emit_member(fd, "pon_out_octets", num, u64_dec(num, out));
+	}
+	for (k = 0; k < sizeof(errors) / sizeof(errors[0]); k++) {
+		if (sw_mib_get(dev, errors[k].port, errors[k].counter, &v)) {
+			emit_member(fd, errors[k].name, num, u64_dec(num, v));
+			any = 1;
+		}
+	}
 	syscall3(__NR_close, dev, 0, 0);
-	if (!good)
-		return;
-	emit_member(fd, "pon_in_octets", num, u64_dec(num, in));
-	emit_member(fd, "pon_out_octets", num, u64_dec(num, out));
-}
-
-/*
- * GET /api/ponload: the PON load members of /api/status and nothing else,
- * for the page to refresh that one figure between status polls. Two file
- * reads and no fork, so it is cheap enough to ask for every second; the
- * driver takes a new sample once a second, so asking more often gains
- * nothing. `onu_state` is the driver's "state" line ("5 (O5)"), so the page
- * can stop showing a figure as soon as the line leaves O5 rather than at the
- * next status poll. `pon_in_octets` and `pon_out_octets` are the PON port
- * byte counters from the switch driver (two ioctls, no fork), for the rates
- * on the fibre line. The two groups are independent: a stick with one and
- * not the other answers with the one it has, and with neither it answers
- * {"ok":true} alone.
- */
-void emit_ponload_json(int fd)
-{
-	char buf[2048];
-
-	put_fd(fd, "{\"ok\":true");
-	emit_line(fd, "onu_state", GPON_STATUS, "state ", buf, sizeof(buf));
-	emit_pon_load(fd);
-	emit_pon_octets(fd);
-	put_fd(fd, "}");
+	return any;
 }
 
 /* How long the stick has been up, the whole seconds of /proc/uptime. */
@@ -326,6 +350,37 @@ static void emit_uptime(int fd, char *buf, unsigned long cap)
 		k++;
 	if (k)
 		emit_member(fd, "uptime", buf, k);
+}
+
+/*
+ * GET /api/ponload: the PON load members of /api/status and nothing else,
+ * for the page to refresh that one figure between status polls. Two file
+ * reads and no fork, so it is cheap enough to ask for every second; the
+ * driver takes a new sample once a second, so asking more often gains
+ * nothing. `onu_state` is the driver's "state" line ("5 (O5)"), so the page
+ * can stop showing a figure as soon as the line leaves O5 rather than at the
+ * next status poll. `pon_in_octets` and `pon_out_octets` are the PON port
+ * byte counters from the switch driver (two ioctls, no fork), for the rates
+ * on the fibre line. For the Errors and drops card it also carries the
+ * downstream error totals (from the same read of counters), the drop and
+ * PAUSE counters of the two ports (the same open of the switch) and, when
+ * it has any of those, `uptime`, so the page can tell a restart from a
+ * counter that wrapped. The groups are independent: a stick with one and
+ * not the other answers with the one it has, and with neither it answers
+ * {"ok":true} alone. Nothing is stored: every subtraction is the page.
+ */
+void emit_ponload_json(int fd)
+{
+	char buf[2048];
+	int errors;
+
+	put_fd(fd, "{\"ok\":true");
+	emit_line(fd, "onu_state", GPON_STATUS, "state ", buf, sizeof(buf));
+	errors = emit_pon_load(fd, 1);
+	errors |= emit_pon_octets(fd);
+	if (errors)
+		emit_uptime(fd, buf, sizeof(buf));
+	put_fd(fd, "}");
 }
 
 /*
@@ -389,7 +444,7 @@ static void emit_overview(int fd)
 	emit_line(fd, "host_mode", SERDES_STATE, "running=", buf, sizeof(buf));
 	emit_uptime(fd, buf, sizeof(buf));
 	emit_prev_boot(fd, buf, sizeof(buf));
-	emit_pon_load(fd);
+	emit_pon_load(fd, 0);
 }
 
 /*

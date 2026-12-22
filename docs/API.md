@@ -364,9 +364,25 @@ Refused regardless of schema: `LAN_SDS_MODE`, `LAN_SPEED_MODE`, `FIBER_MODE`.
                                           strings of the 64-bit counters, read with
                                           ioctl MIB_GET on /dev/odi_sw (no diag, no fork),
                                           for the rates on the fibre line; neither when
-                                          the device is missing or a read fails. Each
-                                          group is absent without its source; only
-                                          {"ok":true} with neither.
+                                          the device is missing or a read fails. For the
+                                          Errors and drops card, decimal strings of the
+                                          totals, each absent when its source is:
+                                          `ds_bip_err`, `ds_fec_uncorr` and
+                                          `ds_fec_corr` ("ctr ds_bip_err_blocks ",
+                                          "ctr ds_fec_uncorrectable_cw " and
+                                          "ctr ds_fec_corrected_cw " of the same read of
+                                          counters, 64-bit); `host_discards`,
+                                          `host_drop_events`, `host_pause_tx`,
+                                          `host_pause_rx` (port 0) and `pon_discards`,
+                                          `pon_drop_events` (port 2), the switch
+                                          dot1dTpPortInDiscards, etherStatsDropEvents,
+                                          dot3OutPauseFrames and dot3InPauseFrames
+                                          registers (32-bit, they wrap). With any of
+                                          these also `uptime`, as in /api/status, so the
+                                          page can tell a restart from a wrap. Reading
+                                          clears nothing, and confd keeps none of it.
+                                          Each group is absent without its source; only
+                                          {"ok":true} with none.
     GET  /api/ntp                        {"now": the stick's clock, epoch seconds,
                                           "ntp": null, or {"event","time","offset",
                                           "stratum","last_sync"} from /tmp/ntp-status
