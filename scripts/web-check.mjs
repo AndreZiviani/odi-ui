@@ -764,7 +764,7 @@ ok(true, 'renderStatus runs against a diag capture');
     ok(textOf(q('#errnote')) === 'The stick restarted.', 'errors: an uptime that grew far less than the time passed is a restart');
     errForget();
     renderErrors({ ds_bip_err: '1', ds_fec: '0' });
-    ok(q('#errfec').hidden === false && /FEC\) is off/.test(textOf(q('#errfec'))), 'errors: says when FEC is off');
+    ok(q('#errfec').hidden === false && /FEC\) is off.*no new FEC blocks/.test(textOf(q('#errfec'))), 'errors: says when FEC is off');
     const alarms = (sfs) => 'RTK.0> gpon get alarm-status\nAlarm LOS, status: clear\nAlarm SF, status: ' + sfs + '\nAlarm SD, status: clear\n';
     status(alarms('clear'), null, {});
     ok(textOf(q('#erralarms')) === 'Signal quality alarms: none.', 'errors: the SF and SD alarms, clear');

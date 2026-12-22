@@ -636,7 +636,7 @@ function errPaint() {
   const set = (id, text) => { const n = $(id); if (n.textContent !== text) n.textContent = text; n.hidden = !text; };
   set('#errsincehead', ERR.since === null ? 'Per second' : 'Since then');
   set('#errquiet', rows.length ? (hidden ? 'The other counters are zero.' : '') : 'No errors or drops.');
-  set('#errfec', ERR.fec === '0' ? 'Error correction (FEC) is off on this line, so there are no FEC blocks to count.' : '');
+  set('#errfec', ERR.fec === '0' ? 'Error correction (FEC) is off on this line now, so no new FEC blocks are counted.' : '');
   set('#erralarms', ERR.alarms);
   set('#errnote', ERR.note);
   $('#errrate').hidden = ERR.since === null;

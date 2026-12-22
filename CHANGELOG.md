@@ -16,7 +16,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   pressed (nothing from a pause in the reads before the press is counted). An upload faster than the line takes shows as frames not forwarded on the router
   side (odi-oss #546). Zero rows are hidden, with Show all rows to list them. The SF and SD alarms of
   the status poll are said under it; that there are none is said only in O5, where they are
-  measured. All of the counting is in the browser: confd answers
+  measured. With FEC off it says that no new FEC blocks are counted; earlier ones stay. All of the counting is in the browser: confd answers
   with current totals only and keeps no history. `GET /api/ponload` carries the new members
   (docs/API.md), from the same read of /proc/odi_gpon/counters and the same open of
   /dev/odi_sw; a member whose source is missing is left out, so a stock slot or an older
