@@ -131,6 +131,8 @@ int main(int argc, char **argv)
 		__syscall6(__NR_setsockopt, conn, SOL_SOCKET, SO_SNDTIMEO,
 			   (long)tv, sizeof(tv), 0);
 
+		/* Before anything forks: a child an earlier request gave up on. */
+		reap_leftovers();
 		out_fd = (int)conn;
 		out_len = 0;
 		out_err = 0;

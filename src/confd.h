@@ -247,14 +247,15 @@
 
 /*
  * Every child confd forks goes through syscall.h's drain_bounded(), which
- * SIGKILLs and reaps it past this many milliseconds of silence, instead of
- * leaving the parent parked in read()/waitpid() forever. confd is
- * single-threaded and serial: one wedged /bin/omcicli or /bin/diag would not
- * just fail its own route, it would freeze every other request behind it,
- * because the daemon never gets back to accept(). See AGENTS.md, "Every wait
- * on another process is bounded", and odi-sfp-exporter's syscall.h for the hardware incident
- * this mirrors (a respawn bug left omcid not answering its command queue,
- * and a blind read() on a child talking to it never returned).
+ * SIGKILLs and reaps it this many milliseconds after its start, silent or
+ * still writing, instead of leaving the parent parked in read()/waitpid()
+ * forever. confd is single-threaded and serial: one wedged /bin/omcicli or
+ * /bin/diag would not just fail its own route, it would freeze every other
+ * request behind it, because the daemon never gets back to accept(). See
+ * AGENTS.md, "Every wait on another process is bounded", and the syscall.h
+ * of odi-sfp-exporter for the hardware incident this mirrors (a respawn bug
+ * left omcid not answering its command queue, and a blind read() on a child
+ * talking to it never returned).
  *
  * Each bound is sized to the slowest thing the command legitimately does, not
  * to the common case, so a merely slow command still finishes -- only one
@@ -270,12 +271,15 @@
 #define HOSTLINK_TIMEOUT_MS 20000 /* host-autoneg.sh, host-serdes.sh: up to 10 s for its lock,
 				   * then a flash set and its read-back, 5 s
 				   * each at worst; try returns at once */
-#define FWU_TIMEOUT_MS    20000   /* fwu_starter.sh backgrounds the flasher and
-				   * returns in about a second, but may be silent
-				   * for longer: two nv reads of up to 5 s each,
-				   * then up to FWU_START_S (10 s) waiting for its
-				   * job to start. Killing it in that wait reported
-				   * a failure while the job went on to flash */
+#define FWU_TIMEOUT_MS   180000   /* fwu_starter.sh. On a stock-based image it
+				   * flashes in the foreground, about 80 s, and
+				   * must not be killed in that. On odi-oss it
+				   * backgrounds the flasher and returns in about
+				   * a second, at worst after two nv reads of up
+				   * to 5 s each and up to FWU_START_S (10 s)
+				   * waiting for its job to start. Killing it in
+				   * that wait reported a failure while the job
+				   * went on to flash */
 #define REBOOT_TIMEOUT_MS  3000   /* backgrounds the actual reboot and returns */
 #define MD5SUM_TIMEOUT_MS  3000   /* hashing the uploaded image */
 #define MKDIR_TIMEOUT_MS   2000   /* mkdir -p SSHKEYS_DIR */

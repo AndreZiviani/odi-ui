@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- confd: a command it runs is now stopped at its time limit even while it keeps printing.
+  The limit used to start again with every output, so a command that never went quiet held
+  the whole web UI until it ended by itself. The wait for a killed command to go away is
+  limited too, to about a second. A stock-based image flashes in the foreground for about
+  80 s, so `fwu_starter.sh` now gets 180 s instead of 20 s. metricsd has worked this way
+  since v1.13.0. Test: `scripts/smoke.sh`.
+
 ## v1.26.0 (2026-12-22)
 
 - Status page, "Why rates, not totals": it said the host side counters are cleared every

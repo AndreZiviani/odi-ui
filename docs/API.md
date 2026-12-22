@@ -40,7 +40,7 @@ restore or keep); `/api/firmware` and the `firmware` part of `/api/init` run
 `nv` twice (`env`, `fallback`, 2 s each), and a `POST` to `/api/firmware`
 also runs `nv setenv` (12 s) for a try or a cancel, `nv commit` (10 s) and then
 `slot-state.sh` (12 s) for a commit, `md5sum` (3 s) and the flash starter
-(20 s) for a write, and the reboot script (3 s, after the answer is sent) for
+(180 s) for a write, and the reboot script (3 s, after the answer is sent) for
 a reboot; `/api/upload` runs `md5sum` (3 s). A bound that is hit is reported
 in the route own answer, never as an empty success. Adding an SSH key runs
 `mkdir -p` (2 s). Only file reads, with no fork, answer

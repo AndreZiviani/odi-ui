@@ -133,7 +133,7 @@ static void emit_omcicli_h(int fd, char *const argv[], const char *hdr, int secr
 	/*
 	 * -1 is "never ran at all" (pipe2/fork failed) and has no output worth
 	 * showing. -2 is OMCICLI_TIMEOUT_MS firing: the child DID run, omci was
-	 * killed for going silent, and whatever it printed before then is still
+	 * killed for not being done, and whatever it printed before then is still
 	 * in `omci` -- so that case falls through to the ordinary 200 response
 	 * below, and the code check further down reports the timeout.
 	 */
@@ -165,7 +165,7 @@ static void emit_omcicli_h(int fd, char *const argv[], const char *hdr, int secr
 	 * arguments", which are fixed in completely different places.
 	 *
 	 * -2 is the OMCICLI_TIMEOUT_MS bound firing: omcicli was killed for not
-	 * answering, most likely because omci_app itself is wedged (see
+	 * being done, most likely because omci_app itself is wedged (see
 	 * odi-sfp-exporter's own notes on the same respawn bug). Reported
 	 * separately so a stuck OMCI daemon shows as exactly that instead of as
 	 * "omcicli refused the request", which would send you to look at the
