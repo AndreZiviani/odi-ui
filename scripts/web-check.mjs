@@ -3371,6 +3371,15 @@ ok(['188:0x8001:0:00', '188:0x8001:17:00', '188:0x8001:001:00x', '188:0x10000:1:
      && line.children[0].className === 's-field' && line.children[0].children.length === 0,
      'a table setting: the table is the last child of the row, and an empty field holds its place beside the badge');
 }
+/* The label column of a setting row is capped, so the field stays near its
+   label on a wide screen, and a long value under Details wraps inside it. */
+{
+  const css = readFileSync(join(root, 'web', 'style.css'), 'utf8');
+  ok(/\.setting \{\s*display: grid; grid-template-columns: minmax\(0, 576px\) minmax\(50%, 1fr\);/.test(css),
+     'a setting row: the label column stops at 576px and the field takes at least half the row');
+  ok(/\.s-more dd \{[^}]*overflow-wrap: anywhere;/.test(css),
+     'a setting row: a long value under Details wraps inside the label column');
+}
 {
   const setting = (n) => SETT.find((r) => r.name === n);
   ok(['VLAN_CFG_TYPE', 'VLAN_MANU_MODE', 'VLAN_MANU_TAG_VID', 'VLAN_MANU_TAG_PRI']

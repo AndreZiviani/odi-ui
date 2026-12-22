@@ -469,8 +469,10 @@ button.apply .cost { padding: 1px 6px; }
 }
 
 /* --- settings --- */
+/* The label column stops growing at 576px, so on a wide screen a field stays
+   within reach of its label. On a narrower one the field takes half the row. */
 .setting {
-  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px 32px;
+  display: grid; grid-template-columns: minmax(0, 576px) minmax(50%, 1fr); gap: 8px 32px;
   padding: 16px 0; border-top: 1px solid var(--line);
 }
 .settings > .setting:first-child, .settings > h3 + .setting { border-top: 0; }
@@ -495,7 +497,7 @@ button.apply .cost { padding: 1px 6px; }
 .s-more { margin-top: 6px; }
 .s-more dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; margin: 8px 0 0; font-size: 13.5px; color: var(--ink-2); }
 .s-more dt { color: var(--ink-3); }
-.s-more dd { margin: 0; }
+.s-more dd { margin: 0; overflow-wrap: anywhere; }
 .s-more dd.wide { grid-column: 1 / -1; }
 .s-control { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .s-inline { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }

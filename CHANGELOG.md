@@ -14,6 +14,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   since v1.13.0. Tests: `scripts/smoke.sh`, `scripts/web-check.mjs`
   (`firmware: confd gives the flash starter at least twice the 80 s of a foreground flash`).
 
+- Config: on a wide screen a field stays near its label. A row used to give the label and
+  the field half the width each, so at 1920 px the label sat at the left edge and its field
+  began past the middle of the screen. The label column now stops growing at 576 px and
+  the field takes the rest: at 1920 px the field begins at 632 px instead of 976 px, at
+  1400 px it is 461 px wide instead of 377 px, so fewer choices are cut off. Below about
+  1260 px the split is the same as before but for 16 px. Phones and the *Device name*
+  block are unchanged. A long value under *Details* (*Was*, *Stored*) now wraps inside the
+  label column instead of running into the field. Tests: `scripts/web-check.mjs`
+  (`a setting row: the label column stops at 576px and the field takes at least half the row`,
+  `a setting row: a long value under Details wraps inside the label column`).
+
 ## v1.26.0 (2026-12-22)
 
 - Status page, "Why rates, not totals": it said the host side counters are cleared every
