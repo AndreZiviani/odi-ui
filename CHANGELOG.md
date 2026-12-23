@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+## v1.26.1 (2026-12-23)
+
 - confd: a command it runs is now stopped at its time limit even while it keeps printing.
   The limit used to start again with every output, so a command that never went quiet held
   the whole web UI until it ended by itself. The wait for a killed command to go away is
