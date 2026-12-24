@@ -5523,7 +5523,8 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
 {
   const { renderValue } = await import(join(root, 'web', 'config.js'));
   const { EDITS: Ed } = await import(join(root, 'web', 'state.js'));
-  const keptV = S.VALUES, keptFw = S.FW;
+  const keptV = S.VALUES, keptFw = S.FW, keptS = S.SETTINGS;
+  S.SETTINGS = Object.fromEntries(SETT.map((r) => [r.name, r]));
   /* What the row of `name` draws with these stored values. */
   const draw = (name, values, on = false, readonly = false) => {
     S.VALUES = { ...keptV, ONU_HW_VERSION: undefined, ONU_VENDOR_ID: undefined, HW_HWVER: undefined,
@@ -5544,7 +5545,10 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
   ok(d.use && d.aside.hidden !== true && /HW-2\.1.*\(HW_HWVER\)/.test(textOf(d.aside)), 'offer: an empty hardware version names the stock value and its key');
   ok(d.input.value === '' && Ed.size === 0, 'offer: drawing it fills in nothing and edits nothing');
   ok(/only while the stick reports the stored identity: that is off now/.test(textOf(d.aside)), 'offer: with the identity switch off it says the OLT is not told');
-  ok(!/off now/.test(textOf(draw('ONU_HW_VERSION', { HW_HWVER: 'HW-2.1' }, true).aside)), 'offer: and not with the switch on');
+  const onText = textOf(draw('ONU_HW_VERSION', { HW_HWVER: 'HW-2.1' }, true).aside);
+  ok(!/off now/.test(onText) && /The OLT reads it once it is saved and applied/.test(onText), 'offer: with the switch on it says when the OLT reads it');
+  ok([textOf(d.aside), onText].every((t) => /A line that already works does not need it/.test(t)),
+     'offer: with the switch on or off it says a working line does not need it');
   d.use.onclick();
   ok(d.input.value === 'HW-2.1' && Ed.get('ONU_HW_VERSION') === 'HW-2.1' && Ed.size === 1 && d.aside.hidden === true,
      'offer: the button makes it an unsaved edit of that field, and the offer goes');
@@ -5567,6 +5571,7 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
      'offer: no vendor id that the serial number already gives, that is the stock default or is not 4 characters');
   S.VALUES = keptV;
   S.FW = keptFw;
+  S.SETTINGS = keptS;
 }
 
 /* --- Undo on one field --------------------------------------------------- */

@@ -463,9 +463,9 @@ function renderValue(row, raw, readonly = false) {
     use.type = 'button';
     use.onclick = () => { input.value = offer[1]; input.oninput(); input.focus(); };
     aside.append(el('span', null, 'The stock firmware has '), el('span', 'mono', offer[1]), el('span', null, ` for this (${offer[0]}). `), use);
-    if (!identitySwitchOn()) {
-      aside.append(el('div', null, 'The OLT is told a saved value only while the stick reports the stored identity: that is off now, see the top of this page.'));
-    }
+    aside.append(el('div', null, 'A line that already works does not need it. ' + (identitySwitchOn()
+      ? 'The OLT reads it once it is saved and applied.'
+      : 'The OLT is told a saved value only while the stick reports the stored identity: that is off now, see the top of this page.')));
     follow = (v) => { aside.hidden = v !== ''; };
     follow(input.value);
     box.append(aside);

@@ -436,7 +436,8 @@ What the page does differently there:
   While `ONU_HW_VERSION` or `ONU_VENDOR_ID` is empty, its row offers what the
   stock store holds for it (`HW_HWVER`, `PON_VENDOR_ID`) with a button that
   fills the field: an edit like any other, so nothing is stored or reported
-  before a save. Not offered: a value the key would refuse, the stock defaults
+  before a save. The row also says that a line that already works does not need
+  it, and when the OLT is told. Not offered: a value the key would refuse, the stock defaults
   (`RTL960x`, `RTKG`), and a vendor id the serial number already gives.
 - **Firmware write runs in the background.** odi-oss `fwu_starter.sh` checks
   the slot is the inactive one and `fwu.sh` against its md5, starts the flasher

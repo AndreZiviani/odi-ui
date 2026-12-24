@@ -10,8 +10,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   *ONU hardware version* set before the provider accepts the stick, and the value is often
   already on the stick, in the stock setting `HW_HWVER`. While the field is empty the value
   is shown under it with a button that fills the field. Nothing is saved or reported until
-  you save, a value you set is never changed, and the page says when the identity switch is
-  off. *ONU vendor id* does the same with `PON_VENDOR_ID` when it differs from the start of
+  you save, a value you set is never changed, and the page says that a line that already works
+  does not need it and when the OLT is told. *ONU vendor id* does the same with `PON_VENDOR_ID` when it differs from the start of
   the serial number. The stock default values are not offered. `/api/values` and
   `/api/init` no longer send `HW_HWVER` while the built-in password is in force, like the
   other identity values (the diagnostics bundle still holds it). Tests:
