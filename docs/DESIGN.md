@@ -1493,7 +1493,7 @@ what to do. A page on the new address that stops answering (the trial ended)
 offers a link back to the address before.
 
 **Once per trial per tab.** The redirect marks the trial in `sessionStorage`
-(its deadline), so a tab sent back by the Back button, after a cancelled
+(its `trial_id`), so a tab sent back by the Back button, after a cancelled
 password prompt, shows the dialog and the link and does not bounce again.
 
 **A netmask-only change** adds no address, so there is nothing to open and the
