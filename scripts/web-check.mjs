@@ -5618,6 +5618,16 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
      'limit: send() and the three reads of the sign-in page are given up in time');
   globalThis.fetch = keep;
 
+  /* A change given up says that it may have been made. */
+  const realTimeout = globalThis.setTimeout;
+  globalThis.setTimeout = (f) => { f(); return 0; };
+  globalThis.fetch = async (path, opts) => { throw opts.signal.reason; };
+  why = '';
+  try { await send('/api/config', { method: 'POST' }); } catch (e) { why = e.message; }
+  globalThis.setTimeout = realTimeout;
+  globalThis.fetch = keep;
+  ok(/^No answer in 200 s\. The stick may still have done it: reload/.test(why), 'limit: a change given up says it may have been made: ' + why);
+
   /* No request to the stick past the two helpers, and no upload without a limit. */
   const web = (f) => readFileSync(join(root, 'web', f), 'utf8');
   const bare = readdirSync(join(root, 'web'))
