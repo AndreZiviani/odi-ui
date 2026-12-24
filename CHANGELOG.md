@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- Diagnostics bundle: a bundle that takes too long no longer leaves its files in RAM. confd
+  used to kill the script at once at its 180 s limit, so the script could not remove its
+  work directory (several MB on some sticks) nor put back the page it had selected in the
+  SFP module. The script is now asked to end first and has 8 s to clean up before it is
+  killed, together with whatever it started. The other commands confd runs are stopped as
+  before. Test: `scripts/smoke.sh` (`its script cleaned up before it ended`).
+
 - Management address: the page still opens the new address when the stick had to wait for a
   lock before it applied the change. The image then moves the end of the trial, and the page
   took that for another trial and stopped looking. Test: `scripts/web-check.mjs`

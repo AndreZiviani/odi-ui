@@ -247,7 +247,7 @@
 
 /*
  * Every child confd forks goes through syscall.h's drain_bounded(), which
- * SIGKILLs and reaps it this many milliseconds after its start, silent or
+ * kills and reaps it this many milliseconds after its start, silent or
  * still writing, instead of leaving the parent parked in read()/waitpid()
  * forever. confd is single-threaded and serial: one wedged /bin/omcicli or
  * /bin/diag would not just fail its own route, it would freeze every other
@@ -293,6 +293,7 @@
 				   * 8 KB environment partition, each read back */
 #define SLOT_STATE_TIMEOUT_MS 12000 /* slot-state.sh: two nv reads, 10 s each at
 				   * the very worst; milliseconds in practice */
+#ifndef DIAG_BUNDLE_TIMEOUT_MS	  /* scripts/smoke.sh runs a build with 3 s */
 #define DIAG_BUNDLE_TIMEOUT_MS 180000 /* diag-bundle.sh: about 20 steps of
 				   * busybox timeout 5 s each plus a 10 s
 				   * exporter scrape, 110 s at worst; 65 s
@@ -301,6 +302,11 @@
 				   * waits a little longer than this
 				   * (BUNDLE_WAIT_MS), and web-check holds
 				   * the two together */
+#endif
+#define DIAG_BUNDLE_TERM_MS 8000 /* past that bound: diag-bundle.sh is asked to end
+				   * and has this long to put the module page
+				   * back (one i2cset, 5 s at worst) and remove
+				   * its work directory from RAM */
 /* The override network.sh prefers over LAN_IP_ADDR; reported so the page can
  * say the key is ignored while it exists. */
 #define LANIP_OVERRIDE "/etc/config/lan-ip"

@@ -62,6 +62,7 @@
 #define SYSLOG_READ_ALL 3
 #define __NR_rt_sigaction 4194
 #define __NR_kill       4037
+#define __NR_setpgid    4057
 /* flock(2), o32 number 4000 + 143; operation bits are the generic ones. */
 #define __NR_flock      4143
 #define LOCK_EX         2
@@ -76,6 +77,7 @@
 #define SIGPIPE 13
 #define SIG_IGN 1
 #define SIGKILL 9
+#define SIGTERM 15
 
 /* struct pollfd and POLLIN are the same shape/value on every Linux arch --
  * poll(2) has no MIPS-specific divergence, unlike the socket/IPC calls
@@ -524,12 +526,30 @@ static long wait_exitcode(long status)
  * does not just fail its own route, it freezes every OTHER request behind it,
  * because the daemon never gets back to accept(). See AGENTS.md, "Every wait
  * on another process is bounded".
+ *
+ * With term_ms the child leads a process group of its own (run_to_buf_term):
+ * the whole group gets SIGTERM, the child has term_ms to clean up and exit,
+ * and then what is left of the group gets the SIGKILL. The group and not the
+ * child alone, because a shell runs its trap only once the command it waits
+ * for has ended.
  */
-static void kill_and_reap(long pid)
+static void kill_and_reap(long pid, long term_ms)
 {
 	long status = 0;
+	long waited, gone = 0;
 	int i;
 
+	if (term_ms > 0) {
+		syscall3(__NR_kill, -pid, SIGTERM, 0);
+		for (waited = 0; !gone && waited < term_ms; waited += 20) {
+			gone = syscall3(__NR_waitpid, pid, (long)&status, WNOHANG);
+			if (!gone)
+				syscall3(__NR_poll, 0, 0, 20);
+		}
+		syscall3(__NR_kill, -pid, SIGKILL, 0);
+		if (gone)
+			return;
+	}
 	syscall3(__NR_kill, pid, SIGKILL, 0);
 	/* Bounded too: a child in uninterruptible sleep (a wedged driver) does
 	 * not die at once, and a blocking waitpid() would park the daemon
@@ -565,7 +585,7 @@ __attribute__((unused)) static void reap_leftovers(void)
  * within a few milliseconds; one that is not is stuck, and a blocking
  * waitpid() would take the daemon with it.
  */
-static int reap_bounded(long pid, long ms, long *status)
+static int reap_bounded(long pid, long ms, long *status, long term_ms)
 {
 	long waited = 0;
 
@@ -589,7 +609,7 @@ static int reap_bounded(long pid, long ms, long *status)
 		syscall3(__NR_nanosleep, (long)ts, 0, 0);
 		waited += 20;
 	}
-	kill_and_reap(pid);
+	kill_and_reap(pid, term_ms);
 	return 0;
 }
 
@@ -613,7 +633,7 @@ static int reap_bounded(long pid, long ms, long *status)
  * nothing".
  */
 static long drain_bounded(int fd, long pid, char *buf, unsigned long cap,
-			  int timeout_ms, int *timed_out)
+			  int timeout_ms, int *timed_out, long term_ms)
 {
 	unsigned long got = 0, t0 = mono_ms();
 
@@ -636,7 +656,7 @@ static long drain_bounded(int fd, long pid, char *buf, unsigned long cap,
 			/* 0: the deadline has passed. <0: poll itself
 			 * failed -- treat the same way rather than spin. */
 			*timed_out = 1;
-			kill_and_reap(pid);
+			kill_and_reap(pid, term_ms);
 			break;
 		}
 		/*
@@ -669,10 +689,17 @@ static long drain_bounded(int fd, long pid, char *buf, unsigned long cap,
  * metric silently vanished while the /proc ones kept working. A pipe removes
  * the dependency: nothing to create, nothing left behind, and no fixed path
  * for two instances to collide on.
+ *
+ * term_ms is for a script that has something to undo when it is stopped: it
+ * runs in a process group of its own, and at the bound the group is asked to
+ * end and given term_ms before the kill (kill_and_reap). That adds term_ms to
+ * the bound. 0, which is what run_to_buf_ex passes, kills the child alone and
+ * at once. Not for a script that leaves a job running (the flash starter, a
+ * service restart): the job is in the group too.
  */
-static long run_to_buf_ex(const char *path, char *const argv[],
-			  char *buf, unsigned long cap, long *exitcode,
-			  int timeout_ms)
+static long run_to_buf_term(const char *path, char *const argv[],
+			    char *buf, unsigned long cap, long *exitcode,
+			    int timeout_ms, long term_ms)
 {
 	int fds[2];
 	long pid;
@@ -696,6 +723,8 @@ static long run_to_buf_ex(const char *path, char *const argv[],
 	}
 
 	if (pid == 0) {
+		if (term_ms > 0)
+			syscall3(__NR_setpgid, 0, 0, 0);
 		syscall3(__NR_close, fds[0], 0, 0);
 		syscall3(__NR_dup2, fds[1], 1, 0);	/* stdout */
 		syscall3(__NR_dup2, fds[1], 2, 0);	/* stderr, same place */
@@ -716,23 +745,30 @@ static long run_to_buf_ex(const char *path, char *const argv[],
 	 * waitpid(). diag's output is a few hundred bytes against 64 KB, so it
 	 * would not bite today — which is exactly how it would survive to bite
 	 * someone later. */
-	got = drain_bounded(fds[0], pid, buf, cap, timeout_ms, &timed_out);
+	got = drain_bounded(fds[0], pid, buf, cap, timeout_ms, &timed_out, term_ms);
 
 	syscall3(__NR_close, fds[0], 0, 0);
 	if (!timed_out) {
-		if (reap_bounded(pid, REAP_MS, &status)) {
+		if (reap_bounded(pid, REAP_MS, &status, term_ms)) {
 			if (exitcode)
 				*exitcode = wait_exitcode(status);
 			return got;
 		}
 		timed_out = 1;	/* closed its output and never exited */
 	}
-	/* Already SIGKILLed by kill_and_reap(). -2 is a distinguishable
+	/* Already stopped by kill_and_reap(). -2 is a distinguishable
 	 * sentinel: the caller must not read a timeout as "ran and said
 	 * nothing" (byte count 0) or as any ordinary exit code. */
 	if (exitcode)
 		*exitcode = -2;
 	return -2;
+}
+
+static long run_to_buf_ex(const char *path, char *const argv[],
+			  char *buf, unsigned long cap, long *exitcode,
+			  int timeout_ms)
+{
+	return run_to_buf_term(path, argv, buf, cap, exitcode, timeout_ms, 0);
 }
 
 /*
@@ -836,10 +872,10 @@ __attribute__((unused)) static long run_script_to_buf(const char *path, char *co
 	 * counter dump alone is 5.9 KB. Bounded the same way: a script that
 	 * hangs (a wedged omci_app, a `diag` left reading stdin) must not take
 	 * the whole daemon down with it. */
-	got = drain_bounded(out[0], pid, buf, cap, timeout_ms, &timed_out);
+	got = drain_bounded(out[0], pid, buf, cap, timeout_ms, &timed_out, 0);
 
 	syscall3(__NR_close, out[0], 0, 0);
-	if (!timed_out && !reap_bounded(pid, REAP_MS, &status))
+	if (!timed_out && !reap_bounded(pid, REAP_MS, &status, 0))
 		timed_out = 1;
 	return timed_out ? -2 : got;	/* -2: distinguishable from "ran, said nothing" */
 }

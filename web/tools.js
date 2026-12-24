@@ -254,7 +254,7 @@ async function runPing() {
 
 /*
  * The diagnostics bundle. confd runs the image script and answers nothing else
- * until it ends (DIAG_BUNDLE_TIMEOUT_MS in src/confd.h, 180 s; 65 s was measured
+ * until it ends (DIAG_BUNDLE_TIMEOUT_MS in src/confd.h, 180 s, then 8 s to clean up; 65 s was measured
  * on a stick), so a plain link left the page with no sign of life and the
  * status poll calling a busy stick dead. It is fetched here instead: the button
  * is off and a modal dialog (#diag-dialog, the pattern of the reboot dialog)

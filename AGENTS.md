@@ -146,7 +146,8 @@ v1.0.1 (a hand upload reporting `v1.0.0-dirty`) is why.
   `run_to_buf()`, `run_to_buf_ex()` and `run_script_to_buf()` (`src/syscall.h`)
   all take a `timeout_ms`, counted from the start of the child whether it is
   silent or still writing, and poll the child's pipe rather than block on it,
-  SIGKILL + reap on expiry (`drain_bounded()`/`kill_and_reap()`), and return a
+  SIGKILL + reap on expiry (`drain_bounded()`/`kill_and_reap()`; the bundle script,
+  through `run_to_buf_term()`, gets SIGTERM and 8 s to clean up first), and return a
   distinguishable `-2` instead of a byte count so a timeout is never mistaken
   for "ran and said nothing". Every new caller must pass a real bound (see the
   `*_TIMEOUT_MS` constants in `src/confd.h`), sized to the slowest thing the

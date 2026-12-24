@@ -5935,7 +5935,9 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
   const confd = readFileSync(join(root, 'src', 'confd.h'), 'utf8');
   const bound = Number((/#define DIAG_BUNDLE_TIMEOUT_MS (\d+)/.exec(confd) || [])[1]);
   ok(bound >= 110000, 'bundle: confd gives the script at least its 110 s worst case (the old 60 s cut off a 65 s run)');
-  ok(BUNDLE_WAIT_MS > bound, 'bundle: the page waits longer than confd does, so confd answers first');
+  const term = Number((/#define DIAG_BUNDLE_TERM_MS (\d+)/.exec(confd) || [])[1]);
+  /* The bound, the time to clean up, and about a second for the kill. */
+  ok(BUNDLE_WAIT_MS > bound + term + 1000, 'bundle: the page waits longer than confd does, so confd answers first');
   /* A stock-based image flashes in the foreground, about 80 s, and the bound
      is on the whole run: at least twice that. */
   const fwu = Number((/#define FWU_TIMEOUT_MS +(\d+)/.exec(confd) || [])[1]);
