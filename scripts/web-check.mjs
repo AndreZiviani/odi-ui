@@ -5549,6 +5549,10 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
   ok(!/off now/.test(onText) && /The OLT reads it once it is saved and applied/.test(onText), 'offer: with the switch on it says when the OLT reads it');
   ok([textOf(d.aside), onText].every((t) => /A line that already works does not need it/.test(t)),
      'offer: with the switch on or off it says a working line does not need it');
+  const imageS = S.SETTINGS;
+  S.SETTINGS = {};
+  ok(none('ONU_HW_VERSION', { HW_HWVER: 'HW-2.1' }), 'offer: none on a stock-based image, which reads its own key');
+  S.SETTINGS = imageS;
   d.use.onclick();
   ok(d.input.value === 'HW-2.1' && Ed.get('ONU_HW_VERSION') === 'HW-2.1' && Ed.size === 1 && d.aside.hidden === true,
      'offer: the button makes it an unsaved edit of that field, and the offer goes');

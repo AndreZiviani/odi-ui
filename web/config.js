@@ -259,7 +259,8 @@ const STOCK_TWIN = { ONU_HW_VERSION: ['HW_HWVER', 'RTL960x'], ONU_VENDOR_ID: ['P
 /* [stock key, value] to offer for an empty key, or null. */
 function stockOffer(row, raw) {
   const [key, placeholder] = STOCK_TWIN[row.name] || [];
-  const v = key && S.VALUES[key];
+  /* A stock-based image reads its own key: there is nothing to copy. */
+  const v = key && imageAware() && S.VALUES[key];
   if (raw || !v || !v.trim() || v === placeholder || valueProblem(row, v)) return null;
   /* An empty vendor id is already answered with the start of the serial number. */
   if (row.name === 'ONU_VENDOR_ID' && String(S.VALUES.GPON_SN || '').startsWith(v)) return null;

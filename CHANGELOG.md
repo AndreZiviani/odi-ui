@@ -12,7 +12,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   is shown under it with a button that fills the field. Nothing is saved or reported until
   you save, a value you set is never changed, and the page says that a line that already works
   does not need it and when the OLT is told. *ONU vendor id* does the same with `PON_VENDOR_ID` when it differs from the start of
-  the serial number. The stock default values are not offered. `/api/values` and
+  the serial number. The stock default values are not offered, and a
+  stock-based image, which reads its own keys, offers nothing. `/api/values` and
   `/api/init` no longer send `HW_HWVER` while the built-in password is in force, like the
   other identity values (the diagnostics bundle still holds it). Tests:
   `scripts/web-check.mjs` (`offer:`), `scripts/smoke.sh` (`leaks no identity or secret key`).

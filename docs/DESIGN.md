@@ -438,7 +438,9 @@ What the page does differently there:
   fills the field: an edit like any other, so nothing is stored or reported
   before a save. The row also says that a line that already works does not need
   it, and when the OLT is told. Not offered: a value the key would refuse, the stock defaults
-  (`RTL960x`, `RTKG`), and a vendor id the serial number already gives.
+  (`RTL960x`, `RTKG`), a vendor id
+  the serial number already gives, and anything on a stock-based image, which
+  reads its own keys.
 - **Firmware write runs in the background.** odi-oss `fwu_starter.sh` checks
   the slot is the inactive one and `fwu.sh` against its md5, starts the flasher
   detached, and returns; `/api/firmware` carries `write` (`state`, `slot`,
