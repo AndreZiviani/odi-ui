@@ -5610,7 +5610,12 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
   const native = AbortSignal.timeout;
   AbortSignal.timeout = undefined;
   await send('/api/apply', { method: 'POST' });
+  const clock = globalThis.setTimeout;
+  let waits = 0;
+  globalThis.setTimeout = (f, ms) => { waits = ms; return 0; };
   await signIn('a', 'b', note);
+  globalThis.setTimeout = clock;
+  ok(waits > 180000, 'limit: a sign-in outlasts the longest thing confd does before it: ' + waits);
   await readPonState(note);
   await readDeviceName(note);
   AbortSignal.timeout = native;

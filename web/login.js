@@ -26,11 +26,12 @@ export function loginOutcome(status, body) {
   return { ok: false, text: `The stick answered ${status}.` };
 }
 
-/* Each request is given up after 20 s. dom.js, with the helper of the other
- * pages, is not served before sign-in. */
+/* Each request is given up after 200 s, as on the other pages (ANSWER_MS in
+ * dom.js, which is not served before sign-in): confd answers one request at a
+ * time, and a sign-in waits behind a diagnostics bundle or a flash write. */
 function limit() {
   const ctl = new AbortController();
-  setTimeout(() => ctl.abort(), 20000);
+  setTimeout(() => ctl.abort(), 200000);
   return ctl.signal;
 }
 

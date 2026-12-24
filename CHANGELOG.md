@@ -13,8 +13,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - Web page: no request waits for ever any more. A stick that stopped answering left the page
   waiting, for example on the password check after a save. A request is now given up after
-  200 s at most, longer than the slowest thing confd does; the reads that are asked again,
-  and the sign-in page, give up sooner, and an image upload after 10 minutes. Test:
+  200 s at most, longer than the slowest thing confd does; some reads give up sooner, and an
+  image upload after 10 minutes. A change given up says that it may have been made. Test:
   `scripts/web-check.mjs` (`limit:`).
 
 ## v1.26.1 (2026-12-23)
