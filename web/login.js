@@ -28,7 +28,11 @@ export function loginOutcome(status, body) {
 
 /* Each request is given up after 20 s. dom.js, with the helper of the other
  * pages, is not served before sign-in. */
-const limit = () => AbortSignal.timeout(20000);
+function limit() {
+  const ctl = new AbortController();
+  setTimeout(() => ctl.abort(), 20000);
+  return ctl.signal;
+}
 
 export async function signIn(user, password, f = fetch) {
   const r = await f('/api/login', {

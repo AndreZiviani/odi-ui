@@ -81,8 +81,13 @@ async function get(path, { timeout = ANSWER_MS } = {}) {
 }
 
 /* fetch() that gives up too, headers and body, for the requests get() does
-   not make. A POST given up may still be carried out by the stick. */
-const send = (path, init = {}) => fetch(path, { ...init, signal: AbortSignal.timeout(ANSWER_MS) });
+   not make. A POST given up may still be carried out by the stick.
+   Not AbortSignal.timeout(): Safari 15 and Chrome 102 do not have it. */
+function send(path, init = {}) {
+  const ctl = new AbortController();
+  setTimeout(() => ctl.abort(), ANSWER_MS);
+  return fetch(path, { ...init, signal: ctl.signal });
+}
 
 /* `fn` once at a time: a call while one is still running does nothing and
    returns undefined. For polls, where the next tick is the retry. */

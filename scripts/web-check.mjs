@@ -5606,10 +5606,14 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
   const sent = [];
   const note = async (path, opts) => { sent.push(opts); return { ok: true, status: 200, json: async () => ({}) }; };
   globalThis.fetch = note;
+  /* A phone browser from before AbortSignal.timeout(): it must still sign in and save. */
+  const native = AbortSignal.timeout;
+  AbortSignal.timeout = undefined;
   await send('/api/apply', { method: 'POST' });
   await signIn('a', 'b', note);
   await readPonState(note);
   await readDeviceName(note);
+  AbortSignal.timeout = native;
   ok(sent.length === 4 && sent[0].method === 'POST' && sent.every((o) => o.signal instanceof AbortSignal),
      'limit: send() and the three reads of the sign-in page are given up in time');
   globalThis.fetch = keep;
