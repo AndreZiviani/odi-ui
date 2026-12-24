@@ -39,6 +39,7 @@ const FOLLOWED = 'odi-netaddr-followed';
 let NA = null;          /* the last /api/netaddr answer */
 let tick = 0;           /* the countdown interval, while the dialog is up */
 let polling = false;
+let acting = false;     /* a Keep or Revert is on its way: confd gives it up to 30 s */
 let dialogOpen = false;
 let following = 0;     /* the id of the running follow loop, 0 when none */
 
@@ -353,7 +354,7 @@ function openDialog() {
     since = 0;
     polling = true;
     try {
-      const h = await get('/api/netaddr', { timeout: 10000 });
+      const h = await get('/api/netaddr', { timeout: acting ? 35000 : 10000 });
       NA = h;
       const l = trialLeft(h);
       if (l === null) { await closeDialog(h); return; }
@@ -438,9 +439,10 @@ function followAddresses(addrs, say, seconds) {
 async function finish(action) {
   say('#netaddr-dialog-out', null, '');
   let res;
+  acting = true;
   try {
     res = await post('action=' + action);
-  } catch (e) { say('#netaddr-dialog-out', 'bad', String(e.message || e)); return; }
+  } catch (e) { say('#netaddr-dialog-out', 'bad', String(e.message || e)); return; } finally { acting = false; }
   if (!res.ok) { say('#netaddr-dialog-out', 'bad', res.error || res.output || action + ' failed'); return; }
   await closeDialog(await refresh() || NA);
 }

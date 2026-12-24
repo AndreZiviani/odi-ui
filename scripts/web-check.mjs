@@ -5641,9 +5641,40 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
   ok(/xhr\.timeout = \d+;/.test(web('firmware.js')) && /xhr\.ontimeout = /.test(web('firmware.js')),
      'limit: the image upload has one too, and says so when it is hit');
   ok(/get\('\/api\/firmware', \{ timeout: \d+ \}\)/.test(web('app.js'))
-     && /get\('\/api\/netaddr', \{ timeout: \d+ \}\)/.test(web('netaddr.js'))
-     && /get\('\/api\/hostlink', \{ timeout: \d+ \}\)/.test(web('hostlink.js')),
+     && /get\('\/api\/netaddr', \{ timeout: acting \? \d+ : 10000 \}\)/.test(web('netaddr.js'))
+     && /get\('\/api\/hostlink', \{ timeout: acting \? \d+ : 10000 \}\)/.test(web('hostlink.js')),
      'limit: the password check and the two trial dialog polls give up sooner');
+
+  /* The poll beside a Keep waits as long as confd may take for the Keep, or the
+     dialog says the address is gone while it is being stored. */
+  const trial = { phase: 'trial', trial_id: '1.1', trial_deadline: '420', setting: 'on', prev_ip: '10.0.0.1', new_LAN_IP_ADDR: '10.0.0.1' };
+  const was = { st: globalThis.setTimeout, si: globalThis.setInterval, ci: globalThis.clearInterval };
+  for (const [mod, render, wire, bound] of [['netaddr', 'renderNetaddr', 'wireNetaddr', 30000], ['hostlink', 'renderHostlink', 'wireHostlink', 20000]]) {
+    const m = await import(join(root, 'web', mod + '.js'));
+    let tick, posted, waited = 0;
+    globalThis.clearInterval = () => {};
+    globalThis.setInterval = (f) => { tick = f; return 1; };
+    globalThis.fetch = (path, o) => (o.method === 'POST' ? new Promise((r) => { posted = r; })
+      : Promise.resolve({ ok: true, status: 200, json: async () => ({ supported: true, state: trial, via: '10.0.0.1', uptime: '330' }) }));
+    m[wire]();
+    await m[render]();
+    const polled = async () => {
+      waited = 0;
+      globalThis.setTimeout = (f, ms) => { waited = ms; return 0; };
+      for (let i = 0; i < 3; i++) await tick();
+      globalThis.setTimeout = was.st;
+      return waited;
+    };
+    const idle = await polled();
+    const kept = doc.querySelector(`#${mod}-keep`).onclick();
+    const busy = await polled();
+    trial.phase = 'steady';
+    posted({ json: async () => ({ ok: true }) });
+    await kept;
+    trial.phase = 'trial';
+    ok(idle === 10000 && busy > bound, `limit: ${mod}, the poll beside a Keep outlasts it: ${idle}, ${busy}`);
+  }
+  Object.assign(globalThis, { setInterval: was.si, clearInterval: was.ci, fetch: keep });
 }
 
 /* --- the status poll: one at a time ------------------------------------ */
