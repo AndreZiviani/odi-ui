@@ -10,12 +10,12 @@
  * before the round trip. The file is read on every request: nothing restarts.
  */
 
-import { $, el, ask, get } from './dom.js';
+import { $, el, ask, get, send } from './dom.js';
 import { hostNameProblem } from './validate.js';
 
 let NAMES = [];
 
-const post = (params) => fetch('/api/hosts', {
+const post = (params) => send('/api/hosts', {
   method: 'POST',
   headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
   body: new URLSearchParams(params).toString(),

@@ -5,7 +5,7 @@
  * does not come up reverts itself. Committing it is a separate, deliberate act.
  */
 
-import { $, el, fail, get, bytes, ask } from './dom.js';
+import { $, el, fail, get, bytes, ask, send } from './dom.js';
 import { S, CLASS_LABEL, CLASS_RANK, costBadge } from './state.js';
 import { uploadSizeProblem, tarProblem } from './validate.js';
 import { probeAddr } from './netaddr.js';
@@ -58,6 +58,8 @@ function sendImage(f, out) {
 
   const xhr = new XMLHttpRequest();
   xhr.open('POST', '/api/upload');
+  /* The whole upload, so it is far above what a slow link needs. */
+  xhr.timeout = 600000;
   xhr.upload.onprogress = (e) => {
     if (e.lengthComputable) fill.style.width = Math.round((e.loaded / e.total) * 100) + '%';
   };
@@ -77,7 +79,7 @@ function sendImage(f, out) {
     if (j.md5) out.append(el('div', 'mono', 'md5 ' + j.md5));
     renderFirmware();
   };
-  xhr.onerror = () => {
+  xhr.onerror = xhr.ontimeout = () => {
     btn.disabled = false;
     out.append(el('div', 'bad', 'The upload did not complete.'));
   };
@@ -140,7 +142,7 @@ async function writeImage(part, fw) {
   if (up) up.textContent = uploadCommands(location.hostname, part, `Partition ${part} is being written. Wait for that write to end.`, true);
   const giveBack = () => { if (up) up.textContent = upBefore; releaseReboot(); };
   try {
-    const r = await fetch('/api/firmware', {
+    const r = await send('/api/firmware', {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       /* The md5 the upload answered names the image this page showed:
@@ -230,12 +232,13 @@ function writeLogText(log) {
     .join('\n').trim();
 }
 
-/* Consecutive failed polls before the page stops asking: 40 x 3 s, two
-   minutes. The stick is busy erasing flash, so a poll can fail for a while. */
+/* Consecutive failed polls before the page stops asking: two minutes when
+   they are refused at once, under nine when each runs into its 10 s limit.
+   The stick is busy erasing flash, so a poll can fail for a while. */
 const WRITE_LOST_POLLS = 40;
 
 const followDeps = {
-  get: (path) => get(path),
+  get: (path) => get(path, { timeout: 10000 }),
   sleep: (ms) => new Promise((res) => setTimeout(res, ms)),
 };
 
@@ -531,7 +534,7 @@ async function fwAction(action, partition, warning) {
     badgeText: reboot ? '\u25AE'.repeat(CLASS_RANK.reboot) + ' ' + CLASS_LABEL.reboot : '',
   }))) return;
   try {
-    const r = await fetch('/api/firmware', {
+    const r = await send('/api/firmware', {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body: 'action=' + action + '&partition=' + encodeURIComponent(partition),
@@ -747,7 +750,7 @@ async function commitRunning() {
   const btn = $('#trial-commit');
   btn.disabled = true;
   try {
-    const r = await fetch('/api/firmware', {
+    const r = await send('/api/firmware', {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body: 'action=commit&partition=' + encodeURIComponent(run),

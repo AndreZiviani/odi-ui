@@ -26,12 +26,22 @@ export function loginOutcome(status, body) {
   return { ok: false, text: `The stick answered ${status}.` };
 }
 
+/* Each request is given up after 200 s, as on the other pages (ANSWER_MS in
+ * dom.js, which is not served before sign-in): confd answers one request at a
+ * time, and a sign-in waits behind a diagnostics bundle or a flash write. */
+function limit() {
+  const ctl = new AbortController();
+  setTimeout(() => ctl.abort(), 200000);
+  return ctl.signal;
+}
+
 export async function signIn(user, password, f = fetch) {
   const r = await f('/api/login', {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({ user, password }).toString(),
     cache: 'no-store',
+    signal: limit(),
   });
   let body = null;
   try { body = await r.json(); } catch (e) { /* not JSON: the status says it */ }
@@ -42,7 +52,7 @@ export async function signIn(user, password, f = fetch) {
  * the page exactly as it was. Never render arbitrary response content. */
 export async function readPonState(f = fetch) {
   try {
-    const r = await f('/api/pon-state', { cache: 'no-store' });
+    const r = await f('/api/pon-state', { cache: 'no-store', signal: limit() });
     if (r.status !== 200) return null;
     const j = await r.json();
     switch (j && j.state) {
@@ -60,7 +70,7 @@ export async function readPonState(f = fetch) {
 export const DEVICE_TEXT = 'ODI DFP-34X-2C2';
 export async function readDeviceName(f = fetch) {
   try {
-    const r = await f('/api/device-name', { cache: 'no-store' });
+    const r = await f('/api/device-name', { cache: 'no-store', signal: limit() });
     if (r.status === 200) {
       const j = await r.json();
       const name = j && typeof j.name === 'string' ? j.name.trim() : '';

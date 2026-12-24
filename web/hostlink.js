@@ -44,13 +44,14 @@
  *     until it is set. It stays until acknowledged, from its own bar.
  */
 
-import { $, el, get, ask, once } from './dom.js';
+import { $, el, get, ask, once, send } from './dom.js';
 import { S } from './state.js';
 
 const POLL_MS = 3000;
 let H = null;          /* the last /api/hostlink answer */
 let tick = 0;          /* the countdown interval, while a trial dialog is up */
 let polling = false;
+let acting = false;     /* a Keep or Revert is on its way: confd gives it up to 20 s */
 let SS = null;         /* the last host-serdes.sh status answer, key by key */
 let ssBusy = false;
 let kind = 'autoneg';  /* which trial the dialog is about: autoneg or serdes */
@@ -392,7 +393,7 @@ async function refresh(known) {
 }
 
 async function post(body) {
-  const r = await fetch('/api/hostlink', {
+  const r = await send('/api/hostlink', {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body,
@@ -459,7 +460,7 @@ function openDialog() {
     since = 0;
     polling = true;
     try {
-      const h = await get('/api/hostlink');
+      const h = await get('/api/hostlink', { timeout: acting ? 25000 : 10000 });
       H = h;
       const l = trialLeft(h);
       if (l === null) { closeDialog(h); return; }
@@ -494,10 +495,11 @@ function closeDialog(h) {
 
 async function finish(action) {
   say('#hostlink-dialog-out', null, '');
+  acting = true;
   try {
     const res = await post('action=' + (kind === 'serdes' ? 'serdes-' : '') + action);
     if (!res.ok) { say('#hostlink-dialog-out', 'bad', res.error || res.output || action + ' failed'); return; }
-  } catch (e) { say('#hostlink-dialog-out', 'bad', String(e.message || e)); return; }
+  } catch (e) { say('#hostlink-dialog-out', 'bad', String(e.message || e)); return; } finally { acting = false; }
   closeDialog(await refresh());
 }
 

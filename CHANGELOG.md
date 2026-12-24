@@ -6,6 +6,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- Management address: the page still opens the new address when the stick had to wait for a
+  lock before it applied the change. The image then moves the end of the trial, and the page
+  took that for another trial and stopped looking. Test: `scripts/web-check.mjs`
+  (`redirect: a deadline moved by a lock wait`).
+
+- Web page: no request waits for ever any more. A stick that stopped answering left the page
+  waiting, for example on the password check after a save. A request is now given up after
+  200 s at most, longer than the slowest thing confd does; some reads give up sooner, and an
+  image upload after 10 minutes. A change given up says that it may have been made. Test:
+  `scripts/web-check.mjs` (`limit:`).
+
 ## v1.26.1 (2026-12-23)
 
 - confd: a command it runs is now stopped at its time limit even while it keeps printing.

@@ -24,7 +24,7 @@
  * offering one it knows will be refused.
  */
 
-import { $, el, get } from './dom.js';
+import { $, el, get, send } from './dom.js';
 import { S } from './state.js';
 import { NET_KEYS, setTrialProbe } from './validate.js';
 import { renderAll } from './config.js';
@@ -39,6 +39,7 @@ const FOLLOWED = 'odi-netaddr-followed';
 let NA = null;          /* the last /api/netaddr answer */
 let tick = 0;           /* the countdown interval, while the dialog is up */
 let polling = false;
+let acting = false;     /* a Keep or Revert is on its way: confd gives it up to 30 s */
 let dialogOpen = false;
 let following = 0;     /* the id of the running follow loop, 0 when none */
 
@@ -104,8 +105,10 @@ function redirectTargets(h, loc) {
   return fresh.map((a) => originOf(a, loc));
 }
 
-/* One redirect per trial per tab: coming back with Back must not bounce again. */
-const followedKey = (h) => `${((h && h.state) || {}).trial_deadline || ''}`;
+/* One redirect per trial per tab: coming back with Back must not bounce again.
+   The trial is known by its id: the deadline moves when the apply had to wait
+   for a lock, and a follow loop keyed on it ended there. */
+const followedKey = (h) => `${((h && h.state) || {}).trial_id || ''}`;
 function wasFollowed(h) {
   try { return globalThis.sessionStorage.getItem(FOLLOWED) === followedKey(h); } catch (e) { return false; }
 }
@@ -282,7 +285,7 @@ async function refresh() {
 }
 
 async function post(body) {
-  const r = await fetch('/api/netaddr', {
+  const r = await send('/api/netaddr', {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body,
@@ -351,7 +354,7 @@ function openDialog() {
     since = 0;
     polling = true;
     try {
-      const h = await get('/api/netaddr');
+      const h = await get('/api/netaddr', { timeout: acting ? 35000 : 10000 });
       NA = h;
       const l = trialLeft(h);
       if (l === null) { await closeDialog(h); return; }
@@ -436,9 +439,10 @@ function followAddresses(addrs, say, seconds) {
 async function finish(action) {
   say('#netaddr-dialog-out', null, '');
   let res;
+  acting = true;
   try {
     res = await post('action=' + action);
-  } catch (e) { say('#netaddr-dialog-out', 'bad', String(e.message || e)); return; }
+  } catch (e) { say('#netaddr-dialog-out', 'bad', String(e.message || e)); return; } finally { acting = false; }
   if (!res.ok) { say('#netaddr-dialog-out', 'bad', res.error || res.output || action + ' failed'); return; }
   await closeDialog(await refresh() || NA);
 }

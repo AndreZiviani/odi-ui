@@ -13,7 +13,7 @@
  *
  *   node scripts/web-check.mjs        (via make check)
  */
-import { readFileSync } from 'fs';
+import { readFileSync, readdirSync } from 'fs';
 import { fileURLToPath, URL as NodeURL } from 'url';
 import { dirname, join } from 'path';
 
@@ -2458,7 +2458,7 @@ ok(slotKind({ slots: { 1: {} } }, '1').kind === 'unknown', 'an unreadable slot i
 /* --- the management address trial ---------------------------------------- */
 {
   const na = await import(join(root, 'web', 'netaddr.js'));
-  const st = (o) => ({ phase: 'trial', applied: '1', trial_deadline: '420', prev_ip: '192.168.0.1',
+  const st = (o) => ({ phase: 'trial', applied: '1', trial_id: '300.7', trial_deadline: '420', prev_ip: '192.168.0.1',
                        old_LAN_ENABLE_IP2: '0', old_LAN_IP_ADDR2: '192.168.100.1',
                        new_LAN_IP_ADDR: '10.1.1.1', new_LAN_ENABLE_IP2: '0', new_LAN_IP_ADDR2: '192.168.100.1', ...o });
   const keep = API['/api/netaddr'];
@@ -2579,7 +2579,7 @@ ok(slotKind({ slots: { 1: {} } }, '1').kind === 'unknown', 'an unreadable slot i
     const h = { state: st({}), via: '192.168.0.1' };
     ok(!na.wasFollowed(h), 'redirect: a new trial has not been followed');
     na.markFollowed(h);
-    ok(na.wasFollowed(h) && !na.wasFollowed({ state: st({ trial_deadline: '999' }) }),
+    ok(na.wasFollowed(h) && !na.wasFollowed({ state: st({ trial_id: '900.8' }) }),
        'redirect: followed once per trial, so Back from the new address does not bounce again');
     globalThis.sessionStorage = { getItem: () => { throw new Error('blocked'); }, setItem: () => { throw new Error('blocked'); } };
     ok(na.wasFollowed(h) === false, 'redirect: storage blocked, the page still works');
@@ -2592,7 +2592,7 @@ ok(slotKind({ slots: { 1: {} } }, '1').kind === 'unknown', 'an unreadable slot i
     API['/api/netaddr'] = { supported: true, state: st({}), via: '192.168.0.1', peer: '', uptime: '330' };
     await na.renderNetaddr();
     for (let i = 0; i < 10; i++) await new Promise((r) => setImmediate(r));
-    ok(went.join() === 'http://10.1.1.1/' && store.get('odi-netaddr-followed') === '420',
+    ok(went.join() === 'http://10.1.1.1/' && store.get('odi-netaddr-followed') === '300.7',
        'redirect: a page on the old address, mid-trial, opens the new address once it answers');
     na.stopFollow();
     API['/api/netaddr'] = keep;
@@ -2616,6 +2616,24 @@ ok(slotKind({ slots: { 1: {} } }, '1').kind === 'unknown', 'an unreadable slot i
     for (let i = 0; i < 10; i++) await new Promise((r) => setImmediate(r));
     ok(!went.length && /(Looking for the new address|does not answer from this computer yet)/.test(textOf(doc.querySelector('#netaddr-follow'))) && /10\.1\.1\.1/.test(textOf(doc.querySelector('#netaddr-follow'))),
        'redirect: while nothing answers the page stays, says what it is waiting for');
+    na.stopFollow();
+    na.deps.probe = null; na.deps.sleep = null;
+    /* The apply waited for a lock: the image moves the deadline of the same
+       trial, and the page still goes to the new address once it answers. */
+    let answering = false;
+    went.length = 0;
+    store.clear();
+    na.deps.probe = async () => answering;
+    na.deps.sleep = () => new Promise((r) => setImmediate(r));
+    API['/api/netaddr'] = { supported: true, state: st({}), via: '192.168.0.1', peer: '', uptime: '331' };
+    await na.renderNetaddr();
+    for (let i = 0; i < 5; i++) await new Promise((r) => setImmediate(r));
+    API['/api/netaddr'] = { supported: true, state: st({ trial_deadline: '445' }), via: '192.168.0.1', peer: '', uptime: '355' };
+    await na.renderNetaddr();
+    for (let i = 0; i < 5; i++) await new Promise((r) => setImmediate(r));
+    answering = true;
+    for (let i = 0; i < 10; i++) await new Promise((r) => setImmediate(r));
+    ok(went.join() === 'http://10.1.1.1/', 'redirect: a deadline moved by a lock wait does not end the move to the new address');
     na.stopFollow();
     na.deps.probe = null; na.deps.sleep = null;
     delete globalThis.sessionStorage;
@@ -5581,8 +5599,82 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
   const quick = await get('/api/status', { timeout: 60000 });
   ok(quick.fine === 1 && !seen.signal.aborted, 'get: an answer in time is returned as before');
   await get('/api/values');
-  ok(seen === undefined, 'get: without a timeout the request is made as before');
+  ok(seen.signal instanceof AbortSignal, 'get: a request with no timeout of its own has a limit too');
+
+  const { send } = await import(join(root, 'web', 'dom.js'));
+  const { signIn, readPonState, readDeviceName } = await import(join(root, 'web', 'login.js'));
+  const sent = [];
+  const note = async (path, opts) => { sent.push(opts); return { ok: true, status: 200, json: async () => ({}) }; };
+  globalThis.fetch = note;
+  /* A phone browser from before AbortSignal.timeout(): it must still sign in and save. */
+  const native = AbortSignal.timeout;
+  AbortSignal.timeout = undefined;
+  await send('/api/apply', { method: 'POST' });
+  const clock = globalThis.setTimeout;
+  let waits = 0;
+  globalThis.setTimeout = (f, ms) => { waits = ms; return 0; };
+  await signIn('a', 'b', note);
+  globalThis.setTimeout = clock;
+  ok(waits > 180000, 'limit: a sign-in outlasts the longest thing confd does before it: ' + waits);
+  await readPonState(note);
+  await readDeviceName(note);
+  AbortSignal.timeout = native;
+  ok(sent.length === 4 && sent[0].method === 'POST' && sent.every((o) => o.signal instanceof AbortSignal),
+     'limit: send() and the three reads of the sign-in page are given up in time');
   globalThis.fetch = keep;
+
+  /* A change given up says that it may have been made. */
+  const realTimeout = globalThis.setTimeout;
+  globalThis.setTimeout = (f) => { f(); return 0; };
+  globalThis.fetch = async (path, opts) => { throw opts.signal.reason; };
+  why = '';
+  try { await send('/api/config', { method: 'POST' }); } catch (e) { why = e.message; }
+  globalThis.setTimeout = realTimeout;
+  globalThis.fetch = keep;
+  ok(/^No answer in 200 s\. The stick may still have done it: reload/.test(why), 'limit: a change given up says it may have been made: ' + why);
+
+  /* No request to the stick past the two helpers, and no upload without a limit. */
+  const web = (f) => readFileSync(join(root, 'web', f), 'utf8');
+  const bare = readdirSync(join(root, 'web'))
+    .filter((f) => f.endsWith('.js') && f !== 'dom.js' && /(?<![\w.])fetch\('\/api\/|return fetch\(path/.test(web(f)));
+  ok(!bare.length, 'limit: every request to the stick goes through get() or send(): ' + bare);
+  ok(/xhr\.timeout = \d+;/.test(web('firmware.js')) && /xhr\.ontimeout = /.test(web('firmware.js')),
+     'limit: the image upload has one too, and says so when it is hit');
+  ok(/get\('\/api\/firmware', \{ timeout: \d+ \}\)/.test(web('app.js'))
+     && /get\('\/api\/netaddr', \{ timeout: acting \? \d+ : 10000 \}\)/.test(web('netaddr.js'))
+     && /get\('\/api\/hostlink', \{ timeout: acting \? \d+ : 10000 \}\)/.test(web('hostlink.js')),
+     'limit: the password check and the two trial dialog polls give up sooner');
+
+  /* The poll beside a Keep waits as long as confd may take for the Keep, or the
+     dialog says the address is gone while it is being stored. */
+  const trial = { phase: 'trial', trial_id: '1.1', trial_deadline: '420', setting: 'on', prev_ip: '10.0.0.1', new_LAN_IP_ADDR: '10.0.0.1' };
+  const was = { st: globalThis.setTimeout, si: globalThis.setInterval, ci: globalThis.clearInterval };
+  for (const [mod, render, wire, bound] of [['netaddr', 'renderNetaddr', 'wireNetaddr', 30000], ['hostlink', 'renderHostlink', 'wireHostlink', 20000]]) {
+    const m = await import(join(root, 'web', mod + '.js'));
+    let tick, posted, waited = 0;
+    globalThis.clearInterval = () => {};
+    globalThis.setInterval = (f) => { tick = f; return 1; };
+    globalThis.fetch = (path, o) => (o.method === 'POST' ? new Promise((r) => { posted = r; })
+      : Promise.resolve({ ok: true, status: 200, json: async () => ({ supported: true, state: trial, via: '10.0.0.1', uptime: '330' }) }));
+    m[wire]();
+    await m[render]();
+    const polled = async () => {
+      waited = 0;
+      globalThis.setTimeout = (f, ms) => { waited = ms; return 0; };
+      for (let i = 0; i < 3; i++) await tick();
+      globalThis.setTimeout = was.st;
+      return waited;
+    };
+    const idle = await polled();
+    const kept = doc.querySelector(`#${mod}-keep`).onclick();
+    const busy = await polled();
+    trial.phase = 'steady';
+    posted({ json: async () => ({ ok: true }) });
+    await kept;
+    trial.phase = 'trial';
+    ok(idle === 10000 && busy > bound, `limit: ${mod}, the poll beside a Keep outlasts it: ${idle}, ${busy}`);
+  }
+  Object.assign(globalThis, { setInterval: was.si, clearInterval: was.ci, fetch: keep });
 }
 
 /* --- the status poll: one at a time ------------------------------------ */

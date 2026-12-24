@@ -17,7 +17,7 @@
  * restarting omci_app and a reboot.
  */
 
-import { $, el, get, createHelpToggle, ask } from './dom.js';
+import { $, el, get, createHelpToggle, ask, send } from './dom.js';
 import {
   S, EDITS, CLASS_LABEL, CLASS_RANK, costBadge, imageAware, settingOf,
   IDENTITY_SWITCH, identitySwitchOn, vlanRisk,
@@ -212,7 +212,7 @@ async function writeEdits(out) {
   try {
     let res = { results: [], needs: [], apply: 'none' };
     if (rest.some(([k]) => k !== '_confirm')) {
-      const r = await fetch('/api/config', {
+      const r = await send('/api/config', {
         method: 'POST',
         headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
         body: encode(rest),
@@ -379,7 +379,7 @@ function rebootWarning() {
 
 async function applyNetwork(out, moves) {
   try {
-    const r = await fetch('/api/apply', form({ what: 'network' }));
+    const r = await send('/api/apply', form({ what: 'network' }));
     const res = await r.json();
     if (res.output) out.append(el('pre', null, String(res.output).trim()));
     out.append(el('div', res.ok ? 'good' : 'bad', res.ok
@@ -404,7 +404,7 @@ async function applyNetwork(out, moves) {
    setting. Nothing to confirm, the fibre service is not touched. */
 async function applyService(out, what, daemon) {
   try {
-    const r = await fetch('/api/apply', form({ what }));
+    const r = await send('/api/apply', form({ what }));
     const res = await r.json();
     if (res.output) out.append(el('pre', null, String(res.output).trim()));
     out.append(el('div', res.ok ? 'good' : 'bad', res.ok
@@ -420,7 +420,7 @@ async function applyService(out, what, daemon) {
    kernel did not take it. */
 async function applySfp(out) {
   try {
-    const r = await fetch('/api/apply', form({ what: 'sfp' }));
+    const r = await send('/api/apply', form({ what: 'sfp' }));
     const res = await r.json();
     if (res.output) out.append(el('pre', null, String(res.output).trim()));
     out.append(el('div', res.ok ? 'good' : 'bad', res.ok
@@ -437,7 +437,7 @@ async function applySfp(out) {
    service has not finished its boot replay). */
 async function applyLive(out, what, done) {
   try {
-    const r = await fetch('/api/apply', form({ what }));
+    const r = await send('/api/apply', form({ what }));
     const res = await r.json();
     if (res.output) out.append(el('pre', null, String(res.output).trim()));
     out.append(el('div', res.ok ? 'good' : 'bad', res.ok
@@ -496,7 +496,7 @@ async function applyOmci(out, interrupts, live, opts = {}) {
   out.append(el('div', 'warn', interrupts ? 'Re-registering the ONU…'
     : 'Applying OMCI changes…'));
   try {
-    const r = await fetch('/api/apply', form({ what: live ? 'omci-live' : 'omci' }));
+    const r = await send('/api/apply', form({ what: live ? 'omci-live' : 'omci' }));
     const res = await r.json();
     if (raw && res.output) out.append(el('pre', null, String(res.output).trim()));
     const unsupported = live && (res.unsupported || r.status === 400);
@@ -530,7 +530,7 @@ async function applyOmci(out, interrupts, live, opts = {}) {
 
 async function reboot(out) {
   try {
-    const r = await fetch('/api/firmware', form({ action: 'reboot' }));
+    const r = await send('/api/firmware', form({ action: 'reboot' }));
     const res = await r.json();
     if (!res.ok) { out.append(el('div', 'bad', res.error || 'The reboot was refused.')); return; }
     followReboot();
@@ -549,7 +549,7 @@ async function legacyApply(ev, what) {
   ev.target.disabled = true;
   ev.target.textContent = 'Restarting OMCI…';
   try {
-    const r = await fetch('/api/apply', form({ what }));
+    const r = await send('/api/apply', form({ what }));
     const res = await r.json();
     out.append(el('div', res.applied ? 'good' : 'bad',
       res.applied ? 'Applied: the OMCI daemon restarted and the ONU is re-registering.'
@@ -596,7 +596,7 @@ function renderIdentitySwitch() {
     const out = $('#identity-out');
     out.textContent = '';
     try {
-      const r = await fetch('/api/switch', form({ name: IDENTITY_SWITCH, on: on ? '0' : '1' }));
+      const r = await send('/api/switch', form({ name: IDENTITY_SWITCH, on: on ? '0' : '1' }));
       const res = await r.json();
       if (!res.ok) { out.append(el('div', 'bad', res.error || 'refused')); return; }
       S.FW.switches = { ...(S.FW.switches || {}), [IDENTITY_SWITCH]: res.on };

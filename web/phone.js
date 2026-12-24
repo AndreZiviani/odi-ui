@@ -13,7 +13,7 @@
  * away by "Hide" or by leaving the tab.
  */
 
-import { $, el, get } from './dom.js';
+import { $, el, get, send } from './dom.js';
 import { S } from './state.js';
 
 /* One `omcicli voip` output -> [{ head, rows: [[label, value]], status }].
@@ -101,7 +101,7 @@ async function showSecrets() {
   out.textContent = '';
   let r, j = {};
   try {
-    r = await fetch('/api/voip/secrets', {
+    r = await send('/api/voip/secrets', {
       method: 'POST',
       cache: 'no-store',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
