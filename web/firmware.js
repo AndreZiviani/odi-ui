@@ -232,12 +232,13 @@ function writeLogText(log) {
     .join('\n').trim();
 }
 
-/* Consecutive failed polls before the page stops asking: 40 x 3 s, two
-   minutes. The stick is busy erasing flash, so a poll can fail for a while. */
+/* Consecutive failed polls before the page stops asking: two minutes when
+   they are refused at once, under nine when each runs into its 10 s limit.
+   The stick is busy erasing flash, so a poll can fail for a while. */
 const WRITE_LOST_POLLS = 40;
 
 const followDeps = {
-  get: (path) => get(path),
+  get: (path) => get(path, { timeout: 10000 }),
   sleep: (ms) => new Promise((res) => setTimeout(res, ms)),
 };
 
