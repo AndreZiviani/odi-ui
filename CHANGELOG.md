@@ -36,6 +36,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   image upload after 10 minutes. A change given up says that it may have been made. Test:
   `scripts/web-check.mjs` (`limit:`).
 
+- Header: it no longer grows by 16 px while a page loads. It was 37 px tall on the first
+  paint and grew to 48 px when the device name arrived and to 53 px with the line pill,
+  and the page under it moved down each time. Its first row now has the height of the
+  line pill from the start. On a phone the header grew from 80 px to 95 px, which is gone
+  as well. The header still grows where the name, the pill and the buttons do not fit on
+  one row once they are there: between about 720 and 900 px (on *Config* up to about
+  1000 px), and on *Config* on phones narrower than 360 px or about 480 to 500 px wide.
+  Test: `scripts/web-check.mjs` (`header: the brand row reserves the height of the line pill`).
+
 ## v1.26.1 (2026-12-23)
 
 - confd: a command it runs is now stopped at its time limit even while it keeps printing.

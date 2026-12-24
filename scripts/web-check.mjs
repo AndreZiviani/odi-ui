@@ -3398,6 +3398,20 @@ ok(['188:0x8001:0:00', '188:0x8001:17:00', '188:0x8001:001:00x', '188:0x10000:1:
   ok(/\.s-more dd \{[^}]*overflow-wrap: anywhere;/.test(css),
      'a setting row: a long value under Details wraps inside the label column');
 }
+/* The header row has the height of the line pill before the pill is shown,
+   so the page under it does not move down while it loads. That height is the
+   pill's line (its font size times the body line height), its padding and
+   border above and below, and the row's own padding. */
+{
+  const css = readFileSync(join(root, 'web', 'style.css'), 'utf8');
+  const num = (re) => Number((css.match(re) || [])[1]);
+  const pill = num(/\n\.linepill \{[^}]*font-size: ([\d.]+)px;/) * num(/\nbody \{[^}]*font: [\d.]+px\/([\d.]+) /)
+    + 2 * num(/\n\.linepill \{[^}]*padding: ([\d.]+)px /) + 2 * num(/\n\.linepill \{[^}]*border: ([\d.]+)px solid/);
+  const row = pill + 2 * num(/\n\.brand \{[^}]*padding: ([\d.]+)px 0;/);
+  ok(/\n\* \{ box-sizing: border-box; \}/.test(css)
+     && Math.abs(num(/\n\.brand \{[^}]*min-height: ([\d.]+)px;/) - row) < 0.01,
+     'header: the brand row reserves the height of the line pill');
+}
 {
   const setting = (n) => SETT.find((r) => r.name === n);
   ok(['VLAN_CFG_TYPE', 'VLAN_MANU_MODE', 'VLAN_MANU_TAG_VID', 'VLAN_MANU_TAG_PRI']
