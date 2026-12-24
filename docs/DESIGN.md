@@ -433,6 +433,11 @@ What the page does differently there:
   name=omci-identity.on&on=1|0` toggles it (an allowlist of four names: the
   setup marker, "The setup wizard", the release notice switch, "The new-release
   notice", and `login-pon-state.on`, the fibre status on the sign-in page), and `/api/firmware` reports it under `switches`.
+  While `ONU_HW_VERSION` or `ONU_VENDOR_ID` is empty, its row offers what the
+  stock store holds for it (`HW_HWVER`, `PON_VENDOR_ID`) with a button that
+  fills the field: an edit like any other, so nothing is stored or reported
+  before a save. Not offered: a value the key would refuse, the stock defaults
+  (`RTL960x`, `RTKG`), and a vendor id the serial number already gives.
 - **Firmware write runs in the background.** odi-oss `fwu_starter.sh` checks
   the slot is the inactive one and `fwu.sh` against its md5, starts the flasher
   detached, and returns; `/api/firmware` carries `write` (`state`, `slot`,

@@ -13,7 +13,7 @@ import {
   S, EDITS, provenance, applyOf, dependsUnmet, gatesOthers, dropIgnoredEdits, decodeMask,
   CLASS_LABEL, CLASS_MEANS, costBadge, imageAware, settingOf, identitySwitchOn,
 } from './state.js';
-import { hexAscii, snFromHex, snToHex, validateInput, serverWarning, mgmtVlanWarning, mgmtVlanSuspended } from './validate.js';
+import { hexAscii, snFromHex, snToHex, validateInput, valueProblem, serverWarning, mgmtVlanWarning, mgmtVlanSuspended } from './validate.js';
 import { renderFixedMeEditor } from './expert.js';
 import { renderRoutesEditor } from './lanroutes.js';
 import { fetchMe, unavailable } from './omci.js';
@@ -247,6 +247,25 @@ function filterVidsOnce() {
 /* Read them again at the next draw (scripts/web-check.mjs, which swaps the dump). */
 const forgetFilterVids = () => { FILTER_VIDS = null; };
 
+/*
+ * The stock key that holds the same value as an odi-only identity key, and
+ * the value the stock firmware puts there when nobody set one. The image does
+ * not read the stock keys, so a line that needs the value has none after a
+ * move to it. The value is only offered: what the OLT reads never changes
+ * without a save.
+ */
+const STOCK_TWIN = { ONU_HW_VERSION: ['HW_HWVER', 'RTL960x'], ONU_VENDOR_ID: ['PON_VENDOR_ID', 'RTKG'] };
+
+/* [stock key, value] to offer for an empty key, or null. */
+function stockOffer(row, raw) {
+  const [key, placeholder] = STOCK_TWIN[row.name] || [];
+  const v = key && S.VALUES[key];
+  if (raw || !v || !v.trim() || v === placeholder || valueProblem(row, v)) return null;
+  /* An empty vendor id is already answered with the start of the serial number. */
+  if (row.name === 'ONU_VENDOR_ID' && String(S.VALUES.GPON_SN || '').startsWith(v)) return null;
+  return [key, v];
+}
+
 function renderValue(row, raw, readonly = false) {
   const box = el('div', 's-field');
   const meta = S.META[row.name] || {};
@@ -434,6 +453,21 @@ function renderValue(row, raw, readonly = false) {
     };
     paint(input.value);
     follow = paint;
+    box.append(aside);
+  }
+
+  const offer = stockOffer(row, raw);
+  if (offer) {
+    const aside = el('div', 's-aside');
+    const use = el('button', 'chip', 'Use this value');
+    use.type = 'button';
+    use.onclick = () => { input.value = offer[1]; input.oninput(); input.focus(); };
+    aside.append(el('span', null, 'The stock firmware has '), el('span', 'mono', offer[1]), el('span', null, ` for this (${offer[0]}). `), use);
+    if (!identitySwitchOn()) {
+      aside.append(el('div', null, 'The OLT is told a saved value only while the stick reports the stored identity: that is off now, see the top of this page.'));
+    }
+    follow = (v) => { aside.hidden = v !== ''; };
+    follow(input.value);
     box.append(aside);
   }
 
