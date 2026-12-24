@@ -104,8 +104,10 @@ function redirectTargets(h, loc) {
   return fresh.map((a) => originOf(a, loc));
 }
 
-/* One redirect per trial per tab: coming back with Back must not bounce again. */
-const followedKey = (h) => `${((h && h.state) || {}).trial_deadline || ''}`;
+/* One redirect per trial per tab: coming back with Back must not bounce again.
+   The trial is known by its id: the deadline moves when the apply had to wait
+   for a lock, and a follow loop keyed on it ended there. */
+const followedKey = (h) => `${((h && h.state) || {}).trial_id || ''}`;
 function wasFollowed(h) {
   try { return globalThis.sessionStorage.getItem(FOLLOWED) === followedKey(h); } catch (e) { return false; }
 }

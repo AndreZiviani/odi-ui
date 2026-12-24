@@ -2458,7 +2458,7 @@ ok(slotKind({ slots: { 1: {} } }, '1').kind === 'unknown', 'an unreadable slot i
 /* --- the management address trial ---------------------------------------- */
 {
   const na = await import(join(root, 'web', 'netaddr.js'));
-  const st = (o) => ({ phase: 'trial', applied: '1', trial_deadline: '420', prev_ip: '192.168.0.1',
+  const st = (o) => ({ phase: 'trial', applied: '1', trial_id: '300.7', trial_deadline: '420', prev_ip: '192.168.0.1',
                        old_LAN_ENABLE_IP2: '0', old_LAN_IP_ADDR2: '192.168.100.1',
                        new_LAN_IP_ADDR: '10.1.1.1', new_LAN_ENABLE_IP2: '0', new_LAN_IP_ADDR2: '192.168.100.1', ...o });
   const keep = API['/api/netaddr'];
@@ -2579,7 +2579,7 @@ ok(slotKind({ slots: { 1: {} } }, '1').kind === 'unknown', 'an unreadable slot i
     const h = { state: st({}), via: '192.168.0.1' };
     ok(!na.wasFollowed(h), 'redirect: a new trial has not been followed');
     na.markFollowed(h);
-    ok(na.wasFollowed(h) && !na.wasFollowed({ state: st({ trial_deadline: '999' }) }),
+    ok(na.wasFollowed(h) && !na.wasFollowed({ state: st({ trial_id: '900.8' }) }),
        'redirect: followed once per trial, so Back from the new address does not bounce again');
     globalThis.sessionStorage = { getItem: () => { throw new Error('blocked'); }, setItem: () => { throw new Error('blocked'); } };
     ok(na.wasFollowed(h) === false, 'redirect: storage blocked, the page still works');
@@ -2592,7 +2592,7 @@ ok(slotKind({ slots: { 1: {} } }, '1').kind === 'unknown', 'an unreadable slot i
     API['/api/netaddr'] = { supported: true, state: st({}), via: '192.168.0.1', peer: '', uptime: '330' };
     await na.renderNetaddr();
     for (let i = 0; i < 10; i++) await new Promise((r) => setImmediate(r));
-    ok(went.join() === 'http://10.1.1.1/' && store.get('odi-netaddr-followed') === '420',
+    ok(went.join() === 'http://10.1.1.1/' && store.get('odi-netaddr-followed') === '300.7',
        'redirect: a page on the old address, mid-trial, opens the new address once it answers');
     na.stopFollow();
     API['/api/netaddr'] = keep;
@@ -2616,6 +2616,24 @@ ok(slotKind({ slots: { 1: {} } }, '1').kind === 'unknown', 'an unreadable slot i
     for (let i = 0; i < 10; i++) await new Promise((r) => setImmediate(r));
     ok(!went.length && /(Looking for the new address|does not answer from this computer yet)/.test(textOf(doc.querySelector('#netaddr-follow'))) && /10\.1\.1\.1/.test(textOf(doc.querySelector('#netaddr-follow'))),
        'redirect: while nothing answers the page stays, says what it is waiting for');
+    na.stopFollow();
+    na.deps.probe = null; na.deps.sleep = null;
+    /* The apply waited for a lock: the image moves the deadline of the same
+       trial, and the page still goes to the new address once it answers. */
+    let answering = false;
+    went.length = 0;
+    store.clear();
+    na.deps.probe = async () => answering;
+    na.deps.sleep = () => new Promise((r) => setImmediate(r));
+    API['/api/netaddr'] = { supported: true, state: st({}), via: '192.168.0.1', peer: '', uptime: '331' };
+    await na.renderNetaddr();
+    for (let i = 0; i < 5; i++) await new Promise((r) => setImmediate(r));
+    API['/api/netaddr'] = { supported: true, state: st({ trial_deadline: '445' }), via: '192.168.0.1', peer: '', uptime: '355' };
+    await na.renderNetaddr();
+    for (let i = 0; i < 5; i++) await new Promise((r) => setImmediate(r));
+    answering = true;
+    for (let i = 0; i < 10; i++) await new Promise((r) => setImmediate(r));
+    ok(went.join() === 'http://10.1.1.1/', 'redirect: a deadline moved by a lock wait does not end the move to the new address');
     na.stopFollow();
     na.deps.probe = null; na.deps.sleep = null;
     delete globalThis.sessionStorage;
