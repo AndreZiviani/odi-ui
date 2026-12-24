@@ -24,7 +24,7 @@
  * offering one it knows will be refused.
  */
 
-import { $, el, get } from './dom.js';
+import { $, el, get, send } from './dom.js';
 import { S } from './state.js';
 import { NET_KEYS, setTrialProbe } from './validate.js';
 import { renderAll } from './config.js';
@@ -282,7 +282,7 @@ async function refresh() {
 }
 
 async function post(body) {
-  const r = await fetch('/api/netaddr', {
+  const r = await send('/api/netaddr', {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body,
@@ -351,7 +351,7 @@ function openDialog() {
     since = 0;
     polling = true;
     try {
-      const h = await get('/api/netaddr');
+      const h = await get('/api/netaddr', { timeout: 10000 });
       NA = h;
       const l = trialLeft(h);
       if (l === null) { await closeDialog(h); return; }

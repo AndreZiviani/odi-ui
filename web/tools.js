@@ -3,7 +3,7 @@
  * kernel has been complaining about, and whether this stick can reach anything.
  */
 
-import { $, el, get } from './dom.js';
+import { $, el, get, send } from './dom.js';
 import { S } from './state.js';
 import { holdLive } from './status.js';
 import { pingProblem } from './validate.js';
@@ -234,7 +234,7 @@ async function runPing() {
   btn.disabled = true;
   out.append(el('div', 'hint', `Pinging ${host}\u2026`));
   try {
-    const r = await fetch('/api/ping', {
+    const r = await send('/api/ping', {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body: new URLSearchParams({ host }).toString(),

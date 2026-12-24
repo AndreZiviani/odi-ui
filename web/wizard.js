@@ -34,7 +34,7 @@
  * keeps what the stick holds, so an untouched secret is never rewritten.
  */
 
-import { $, el } from './dom.js';
+import { $, el, send } from './dom.js';
 import { S, imageAware, settingOf, vlanRisk, costBadge, pwGate } from './state.js';
 import { valueProblem, sshKeyProblem, snFromHex } from './validate.js';
 import { withPairs, encode, applyOmci } from './save.js';
@@ -199,7 +199,7 @@ function decide(facts, state = S) {
 }
 
 async function wfetch(path, init = {}) {
-  return fetch(path, { cache: 'no-store', ...init });
+  return send(path, { cache: 'no-store', ...init });
 }
 const post = (path, body) => wfetch(path, {
   method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body,

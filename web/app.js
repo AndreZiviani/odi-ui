@@ -6,7 +6,7 @@
  * any of this.
  */
 
-import { $, el, fail, get, oneAtATime, ask, once, wireTheme, wireHelp } from './dom.js';
+import { $, el, fail, get, oneAtATime, ask, once, wireTheme, wireHelp, send } from './dom.js';
 import { S, EDITS, pwGate } from './state.js';
 import { liveFibreRates } from './overview.js';
 import { markFresh, markFailed, checkStale, renderStatus, renderLinkCheck, renderPon, renderErrors, sections, lineFacts } from './status.js';
@@ -223,7 +223,7 @@ async function checkAuth(known) {
   try {
     /* At start the firmware came with /api/init; after a password change it
        is read again. */
-    S.FW = known || await get('/api/firmware');
+    S.FW = known || await get('/api/firmware', { timeout: 60000 });
   } catch (e) { /* the banner is advisory; a failed read must not blank the page */ }
   showAuth();
   renderTrial();
@@ -252,7 +252,7 @@ async function savePasswordOnce() {
   const bad = passwordProblem(user, pass, again);
   if (bad) { out.append(el('div', 'bad', bad)); return; }
   try {
-    const r = await fetch('/api/password', {
+    const r = await send('/api/password', {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body: new URLSearchParams({ user, password: pass, current }).toString(),
@@ -328,7 +328,7 @@ async function restoreIdentitySnapshot() {
   if (EDITS.size) { out.textContent = 'Save or discard pending edits first.'; return; }
   b.disabled = check.disabled = true;
   try {
-    const r = await fetch('/api/identity-snapshot', {
+    const r = await send('/api/identity-snapshot', {
       method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body: '_confirm=identity',
     });
@@ -350,7 +350,7 @@ async function keepIdentitySnapshot() {
   if (!check.checked) return;
   b.disabled = check.disabled = true;
   try {
-    const r = await fetch('/api/identity-snapshot', {
+    const r = await send('/api/identity-snapshot', {
       method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body: '_confirm=identity&action=keep',
     });
@@ -376,7 +376,7 @@ async function toggleLoginPonSwitch() {
   b.disabled = true;
   out.textContent = '';
   try {
-    const r = await fetch('/api/switch', {
+    const r = await send('/api/switch', {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body: new URLSearchParams({ name: 'login-pon-state.on', on: on ? '0' : '1' }).toString(),
@@ -423,7 +423,7 @@ async function addSshKey() {
   const bad = sshKeyProblem(key, SSH_LINES);
   if (bad) { out.append(el('div', 'bad', bad)); return; }
   try {
-    const r = await fetch('/api/sshkeys', {
+    const r = await send('/api/sshkeys', {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body: new URLSearchParams({ key }).toString(),
@@ -447,7 +447,7 @@ export async function delSshKey(i, line) {
         : 'Whoever holds its private half can no longer log in. ')
       + 'To get it back you have to paste it again.\n\nContinue?', { action: 'Remove key', danger: true }))) return;
   try {
-    const r = await fetch('/api/sshkeys', {
+    const r = await send('/api/sshkeys', {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body: new URLSearchParams({ delete: String(i), line }).toString(),
@@ -494,7 +494,7 @@ async function resetConfig() {
     const done = await saveBackup(pw);
     out.append(el('div', 'good', `Backup saved (${done.size} bytes${done.encrypted ? ', encrypted' : ', not encrypted'}).`));
 
-    const p = await fetch('/api/reset', {
+    const p = await send('/api/reset', {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body: 'store=cs&_confirm=reset',

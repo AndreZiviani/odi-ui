@@ -44,7 +44,7 @@
  *     until it is set. It stays until acknowledged, from its own bar.
  */
 
-import { $, el, get, ask, once } from './dom.js';
+import { $, el, get, ask, once, send } from './dom.js';
 import { S } from './state.js';
 
 const POLL_MS = 3000;
@@ -392,7 +392,7 @@ async function refresh(known) {
 }
 
 async function post(body) {
-  const r = await fetch('/api/hostlink', {
+  const r = await send('/api/hostlink', {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body,
@@ -459,7 +459,7 @@ function openDialog() {
     since = 0;
     polling = true;
     try {
-      const h = await get('/api/hostlink');
+      const h = await get('/api/hostlink', { timeout: 10000 });
       H = h;
       const l = trialLeft(h);
       if (l === null) { closeDialog(h); return; }

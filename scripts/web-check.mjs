@@ -13,7 +13,7 @@
  *
  *   node scripts/web-check.mjs        (via make check)
  */
-import { readFileSync } from 'fs';
+import { readFileSync, readdirSync } from 'fs';
 import { fileURLToPath, URL as NodeURL } from 'url';
 import { dirname, join } from 'path';
 
@@ -5581,8 +5581,32 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
   const quick = await get('/api/status', { timeout: 60000 });
   ok(quick.fine === 1 && !seen.signal.aborted, 'get: an answer in time is returned as before');
   await get('/api/values');
-  ok(seen === undefined, 'get: without a timeout the request is made as before');
+  ok(seen.signal instanceof AbortSignal, 'get: a request with no timeout of its own has a limit too');
+
+  const { send } = await import(join(root, 'web', 'dom.js'));
+  const { signIn, readPonState, readDeviceName } = await import(join(root, 'web', 'login.js'));
+  const sent = [];
+  const note = async (path, opts) => { sent.push(opts); return { ok: true, status: 200, json: async () => ({}) }; };
+  globalThis.fetch = note;
+  await send('/api/apply', { method: 'POST' });
+  await signIn('a', 'b', note);
+  await readPonState(note);
+  await readDeviceName(note);
+  ok(sent.length === 4 && sent[0].method === 'POST' && sent.every((o) => o.signal instanceof AbortSignal),
+     'limit: send() and the three reads of the sign-in page are given up in time');
   globalThis.fetch = keep;
+
+  /* No request to the stick past the two helpers, and no upload without a limit. */
+  const web = (f) => readFileSync(join(root, 'web', f), 'utf8');
+  const bare = readdirSync(join(root, 'web'))
+    .filter((f) => f.endsWith('.js') && f !== 'dom.js' && /(?<![\w.])fetch\('\/api\/|return fetch\(path/.test(web(f)));
+  ok(!bare.length, 'limit: every request to the stick goes through get() or send(): ' + bare);
+  ok(/xhr\.timeout = \d+;/.test(web('firmware.js')) && /xhr\.ontimeout = /.test(web('firmware.js')),
+     'limit: the image upload has one too, and says so when it is hit');
+  ok(/get\('\/api\/firmware', \{ timeout: \d+ \}\)/.test(web('app.js'))
+     && /get\('\/api\/netaddr', \{ timeout: \d+ \}\)/.test(web('netaddr.js'))
+     && /get\('\/api\/hostlink', \{ timeout: \d+ \}\)/.test(web('hostlink.js')),
+     'limit: the password check and the two trial dialog polls give up sooner');
 }
 
 /* --- the status poll: one at a time ------------------------------------ */

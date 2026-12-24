@@ -49,16 +49,22 @@ function fail(e) {
   box.hidden = false;
 }
 
+/* How long any request waits. confd answers one request at a time and lets a
+   flash write or the diagnostics bundle run for 180 s, so a request queued
+   behind one of those is not given up. */
+const ANSWER_MS = 200000;
+
 /* The server says what may be kept: the image files come with a tag and are
    revalidated (a 304 when unchanged), and what the device holds is no-store.
    Forcing no-store here threw the tags away.
    `timeout` (ms) gives up on a request whose answer, headers or body, does
-   not arrive in time, so a caller that waits for it is not stuck for good. */
-async function get(path, { timeout = 0 } = {}) {
-  const ctl = timeout ? new AbortController() : null;
-  const timer = ctl ? setTimeout(() => ctl.abort(), timeout) : null;
+   not arrive in time, so a caller that waits for it is not stuck for good.
+   A caller that polls passes a shorter one. */
+async function get(path, { timeout = ANSWER_MS } = {}) {
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), timeout);
   try {
-    const r = await fetch(path, ctl ? { signal: ctl.signal } : undefined);
+    const r = await fetch(path, { signal: ctl.signal });
     if (!r.ok) {
       /* A refusal says why in {"error": ...}: show that, not only the status. */
       let why = '';
@@ -67,12 +73,16 @@ async function get(path, { timeout = 0 } = {}) {
     }
     return await r.json();
   } catch (e) {
-    if (ctl && ctl.signal.aborted) throw new Error(path + ' -> no answer in ' + Math.round(timeout / 1000) + ' s');
+    if (ctl.signal.aborted) throw new Error(path + ' -> no answer in ' + Math.round(timeout / 1000) + ' s');
     throw e;
   } finally {
-    if (timer) clearTimeout(timer);
+    clearTimeout(timer);
   }
 }
+
+/* fetch() that gives up too, headers and body, for the requests get() does
+   not make. A POST given up may still be carried out by the stick. */
+const send = (path, init = {}) => fetch(path, { ...init, signal: AbortSignal.timeout(ANSWER_MS) });
 
 /* `fn` once at a time: a call while one is still running does nothing and
    returns undefined. For polls, where the next tick is the retry. */
@@ -241,4 +251,4 @@ async function once(btn, fn) {
   return true;
 }
 
-export { $, el, reconcile, fail, get, oneAtATime, bytes, ask, once, currentTheme, setTheme, wireTheme, createHelpToggle, setFullHelp, wireHelp, THEME_KEY, HELP_KEY };
+export { $, el, reconcile, fail, get, send, oneAtATime, bytes, ask, once, currentTheme, setTheme, wireTheme, createHelpToggle, setFullHelp, wireHelp, THEME_KEY, HELP_KEY };

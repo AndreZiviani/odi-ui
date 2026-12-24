@@ -14,7 +14,7 @@
  * device holds and nothing is written until the differences have been shown.
  */
 
-import { $, el, ask, get } from './dom.js';
+import { $, el, ask, get, send } from './dom.js';
 import { S, IDENTITY_SWITCH } from './state.js';
 import { renderAll } from './config.js';
 import { renderIdentitySwitch } from './save.js';
@@ -112,7 +112,7 @@ const paint = () => new Promise((r) => setTimeout(r, 30));
  * derivation runs here, in the page: the stick never sees the password.
  */
 async function saveBackup(password) {
-  const r = await fetch('/api/backup', { cache: 'no-store' });
+  const r = await send('/api/backup', { cache: 'no-store' });
 
   /* A refusal says why in its body (the factory password, a failed dump). */
   if (!r.ok) throw new Error((await r.text()).trim() || 'backup failed: HTTP ' + r.status);
@@ -316,7 +316,7 @@ async function apply(pairs, confirmed) {
     /* Only a request that carries a ticked identity key says it is confirmed;
        an identity key that was not ticked is never in `pairs` at all. */
     if (confirmed && chunk.some(([k]) => confirmed.has(k))) body.set('_confirm', 'identity');
-    const r = await fetch('/api/config', {
+    const r = await send('/api/config', {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body: body.toString(),
@@ -475,7 +475,7 @@ function wireRestore() {
 
     for (const [name, want] of sws) {
       try {
-        const r = await fetch('/api/switch', {
+        const r = await send('/api/switch', {
           method: 'POST',
           headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
           body: new URLSearchParams({ name, on: want ? '1' : '0' }).toString(),

@@ -27,7 +27,7 @@
  * functions below, so make check can drive them.
  */
 
-import { $, el, createHelpToggle } from './dom.js';
+import { $, el, createHelpToggle, send } from './dom.js';
 import { S } from './state.js';
 
 const API_URL = 'https://api.github.com/repos/AndreZiviani/odi-oss/releases';
@@ -418,7 +418,7 @@ function renderUpdateSwitch() {
     const out = $('#update-out');
     out.textContent = '';
     try {
-      const r = await fetch('/api/switch', {
+      const r = await send('/api/switch', {
         method: 'POST',
         headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
         body: new URLSearchParams({ name: SWITCH, on: on ? '1' : '0' }).toString(),
