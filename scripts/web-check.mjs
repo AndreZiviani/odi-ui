@@ -1052,7 +1052,9 @@ ok(!/^<\d>/.test(logbox.children[0].textContent), 'the priority prefix is not sh
   ok(at(r, 'omci') === 'unknown' && at(r, 'services') === 'unknown' && r.finding.stage === null,
      'link check: a stock image reports unknown, not a fault');
   r = run({ traffic: { in: 0, out: 0 }, idle: 3 });
-  ok(r.finding.stage === 'traffic' && /nothing crosses/.test(r.finding.text), 'link check: services and no traffic');
+  ok(r.finding.stage === 'traffic' && r.finding.cls === 'good' && /Nothing crosses/.test(r.finding.text)
+     && /normal while the router is off/.test(r.finding.text) && /VLAN setting/.test(r.finding.text),
+     'link check: services and no traffic is not called a fault, and still says where to look');
   r = run({ traffic: { in: 0, out: 0 }, idle: 1 });
   ok(r.finding.cls === 'good' && at(r, 'traffic') === 'wait', 'link check: one quiet sample is not a fault');
   r = run({ traffic: null });

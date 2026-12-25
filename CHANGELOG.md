@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- Link check: a provisioned line with no byte on the fibre port for three polls was shown as a
+  fault, which it is not while the router is off or idle. The page now says that, and what to
+  check when the router is on.
+  Test: `scripts/web-check.mjs` (services and no traffic).
+
 - Link check: when the OLT registers the stick and drops it again, the page uses how long O5
   lasted to name the suspect. Less than a second is the PLOAM password first; two seconds or
   more is what the stick reports of itself (vendor ID, software and hardware versions), since a

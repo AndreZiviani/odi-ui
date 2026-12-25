@@ -270,11 +270,11 @@ function linkCheck(f) {
     return verdict('traffic', 'good', f.way === 'quiet' ? 'Operational. The line is nearly idle.'
       : 'Operational. Measuring traffic…');
   }
-  done('traffic', (f.idle || 0) >= IDLE_FAIL ? 'fail' : 'wait', 'no byte on the fibre port since the last sample');
+  done('traffic', 'wait', 'no byte on the fibre port since the last sample');
   if ((f.idle || 0) < IDLE_FAIL) return verdict('traffic', 'good', 'Operational. No traffic in the last sample.');
-  return verdict('traffic', 'warn', 'Provisioned, but nothing crosses the fibre port. Check the VLAN '
-    + 'setting (the stick or the router tags) against what your ISP expects, and that the router '
-    + 'sends anything at all.');
+  return verdict('traffic', 'good', 'Operational. Nothing crosses the fibre port, which is normal while the router '
+    + 'is off. If it is on, check the VLAN setting (the stick or the router tags) and that its WAN is the port '
+    + 'the stick is in.');
 }
 
 /*
