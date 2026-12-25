@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- Firmware: after an upload the page shows the SHA-256 of the file instead of its md5, so it can
+  be compared with the one on the release page. `/api/upload` answers `sha256` and a write to
+  `/api/firmware` names it; both used `md5`. confd computes it, so it no longer runs `md5sum`.
+  Test: `scripts/smoke.sh`, `scripts/web-check.mjs`.
+
 ## v1.27.0 (2026-12-25)
 
 - Firmware: the question before Try says what the partition holds (firmware, kernel and its

@@ -2918,8 +2918,8 @@ ok(slotKind({ slots: { 1: {} } }, '1').kind === 'unknown', 'an unreadable slot i
      'reboot: the button is already off while the write request is pending');
   ok(atPost && !/fwu_starter|cat > \/tmp\/img\.tar/.test(atPost.upload) && /Partition 0 is being written/.test(atPost.upload),
      'write: the commands under the upload neither copy nor write while the request is pending');
-  ok(/(^|&)action=write(&|$)/.test(postBody) && /(^|&)md5=/.test(postBody),
-     'write: the request names the md5 of the upload it means');
+  ok(/(^|&)action=write(&|$)/.test(postBody) && /(^|&)sha256=/.test(postBody),
+     'write: the request names the SHA-256 of the upload it means');
   /* A request that fails or is refused gives the button back. */
   for (const post of [async () => ({ ok: true, json: async () => ({ ok: false, error: 'refused' }) }),
                       async () => { throw new Error('network'); }]) {
@@ -2956,7 +2956,7 @@ ok(slotKind({ slots: { 1: {} } }, '1').kind === 'unknown', 'an unreadable slot i
     ok(/It holds odi-oss \(kernel .Linux-6\.18\.70., built 2020-09-13/.test(q), 'try: and for odi-oss the kernel and its date');
     const keepX = globalThis.XMLHttpRequest;
     globalThis.XMLHttpRequest = class { constructor() { this.upload = {}; } open() {}
-      send() { this.status = 200; this.responseText = '{"ok":true,"bytes":10,"md5":"00"}'; this.onload(); } };
+      send() { this.status = 200; this.responseText = '{"ok":true,"bytes":10,"sha256":"00"}'; this.onload(); } };
     API['/api/firmware'] = STOCK;
     fwm.sendImage({ name: 'img.tar', size: 10 }, doc.createElement('div'));
     globalThis.XMLHttpRequest = keepX;

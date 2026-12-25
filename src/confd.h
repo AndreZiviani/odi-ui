@@ -55,7 +55,6 @@
 #define DIAG_PATH  "/bin/diag"
 #define OMCICLI_PATH "/bin/omcicli"
 #define PING_PATH    "/bin/ping"
-#define MD5SUM_PATH  "/bin/md5sum"
 #define FWU_STARTER  "/etc/scripts/fwu_starter.sh"
 /* Rewrites /var/run/odi-slot (what the exporter and the trial banner read)
  * from the environment; odi-oss only, absent on a stock-based image. */
@@ -281,7 +280,6 @@
 				   * that wait reported a failure while the job
 				   * went on to flash */
 #define REBOOT_TIMEOUT_MS  3000   /* backgrounds the actual reboot and returns */
-#define MD5SUM_TIMEOUT_MS  3000   /* hashing the uploaded image */
 #define MKDIR_TIMEOUT_MS   2000   /* mkdir -p SSHKEYS_DIR */
 #define NV_TIMEOUT_MS      2000   /* /bin/nv getenv/fallback (firmware.c) */
 #define NV_SET_TIMEOUT_MS 12000   /* nv setenv: its lock waits up to 10 s, then

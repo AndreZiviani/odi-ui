@@ -2080,11 +2080,11 @@ check "an unreadable slot is reported empty, not guessed" yes \
 echo "== firmware upload"
 # The point of this route is that a 3 MB body reaches a file through a 16 KB
 # request buffer. So the check uses a REAL multi-megabyte body and compares
-# md5s end to end -- a small one would pass whether the streaming loop works or
+# hashes end to end -- a small one would pass whether the streaming loop works or
 # the whole thing still fits in one read.
 # A real tar, not random bytes: the daemon looks for the ustar header and
 # refuses anything else. One 3 MB member of random data gives a multi-megabyte
-# body whose md5 can be compared end to end.
+# body whose hash can be compared end to end.
 mkdir -p /tmp/payload.d
 dd if=/dev/urandom of=/tmp/payload.d/payload bs=1024 count=3072 2>/dev/null
 tar -cf /tmp/fake.tar -C /tmp/payload.d payload
@@ -2096,15 +2096,15 @@ echo small > /tmp/small.d/small
 tar -cf /tmp/small.tar -C /tmp/small.d small
 rm -rf /tmp/small.d
 SMALL_BYTES=$(wc -c < /tmp/small.tar | tr -d ' ')
-LOCAL_MD5=$(md5sum /tmp/fake.tar | cut -d" " -f1)
+LOCAL_SHA=$(sha256sum /tmp/fake.tar | cut -d" " -f1)
 UP=$(curl -s -u "$AUTH" -X POST --data-binary @/tmp/fake.tar \
 	-H 'Content-Type: application/octet-stream' \
 	"http://127.0.0.1:$PORT/api/upload")
 check "a 3 MB image uploads" yes "$(err "$UP" '"ok":true')"
 check "every byte arrives" yes "$(err "$UP" "\"bytes\":$FAKE_BYTES")"
-check "and the file on disk is byte-identical" "$LOCAL_MD5" \
-	"$(md5sum /tmp/img.upload.tar 2>/dev/null | cut -d' ' -f1)"
-check "the daemon reports that same md5" yes "$(err "$UP" "$LOCAL_MD5")"
+check "and the file on disk is byte-identical" "$LOCAL_SHA" \
+	"$(sha256sum /tmp/img.upload.tar 2>/dev/null | cut -d' ' -f1)"
+check "the daemon reports that same hash" yes "$(err "$UP" "$LOCAL_SHA")"
 
 # The guard is on the DECLARED length, tested before the file is opened and
 # before a byte of body is read -- so /tmp cannot be filled by an upload that
@@ -2158,55 +2158,55 @@ check "writing the running partition is refused" yes \
 check "a bad partition is still refused" 400 \
 	"$(code -u "$AUTH" -X POST -d 'action=write&partition=9' "http://127.0.0.1:$PORT/api/firmware")"
 
-# A write names the image it means by the md5 its upload answered. The 3 MB
-# upload above is the one waiting; a write without its md5, or with another,
+# A write names the image it means by the hash its upload answered. The 3 MB
+# upload above is the one waiting; a write without its hash, or with another,
 # is not what that page showed.
 wr() { curl -s -u "$AUTH" -X POST -d "$1" "http://127.0.0.1:$PORT/api/firmware"; }
-check "a write without the md5 of the upload is refused" yes \
+check "a write without the hash of the upload is refused" yes \
 	"$(err "$(wr 'action=write&partition=1')" 'has changed since this page uploaded it')"
-check "so is one with another md5" yes \
-	"$(err "$(wr 'action=write&partition=1&md5=00000000000000000000000000000000')" 'has changed since this page uploaded it')"
+check "so is one with another hash" yes \
+	"$(err "$(wr 'action=write&partition=1&sha256=0000000000000000000000000000000000000000000000000000000000000000')" 'has changed since this page uploaded it')"
 # Past every check, a write reaches the starter (absent here), and only then
 # does the answer carry its output.
 gate() { case "$1" in '{"ok":'*',"output":"'*) echo passed ;; *) echo "refused: $1" ;; esac; }
-check "the md5 of the upload passes that check" passed \
-	"$(gate "$(wr "action=write&partition=1&md5=$LOCAL_MD5")")"
+check "the hash of the upload passes that check" passed \
+	"$(gate "$(wr "action=write&partition=1&sha256=$LOCAL_SHA")")"
 echo 1 > /tmp/nv.tryactive
 check "a partition with a pending trial is not written" yes \
-	"$(err "$(wr "action=write&partition=1&md5=$LOCAL_MD5")" 'a trial of this partition is pending')"
+	"$(err "$(wr "action=write&partition=1&sha256=$LOCAL_SHA")" 'a trial of this partition is pending')"
 echo x > /tmp/nv.tryactive
 check "an unreadable sw_tryactive is not taken for no trial" yes \
-	"$(err "$(wr "action=write&partition=1&md5=$LOCAL_MD5")" 'cannot tell whether a trial is pending')"
+	"$(err "$(wr "action=write&partition=1&sha256=$LOCAL_SHA")" 'cannot tell whether a trial is pending')"
 rm -f /tmp/nv.tryactive
 touch /tmp/nv.noactive
 check "an unreadable running partition refuses the write" yes \
-	"$(err "$(wr "action=write&partition=1&md5=$LOCAL_MD5")" 'cannot tell which partition this stick is running')"
+	"$(err "$(wr "action=write&partition=1&sha256=$LOCAL_SHA")" 'cannot tell which partition this stick is running')"
 rm -f /tmp/nv.noactive
 # A trial runs partition 1, partition 0 is committed: that is the image a
 # failed trial goes back to, and it is not written, whatever the fwu.sh of
 # the upload would say.
 echo 1 > /tmp/nv.active
 check "during a trial the committed partition is not written" yes \
-	"$(err "$(wr "action=write&partition=0&md5=$LOCAL_MD5")" 'that is the committed partition')"
+	"$(err "$(wr "action=write&partition=0&sha256=$LOCAL_SHA")" 'that is the committed partition')"
 rm -f /tmp/nv.active
 # Committed in the copy U-Boot uses, while the fallback copy still names
 # partition 1: U-Boot boots that one if the winning copy is ever lost, and
 # the trial banner says so. It is not written either.
 echo 1 > /tmp/nv.fbcommit
 check "a partition the fallback copy still commits to is not written" yes \
-	"$(err "$(wr "action=write&partition=1&md5=$LOCAL_MD5")" 'the fallback copy of the U-Boot environment still commits to that partition')"
+	"$(err "$(wr "action=write&partition=1&sha256=$LOCAL_SHA")" 'the fallback copy of the U-Boot environment still commits to that partition')"
 touch /tmp/nv.vendor
 check "  a stock nv, without the fallback verb, does not stop the write" passed \
-	"$(gate "$(wr "action=write&partition=1&md5=$LOCAL_MD5")")"
+	"$(gate "$(wr "action=write&partition=1&sha256=$LOCAL_SHA")")"
 rm -f /tmp/nv.vendor
 echo 0 > /tmp/nv.fbcommit
 check "  nor does a fallback copy that agrees" passed \
-	"$(gate "$(wr "action=write&partition=1&md5=$LOCAL_MD5")")"
+	"$(gate "$(wr "action=write&partition=1&sha256=$LOCAL_SHA")")"
 # A fallback copy nv could not read in full, or an nv that does not answer in
 # time, is no knowing what that copy commits to: not "no second copy".
 touch /tmp/nv.fbunread
 check "  a fallback copy that could not be read stops the write" yes \
-	"$(err "$(wr "action=write&partition=1&md5=$LOCAL_MD5")" 'the fallback copy of the U-Boot environment could not be read; nothing was written')"
+	"$(err "$(wr "action=write&partition=1&sha256=$LOCAL_SHA")" 'the fallback copy of the U-Boot environment could not be read; nothing was written')"
 check "  and the page is told so" yes \
 	"$(err "$(curl -s -u "$AUTH" "http://127.0.0.1:$PORT/api/firmware")" '"fallback_unsure":true,"slots":')"
 rm -f /tmp/nv.fbunread
@@ -2214,7 +2214,7 @@ rm -f /tmp/nv.fbunread
 # no knowing too, not a write let through.
 touch /tmp/nv.fbcrash
 check "  so does an nv failure with words of its own" yes \
-	"$(err "$(wr "action=write&partition=1&md5=$LOCAL_MD5")" 'the fallback copy of the U-Boot environment could not be read; nothing was written')"
+	"$(err "$(wr "action=write&partition=1&sha256=$LOCAL_SHA")" 'the fallback copy of the U-Boot environment could not be read; nothing was written')"
 check "  and the page is told so" yes \
 	"$(err "$(curl -s -u "$AUTH" "http://127.0.0.1:$PORT/api/firmware")" '"fallback_unsure":true,"slots":')"
 rm -f /tmp/nv.fbcrash
@@ -2224,21 +2224,21 @@ rm -f /tmp/nv.fbcrash
 for fbrc in 3 2; do
 	echo "$fbrc" > /tmp/nv.fbline
 	check "  so does the line for no second copy with exit $fbrc" yes \
-		"$(err "$(wr "action=write&partition=1&md5=$LOCAL_MD5")" 'the fallback copy of the U-Boot environment could not be read; nothing was written')"
+		"$(err "$(wr "action=write&partition=1&sha256=$LOCAL_SHA")" 'the fallback copy of the U-Boot environment could not be read; nothing was written')"
 done
 echo 1 > /tmp/nv.fbline
 check "  that line with exit 1 does not stop the write" passed \
-	"$(gate "$(wr "action=write&partition=1&md5=$LOCAL_MD5")")"
+	"$(gate "$(wr "action=write&partition=1&sha256=$LOCAL_SHA")")"
 rm -f /tmp/nv.fbline
 touch /tmp/nv.fbkill
 check "  an nv killed after that line stops the write" yes \
-	"$(err "$(wr "action=write&partition=1&md5=$LOCAL_MD5")" 'the fallback copy of the U-Boot environment could not be read; nothing was written')"
+	"$(err "$(wr "action=write&partition=1&sha256=$LOCAL_SHA")" 'the fallback copy of the U-Boot environment could not be read; nothing was written')"
 check "  and the page is told so" yes \
 	"$(err "$(curl -s -u "$AUTH" "http://127.0.0.1:$PORT/api/firmware")" '"fallback_unsure":true,"slots":')"
 rm -f /tmp/nv.fbkill
 touch /tmp/nv.fbjunk
 check "  an exit 0 with words that are not the key stops the write" yes \
-	"$(err "$(wr "action=write&partition=1&md5=$LOCAL_MD5")" 'the fallback copy of the U-Boot environment could not be read; nothing was written')"
+	"$(err "$(wr "action=write&partition=1&sha256=$LOCAL_SHA")" 'the fallback copy of the U-Boot environment could not be read; nothing was written')"
 check "  and the page is told so" yes \
 	"$(err "$(curl -s -u "$AUTH" "http://127.0.0.1:$PORT/api/firmware")" '"fallback":{},"fallback_unsure":true,"slots":')"
 rm -f /tmp/nv.fbjunk
@@ -2247,17 +2247,17 @@ rm -f /tmp/nv.fbjunk
 for fbv in x ''; do
 	printf '%s\n' "$fbv" > /tmp/nv.fbcommit
 	check "  a fallback sw_commit of '$fbv' stops the write" yes \
-		"$(err "$(wr "action=write&partition=1&md5=$LOCAL_MD5")" 'the fallback copy of the U-Boot environment could not be read; nothing was written')"
+		"$(err "$(wr "action=write&partition=1&sha256=$LOCAL_SHA")" 'the fallback copy of the U-Boot environment could not be read; nothing was written')"
 	check "  and the page is told so" yes \
 		"$(err "$(curl -s -u "$AUTH" "http://127.0.0.1:$PORT/api/firmware")" '"fallback":{},"fallback_unsure":true,"slots":')"
 done
 echo 0 > /tmp/nv.fbcommit
 printf 'sw_commit=0\nsw_commit=0\n' > /tmp/nv.fbraw
 check "  two sw_commit lines stop the write" yes \
-	"$(err "$(wr "action=write&partition=1&md5=$LOCAL_MD5")" 'the fallback copy of the U-Boot environment could not be read; nothing was written')"
+	"$(err "$(wr "action=write&partition=1&sha256=$LOCAL_SHA")" 'the fallback copy of the U-Boot environment could not be read; nothing was written')"
 printf 'sw_commit=0\n\000\n' > /tmp/nv.fbraw
 check "  so does a NUL after the line" yes \
-	"$(err "$(wr "action=write&partition=1&md5=$LOCAL_MD5")" 'the fallback copy of the U-Boot environment could not be read; nothing was written')"
+	"$(err "$(wr "action=write&partition=1&sha256=$LOCAL_SHA")" 'the fallback copy of the U-Boot environment could not be read; nothing was written')"
 printf 'Fallback environment: 2\nsw_commit=0\nsw_commit=1\n\n' > /tmp/nv.fbraw
 check "  a dump with two sw_commit lines is unsure" yes \
 	"$(err "$(curl -s -u "$AUTH" "http://127.0.0.1:$PORT/api/firmware")" '"fallback":{},"fallback_unsure":true,"slots":')"
@@ -2278,14 +2278,14 @@ done
 printf 'nv: no valid second copy of the environment\n\000x' > /tmp/nv.fbraw
 echo 1 > /tmp/nv.fbrawrc
 check "  the no-copy line with bytes after a NUL stops the write" yes \
-	"$(err "$(wr "action=write&partition=1&md5=$LOCAL_MD5")" 'the fallback copy of the U-Boot environment could not be read; nothing was written')"
+	"$(err "$(wr "action=write&partition=1&sha256=$LOCAL_SHA")" 'the fallback copy of the U-Boot environment could not be read; nothing was written')"
 check "  and the page is told so" yes \
 	"$(err "$(curl -s -u "$AUTH" "http://127.0.0.1:$PORT/api/firmware")" '"fallback":{},"fallback_unsure":true,"slots":')"
 rm -f /tmp/nv.fbrawrc
 # A copy that does not set sw_commit: odi-oss nv prints nothing and exits 0.
 : > /tmp/nv.fbraw
 check "  a fallback copy without sw_commit does not stop the write" passed \
-	"$(gate "$(wr "action=write&partition=1&md5=$LOCAL_MD5")")"
+	"$(gate "$(wr "action=write&partition=1&sha256=$LOCAL_SHA")")"
 printf 'Fallback environment: 2\nsw_active=0\n\n' > /tmp/nv.fbraw
 check "  nor flag the page" yes \
 	"$(err "$(curl -s -u "$AUTH" "http://127.0.0.1:$PORT/api/firmware")" '"fallback":{"sw_active":"0"},"fallback_unsure":false,"slots":')"
@@ -2303,22 +2303,22 @@ check "  a fallback dump that fills the buffer is unsure" yes \
 rm -f /tmp/nv.fbhuge
 touch /tmp/nv.fbhang
 check "  so does an nv that does not answer for it in time" yes \
-	"$(err "$(wr "action=write&partition=1&md5=$LOCAL_MD5")" 'the fallback copy of the U-Boot environment could not be read; nothing was written')"
+	"$(err "$(wr "action=write&partition=1&sha256=$LOCAL_SHA")" 'the fallback copy of the U-Boot environment could not be read; nothing was written')"
 rm -f /tmp/nv.fbhang
 check "  and a readable one is not flagged" yes \
 	"$(err "$(curl -s -u "$AUTH" "http://127.0.0.1:$PORT/api/firmware")" '"fallback":{"sw_commit":"0"},"fallback_unsure":false,"slots":')"
 rm -f /tmp/nv.fbcommit
 echo x > /tmp/nv.commit
 check "an unreadable sw_commit refuses the write" yes \
-	"$(err "$(wr "action=write&partition=1&md5=$LOCAL_MD5")" 'cannot tell which partition is committed')"
+	"$(err "$(wr "action=write&partition=1&sha256=$LOCAL_SHA")" 'cannot tell which partition is committed')"
 rm -f /tmp/nv.commit
 echo sw_commit > /tmp/nv.getfail
 check "so does a sw_commit from an nv that then fails" yes \
-	"$(err "$(wr "action=write&partition=1&md5=$LOCAL_MD5")" 'cannot tell which partition is committed')"
+	"$(err "$(wr "action=write&partition=1&sha256=$LOCAL_SHA")" 'cannot tell which partition is committed')"
 rm -f /tmp/nv.getfail
 echo 1 > /tmp/nv.getfail
 check "so does a sw_active from an nv that then fails" yes \
-	"$(err "$(wr "action=write&partition=1&md5=$LOCAL_MD5")" 'cannot tell which partition this stick is running')"
+	"$(err "$(wr "action=write&partition=1&sha256=$LOCAL_SHA")" 'cannot tell which partition this stick is running')"
 check "and the page shows no environment from it" yes \
 	"$(err "$(curl -s -u "$AUTH" "http://127.0.0.1:$PORT/api/firmware")" '"env":{},"fallback":')"
 rm -f /tmp/nv.getfail
@@ -2335,29 +2335,29 @@ rm -f /tmp/nv.pad
 echo 1 > /tmp/nv.getfail
 echo sw_tryactive > /tmp/nv.getfail
 check "a sw_tryactive from an nv that then fails is not taken" yes \
-	"$(err "$(wr "action=write&partition=1&md5=$LOCAL_MD5")" 'cannot tell whether a trial is pending')"
+	"$(err "$(wr "action=write&partition=1&sha256=$LOCAL_SHA")" 'cannot tell whether a trial is pending')"
 rm -f /tmp/nv.getfail
 # The upload has a name only confd creates. An image copied over ssh goes to
 # /tmp/img.tar and does not touch it, even while that copy is still running.
 printf 'something else' > /tmp/img.tar
 check "an ssh copy does not change the image a write hashes" passed \
-	"$(gate "$(wr "action=write&partition=1&md5=$LOCAL_MD5")")"
-check "and the upload is still the uploaded bytes" "$LOCAL_MD5" \
-	"$(md5sum /tmp/img.upload.tar | cut -d' ' -f1)"
+	"$(gate "$(wr "action=write&partition=1&sha256=$LOCAL_SHA")")"
+check "and the upload is still the uploaded bytes" "$LOCAL_SHA" \
+	"$(sha256sum /tmp/img.upload.tar | cut -d' ' -f1)"
 # Changed in place anyway (root can), the file is hashed again and refused.
 printf 'something else' > /tmp/img.upload.tar
 check "a file changed after the upload is not written" yes \
-	"$(err "$(wr "action=write&partition=1&md5=$LOCAL_MD5")" 'no longer the image this page uploaded')"
-check "and the old md5 no longer passes" yes \
-	"$(err "$(wr "action=write&partition=1&md5=$LOCAL_MD5")" 'upload the image again')"
-# A new upload replaces the md5 the write must name.
+	"$(err "$(wr "action=write&partition=1&sha256=$LOCAL_SHA")" 'no longer the image this page uploaded')"
+check "and the old hash no longer passes" yes \
+	"$(err "$(wr "action=write&partition=1&sha256=$LOCAL_SHA")" 'upload the image again')"
+# A new upload replaces the hash the write must name.
 UP2=$(curl -s -u "$AUTH" -X POST --data-binary @/tmp/small.tar \
 	-H 'Content-Type: application/octet-stream' "http://127.0.0.1:$PORT/api/upload")
-check "after a second upload the first md5 is refused" yes \
-	"$(err "$(wr "action=write&partition=1&md5=$LOCAL_MD5")" 'has changed since this page uploaded it')"
-check "and the second one's md5 is accepted" passed \
-	"$(gate "$(wr "action=write&partition=1&md5=$(md5sum /tmp/small.tar | cut -d' ' -f1)")")"
-check "the second upload answered that md5" yes "$(err "$UP2" "$(md5sum /tmp/small.tar | cut -d' ' -f1)")"
+check "after a second upload the first hash is refused" yes \
+	"$(err "$(wr "action=write&partition=1&sha256=$LOCAL_SHA")" 'has changed since this page uploaded it')"
+check "and the second one's hash is accepted" passed \
+	"$(gate "$(wr "action=write&partition=1&sha256=$(sha256sum /tmp/small.tar | cut -d' ' -f1)")")"
+check "the second upload answered that hash" yes "$(err "$UP2" "$(sha256sum /tmp/small.tar | cut -d' ' -f1)")"
 check "and an upload removes an ssh copy, as /tmp is RAM" no "$([ -e /tmp/img.tar ] && echo yes || echo no)"
 
 # Commit. It is `nv commit <slot>` (both environment copies, read back, refused
@@ -3725,7 +3725,7 @@ check "an upload is refused while a firmware write is running" 409 \
 check "and the image it was reading is untouched" "$SMALL_BYTES" "$(wc -c < /tmp/img.upload.tar | tr -d ' ')"
 # Nor does a second write get as far as the file the job reopens after the
 # erase: it is refused before anything is hashed, moved or removed.
-r=$(curl -s -w ' %{http_code}' -u "$AUTH" -X POST -d "action=write&partition=1&md5=$(md5sum /tmp/small.tar | cut -d' ' -f1)" "$U/api/firmware")
+r=$(curl -s -w ' %{http_code}' -u "$AUTH" -X POST -d "action=write&partition=1&sha256=$(sha256sum /tmp/small.tar | cut -d' ' -f1)" "$U/api/firmware")
 check "a write is refused while a firmware write is running" 409 "${r##* }"
 check "and says why" yes "$(err "$r" 'a firmware write is running; wait for it to finish')"
 check "and the image the job reads is still there" "$SMALL_BYTES" "$(wc -c < /tmp/img.upload.tar | tr -d ' ')"

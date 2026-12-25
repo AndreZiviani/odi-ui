@@ -39,10 +39,9 @@ every other request until it answers, up to the bound it is given (in
 restore or keep); `/api/firmware` and the `firmware` part of `/api/init` run
 `nv` twice (`env`, `fallback`, 2 s each), and a `POST` to `/api/firmware`
 also runs `nv setenv` (12 s) for a try or a cancel, `nv commit` (10 s) and then
-`slot-state.sh` (12 s) for a commit, `md5sum` (3 s) and the flash starter
-(180 s) for a write, and the reboot script (3 s, after the answer is sent) for
-a reboot; `/api/upload` runs `md5sum` (3 s). A bound that is hit is reported
-in the route own answer, never as an empty success. Adding an SSH key runs
+`slot-state.sh` (12 s) for a commit, the flash starter (180 s) for a write, and
+the reboot script (3 s, after the answer is sent) for a reboot. A bound that is
+hit is reported in the route own answer, never as an empty success. Adding an SSH key runs
 `mkdir -p` (2 s). Only file reads, with no fork, answer
 the sign-in routes, `/api/pon-state`, `/api/ponload`, `/api/ntp`, `/api/log`,
 the image-file routes, `/api/hosts`, `/api/switch`, `/api/voip/status`, a `GET`
@@ -430,10 +429,10 @@ Refused regardless of schema: `LAN_SDS_MODE`, `LAN_SPEED_MODE`, `FIBER_MODE`.
                                           is running, 500 when the transfer did not
                                           complete (the peer stopped, the 120 s budget,
                                           /tmp full; nothing is kept). 200
-                                          `{"ok":true,"bytes":N,"md5":"..."}`, the md5
+                                          `{"ok":true,"bytes":N,"sha256":"..."}`, the SHA-256
                                           the stick took of the file
-    POST /api/firmware   action=write&partition=N&md5=<md5 the upload answered>
-                                          409 when md5 is not that of the last upload
+    POST /api/firmware   action=write&partition=N&sha256=<hash the upload answered>
+                                          409 when sha256 is not that of the last upload
                                           this confd received (another upload since,
                                           the file changed by hand, a confd restart),
                                           when a write is running, when sw_active,

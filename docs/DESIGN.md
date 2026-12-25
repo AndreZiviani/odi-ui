@@ -815,8 +815,9 @@ button while one is running.
 
 Integrity is not reimplemented here. `fwu_starter.sh` checks `fwu.sh` against
 the md5 inside the tar, and `fwu.sh` checks the kernel and rootfs md5s before it
-erases anything. The md5 this route reports is about the **transfer**, to
-compare with the one beside the image you built.
+erases anything. The SHA-256 this route reports is about the **transfer**, to
+compare with the one the release page and `SHA256SUMS` give for the image. confd
+computes it itself, as the busybox of the stock-based image has no `sha256sum`.
 
 ## Tools
 
