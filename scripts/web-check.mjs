@@ -1142,6 +1142,8 @@ ok(!/^<\d>/.test(logbox.children[0].textContent), 'the priority prefix is not sh
     ok(w.way === 'unanswered' && w.cls === 'warn', 'traffic: unicast frames the switch threw away are no answer');
     w = walk(20, [5, 40, 3, 5, 0, 0, 43]);
     ok(w.way === 'both', 'traffic: discarded multicast and broadcast take nothing off the answers');
+    w = walk(20, [5, 0, 40, 5, 0, 0, 40]);
+    ok(w.way === 'both', 'traffic: discarded broadcast alone takes nothing off the answers');
     w = walk(240, [3, 0, 13, 0, 0, 1]);
     ok(w.way === 'quiet' && !/carrying/.test(w.text), 'traffic: frames the OLT sends by itself are not "carrying traffic"');
     w = walk(240, [2, 0, 0, 0, 0, 2]);
