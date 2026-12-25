@@ -113,7 +113,7 @@ $(BUILD)/confd-pon-test: $(SRCS) $(HDRS) Makefile | $(BUILD)
 $(BUILD)/confd-svcvids-test: $(SRCS) $(HDRS) Makefile | $(BUILD)
 	$(CC) $(CFLAGS) -DMGMT_SERVICE_VIDS_PATH='"/tmp/confd-service-vids"' \
 		-DMGMT_VLAN_CLASH_PATH='"/tmp/confd-mgmt-vlan-clash"' \
-		-DTZ_FILE='"/tmp/confd-tz"' \
+		-DTZ_FILE='"/tmp/confd-tz"' -DDIAG_BUNDLE_TIMEOUT_MS=3000 \
 		$(LDFLAGS) -o $@ $(filter %.S %.c,$^)
 
 $(BUILD):

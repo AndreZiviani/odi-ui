@@ -81,6 +81,7 @@ all)
 	[ -f /etc/config/identkeys ] && cat <<'IDENT'
 <Value Name="GPON_SN" Value="ODIXSECRET01"/>
 <Value Name="MAC_KEY" Value="MACKEYSECRET"/>
+<Value Name="HW_HWVER" Value="HWVERSECRET"/>
 <Value Name="GPON_PLOAM_PASSWD" Value="PLOAMSECRET"/>
 <Value Name="LOID_PASSWD" Value="LOIDSECRET"/>
 <Value Name="USER_PASSWORD" Value="USERPWSECRET"/>
@@ -1955,9 +1956,9 @@ mv /etc/config/confd.auth.kept /etc/config/confd.auth
 # step. The keys stay listed, empty.
 echo "== values and init under the built-in default"
 touch /etc/config/identkeys
-secrets='ODIXSECRET01|MACKEYSECRET|PLOAMSECRET|LOIDSECRET|USERPWSECRET'
+secrets='ODIXSECRET01|MACKEYSECRET|HWVERSECRET|PLOAMSECRET|LOIDSECRET|USERPWSECRET'
 for r in values init; do
-	check "/api/$r with a password set carries the identity keys" 5 \
+	check "/api/$r with a password set carries the identity keys" 6 \
 		"$(curl -s -u "$AUTH" "http://127.0.0.1:$PORT/api/$r" | grep -oE "$secrets" | sort -u | wc -l | tr -d ' ')"
 done
 mv /etc/config/confd.auth /etc/config/confd.auth.kept
@@ -1965,7 +1966,7 @@ for r in values init; do
 	check "/api/$r under the default leaks no identity or secret key" 0 \
 		"$(curl -s -u admin:admin "http://127.0.0.1:$PORT/api/$r" | grep -cE "$secrets")"
 	check "  but still lists the keys, empty" yes \
-		"$(err "$(curl -s -u admin:admin "http://127.0.0.1:$PORT/api/$r")" '"GPON_SN":"","MAC_KEY":"","GPON_PLOAM_PASSWD":"","LOID_PASSWD":"","USER_PASSWORD":""')"
+		"$(err "$(curl -s -u admin:admin "http://127.0.0.1:$PORT/api/$r")" '"GPON_SN":"","MAC_KEY":"","HW_HWVER":"","GPON_PLOAM_PASSWD":"","LOID_PASSWD":"","USER_PASSWORD":""')"
 	check "  and still answers the rest of the store" yes \
 		"$(err "$(curl -s -u admin:admin "http://127.0.0.1:$PORT/api/$r")" '"LAN_IP_ADDR":"192.168.1.1"')"
 done
@@ -4027,6 +4028,58 @@ check "tz: a line over 64 characters is not passed on" yes "$(err "$(svntp)" ',"
 : > /tmp/confd-tz
 check "tz: an empty file is an empty tz" yes "$(err "$(svntp)" ',"tz":""}')"
 rm -f /tmp/confd-tz
+# A bundle script that does not end in time (3 s in this build) is asked to end
+# first, so its trap removes the work directory, while it waits for a command
+# as the real one does. One that ignores that is killed 8 s later, with what it
+# started. Any other script is killed alone and at once, as before: a job it
+# left running is not in its way (the flash starter leaves one).
+cat > /etc/scripts/diag-bundle.sh <<'STUB'
+#!/bin/sh
+if [ -f /tmp/diag-stub.deaf ]; then
+	trap '' TERM
+	sleep 41 &
+	echo $! > /tmp/diag-stub.job
+	sleep 42
+	exit 1
+fi
+mkdir -p /tmp/diag-stub.work
+trap 'rm -rf /tmp/diag-stub.work; echo cleaned > /tmp/diag-stub.done' EXIT
+trap 'exit 1' TERM
+sleep 40
+STUB
+chmod +x /etc/scripts/diag-bundle.sh
+rm -f /tmp/diag-stub.done /tmp/diag-stub.deaf
+t0=$(date +%s)
+r=$(curl -s -m 40 -u "$AUTH" "$SV/api/diag")
+t1=$(date +%s)
+check "a bundle past its bound says so" yes "$(err "$r" 'did not finish in time')"
+check "  and its script cleaned up before it ended" "cleaned, no work directory" \
+	"$(cat /tmp/diag-stub.done 2>/dev/null), $([ -e /tmp/diag-stub.work ] && echo work directory left || echo no work directory)"
+check "  without waiting out the 8 s it had for that" yes \
+	"$([ $((t1 - t0)) -lt 8 ] && echo yes || echo "no: $((t1 - t0)) s")"
+touch /tmp/diag-stub.deaf
+t0=$(date +%s)
+r=$(curl -s -m 40 -u "$AUTH" "$SV/api/diag")
+t1=$(date +%s)
+check "a bundle script that ignores the request to end is killed" yes "$(err "$r" 'did not finish in time')"
+check "  after its 8 s and not much more" yes \
+	"$([ $((t1 - t0)) -ge 10 ] && [ $((t1 - t0)) -lt 18 ] && echo yes || echo "no: $((t1 - t0)) s")"
+check "  with the job it started" gone \
+	"$(kill -0 "$(cat /tmp/diag-stub.job)" 2>/dev/null && echo running || echo gone)"
+rm -rf /etc/scripts/diag-bundle.sh /tmp/diag-stub.done /tmp/diag-stub.deaf /tmp/diag-stub.job /tmp/diag-stub.work
+cp /bin/omcicli /tmp/omcicli.kept
+cat > /bin/omcicli <<'STUB'
+#!/bin/sh
+sleep 30 > /dev/null 2>&1 &
+echo $! > /tmp/omcicli.job
+sleep 31
+STUB
+r=$(curl -s -m 25 -u "$AUTH" "$SV/api/omci?cmd=me&me=84")
+check "another command past its bound is killed alone, its job goes on" running \
+	"$(kill -0 "$(cat /tmp/omcicli.job)" 2>/dev/null && echo running || echo gone)"
+kill "$(cat /tmp/omcicli.job)" 2>/dev/null || true
+cp /tmp/omcicli.kept /bin/omcicli
+rm -f /tmp/omcicli.kept /tmp/omcicli.job
 check "tz: the answer is still one JSON object with now and ntp" yes "$(err "$(svntp)" '{"now":1')"
 check "management VLAN, OLT services: no list, nothing refused" yes \
 	"$(err "$(svpost "$VL&MGMT_VLAN=2&MGMT_VLAN_ADDR=192.168.40.2/30")" '"name":"MGMT_VLAN","ok":true')"

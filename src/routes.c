@@ -1579,12 +1579,13 @@ static const char *const identity_keys[] = {
 	"ONU_VENDOR_ID", "MAC_KEY", "PON_VENDOR_ID", "GPON_PLOAM_FORMAT"
 };
 
-/* The other keys that hold a password or a hardware secret. Kept beside
+/* The other keys that hold a password, a hardware secret or, as HW_HWVER (the
+ * stock twin of ONU_HW_VERSION), a part of the identity. Kept beside
  * identity_keys: both lists are what a stick with the built-in credential
  * does not hand out. */
 static const char *const secret_keys[] = {
 	"USER_PASSWORD", "SUSER_PASSWORD", "E8BDUSER_PASSWORD", "SUPER_PASSWORD",
-	"HW_FON_KEYWORD", "TEST_MAC_ADDR", "WLAN_MAC_ADDR"
+	"HW_FON_KEYWORD", "TEST_MAC_ADDR", "WLAN_MAC_ADDR", "HW_HWVER"
 };
 
 /*

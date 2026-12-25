@@ -856,8 +856,8 @@ void emit_diag_bundle(int fd)
 		return;
 	}
 
-	got = run_to_buf_ex(DIAG_BUNDLE_SCRIPT, argv, status, sizeof(status), &code,
-			    DIAG_BUNDLE_TIMEOUT_MS);
+	got = run_to_buf_term(DIAG_BUNDLE_SCRIPT, argv, status, sizeof(status), &code,
+			      DIAG_BUNDLE_TIMEOUT_MS, DIAG_BUNDLE_TERM_MS);
 	if (got == -2 || code != 0) {
 		syscall3(__NR_unlink, (long)DIAG_BUNDLE_OUT, 0, 0);
 		respond(fd, "500 Internal Server Error", "application/json", 0);

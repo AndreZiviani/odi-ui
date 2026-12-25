@@ -5519,6 +5519,65 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
   delete dlg.showModal;
 }
 
+/* --- the stock value offered for an empty identity key ------------------- */
+{
+  const { renderValue } = await import(join(root, 'web', 'config.js'));
+  const { EDITS: Ed } = await import(join(root, 'web', 'state.js'));
+  const keptV = S.VALUES, keptFw = S.FW, keptS = S.SETTINGS;
+  S.SETTINGS = Object.fromEntries(SETT.map((r) => [r.name, r]));
+  /* What the row of `name` draws with these stored values. */
+  const draw = (name, values, on = false, readonly = false) => {
+    S.VALUES = { ...keptV, ONU_HW_VERSION: undefined, ONU_VENDOR_ID: undefined, HW_HWVER: undefined,
+      PON_VENDOR_ID: undefined, GPON_SN: 'ODIX12345678', ...values };
+    S.FW = { ...keptFw, switches: { 'omci-identity.on': on } };
+    const box = renderValue(S.SCHEMA.find((r) => r.name === name), S.VALUES[name], readonly);
+    const r = { box, input: null, use: null, aside: null };
+    walk(box, (x) => {
+      if (x.tagName === 'input') r.input = x;
+      if (x.tagName === 'button' && x.textContent === 'Use this value') r.use = x;
+      if (x.classList && x.classList.contains('s-aside') && /The stock firmware has/.test(textOf(x))) r.aside = x;
+    });
+    return r;
+  };
+  const none = (name, values) => { const d = draw(name, values); return !d.use && !d.aside; };
+  Ed.clear();
+  const d = draw('ONU_HW_VERSION', { HW_HWVER: 'HW-2.1' });
+  ok(d.use && d.aside.hidden !== true && /HW-2\.1.*\(HW_HWVER\)/.test(textOf(d.aside)), 'offer: an empty hardware version names the stock value and its key');
+  ok(d.input.value === '' && Ed.size === 0, 'offer: drawing it fills in nothing and edits nothing');
+  ok(/only while the stick reports the stored identity: that is off now/.test(textOf(d.aside)), 'offer: with the identity switch off it says the OLT is not told');
+  const onText = textOf(draw('ONU_HW_VERSION', { HW_HWVER: 'HW-2.1' }, true).aside);
+  ok(!/off now/.test(onText) && /The OLT reads it once it is saved and applied/.test(onText), 'offer: with the switch on it says when the OLT reads it');
+  ok([textOf(d.aside), onText].every((t) => /A line that already works does not need it/.test(t)),
+     'offer: with the switch on or off it says a working line does not need it');
+  const imageS = S.SETTINGS;
+  S.SETTINGS = {};
+  ok(none('ONU_HW_VERSION', { HW_HWVER: 'HW-2.1' }), 'offer: none on a stock-based image, which reads its own key');
+  S.SETTINGS = imageS;
+  d.use.onclick();
+  ok(d.input.value === 'HW-2.1' && Ed.get('ONU_HW_VERSION') === 'HW-2.1' && Ed.size === 1 && d.aside.hidden === true,
+     'offer: the button makes it an unsaved edit of that field, and the offer goes');
+  const again = draw('ONU_HW_VERSION', { HW_HWVER: 'HW-2.1' });
+  ok(again.input.value === 'HW-2.1' && again.aside.hidden === true, 'offer: a redraw keeps the edit and no offer');
+  again.input.value = '';
+  again.input.oninput();
+  ok(again.aside.hidden === false, 'offer: emptying the field brings it back');
+  Ed.clear();
+  ok(none('ONU_HW_VERSION', { HW_HWVER: 'HW-2.1', ONU_HW_VERSION: 'J1' }), 'offer: none beside a stored value');
+  ok(!draw('ONU_HW_VERSION', { HW_HWVER: 'HW-2.1' }, false, true).use, 'offer: none on a read-only row');
+  ok([undefined, '', '  ', 'RTL960x', '123456789012345', 'caf\u00e9', 'a<b'].every((v) => none('ONU_HW_VERSION', { HW_HWVER: v })),
+     'offer: none for a missing, blank, placeholder, too long or unusable stock value');
+  ok(draw('ONU_HW_VERSION', { HW_HWVER: '12345678901234' }).use && draw('ONU_HW_VERSION', { HW_HWVER: '1' }).use, 'offer: 1 and 14 characters are fine');
+  const vid = draw('ONU_VENDOR_ID', { PON_VENDOR_ID: 'TEST' });
+  vid.use.onclick();
+  ok(Ed.get('ONU_VENDOR_ID') === 'TEST' && /\(PON_VENDOR_ID\)/.test(textOf(vid.aside)), 'offer: the vendor id takes the stock one that differs from the serial number');
+  Ed.clear();
+  ok(['ODIX', 'RTKG', 'ABC', 'ABCDE', ''].every((v) => none('ONU_VENDOR_ID', { PON_VENDOR_ID: v })),
+     'offer: no vendor id that the serial number already gives, that is the stock default or is not 4 characters');
+  S.VALUES = keptV;
+  S.FW = keptFw;
+  S.SETTINGS = keptS;
+}
+
 /* --- Undo on one field --------------------------------------------------- */
 {
   const { renderValue } = await import(join(root, 'web', 'config.js'));
@@ -5935,7 +5994,9 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
   const confd = readFileSync(join(root, 'src', 'confd.h'), 'utf8');
   const bound = Number((/#define DIAG_BUNDLE_TIMEOUT_MS (\d+)/.exec(confd) || [])[1]);
   ok(bound >= 110000, 'bundle: confd gives the script at least its 110 s worst case (the old 60 s cut off a 65 s run)');
-  ok(BUNDLE_WAIT_MS > bound, 'bundle: the page waits longer than confd does, so confd answers first');
+  const term = Number((/#define DIAG_BUNDLE_TERM_MS (\d+)/.exec(confd) || [])[1]);
+  /* The bound, the time to clean up, and about a second for the kill. */
+  ok(BUNDLE_WAIT_MS > bound + term + 1000, 'bundle: the page waits longer than confd does, so confd answers first');
   /* A stock-based image flashes in the foreground, about 80 s, and the bound
      is on the whole run: at least twice that. */
   const fwu = Number((/#define FWU_TIMEOUT_MS +(\d+)/.exec(confd) || [])[1]);

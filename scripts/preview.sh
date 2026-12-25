@@ -49,6 +49,7 @@ all) cat <<XML
   <Value Name="LAN_IP_ADDR" Value="192.168.0.3"/>
   <Value Name="GPON_SN" Value="4F44490012345678"/>
   <Value Name="PON_VENDOR_ID" Value="ODI0"/>
+  <Value Name="HW_HWVER" Value="HW-2.1"/>
   <Value Name="GPON_PLOAM_PASSWD" Value="31323334353637383930"/>
   <Value Name="OMCI_CUSTOM_BDP" Value="258"/>
   <Value Name="OMCI_CUSTOM_RDP" Value="4"/>

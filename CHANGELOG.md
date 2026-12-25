@@ -6,6 +6,25 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- ONU identity: the page offers the hardware version the stock firmware has. Many lines need
+  *ONU hardware version* set before the provider accepts the stick, and the value is often
+  already on the stick, in the stock setting `HW_HWVER`. While the field is empty the value
+  is shown under it with a button that fills the field. Nothing is saved or reported until
+  you save, a value you set is never changed, and the page says that a line that already works
+  does not need it and when the OLT is told. *ONU vendor id* does the same with `PON_VENDOR_ID` when it differs from the start of
+  the serial number. The stock default values are not offered, and a
+  stock-based image, which reads its own keys, offers nothing. `/api/values` and
+  `/api/init` no longer send `HW_HWVER` while the built-in password is in force, like the
+  other identity values (the diagnostics bundle still holds it). Tests:
+  `scripts/web-check.mjs` (`offer:`), `scripts/smoke.sh` (`leaks no identity or secret key`).
+
+- Diagnostics bundle: a bundle that takes too long no longer leaves its files in RAM. confd
+  used to kill the script at once at its 180 s limit, so the script could not remove its
+  work directory (several MB on some sticks) nor put back the page it had selected in the
+  SFP module. The script is now asked to end first and has 8 s to clean up before it is
+  killed, together with whatever it started. The other commands confd runs are stopped as
+  before. Test: `scripts/smoke.sh` (`its script cleaned up before it ended`).
+
 - Management address: the page still opens the new address when the stick had to wait for a
   lock before it applied the change. The image then moves the end of the trial, and the page
   took that for another trial and stopped looking. Test: `scripts/web-check.mjs`
