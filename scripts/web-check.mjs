@@ -2909,6 +2909,43 @@ ok(slotKind({ slots: { 1: {} } }, '1').kind === 'unknown', 'an unreadable slot i
     ok(b1.disabled === false, 'reboot: a write request that is refused or fails leaves the button on');
     ok(upload() === up1 && /cat > \/tmp\/img\.tar/.test(up1), 'write: and puts the commands under the upload back');
   }
+  /* What Try asks: the image the partition holds, and that a file only
+     uploaded is not in it. Through the button, the upload and the write. */
+  {
+    const slotFW = (kernel) => ({ exe: '/bin/confd', fallback: { sw_commit: '1' }, build: {},
+      env: { sw_active: '1', sw_commit: '1', sw_tryactive: '2', sw_version0: 'VERSION-0' },
+      slots: { 0: { kernel, built: 1600000000 } } });
+    const asked = [];
+    const tryIt = async (fw) => {
+      await fwText(fw);
+      globalThis.confirm = (t) => { asked.push(t); return false; };
+      await all1(doc.querySelector('#parts'), (n) => n.tagName === 'button' && /Try partition 0/.test(textOf(n))).onclick();
+      globalThis.confirm = keepConfirm;
+      return asked.pop();
+    };
+    const all1 = (n, pred) => (pred(n) ? n : (n.children || []).reduce((a, c) => a || all1(c, pred), null));
+    const STOCK = slotFW('Linux Kernel Image');
+    let q = await tryIt(STOCK);
+    ok(/It holds the stock firmware \(.*U-Boot records VERSION-0\)/.test(q) && !/uploaded/.test(q)
+       && /boots once, at the next reboot/.test(q), 'try: the question says which firmware and version the partition holds');
+    q = await tryIt(slotFW('Linux-6.18.70'));
+    ok(/It holds odi-oss \(kernel .Linux-6\.18\.70., built 2020-09-13/.test(q), 'try: and for odi-oss the kernel and its date');
+    const keepX = globalThis.XMLHttpRequest;
+    globalThis.XMLHttpRequest = class { constructor() { this.upload = {}; } open() {}
+      send() { this.status = 200; this.responseText = '{"ok":true,"bytes":10,"md5":"00"}'; this.onload(); } };
+    API['/api/firmware'] = STOCK;
+    fwm.sendImage({ name: 'img.tar', size: 10 }, doc.createElement('div'));
+    globalThis.XMLHttpRequest = keepX;
+    q = await tryIt(STOCK);
+    ok(/file you uploaded has not been written/.test(q), 'try: with a file only uploaded it says that it is not written yet');
+    globalThis.confirm = () => true;
+    globalThis.fetch = async (path, opts) => (opts && opts.method === 'POST'
+      ? { ok: true, json: async () => ({ ok: true }) } : keepFetch(path, opts));
+    await fwm.writeImage('0', STOCK);
+    globalThis.fetch = keepFetch; globalThis.confirm = keepConfirm;
+    q = await tryIt(STOCK);
+    ok(!/uploaded/.test(q), 'try: and not once it was written');
+  }
   /* A writer that is gone with no recorded result: the page says so, and Reboot is not held. */
   await fwText({ ...idleFW, write: { state: 'unknown', pid: '4242', slot: '0', rc: '', log: '' } });
   ok(rebootBtn().disabled === false && /ended without recording a result/.test(textOf(doc.querySelector('#parts'))),

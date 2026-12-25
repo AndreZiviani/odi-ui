@@ -111,6 +111,16 @@ function describeSlot(fw, p) {
   return bits.join('; ');
 }
 
+/* What Try asks: which image would boot, and that an upload alone is not it. */
+function tryQuestion(fw, p, committed) {
+  const kind = { odi: 'odi-oss', stock: 'the stock firmware', other: 'an image that is not odi-oss' }[slotKind(fw, p).kind];
+  return `Try partition ${p}? It holds ${kind || 'an image this page cannot identify'} (${describeSlot(fw, p) || 'no details'}).\n\n`
+    + (UPLOADED && !UPLOADED.sent ? 'The file you uploaded has not been written to a partition yet, so this does not '
+      + 'boot it: write it first.\n\n' : '')
+    + `The partition boots once, at the next reboot. If it fails, the stick returns to partition ${committed}, `
+    + 'the committed one, on its own.';
+}
+
 async function writeImage(part, fw) {
   const out = $('#fwout');
   const k = slotKind(fw || {}, part);
@@ -156,6 +166,7 @@ async function writeImage(part, fw) {
       giveBack();
       return;
     }
+    if (UPLOADED) UPLOADED.sent = true;
     /* An image whose starter writes in the background leaves a state in
        /api/firmware to follow; one whose starter blocks has already
        finished, and its answer above is the whole story. */
@@ -402,9 +413,7 @@ async function renderFirmware() {
     } else if (p !== committed && p !== booted) {
       const b = el('button', null, 'Try partition ' + p);
       b.type = 'button';
-      b.onclick = () => fwAction('try', p,
-        `Partition ${p} will boot once, at the next reboot. If it fails, the stick `
-        + `returns to partition ${committed}, the committed one, on its own.`);
+      b.onclick = () => fwAction('try', p, tryQuestion(fw, p, committed));
       acts.append(b);
     }
     if (p !== committed && p === booted) {
@@ -775,5 +784,5 @@ async function commitRunning() {
 export {
   renderFirmware, wireFirmware, slotKind, renderTrial, devNotes,
   followReboot, rebootView, rebootLoop, rebootDeps, REBOOT_EXPECTED_S,
-  followLoop, followDeps, WRITE_LOST_POLLS, writeImage, writeLogText,
+  followLoop, followDeps, WRITE_LOST_POLLS, sendImage, writeImage, writeLogText,
 };

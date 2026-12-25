@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- Firmware: the question before Try says what the partition holds (firmware, kernel and its
+  date, the version U-Boot records), and, with a file uploaded and not written, that Try does
+  not boot that file. Refs AndreZiviani/odi-oss#301.
+  Test: `scripts/web-check.mjs` (`try:`).
+
 - VLAN: going from the rules of the OLT to router tags now asks before the save, and warns in
   the setup wizard, that the router may need the VLAN used on the fibre. It names that VLAN
   when the rules omcid installed show it (`omcli services`), and says nothing when they change
