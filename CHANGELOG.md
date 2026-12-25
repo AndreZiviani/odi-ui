@@ -48,8 +48,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Link check: "carrying traffic" is said only when unicast frames pass both ways. One byte in
   either direction was enough, so a router that asked for a connection for hours and got no
   answer read as a working line. When the router keeps sending for three minutes and next to
-  nothing comes back to it, the page says so and points at the VLAN setting. Frames the switch
-  threw away, such as those still sent for an old VLAN, are not an answer. An idle line,
+  nothing comes back to it, the page says so and points at the VLAN setting. Unicast frames
+  that the fibre port discarded are taken off the answers, as far as the port counters tell
+  them from discarded multicast and broadcast. An idle line,
   multicast or broadcast alone, and a router that is off are not called a fault. Refs AndreZiviani/odi-oss#639, AndreZiviani/odi-oss#301.
   Test: `scripts/web-check.mjs` (`traffic:`).
 

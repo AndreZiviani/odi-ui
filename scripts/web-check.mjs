@@ -1136,8 +1136,8 @@ ok(!/^<\d>/.test(logbox.children[0].textContent), 'the priority prefix is not sh
        broadcasts a second out, a unicast frame a minute in, none out. */
     w = walk(60, (i) => [i % 4 ? 0 : 1, 0, 0, 0, 0, 32]);
     ok(w.way === 'unanswered' && w.cls === 'warn', 'traffic: a stray unicast frame a minute is no answer to a router that only asks');
-    /* Measured on a line switched to a wrong VLAN: both ends of the old session
-       go on for a while, and what the OLT sends is thrown away at the port. */
+    /* The port counts a unicast frame it throws away both as received and as
+       discarded (measured on a downstream rule that did not match). */
     w = walk(20, [2, 0, 0, 2, 0, 3, 2]);
     ok(w.way === 'unanswered' && w.cls === 'warn', 'traffic: unicast frames the switch threw away are no answer');
     w = walk(20, [5, 40, 3, 5, 0, 0, 43]);

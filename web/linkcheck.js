@@ -429,9 +429,11 @@ function trackLink(T, p) {
     /* A negative delta is a counter reset between polls: no sample. */
     if (din >= 0 && dout >= 0) traffic = { in: din, out: dout };
     if (traffic && o5) {
-      /* Unicast frames the switch threw away did not reach the router: on a wrong
-         VLAN the OLT side of the old session still sends some. The discards are
-         one count for all kinds, so multicast and broadcast are taken off first. */
+      /* A unicast frame the switch throws away at the fibre port, for a VLAN it
+         does not pass for example, is counted as received too and did not reach
+         the router. The discards are one count for all kinds, so all multicast
+         and broadcast of the sample are taken off first: where some of those
+         pass, discarded unicast can stay counted. */
       const lost = d('dot1dTpPortInDiscards') - d('ifInMulticastPkts') - d('ifInBroadcastPkts');
       const inUcast = d('ifInUcastPkts') < 0 ? -1 : Math.max(0, d('ifInUcastPkts') - Math.max(0, lost));
       const out = [d('ifOutUcastPkts'), d('ifOutBroadcastPkts'), d('ifOutMulticastPkts')];
