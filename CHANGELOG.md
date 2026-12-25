@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+## v1.28.0 (2026-12-25)
+
 - Firmware: the ssh write command under the upload works on a stock-based image. It passed
   `--foreground`, which only the starter of odi-oss knows; the stock one refused the command.
   Test: `scripts/web-check.mjs`.
