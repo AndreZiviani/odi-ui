@@ -34,6 +34,16 @@ const FIBRE_PORT = '2';
  */
 const WAY_MS = 180000;
 const SENT_MIN = 10;
+/*
+ * How long O5 lasts before the OLT ends it. Lines that refused the password
+ * ended it 0.1 to 0.2 s after O5, lines that refused the vendor id or the
+ * software version after 3 to 17 s. The driver counts in steps of about half
+ * a second, so what lies between the two bounds names both. Past SETTLED_MS
+ * the line had registered, and the cause is not read from the length.
+ */
+const O5_ATONCE_MS = 1000;
+const O5_LATER_MS = 2000;
+const SETTLED_MS = 60000;
 /* omcid's loop threshold (odi-oss events.c, MIBLOOP_RESETS). */
 const LOOP_RESETS = 3;
 
@@ -94,6 +104,9 @@ const o7Held = (v) => /\bheld 1\b/.test(String(v || ''));
  *   stalled    long enough before O5 that it is not still registering
  *   ranged     since the stall began the line got an ONU-ID or reached O4,
  *              O5 or O6 (true), never did (false), or not tracked (undefined)
+ *   drops      { n, ms, loop }: how often the OLT ended an O5 since the line was
+ *              last settled and how long those lasted on average; loop when it
+ *              has gone on for minutes. Null for none, or when not reported
  *   omci       omciState(), or null
  *   gem        GEM port network CTPs in the MIB, or null
  *   traffic    { in, out }: bytes on the fibre port since the last sample,
@@ -132,10 +145,14 @@ function linkCheck(f) {
       + 'until the OLT enables it again. That is the operator\'s decision, not a setting here; '
       + (f.o7Held ? 'GPON_KEEP_DISABLE keeps it across restarts of the stick.' : 'ask them why.'));
   }
-  if (f.state !== 'O5') {
+  const drops = f.drops || null;
+  const loop = !!(drops && drops.loop);
+  if (f.state !== 'O5' || loop) {
     const where = (f.state || 'no state')
-      + (id === null ? ', no ONU-ID' : typeof id === 'number' ? `, ONU-ID ${id}` : '');
-    if (!f.stalled) {
+      + (id === null ? ', no ONU-ID' : typeof id === 'number' ? `, ONU-ID ${id}` : '')
+      + (drops ? `, dropped ${drops.n} time${drops.n === 1 ? '' : 's'} after `
+        + (drops.ms < O5_ATONCE_MS ? 'less than a second' : `about ${Math.round(drops.ms / 1000)} s`) + ' in O5' : '');
+    if (!f.stalled && !loop) {
       done('registered', 'wait', where);
       return verdict('registered', 'warn', 'Registering with the OLT…');
     }
@@ -147,8 +164,19 @@ function linkCheck(f) {
      * ONU-ID, O4, O5 or O6 seen): an OLT that does not know the serial never
      * assigns an ID; one that refuses the password ranges the ONU, asks for
      * the password in O5 and deactivates it. The LOID is checked later, over
-     * OMCI, so it does not keep a line from registering.
+     * OMCI, so it does not keep a line from registering. How long O5 lasted
+     * tells a refused password from a refused identity.
      */
+    if (drops && drops.ms < O5_ATONCE_MS) {
+      return verdict('registered', 'bad', 'The OLT ranges this stick and drops it again in less than a second. '
+        + 'That usually means it refuses the PLOAM password (GPON_PLOAM_PASSWD): check it with your ISP. If the '
+        + 'password is right, check what the stick reports in Config, ONU identity, the OMCC version first.');
+    }
+    if (drops && drops.ms >= O5_LATER_MS) {
+      return verdict('registered', 'bad', `The OLT registers this stick and drops it again after about ${Math.round(drops.ms / 1000)} s. `
+        + 'A refused PLOAM password ends it at once, so check first what the stick reports: the vendor ID and the '
+        + 'software and hardware versions (Config, ONU identity).');
+    }
     if (f.state === 'O4') {
       return verdict('registered', 'bad', 'The OLT assigned an ONU-ID but ranging does not complete (O4). '
         + 'That is rarely a setting: look at the event=onu_state lines in the log for what ends each try.');
@@ -156,7 +184,8 @@ function linkCheck(f) {
     if (f.ranged === true) {
       return verdict('registered', 'bad', 'The OLT ranges this stick and then drops it again before it can '
         + 'stay registered. With light on the fibre that usually means it refuses the PLOAM password '
-        + '(GPON_PLOAM_PASSWD): check it with your ISP.');
+        + '(GPON_PLOAM_PASSWD), or what the stick reports in Config, ONU identity (vendor ID, software and '
+        + 'hardware versions): check them with your ISP.');
     }
     if (f.ranged === false && (f.state === 'O2' || f.state === 'O3')) {
       return verdict('registered', 'bad', 'The OLT has not assigned an ONU-ID since the line stalled: it most '
@@ -286,8 +315,35 @@ function trafficWay(w, d, now) {
   return n;
 }
 
+/*
+ * How often the OLT ended an O5 lately, from the last tracker (w, null at the
+ * start) and the driver totals since boot: { n, ms } counted from w.base, the
+ * totals when the line was last settled (a minute in O5). A line that works
+ * for days and then starts to drop is judged by the drops, not by the days.
+ * At the start the base is the boot. w.polls counts the polls without a
+ * settled line. Null without the totals (an older confd or driver).
+ */
+function o5Drops(w, st, o5) {
+  if (!/^\s*\d+\s*$/.test(String(st.o5_ms ?? ''))) return null;
+  const inState = Number(st.in_state_s);
+  /* An O5 of unknown length is taken as a settled one. */
+  const now = o5 ? (Number.isFinite(inState) && String(st.in_state_s ?? '').trim() !== '' ? inState * 1000 : SETTLED_MS) : 0;
+  const n = Number(st.o5_o2 || 0);
+  /* Without the O5 under way: its length is not known yet. */
+  const ms = Math.max(0, Number(st.o5_ms) - now);
+  if (now >= SETTLED_MS) return { base: null, polls: 0, n: 0, ms: 0 };
+  let base = w ? w.base : { n: 0, ms: 0 };
+  /* Just left the settled state, or the totals started over with a reboot. */
+  if (!base || n < base.n || ms < base.ms) base = { n, ms };
+  const k = n - base.n;
+  const avg = k ? (ms - base.ms) / k : 0;
+  /* A page opened after a long session was cut has that one in its average. */
+  if (k && avg >= SETTLED_MS) base = { n, ms };
+  return { base, polls: (w ? w.polls : 0) + 1, n: avg < SETTLED_MS ? k : 0, ms: avg };
+}
+
 function trackLink(T, p) {
-  const prev = T || { inO5: 0, notO5: 0, ports: null, idle: 0, ranged: false, o3o4: null, way: null };
+  const prev = T || { inO5: 0, notO5: 0, ports: null, idle: 0, ranged: false, o3o4: null, way: null, drops: null };
   const o5 = p.facts && p.facts.state === 'O5';
   const st0 = p.st || {};
   /* The driver counts every O3 to O4 (onu_transitions): a count that moved
@@ -308,7 +364,11 @@ function trackLink(T, p) {
     ranged: got || (!o5 && prev.ranged),
     o3o4,
     way: null,
+    drops: o5Drops(prev.drops, st0, o5),
   };
+  /* Drops since boot or since the line was settled: it did get that far,
+     also when they came before the page was opened. */
+  const dr = n.drops && n.drops.n ? { n: n.drops.n, ms: n.drops.ms, loop: n.drops.n >= 2 && n.drops.polls >= STALL_IN_O5 } : null;
   const at = p.at === undefined ? Date.now() : p.at;
   let traffic = null;
   if (n.ports && prev.ports) {
@@ -338,7 +398,8 @@ function trackLink(T, p) {
       alloc: allocCount(st.alloc_ids),
       o7Held: o7Held(st.o7_hold),
       stalled: o5 ? n.inO5 >= STALL_IN_O5 : n.notO5 >= STALL_NOT_O5,
-      ranged: odi ? n.ranged : undefined,
+      ranged: odi ? n.ranged || !!dr : undefined,
+      drops: dr,
       omci: p.omci || null,
       gem: p.gem,
       traffic,

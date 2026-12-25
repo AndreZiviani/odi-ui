@@ -1026,6 +1026,7 @@ ok(!/^<\d>/.test(logbox.children[0].textContent), 'the priority prefix is not sh
   r = run({ state: 'O2', onuId: null, ranged: true });
   ok(/PLOAM password/.test(r.finding.text) && !/serial number \(GPON_SN\)/.test(r.finding.text),
      'link check: ranged and dropped again is the password');
+  ok(/PLOAM password/.test(r.finding.text) && /vendor ID/.test(r.finding.text), 'link check: or the identity, when nothing tells how long O5 lasted');
   r = run({ state: 'O3', onuId: null, ranged: undefined });
   ok(/serial number or PLOAM password/.test(r.finding.text), 'link check: not tracked says both');
   r = run({ state: 'O4', onuId: 5 });
@@ -1143,6 +1144,45 @@ mib resets : olt 4  local 1  olt in last 600 s 3  loop yes  (loops 1)
   t = LC.trackLink(t.T, { facts: { ...o3, state: 'O5' }, st: { onu_id: '2', o3_o4: '2' }, ports: {} });
   t = LC.trackLink(t.T, { facts: o3, st: { onu_id: '-1', o3_o4: '2' }, ports: {} });
   ok(t.f.ranged === true, 'tracker: a drop out of O5 counts as having got that far');
+
+  /* How long O5 lasted, from the driver totals. SYNTHETIC totals with the
+     shape of the three kinds of line reported: a drop 0.1 s after O5, one
+     about 12 s after it, and a working line. */
+  const seq = (list, T = null) => {
+    let x = { T };
+    for (const [state, ms, n, inState] of list) {
+      x = LC.trackLink(x.T, { facts: { ...o3, state }, ports: {}, gem: undefined,
+        st: { onu_id: '-1', in_state_s: String(inState), o5_ms: String(ms), ...(n ? { o5_o2: String(n) } : {}) } });
+    }
+    return { T: x.T, f: x.f, text: LC.linkCheck(x.f).finding.text, r: LC.linkCheck(x.f) };
+  };
+  const rep = (n, row) => Array.from({ length: n }, () => row);
+  let q = seq(rep(4, ['O3', 14476, 53, 0]));
+  ok(/drops it again in less than a second/.test(q.text) && /PLOAM password/.test(q.text), 'drops: O5 cut at once is the password first');
+  q = seq(rep(4, ['O3', 6752, 2, 3]));
+  ok(/after about 3 s/.test(q.text) && /vendor ID and the software and hardware versions/.test(q.text) && /ends it at once/.test(q.text),
+     'drops: O5 cut after some seconds is the identity, also on a page opened after the drops');
+  ok(/dropped 2 times after about 3 s in O5/.test(q.r.stages[1].evidence), 'drops: the evidence has the count and the length');
+  q = seq(rep(4, ['O3', 3000, 2, 3]));
+  ok(/PLOAM password/.test(q.text) && /vendor ID/.test(q.text), 'drops: between the two it names both');
+  q = seq(rep(4, ['O3', 6752, 0, 3]).map(([s, , , i]) => [s, 0, 0, i]));
+  ok(/does not know this serial/.test(q.text), 'drops: a line that never reached O5 is still the serial number');
+  /* In and out of O5 at every poll: never four polls outside it. */
+  const flap = Array.from({ length: 8 }, (_, i) => (i % 2 ? ['O5', 12000 * i + 6000, i, 6] : ['O2', 12000 * i, i, 3]));
+  q = seq(flap);
+  ok(q.r.finding.cls === 'bad' && /after about 12 s/.test(q.text), 'drops: a line that keeps coming back to O5 is named after two minutes');
+  q = seq(flap.slice(0, 5));
+  ok(q.r.finding.cls !== 'bad', 'drops: not before, a boot can need a few tries');
+  q = seq([['O5', 101000, 5, 100]], q.T);
+  ok(q.r.finding.cls !== 'bad' && q.f.drops === null, 'drops: a minute in O5 clears it');
+  /* Days in O5, then the OLT cuts it and starts to refuse it. */
+  q = seq([['O5', 9e8, 0, 9e5], ['O3', 9.0001e8, 1, 2]]);
+  ok(q.f.drops === null, 'drops: the end of a long session is not counted as a short one');
+  q = seq(rep(4, ['O3', 9.0001e8 + 24000, 3, 2]), q.T);
+  ok(/after about 12 s/.test(q.text), 'drops: but the short ones after it are');
+  q = seq(rep(4, ['O3', 9.0001e8, 3, 2]));
+  ok(q.f.drops === null, 'drops: a page opened after that has only the long average, and does not guess');
+  ok(LC.trackLink(null, { facts: o3, st: { onu_id: '-1' }, ports: {} }).f.drops === null, 'drops: an older confd reports no totals');
 }
 
 const { parseL2 } = await import(join(root, 'web', 'l2.js'));

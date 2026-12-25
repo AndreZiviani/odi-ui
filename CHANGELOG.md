@@ -6,6 +6,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- Link check: when the OLT registers the stick and drops it again, the page uses how long O5
+  lasted to name the suspect. Less than a second is the PLOAM password first; two seconds or
+  more is what the stick reports of itself (vendor ID, software and hardware versions), since a
+  refused password ends it at once; in between, or without the totals, it names both. It is
+  said also on a page opened after the drops, and on a line that keeps coming back to O5.
+  `/api/status` has two new members for it, `o5_ms` and `o5_o2` (`docs/API.md`).
+  Refs AndreZiviani/odi-oss#589, AndreZiviani/odi-oss#559.
+  Test: `scripts/web-check.mjs` (`drops:`), `scripts/smoke.sh` (the time in O5).
+
 - Link check: "carrying traffic" is said only when frames addressed to the router come in and
   frames go out. One byte in either direction was enough, so a router that asked for a
   connection for hours and got no answer read as a working line. When the router keeps sending

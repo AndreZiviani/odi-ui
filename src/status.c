@@ -438,6 +438,11 @@ static void emit_overview(int fd)
 	 * check tells an OLT that never answers the serial from one that ranges
 	 * the ONU and drops it, which a poll every 15 s would mostly miss. */
 	emit_line(fd, "o3_o4", GPON_STATUS, "onu_transitions O3 O4 ", buf, sizeof(buf));
+	/* How long O5 lasted in all, and how often the OLT ended it: an OLT
+	 * that refuses the password does so at once, one that refuses what the
+	 * ONU reports of itself after some seconds. */
+	emit_line(fd, "o5_ms", GPON_STATUS, "onu_state_ms O5 ", buf, sizeof(buf));
+	emit_line(fd, "o5_o2", GPON_STATUS, "onu_transitions O5 O2 ", buf, sizeof(buf));
 	emit_line(fd, "pon_id", GPON_STATUS, "pon_id ", buf, sizeof(buf));
 	emit_line(fd, "ranging", GPON_STATUS, "ranging_time ", buf, sizeof(buf));
 	emit_line(fd, "host_link", HOSTLINK_LINK, "", buf, sizeof(buf));
