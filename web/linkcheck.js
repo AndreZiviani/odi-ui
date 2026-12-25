@@ -262,10 +262,10 @@ function linkCheck(f) {
     done('traffic', 'wait', 'measuring');
     return verdict('traffic', 'good', 'Operational. Measuring traffic…');
   }
-  /* Said only when frames do not pass both ways: a table can be refused in a
-     part that this line does not need. */
-  if (f.refused > 0 && f.way !== 'both' && (f.way !== 'measuring' || (f.idle || 0) >= IDLE_FAIL)) {
-    done('traffic', f.way === 'unanswered' ? 'fail' : 'wait', 'VLAN rules of the provider not applied');
+  /* Said only when the router gets no answer: a table can be refused in a
+     part that this line does not need, and an idle line is not a fault. */
+  if (f.refused > 0 && f.way === 'unanswered') {
+    done('traffic', 'fail', 'VLAN rules of the provider not applied');
     return verdict('traffic', 'warn', 'The stick could not apply the VLAN rules of your provider, so the frames pass '
       + 'unchanged. If the internet does not work, choose the VLAN by hand (Config, VLAN). The log says which '
       + 'rule and why.');
@@ -368,10 +368,10 @@ function o5Drops(w, st, o5) {
   return { base, polls: (w ? w.polls : 0) + 1, n: avg < SETTLED_MS ? k : 0, ms: avg };
 }
 
-/* Whether the last poll saw frames pass both ways (or cannot tell yet), so
-   there is nothing to explain. */
-function passing(T) {
-  return !T || (T.idle < IDLE_FAIL && (!T.way || T.way.way === 'both' || T.way.way === 'measuring'));
+/* Whether the last poll saw a router that gets no answer: only then is there
+   something for the refused rules to explain. */
+function unanswered(T) {
+  return !!(T && T.way && T.way.way === 'unanswered');
 }
 
 function trackLink(T, p) {
@@ -443,4 +443,4 @@ function trackLink(T, p) {
   };
 }
 
-export { linkCheck, trackLink, passing, omciState, onuIdOf, allocCount, o7Held, STAGES, IDLE_FAIL };
+export { linkCheck, trackLink, unanswered, omciState, onuIdOf, allocCount, o7Held, STAGES, IDLE_FAIL };

@@ -1063,16 +1063,14 @@ ok(!/^<\d>/.test(logbox.children[0].textContent), 'the priority prefix is not sh
   {
     const said = /could not apply the VLAN rules of your provider/;
     const none = { in: 0, out: 0 };
-    ok(['unanswered', 'in', 'quiet'].every((way) => said.test(run({ way, refused: 1 }).finding.text))
-       && said.test(run({ way: 'measuring', refused: 1, traffic: none, idle: 3 }).finding.text),
-       'refused rules: said while frames do not pass both ways');
-    ok(!said.test(run({ way: 'both', refused: 1 }).finding.text) && !said.test(run({ way: 'measuring', refused: 1 }).finding.text)
-       && !said.test(run({ way: 'both', refused: 1, traffic: none, idle: 9 }).finding.text),
-       'refused rules: nothing on a line that carries traffic, or before it is known');
+    ok(said.test(run({ way: 'unanswered', refused: 1 }).finding.text), 'refused rules: said while the router gets no answer');
+    ok(['both', 'measuring', 'in', 'quiet'].every((way) => !said.test(run({ way, refused: 1 }).finding.text)
+       && !said.test(run({ way, refused: 1, traffic: none, idle: 9 }).finding.text)),
+       'refused rules: nothing on a line that carries traffic or is idle, or before it is known');
     ok(!said.test(run({ way: 'unanswered', refused: 0 }).finding.text) && !said.test(run({ way: 'unanswered' }).finding.text),
        'refused rules: nothing without a refused table');
-    ok(LC.passing(null) && LC.passing({ idle: 0, way: { way: 'both' } }) && !LC.passing({ idle: 3, way: { way: 'measuring' } })
-       && !LC.passing({ idle: 0, way: { way: 'unanswered' } }), 'refused rules: a line that passes traffic costs no extra read');
+    ok(!LC.unanswered(null) && !LC.unanswered({ way: null }) && !LC.unanswered({ way: { way: 'both' } }) && !LC.unanswered({ way: { way: 'quiet' } })
+       && LC.unanswered({ way: { way: 'unanswered' } }), 'refused rules: a line that passes traffic, or is idle, costs no extra read');
   }
 
   /* The switch that reports the stored identity: said only next to an advice

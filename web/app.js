@@ -11,7 +11,7 @@ import { S, EDITS, pwGate, identityReported } from './state.js';
 import { liveFibreRates } from './overview.js';
 import { markFresh, markFailed, checkStale, renderStatus, renderLinkCheck, renderPon, renderErrors, sections, lineFacts } from './status.js';
 import { parsePorts } from './flow.js';
-import { linkCheck, trackLink, omciState, passing } from './linkcheck.js';
+import { linkCheck, trackLink, omciState, unanswered } from './linkcheck.js';
 import { parseOmci } from './omci.js';
 import { renderAll, renderDeviceNameFallback } from './config.js';
 import { save, refreshSaveBar, saveoutIdle, renderIdentitySwitch } from './save.js';
@@ -520,8 +520,8 @@ async function resetConfig() {
 
 /*
  * The link check's inputs beyond /api/status: what omcid says of itself and
- * how many GEM ports the MIB holds. Two omcicli runs, and a third while frames
- * do not pass both ways, so at most once a minute and only where they answer:
+ * how many GEM ports the MIB holds. Two omcicli runs, and a third while the
+ * router gets no answer, so at most once a minute and only where they answer:
  * the odi-oss image (its /api/status has onu_id) in O5, the only state the
  * stages that need them are checked in.
  */
@@ -551,7 +551,7 @@ async function linkOmci(st, facts) {
     LINK.gem = undefined;
   }
   LINK.refused = 0;
-  if (passing(LINK.T)) return;
+  if (!unanswered(LINK.T)) return;
   /* An image without the verb refuses it: that is no answer about the line. */
   try {
     LINK.refused = refusedRules(parseServices((await get('/api/omci?cmd=services', { timeout: POLL_READ_MS })).raw));
