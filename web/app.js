@@ -554,7 +554,7 @@ async function linkStatus(st) {
   const facts = lineFacts(st.raw);
   await linkOmci(st, facts);
   const ports = parsePorts(sections(st.raw)['mib dump counter port all'] || '');
-  const { T, f } = trackLink(LINK.T, { facts, st, ports, omci: LINK.omci, gem: LINK.gem });
+  const { T, f } = trackLink(LINK.T, { facts, st, ports, omci: LINK.omci, gem: LINK.gem, at: Date.now() });
   LINK.T = T;
   renderLinkCheck(f ? linkCheck(f) : null);
 }

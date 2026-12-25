@@ -1010,7 +1010,7 @@ ok(!/^<\d>/.test(logbox.children[0].textContent), 'the priority prefix is not sh
   const LC = await import(join(root, 'web', 'linkcheck.js'));
   const base = { state: 'O5', los: false, rx: -18.2, onuId: 1, alloc: 3, o7Held: false, stalled: true,
                  omci: { state: 'O5', mibSync: 184, resets: { olt: 1, local: 0, windowS: 600, recent: 0, loop: false } },
-                 gem: 6, traffic: { in: 1000, out: 500 }, idle: 0 };
+                 gem: 6, traffic: { in: 1000, out: 500 }, idle: 0, way: 'both' };
   const run = (over) => LC.linkCheck({ ...base, ...over });
   const at = (r, k) => r.stages.find((x) => x.key === k).status;
 
@@ -1057,6 +1057,49 @@ ok(!/^<\d>/.test(logbox.children[0].textContent), 'the priority prefix is not sh
   r = run({ traffic: null });
   ok(at(r, 'traffic') === 'wait' && /Measuring/.test(r.finding.text), 'link check: traffic needs two samples');
   ok(LC.linkCheck(null).finding.text === 'No answer from the stick yet.', 'link check: no answer');
+
+  /* Which way the frames go, over polls of 15 s: each row is what one poll
+     adds to unicast in, multicast in, broadcast in, unicast out, multicast
+     out and broadcast out. */
+  {
+    const K = ['ifInUcastPkts', 'ifInMulticastPkts', 'ifInBroadcastPkts', 'ifOutUcastPkts', 'ifOutMulticastPkts', 'ifOutBroadcastPkts'];
+    const O5 = { state: 'O5', los: false, rx: -18 };
+    const walk = (polls, add, T = null, from = 0) => {
+      const c = T ? T.c : [0, 0, 0, 0, 0, 0];
+      let t = { T: T && T.T };
+      for (let i = 0; i < polls; i++) {
+        const a = typeof add === 'function' ? add(i) : add;
+        a.forEach((v, k) => { c[k] += v; });
+        const row = Object.fromEntries(K.map((k, j) => [k, String(c[j])]));
+        row.ifInOctets = String(64 * (c[0] + c[1] + c[2]));
+        row.ifOutOctets = String(64 * (c[3] + c[4] + c[5]));
+        t = LC.trackLink(t.T, { facts: O5, st: { onu_id: '1' }, ports: { 2: row }, at: (from + i) * 15000, gem: 6 });
+      }
+      const f = LC.linkCheck(t.f).finding;
+      return { T: { T: t.T, c }, way: t.f.way, text: f.text, cls: f.cls };
+    };
+    const PADI = [0, 0, 0, 0, 0, 5];
+    let w = walk(20, PADI);
+    ok(w.way === 'unanswered' && w.cls === 'warn' && /nothing addressed to it has come back/.test(w.text) && /VLAN setting/.test(w.text),
+       'traffic: a router that asks for minutes and gets no answer is told about the VLAN');
+    w = walk(8, PADI);
+    ok(w.cls === 'good' && /Measuring/.test(w.text), 'traffic: not in the first two minutes');
+    w = walk(20, [0, 40, 3, 0, 0, 5]);
+    ok(w.way === 'unanswered', 'traffic: multicast and broadcast from the fibre are no answer');
+    w = walk(20, PADI);
+    w = walk(1, [1, 0, 0, 1, 0, 0], w.T, 20);
+    ok(w.way === 'both' && /carrying traffic/.test(w.text), 'traffic: one frame addressed to the router ends it');
+    w = walk(240, [0, 40, 3, 0, 0, 0]);
+    ok(w.way === 'in' && w.cls === 'good' && /normal while the router is off/.test(w.text),
+       'traffic: only multicast and broadcast coming in is not a fault, and not "carrying traffic"');
+    w = walk(20, PADI);
+    w = walk(20, [0, 40, 3, 0, 0, 0], w.T, 20);
+    ok(w.way === 'in' && w.cls === 'good', 'traffic: a router switched off after that is not blamed any more');
+    w = walk(240, (i) => [0, 0, 0, 0, 2, i % 4 ? 0 : 1]);
+    ok(w.way === 'quiet' && w.cls === 'good', 'traffic: an idle router that announces itself for an hour is not a fault');
+    w = walk(240, (i) => (i % 8 ? [0, 20, 2, 0, 0, 0] : [1, 20, 2, 1, 0, 0]));
+    ok(w.way === 'both', 'traffic: a line with only a keepalive every two minutes is a working one');
+  }
 
   const st = `onu state  : O5
 mib sync   : 184

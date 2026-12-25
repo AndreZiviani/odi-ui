@@ -309,7 +309,7 @@ function ladder(state) {
   const note = $('#statenote');
   note.classList.toggle('bad', state !== 'O5');
   note.textContent = !state ? 'No state reported.'
-    : state === 'O5' ? 'Operational. The line is registered and carrying traffic.'
+    : state === 'O5' ? 'Operational. The line is registered.'
     : (STATES[state] || state) + ': not yet operational.';
 }
 /*
@@ -923,7 +923,7 @@ function renderLinkCheck(r) {
   if (!box) return;
   box.hidden = !r;
   /* The finding says the same as the note under the ladder, and more exactly
-     (O5 is not yet "carrying traffic" while the traffic stage still measures):
+     (O5 alone does not say that the line carries traffic):
      show one of the two. */
   $('#statenote').hidden = !!r;
   /* A failing stage is when someone asks for help: point at the bundle there. */
