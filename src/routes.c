@@ -9,6 +9,7 @@
 #include "firmware.h"
 #include "status.h"
 #include "omci.h"
+#include "sha256.h"
 #include "routes.h"
 
 /*
@@ -1137,13 +1138,45 @@ static const char *sshkey_refusal(const char *key, const char *existing)
  * format, not the contents: fwu.sh checks those before it erases anything.
  */
 /*
- * The md5 of the image the last upload left in UPLOAD_PATH, as /api/upload
- * answered it, or "" when there is none this daemon vouches for: cleared when
- * an upload starts, set only when one completes. A write names the md5 it
- * means, so a tab cannot flash what another tab, or an scp, put in the file
- * after it uploaded. One file, one md5: a second upload replaces both.
+ * The SHA-256 of the image the last upload left in UPLOAD_PATH, in hex, as
+ * /api/upload answered it, or "" when there is none this daemon vouches for:
+ * cleared when an upload starts, set only when one completes. A write names
+ * the hash it means, so a tab cannot flash what another tab, or an scp, put in
+ * the file after it uploaded. One file, one hash: a second upload replaces both.
  */
-static char upload_md5[33];
+static char upload_sha256[2 * SHA256_LEN + 1];
+
+/*
+ * The SHA-256 of a file in hex, computed here and not by sha256sum: the
+ * busybox of the stock-based image has no such applet. Returns 1, or 0 with
+ * `hex` empty when the file could not be read to its end.
+ */
+static int file_sha256(const char *path, char hex[2 * SHA256_LEN + 1])
+{
+	static const char digits[] = "0123456789abcdef";
+	unsigned char chunk[2048];
+	unsigned char sum[SHA256_LEN];
+	struct sha256 s;
+	long n, fd = syscall3(__NR_open, (long)path, O_RDONLY, 0);
+	unsigned long i;
+
+	hex[0] = 0;
+	if (fd < 0)
+		return 0;
+	sha256_init(&s);
+	while ((n = syscall3(__NR_read, fd, (long)chunk, sizeof(chunk))) > 0)
+		sha256_update(&s, chunk, (unsigned long)n);
+	syscall3(__NR_close, fd, 0, 0);
+	if (n < 0)
+		return 0;
+	sha256_final(&s, sum);
+	for (i = 0; i < SHA256_LEN; i++) {
+		hex[2 * i] = digits[sum[i] >> 4];
+		hex[2 * i + 1] = digits[sum[i] & 15];
+	}
+	hex[2 * SHA256_LEN] = 0;
+	return 1;
+}
 
 static int upload_is_tar(void)
 {
@@ -1991,7 +2024,7 @@ void serve(int conn)
 		 * with O_EXCL (which does not follow a link) makes the name this
 		 * daemon's own or the open fails.
 		 */
-		upload_md5[0] = 0;
+		upload_sha256[0] = 0;
 		syscall3(__NR_unlink, (long)SSH_IMG_PATH, 0, 0);
 		syscall3(__NR_unlink, (long)UPLOAD_PATH, 0, 0);
 		fd = syscall3(__NR_open, (long)UPLOAD_PATH,
@@ -2054,34 +2087,16 @@ void serve(int conn)
 		respond(conn, "200 OK", "application/json", 0);
 		put_fd(conn, "{\"ok\":true,\"bytes\":");
 		put_u32_fd(conn, (unsigned long)wrote);
-		/* The device's own md5, so it can be compared with the one
-		 * beside the image you built. fwu.sh checks the kernel and
-		 * rootfs md5s from inside the tar before it erases anything,
-		 * so this is about the transfer, not the contents. */
-		{
-			static char *const argv[] = { "md5sum", UPLOAD_PATH, 0 };
-			char out[128];
-			unsigned long i = 0;
-
-			put_fd(conn, ",\"md5\":\"");
-			if (run_to_buf(MD5SUM_PATH, argv, out, sizeof(out),
-				       MD5SUM_TIMEOUT_MS) > 0) {
-				while (out[i] && out[i] != ' ' && out[i] != '\n')
-					i++;
-				put_json_str(conn, out, i);
-				/* Only a whole md5 binds a write: a hash that
-				 * could not be taken leaves nothing to match,
-				 * and Write then asks for the upload again. */
-				if (i == 32) {
-					unsigned long k;
-
-					for (k = 0; k < 32; k++)
-						upload_md5[k] = out[k];
-					upload_md5[32] = 0;
-				}
-			}
-			put_fd(conn, "\"}");
-		}
+		/* The hash of what landed in the file, to compare with the one
+		 * the release page and SHA256SUMS give for the image. fwu.sh
+		 * checks the kernel and rootfs md5s from inside the tar before
+		 * it erases anything, so this is about the transfer, not the
+		 * contents. Empty when it could not be taken: Write then asks
+		 * for the upload again. */
+		file_sha256(UPLOAD_PATH, upload_sha256);
+		put_fd(conn, ",\"sha256\":\"");
+		put_fd(conn, upload_sha256);
+		put_fd(conn, "\"}");
 		return;
 	}
 
@@ -2936,7 +2951,7 @@ void serve(int conn)
 					}
 				}
 
-				/* The image this write means, by the md5 its
+				/* The image this write means, by the hash its
 				 * upload answered. Only this daemon creates
 				 * UPLOAD_PATH, so a second tab's upload is the
 				 * one way the file changes under the page, and
@@ -2944,27 +2959,23 @@ void serve(int conn)
 				 * prove it is whole. The file is hashed again
 				 * here, right before the starter gets it. */
 				{
-					static char *const margv[] = { "md5sum", UPLOAD_PATH, 0 };
-					char want[40], now[128];
-					long n;
+					char want[2 * SHA256_LEN + 8], now[2 * SHA256_LEN + 1];
 
-					form_get(body, "md5", want, sizeof(want));
-					if (!upload_md5[0] || !seq(want, upload_md5)) {
+					form_get(body, "sha256", want, sizeof(want));
+					if (!upload_sha256[0] || !seq(want, upload_sha256)) {
 						respond(conn, "409 Conflict", "application/json", 0);
-						put_fd(conn, upload_md5[0]
+						put_fd(conn, upload_sha256[0]
 							? "{\"ok\":false,\"error\":\"the uploaded image has changed since this page uploaded it; upload it again\"}"
 							: "{\"ok\":false,\"error\":\"no upload this daemon received is waiting to be written; upload the image again\"}");
 						return;
 					}
-					n = run_to_buf(MD5SUM_PATH, margv, now, sizeof(now), MD5SUM_TIMEOUT_MS);
-					if (n < 32 || (now[32] != ' ' && now[32] != '\n')) {
+					if (!file_sha256(UPLOAD_PATH, now)) {
 						respond(conn, "409 Conflict", "application/json", 0);
 						put_fd(conn, "{\"ok\":false,\"error\":\"the uploaded image could not be hashed again; upload it again\"}");
 						return;
 					}
-					now[32] = 0;
-					if (!seq(now, upload_md5)) {
-						upload_md5[0] = 0;
+					if (!seq(now, upload_sha256)) {
+						upload_sha256[0] = 0;
 						syscall3(__NR_unlink, (long)UPLOAD_PATH, 0, 0);
 						respond(conn, "409 Conflict", "application/json", 0);
 						put_fd(conn, "{\"ok\":false,\"error\":\"the file on the stick is no longer the image this page uploaded; upload it again\"}");

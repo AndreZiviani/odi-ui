@@ -2918,8 +2918,8 @@ ok(slotKind({ slots: { 1: {} } }, '1').kind === 'unknown', 'an unreadable slot i
      'reboot: the button is already off while the write request is pending');
   ok(atPost && !/fwu_starter|cat > \/tmp\/img\.tar/.test(atPost.upload) && /Partition 0 is being written/.test(atPost.upload),
      'write: the commands under the upload neither copy nor write while the request is pending');
-  ok(/(^|&)action=write(&|$)/.test(postBody) && /(^|&)md5=/.test(postBody),
-     'write: the request names the md5 of the upload it means');
+  ok(/(^|&)action=write(&|$)/.test(postBody) && /(^|&)sha256=/.test(postBody),
+     'write: the request names the SHA-256 of the upload it means');
   /* A request that fails or is refused gives the button back. */
   for (const post of [async () => ({ ok: true, json: async () => ({ ok: false, error: 'refused' }) }),
                       async () => { throw new Error('network'); }]) {
@@ -2932,6 +2932,8 @@ ok(slotKind({ slots: { 1: {} } }, '1').kind === 'unknown', 'an unreadable slot i
     globalThis.fetch = keepFetch; globalThis.confirm = keepConfirm;
     ok(b1.disabled === false, 'reboot: a write request that is refused or fails leaves the button on');
     ok(upload() === up1 && /cat > \/tmp\/img\.tar/.test(up1), 'write: and puts the commands under the upload back');
+    ok(/'md5sum \/tmp\/img\.tar'/.test(up1) && !/sha256sum/.test(up1),
+       'write: the copy is compared with a command the stock-based image has');
   }
   /* What Try asks: the image the partition holds, and that a file only
      uploaded is not in it. Through the button, the upload and the write. */
@@ -2956,17 +2958,24 @@ ok(slotKind({ slots: { 1: {} } }, '1').kind === 'unknown', 'an unreadable slot i
     ok(/It holds odi-oss \(kernel .Linux-6\.18\.70., built 2020-09-13/.test(q), 'try: and for odi-oss the kernel and its date');
     const keepX = globalThis.XMLHttpRequest;
     globalThis.XMLHttpRequest = class { constructor() { this.upload = {}; } open() {}
-      send() { this.status = 200; this.responseText = '{"ok":true,"bytes":10,"md5":"00"}'; this.onload(); } };
+      send() { this.status = 200; this.responseText = `{"ok":true,"bytes":10,"sha256":"${'ab'.repeat(32)}"}`; this.onload(); } };
     API['/api/firmware'] = STOCK;
-    fwm.sendImage({ name: 'img.tar', size: 10 }, doc.createElement('div'));
+    const sent = doc.createElement('div');
+    fwm.sendImage({ name: 'img.tar', size: 10 }, sent);
     globalThis.XMLHttpRequest = keepX;
+    ok(textOf(sent).includes('sha256 ' + 'ab'.repeat(32)), 'upload: the page shows the SHA-256 the daemon answered');
     q = await tryIt(STOCK);
     ok(/file you uploaded has not been written/.test(q), 'try: with a file only uploaded it says that it is not written yet');
     globalThis.confirm = () => true;
-    globalThis.fetch = async (path, opts) => (opts && opts.method === 'POST'
-      ? { ok: true, json: async () => ({ ok: true }) } : keepFetch(path, opts));
+    let named = '';
+    globalThis.fetch = async (path, opts) => {
+      if (!(opts && opts.method === 'POST')) return keepFetch(path, opts);
+      named = new URLSearchParams(String(opts.body || '')).get('sha256');
+      return { ok: true, json: async () => ({ ok: true }) };
+    };
     API['/api/firmware'] = { ...STOCK, write: { state: 'failed', slot: '0', rc: '1', log: '' } };
     await fwm.writeImage('0', STOCK);
+    ok(named === 'ab'.repeat(32), 'write: the hash named is the one the upload answered');
     q = await tryIt(STOCK);
     ok(/file you uploaded has not been written/.test(q), 'try: still said after a write that failed');
     globalThis.confirm = () => true;

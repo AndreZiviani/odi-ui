@@ -71,12 +71,13 @@ function sendImage(f, out) {
       out.append(el('div', 'bad', j.error || `upload failed: HTTP ${xhr.status}`));
       return;
     }
-    UPLOADED = { name: f.name, bytes: j.bytes, md5: j.md5 };
+    UPLOADED = { name: f.name, bytes: j.bytes, sha256: j.sha256 };
     out.append(el('div', 'good', `${bytes(j.bytes)} received.`));
-    /* The device's own md5, to compare with the one beside the image you
-       built. The updater checks the kernel and rootfs md5s from inside the tar
-       before it erases anything, so this is about the transfer. */
-    if (j.md5) out.append(el('div', 'mono', 'md5 ' + j.md5));
+    /* What the stick received, to compare with the SHA-256 the release page
+       and SHA256SUMS give for the file. The updater checks the kernel and
+       rootfs md5s from inside the tar before it erases anything, so this is
+       about the transfer. */
+    if (j.sha256) out.append(el('div', 'mono', 'sha256 ' + j.sha256));
     renderFirmware();
   };
   xhr.onerror = xhr.ontimeout = () => {
@@ -155,9 +156,9 @@ async function writeImage(part, fw) {
     const r = await send('/api/firmware', {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      /* The md5 the upload answered names the image this page showed:
+      /* The hash the upload answered names the image this page showed:
          the daemon refuses the write if the file has changed since. */
-      body: new URLSearchParams({ action: 'write', partition: part, md5: (UPLOADED && UPLOADED.md5) || '' }).toString(),
+      body: new URLSearchParams({ action: 'write', partition: part, sha256: (UPLOADED && UPLOADED.sha256) || '' }).toString(),
     });
     const j = await r.json();
     if (j.output) out.append(el('pre', null, String(j.output).trim()));
@@ -176,10 +177,11 @@ async function writeImage(part, fw) {
   }
 }
 
-/* The ssh commands under the upload. `other` is the partition this stick is
-   not running, `noWrite` why no write command is given now (or null), and
-   `writing` leaves the copy out: it could overwrite the archive a running
-   write reads. Pure. */
+/* The ssh commands under the upload. The copy is compared by md5, as the
+   busybox of the stock-based image has md5sum and no sha256sum. `other` is the
+   partition this stick is not running, `noWrite` why no write command is given
+   now (or null), and `writing` leaves the copy out: it could overwrite the
+   archive a running write reads. Pure. */
 function uploadCommands(host, other, noWrite, writing) {
   return [
     '# on your machine, in the odi-oss checkout',
