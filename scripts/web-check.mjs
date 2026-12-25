@@ -1108,10 +1108,10 @@ ok(!/^<\d>/.test(logbox.children[0].textContent), 'the priority prefix is not sh
      adds to unicast in, multicast in, broadcast in, unicast out, multicast
      out and broadcast out. */
   {
-    const K = ['ifInUcastPkts', 'ifInMulticastPkts', 'ifInBroadcastPkts', 'ifOutUcastPkts', 'ifOutMulticastPkts', 'ifOutBroadcastPkts'];
+    const K = ['ifInUcastPkts', 'ifInMulticastPkts', 'ifInBroadcastPkts', 'ifOutUcastPkts', 'ifOutMulticastPkts', 'ifOutBroadcastPkts', 'dot1dTpPortInDiscards'];
     const O5 = { state: 'O5', los: false, rx: -18 };
     const walk = (polls, add, T = null, from = 0) => {
-      const c = T ? T.c : [0, 0, 0, 0, 0, 0];
+      const c = T ? T.c : [0, 0, 0, 0, 0, 0, 0];
       let t = { T: T && T.T };
       for (let i = 0; i < polls; i++) {
         const a = typeof add === 'function' ? add(i) : add;
@@ -1136,6 +1136,12 @@ ok(!/^<\d>/.test(logbox.children[0].textContent), 'the priority prefix is not sh
        broadcasts a second out, a unicast frame a minute in, none out. */
     w = walk(60, (i) => [i % 4 ? 0 : 1, 0, 0, 0, 0, 32]);
     ok(w.way === 'unanswered' && w.cls === 'warn', 'traffic: a stray unicast frame a minute is no answer to a router that only asks');
+    /* Measured on a line switched to a wrong VLAN: both ends of the old session
+       go on for a while, and what the OLT sends is thrown away at the port. */
+    w = walk(20, [2, 0, 0, 2, 0, 3, 2]);
+    ok(w.way === 'unanswered' && w.cls === 'warn', 'traffic: unicast frames the switch threw away are no answer');
+    w = walk(20, [5, 40, 3, 5, 0, 0, 43]);
+    ok(w.way === 'both', 'traffic: discarded multicast and broadcast take nothing off the answers');
     w = walk(240, [3, 0, 13, 0, 0, 1]);
     ok(w.way === 'quiet' && !/carrying/.test(w.text), 'traffic: frames the OLT sends by itself are not "carrying traffic"');
     w = walk(240, [2, 0, 0, 0, 0, 2]);
