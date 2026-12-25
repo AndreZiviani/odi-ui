@@ -177,10 +177,11 @@ async function writeImage(part, fw) {
   }
 }
 
-/* The ssh commands under the upload. `other` is the partition this stick is
-   not running, `noWrite` why no write command is given now (or null), and
-   `writing` leaves the copy out: it could overwrite the archive a running
-   write reads. Pure. */
+/* The ssh commands under the upload. The copy is compared by md5, as the
+   busybox of the stock-based image has md5sum and no sha256sum. `other` is the
+   partition this stick is not running, `noWrite` why no write command is given
+   now (or null), and `writing` leaves the copy out: it could overwrite the
+   archive a running write reads. Pure. */
 function uploadCommands(host, other, noWrite, writing) {
   return [
     '# on your machine, in the odi-oss checkout',
@@ -189,7 +190,7 @@ function uploadCommands(host, other, noWrite, writing) {
     ...(writing ? [] : [
       'IMG=out/image/<version>.tar',
       `cat "$IMG" | ssh root@${host} 'cat > /tmp/img.tar'`,
-      `shasum -a 256 "$IMG"; ssh root@${host} 'sha256sum /tmp/img.tar'`,
+      `md5 -q "$IMG"; ssh root@${host} 'md5sum /tmp/img.tar'`,
       '',
     ]),
     ...(noWrite

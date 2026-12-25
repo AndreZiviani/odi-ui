@@ -2932,6 +2932,8 @@ ok(slotKind({ slots: { 1: {} } }, '1').kind === 'unknown', 'an unreadable slot i
     globalThis.fetch = keepFetch; globalThis.confirm = keepConfirm;
     ok(b1.disabled === false, 'reboot: a write request that is refused or fails leaves the button on');
     ok(upload() === up1 && /cat > \/tmp\/img\.tar/.test(up1), 'write: and puts the commands under the upload back');
+    ok(/'md5sum \/tmp\/img\.tar'/.test(up1) && !/sha256sum/.test(up1),
+       'write: the copy is compared with a command the stock-based image has');
   }
   /* What Try asks: the image the partition holds, and that a file only
      uploaded is not in it. Through the button, the upload and the write. */
