@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+## v1.27.0 (2026-12-25)
+
 - Firmware: the question before Try says what the partition holds (firmware, kernel and its
   date, the version U-Boot records), and, with a file uploaded and not written, that Try does
   not boot that file. Refs AndreZiviani/odi-oss#301.
