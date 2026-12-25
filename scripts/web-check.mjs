@@ -1218,6 +1218,14 @@ mib resets : olt 4  local 1  olt in last 600 s 3  loop yes  (loops 1)
   ok(/dropped 2 times after about 3 s in O5/.test(q.r.stages[1].evidence), 'drops: the evidence has the count and the length');
   q = seq(rep(4, ['O3', 3000, 2, 3]));
   ok(/PLOAM password/.test(q.text) && /vendor ID/.test(q.text), 'drops: between the two it names both');
+  q = seq(rep(4, ['O3', 3400, 1, 3]));
+  ok(q.f.drops.ms === null && /PLOAM password/.test(q.text) && /vendor ID/.test(q.text) && /dropped 1 time$/.test(q.r.stages[1].evidence),
+     'drops: one drop is not enough to go by its length');
+  q = seq(rep(4, ['O3', 120000 + 12 * 100, 13, 3]));
+  ok(q.f.drops.ms === null && !/drops it again after about/.test(q.text) && /PLOAM password/.test(q.text),
+     'drops: one long session and many short ones are not taken for some seconds each');
+  q = seq(rep(4, ['O3', 120000 + 15 * 100, 16, 3]), q.T);
+  ok(/less than a second/.test(q.text), 'drops: until the page has seen the short ones itself');
   q = seq(rep(4, ['O3', 6752, 0, 3]).map(([s, , , i]) => [s, 0, 0, i]));
   ok(/does not know this serial/.test(q.text), 'drops: a line that never reached O5 is still the serial number');
   /* In and out of O5 at every poll: never four polls outside it. */
@@ -1233,6 +1241,8 @@ mib resets : olt 4  local 1  olt in last 600 s 3  loop yes  (loops 1)
   ok(q.f.drops === null, 'drops: the end of a long session is not counted as a short one');
   q = seq(rep(4, ['O3', 9.0001e8 + 24000, 3, 2]), q.T);
   ok(/after about 12 s/.test(q.text), 'drops: but the short ones after it are');
+  ok(/registered before, so if you changed nothing/.test(q.text), 'drops: a line that worked is not first told to change its settings');
+  ok(!/registered before/.test(seq(rep(4, ['O3', 6752, 2, 3])).text), 'drops: and nothing of that on one that never settled');
   q = seq(rep(4, ['O3', 9.0001e8, 3, 2]));
   ok(q.f.drops === null, 'drops: a page opened after that has only the long average, and does not guess');
   ok(LC.trackLink(null, { facts: o3, st: { onu_id: '-1' }, ports: {} }).f.drops === null, 'drops: an older confd reports no totals');
