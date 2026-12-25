@@ -321,7 +321,11 @@ Refused regardless of schema: `LAN_SDS_MODE`, `LAN_SPEED_MODE`, `FIBER_MODE`.
                                           odi-oss: "keep N held N"), `o3_o4`
                                           ("onu_transitions O3 O4 ", odi-oss: how
                                           often the ONU entered ranging since boot;
-                                          absent until it first did),
+                                          absent until it first did), `o5_ms`
+                                          ("onu_state_ms O5 ", odi-oss: milliseconds in
+                                          O5 since boot), `o5_o2` ("onu_transitions O5 O2 ",
+                                          odi-oss: how often the OLT deactivated the ONU
+                                          in O5 since boot; absent until it first did),
                                           `pon_id` (/proc/odi_gpon/status "pon_id ", odi-oss:
                                           what the OLT says of itself, "odn_class N
                                           reach_extender N tol N id HEX ms N"; absent

@@ -23,6 +23,33 @@ const STALL_NOT_O5 = 4;
 const STALL_IN_O5 = 8;
 const IDLE_FAIL = 3;
 const FIBRE_PORT = '2';
+/*
+ * When "the router sends and nothing comes back" is said: no answer from the
+ * fibre for WAY_MS, while unicast and broadcast frames go out at SENT_MIN in
+ * that time or more. A router that has a connection gets unicast answers well
+ * within that time (ARP, PPPoE echo, DNS), and one that is asking for one
+ * repeats its broadcast. Multicast is not counted: a router announces itself
+ * with it whether or not anything answers, and a few of them do so with one
+ * broadcast a minute, which SENT_MIN is above.
+ *
+ * A unicast frame alone is not an answer: some OLTs send a few of their own on
+ * lines where the router never got a connection. So it counts as one when the
+ * router sends unicast too, or, for a router that only asks (ARP), when there
+ * is one for every ASK_PER_ANSWER frames it sent, or more.
+ */
+const WAY_MS = 180000;
+const SENT_MIN = 10;
+const ASK_PER_ANSWER = 10;
+/*
+ * How long O5 lasts before the OLT ends it. Lines that refused the password
+ * ended it 0.1 to 0.2 s after O5, lines that refused the vendor id or the
+ * software version after 3 to 17 s. The driver counts in steps of about half
+ * a second, so what lies between the two bounds names both. Past SETTLED_MS
+ * the line had registered, and the cause is not read from the length.
+ */
+const O5_ATONCE_MS = 1000;
+const O5_LATER_MS = 2000;
+const SETTLED_MS = 60000;
 /* omcid's loop threshold (odi-oss events.c, MIBLOOP_RESETS). */
 const LOOP_RESETS = 3;
 
@@ -83,12 +110,22 @@ const o7Held = (v) => /\bheld 1\b/.test(String(v || ''));
  *   stalled    long enough before O5 that it is not still registering
  *   ranged     since the stall began the line got an ONU-ID or reached O4,
  *              O5 or O6 (true), never did (false), or not tracked (undefined)
+ *   drops      { n, ms, loop }: how often the OLT ended an O5 since the line was
+ *              last settled and how long those lasted on average, null when
+ *              that says nothing (o5Drops()); loop when it has gone on for
+ *              minutes. Null for none, or when not reported
+ *   settled    whether the line was registered for a minute or more before
+ *              (since the page was opened, or by the totals)
  *   omci       omciState(), or null
  *   gem        GEM port network CTPs in the MIB, or null
  *   traffic    { in, out }: bytes on the fibre port since the last sample,
  *              null until there are two samples, undefined when the caller
  *              does not measure it (the setup wizard)
  *   idle       how many samples in a row moved no byte on the fibre port
+ *   way        which way frames went lately, trafficWay()
+ *   refused    how many VLAN tables of the OLT omcid could not apply, when it says so
+ *   identity   whether the stored identity is reported (the switch of Config, ONU
+ *              identity); undefined when the page does not know
  */
 function linkCheck(f) {
   const out = STAGES.map(([key, name]) => ({ key, name, status: 'wait', evidence: '' }));
@@ -120,10 +157,23 @@ function linkCheck(f) {
       + 'until the OLT enables it again. That is the operator\'s decision, not a setting here; '
       + (f.o7Held ? 'GPON_KEEP_DISABLE keeps it across restarts of the stick.' : 'ask them why.'));
   }
-  if (f.state !== 'O5') {
+  const drops = f.drops || null;
+  /* Every advice to check the identity: with the switch off no value set
+     there reaches the OLT, so changing one alone does nothing. */
+  const idOff = f.identity === false
+    ? ' The stick reports the image defaults now, not the values stored there: "Report the stored identity" turns them on.' : '';
+  const loop = !!(drops && drops.loop);
+  const held = drops && drops.ms !== null ? drops.ms : undefined;
+  /* The OLT accepted this stick for a while: a restart or a change on its side
+     drops a line too, and then no setting here is at fault. */
+  const before = f.settled ? ' This line was registered before, so if you changed nothing, wait some minutes and ask '
+    + 'your ISP first.' : '';
+  if (f.state !== 'O5' || loop) {
     const where = (f.state || 'no state')
-      + (id === null ? ', no ONU-ID' : typeof id === 'number' ? `, ONU-ID ${id}` : '');
-    if (!f.stalled) {
+      + (id === null ? ', no ONU-ID' : typeof id === 'number' ? `, ONU-ID ${id}` : '')
+      + (drops ? `, dropped ${drops.n} time${drops.n === 1 ? '' : 's'}`
+        + (held === undefined ? '' : ` after ${held < O5_ATONCE_MS ? 'less than a second' : `about ${Math.round(held / 1000)} s`} in O5`) : '');
+    if (!f.stalled && !loop) {
       done('registered', 'wait', where);
       return verdict('registered', 'warn', 'Registering with the OLT…');
     }
@@ -135,8 +185,19 @@ function linkCheck(f) {
      * ONU-ID, O4, O5 or O6 seen): an OLT that does not know the serial never
      * assigns an ID; one that refuses the password ranges the ONU, asks for
      * the password in O5 and deactivates it. The LOID is checked later, over
-     * OMCI, so it does not keep a line from registering.
+     * OMCI, so it does not keep a line from registering. How long O5 lasted
+     * tells a refused password from a refused identity.
      */
+    if (held < O5_ATONCE_MS) {
+      return verdict('registered', 'bad', 'The OLT ranges this stick and drops it again in less than a second. '
+        + 'That usually means it refuses the PLOAM password (GPON_PLOAM_PASSWD): check it with your ISP. If the '
+        + 'password is right, check what the stick reports in Config, ONU identity, the OMCC version first.' + before + idOff);
+    }
+    if (held >= O5_LATER_MS) {
+      return verdict('registered', 'bad', `The OLT registers this stick and drops it again after about ${Math.round(held / 1000)} s. `
+        + 'A refused PLOAM password usually ends it at once, so check first what the stick reports: the vendor ID and '
+        + 'the software and hardware versions (Config, ONU identity).' + before + idOff);
+    }
     if (f.state === 'O4') {
       return verdict('registered', 'bad', 'The OLT assigned an ONU-ID but ranging does not complete (O4). '
         + 'That is rarely a setting: look at the event=onu_state lines in the log for what ends each try.');
@@ -144,7 +205,8 @@ function linkCheck(f) {
     if (f.ranged === true) {
       return verdict('registered', 'bad', 'The OLT ranges this stick and then drops it again before it can '
         + 'stay registered. With light on the fibre that usually means it refuses the PLOAM password '
-        + '(GPON_PLOAM_PASSWD): check it with your ISP.');
+        + '(GPON_PLOAM_PASSWD), or what the stick reports in Config, ONU identity (vendor ID, software and '
+        + 'hardware versions): check them with your ISP.' + before + idOff);
     }
     if (f.ranged === false && (f.state === 'O2' || f.state === 'O3')) {
       return verdict('registered', 'bad', 'The OLT has not assigned an ONU-ID since the line stalled: it most '
@@ -166,9 +228,9 @@ function linkCheck(f) {
   if (looping) {
     done('omci', 'fail', `${r.recent} MIB resets from the OLT in ${Math.round(r.windowS / 60)} min`);
     return verdict('omci', 'bad', 'MIB reset loop: the OLT keeps throwing away what it provisioned and '
-      + 'starting again. It usually does not accept something it reads: check the identity (equipment '
+      + 'starting again. It usually does not accept something it reads: check Config, ONU identity (equipment '
       + 'ID, vendor and product codes, software versions) and the unknown classes the stick reports, '
-      + 'and the before= field of the event=mib_reset lines in the log.');
+      + 'and the before= field of the event=mib_reset lines in the log.' + idOff);
   }
   if (!o) {
     done('omci', 'unknown', 'omcid state not available');
@@ -178,7 +240,7 @@ function linkCheck(f) {
     if (!f.stalled) return verdict('omci', 'warn', 'Operational. Waiting for the OLT to provision over OMCI…');
     return verdict('omci', 'bad', 'Registered, but the OLT has not provisioned anything over OMCI. '
       + 'Some OLTs do that only for an ONU whose identity they expect: check the equipment ID and '
-      + 'the vendor and product codes against what your ISP supports.');
+      + 'the vendor and product codes (Config, ONU identity) against what your ISP supports.' + idOff);
   } else {
     done('omci', r && r.loop ? 'wait' : 'ok', `MIB data sync ${o.mibSync === null ? '?' : o.mibSync}`
       + (r ? `, ${r.recent} OLT reset${r.recent === 1 ? '' : 's'} in ${Math.round(r.windowS / 60)} min` : '')
@@ -208,16 +270,41 @@ function linkCheck(f) {
     done('traffic', 'wait', 'measuring');
     return verdict('traffic', 'good', 'Operational. Measuring traffic…');
   }
+  /* Said only when the router gets no answer: a table can be refused in a
+     part that this line does not need, and an idle line is not a fault. */
+  if (f.refused > 0 && f.way === 'unanswered') {
+    done('traffic', 'fail', 'VLAN rules of the provider not applied');
+    return verdict('traffic', 'warn', 'The stick could not apply the VLAN rules of your provider, so the frames pass '
+      + 'unchanged. If the internet does not work, choose the VLAN by hand (Config, VLAN). The log says which '
+      + 'rule and why.');
+  }
+  if (f.way === 'unanswered') {
+    done('traffic', 'fail', 'frames go out on the fibre, next to none comes back to the router');
+    return verdict('traffic', 'warn', 'Your router sends, but for some minutes next to nothing has come back '
+      + 'to it from the fibre. If its internet does not work, check the VLAN setting (the stick or the router '
+      + 'tags) against what your ISP expects.');
+  }
   const moved = (t.in || 0) + (t.out || 0);
   if (moved > 0) {
-    done('traffic', 'ok', 'bytes in and out on the fibre port');
-    return verdict(null, 'good', 'Operational. The line is registered, provisioned and carrying traffic.');
+    if (f.way === 'both') {
+      done('traffic', 'ok', 'frames in and out on the fibre port');
+      return verdict(null, 'good', 'Operational. The line is registered, provisioned and carrying traffic.');
+    }
+    if (f.way === 'in') {
+      done('traffic', 'wait', 'frames come in from the fibre, none goes out');
+      return verdict('traffic', 'good', 'Operational. Nothing goes out on the fibre, which is normal while the '
+        + 'router is off. If it is on, check the VLAN setting and that its WAN is the port the stick is in.');
+    }
+    done('traffic', 'wait', f.way === 'quiet' ? 'no traffic both ways lately' : 'measuring');
+    return verdict('traffic', 'good', f.way === 'quiet' ? 'Operational. No traffic both ways in the last minutes, '
+      + 'which is normal while nothing uses the internet.'
+      : 'Operational. Measuring traffic…');
   }
-  done('traffic', (f.idle || 0) >= IDLE_FAIL ? 'fail' : 'wait', 'no byte on the fibre port since the last sample');
+  done('traffic', 'wait', 'no byte on the fibre port since the last sample');
   if ((f.idle || 0) < IDLE_FAIL) return verdict('traffic', 'good', 'Operational. No traffic in the last sample.');
-  return verdict('traffic', 'warn', 'Provisioned, but nothing crosses the fibre port. Check the VLAN '
-    + 'setting (the stick or the router tags) against what your ISP expects, and that the router '
-    + 'sends anything at all.');
+  return verdict('traffic', 'good', 'Operational. Nothing crosses the fibre port, which is normal while the router '
+    + 'is off. If it is on, check the VLAN setting (the stick or the router tags) and that its WAN is the port '
+    + 'the stick is in.');
 }
 
 /*
@@ -232,8 +319,82 @@ function linkCheck(f) {
  * past a registration still under way.
  */
 
+/*
+ * Which way frames went on the fibre port lately, from the last tracker (w,
+ * null at the start), the counter differences of one sample and the time:
+ *   both        an answer came in and unicast went out, each within WAY_MS
+ *   unanswered  the router sends and next to nothing comes back to it
+ *   in          nothing went out for WAY_MS
+ *   quiet       none of these after WAY_MS: too little to judge
+ *   measuring   not WAY_MS yet
+ * `in` is unicast only: broadcast and multicast reach every line of a VLAN,
+ * so they say nothing about an answer to this router.
+ */
+function trafficWay(w, d, now) {
+  const n = { ...w };
+  if (d.outAny > 0) n.out = now;
+  if (d.outUcast > 0) n.outUcast = now;
+  if (d.inUcast > 0 && (d.outUcast > 0 || d.inUcast * ASK_PER_ANSWER >= d.sent)) {
+    n.in = now; n.sawIn = true; n.sent = 0;
+  } else n.sent += d.sent;
+  const oldIn = now - n.in >= WAY_MS;
+  const oldOut = now - n.out >= WAY_MS;
+  /* A rate, not a total: one broadcast a minute adds up to SENT_MIN too. */
+  const sends = n.sent * WAY_MS >= SENT_MIN * (now - n.in);
+  n.way = oldOut ? 'in'
+    : oldIn && sends ? 'unanswered'
+    : oldIn ? 'quiet'
+    : n.sawIn && n.outUcast !== null && now - n.outUcast < WAY_MS ? 'both'
+    : now - n.start >= WAY_MS ? 'quiet' : 'measuring';
+  return n;
+}
+
+/*
+ * How often the OLT ended an O5 lately, from the last tracker (w, null at the
+ * start) and the driver totals since boot: { n, ms } counted from w.base, the
+ * totals when the line was last settled (a minute in O5). A line that works
+ * for days and then starts to drop is judged by the drops, not by the days.
+ * At the start the base is the boot. w.polls counts the polls without a
+ * settled line. Null without the totals (an older confd or driver).
+ *
+ * The totals do not say how the time is shared out: one long session and many
+ * short ones have the average of a line that is cut after some seconds. So a
+ * length is given for two drops or more, and past O5_ATONCE_MS only for drops
+ * counted since the page was opened (w.first) or while all of O5 adds up to
+ * less than one settled session. ms is null otherwise.
+ */
+function o5Drops(w, st, o5) {
+  if (!/^\s*\d+\s*$/.test(String(st.o5_ms ?? ''))) return null;
+  const inState = Number(st.in_state_s);
+  /* An O5 of unknown length is taken as a settled one. */
+  const now = o5 ? (Number.isFinite(inState) && String(st.in_state_s ?? '').trim() !== '' ? inState * 1000 : SETTLED_MS) : 0;
+  const n = Number(st.o5_o2 || 0);
+  /* Without the O5 under way: its length is not known yet. */
+  const ms = Math.max(0, Number(st.o5_ms) - now);
+  if (now >= SETTLED_MS) return { base: null, first: null, polls: 0, n: 0, ms: null, settled: true };
+  let base = w ? w.base : { n: 0, ms: 0 };
+  let first = w ? w.first : { n, ms };
+  let settled = !!(w && w.settled);
+  /* Just left the settled state, or the totals started over with a reboot. */
+  if (!base || n < base.n || ms < base.ms) { base = { n, ms }; first = base; }
+  const mean = (b) => (n - b.n ? (ms - b.ms) / (n - b.n) : 0);
+  let k = n - base.n;
+  /* A page opened after a long session was cut has that one in its average. */
+  if (k && mean(base) >= SETTLED_MS) { base = { n, ms }; first = base; k = 0; settled = true; }
+  const from = n - first.n >= 2 ? first : base;
+  const avg = mean(from);
+  const known = n - from.n >= 2 && (from === first || avg < O5_ATONCE_MS || ms - base.ms < SETTLED_MS);
+  return { base, first, polls: (w ? w.polls : 0) + 1, n: k, ms: known ? avg : null, settled };
+}
+
+/* Whether the last poll saw a router that gets no answer: only then is there
+   something for the refused rules to explain. */
+function unanswered(T) {
+  return !!(T && T.way && T.way.way === 'unanswered');
+}
+
 function trackLink(T, p) {
-  const prev = T || { inO5: 0, notO5: 0, ports: null, idle: 0, ranged: false, o3o4: null };
+  const prev = T || { inO5: 0, notO5: 0, ports: null, idle: 0, ranged: false, o3o4: null, way: null, drops: null };
   const o5 = p.facts && p.facts.state === 'O5';
   const st0 = p.st || {};
   /* The driver counts every O3 to O4 (onu_transitions): a count that moved
@@ -253,7 +414,13 @@ function trackLink(T, p) {
     /* From the last O5 on: a drop out of O5 counts as having got further. */
     ranged: got || (!o5 && prev.ranged),
     o3o4,
+    way: null,
+    drops: o5Drops(prev.drops, st0, o5),
   };
+  /* Drops since boot or since the line was settled: it did get that far,
+     also when they came before the page was opened. */
+  const dr = n.drops && n.drops.n ? { n: n.drops.n, ms: n.drops.ms, loop: n.drops.n >= 2 && n.drops.polls >= STALL_IN_O5 } : null;
+  const at = p.at === undefined ? Date.now() : p.at;
   let traffic = null;
   if (n.ports && prev.ports) {
     const d = (k) => Number(n.ports[k] || 0) - Number(prev.ports[k] || 0);
@@ -261,6 +428,20 @@ function trackLink(T, p) {
     const dout = d('ifOutOctets');
     /* A negative delta is a counter reset between polls: no sample. */
     if (din >= 0 && dout >= 0) traffic = { in: din, out: dout };
+    if (traffic && o5) {
+      /* A unicast frame the switch throws away at the fibre port, for a VLAN it
+         does not pass for example, is counted as received too and did not reach
+         the router. The discards are one count for all kinds, so all multicast
+         and broadcast of the sample are taken off first: where some of those
+         pass, discarded unicast can stay counted. */
+      const lost = d('dot1dTpPortInDiscards') - d('ifInMulticastPkts') - d('ifInBroadcastPkts');
+      const inUcast = d('ifInUcastPkts') < 0 ? -1 : Math.max(0, d('ifInUcastPkts') - Math.max(0, lost));
+      const out = [d('ifOutUcastPkts'), d('ifOutBroadcastPkts'), d('ifOutMulticastPkts')];
+      if (inUcast >= 0 && out.every((x) => x >= 0)) {
+        n.way = trafficWay(prev.way || { start: at, in: at, out: at, outUcast: null, sent: 0, sawIn: false },
+          { inUcast, outUcast: out[0], sent: out[0] + out[1], outAny: out[0] + out[1] + out[2] }, at);
+      }
+    }
   }
   if (traffic) n.idle = traffic.in + traffic.out > 0 ? 0 : prev.idle + 1;
   if (!o5) n.idle = 0;
@@ -274,13 +455,18 @@ function trackLink(T, p) {
       alloc: allocCount(st.alloc_ids),
       o7Held: o7Held(st.o7_hold),
       stalled: o5 ? n.inO5 >= STALL_IN_O5 : n.notO5 >= STALL_NOT_O5,
-      ranged: odi ? n.ranged : undefined,
+      ranged: odi ? n.ranged || !!dr : undefined,
+      drops: dr,
+      settled: !!(n.drops && n.drops.settled),
       omci: p.omci || null,
       gem: p.gem,
       traffic,
       idle: n.idle,
+      identity: p.identity,
+      refused: p.refused || 0,
+      way: n.way ? n.way.way : 'measuring',
     },
   };
 }
 
-export { linkCheck, trackLink, omciState, onuIdOf, allocCount, o7Held, STAGES, IDLE_FAIL };
+export { linkCheck, trackLink, unanswered, omciState, onuIdOf, allocCount, o7Held, STAGES, IDLE_FAIL };

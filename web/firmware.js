@@ -111,6 +111,16 @@ function describeSlot(fw, p) {
   return bits.join('; ');
 }
 
+/* What Try asks: which image would boot, and that an upload alone is not it. */
+function tryQuestion(fw, p, committed) {
+  const kind = { odi: 'odi-oss', stock: 'the stock firmware', other: 'an image that is not odi-oss' }[slotKind(fw, p).kind];
+  return `Try partition ${p}? It holds ${kind || 'an image this page cannot identify'} (${describeSlot(fw, p) || 'no details'}).\n\n`
+    + (UPLOADED && !UPLOADED.sent ? 'The file you uploaded has not been written to a partition yet, so this does not '
+      + 'boot it: write it first.\n\n' : '')
+    + `The partition boots once, at the next reboot. If it fails, the stick returns to partition ${committed}, `
+    + 'the committed one, on its own.';
+}
+
 async function writeImage(part, fw) {
   const out = $('#fwout');
   const k = slotKind(fw || {}, part);
@@ -267,12 +277,14 @@ async function followLoop(part, deps = followDeps) {
     /* No write state on a poll that was answered: the starter blocked and
        had finished when the write request returned ok. */
     if (!w) {
+      if (UPLOADED) UPLOADED.sent = true;
       out.append(el('div', 'good', `Partition ${part} written. Press Try on it — a `
         + 'trial boots once, and reverts by itself if the image does not come up.'));
       break;
     }
     log.textContent = writeLogText(w.log);
     if (w.state === 'ok') {
+      if (UPLOADED) UPLOADED.sent = true;
       out.append(el('div', 'good', `Partition ${w.slot} written and read back. Press Try `
         + 'on it — a trial boots once, and reverts by itself if the image does not '
         + 'come up.'));
@@ -402,9 +414,7 @@ async function renderFirmware() {
     } else if (p !== committed && p !== booted) {
       const b = el('button', null, 'Try partition ' + p);
       b.type = 'button';
-      b.onclick = () => fwAction('try', p,
-        `Partition ${p} will boot once, at the next reboot. If it fails, the stick `
-        + `returns to partition ${committed}, the committed one, on its own.`);
+      b.onclick = () => fwAction('try', p, tryQuestion(fw, p, committed));
       acts.append(b);
     }
     if (p !== committed && p === booted) {
@@ -775,5 +785,5 @@ async function commitRunning() {
 export {
   renderFirmware, wireFirmware, slotKind, renderTrial, devNotes,
   followReboot, rebootView, rebootLoop, rebootDeps, REBOOT_EXPECTED_S,
-  followLoop, followDeps, WRITE_LOST_POLLS, writeImage, writeLogText,
+  followLoop, followDeps, WRITE_LOST_POLLS, sendImage, writeImage, writeLogText,
 };

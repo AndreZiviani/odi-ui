@@ -160,10 +160,10 @@ function attr(inst, key) {
  * registered answers with nothing at all, and "nothing at all" is a finding the
  * pages render, not an error they hide.
  */
-async function fetchOmci(params) {
+async function fetchOmci(params, opts) {
   const qs = new URLSearchParams(params).toString();
   try {
-    const r = await get('/api/omci?' + qs);
+    const r = await get('/api/omci?' + qs, opts);
     return {
       raw: r.raw || '',
       truncated: !!r.truncated,

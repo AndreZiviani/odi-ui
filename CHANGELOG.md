@@ -6,6 +6,54 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- Firmware: the question before Try says what the partition holds (firmware, kernel and its
+  date, the version U-Boot records), and, with a file uploaded and not written, that Try does
+  not boot that file. Refs AndreZiviani/odi-oss#301.
+  Test: `scripts/web-check.mjs` (`try:`).
+
+- VLAN: going from the rules of the OLT to router tags now asks before the save, and warns in
+  the setup wizard, that the router may need the VLAN used on the fibre. It names that VLAN
+  when the rules omcid installed show it (`omcli services`), and says nothing when they change
+  no tag. Before, this change went through without a word. Refs AndreZiviani/odi-oss#639.
+  Test: `scripts/web-check.mjs` (`vlanRisk:`, `save: leaving`, `review: router tags`).
+
+- Services tab and link check: when omcid says that it could not apply VLAN tables of the
+  provider (`refused=N` in the summary of `omcli services`, from a coming odi-oss), the page
+  says that the frames pass unchanged and to choose the VLAN by hand. The link check says it
+  only while the router sends and gets no answer, and reads `omcli services` only then. Nothing is
+  shown without the key. Refs AndreZiviani/odi-oss#301.
+  Test: `scripts/web-check.mjs` (`refused rules:`, `services:`).
+
+- Link check and setup wizard: every advice to check the identity says so when the stick
+  reports the image defaults, because then no value set in Config, ONU identity reaches the
+  OLT, and names the button that turns it on.
+  Test: `scripts/web-check.mjs` (`identity switch:`).
+
+- Link check: a provisioned line with no byte on the fibre port for three polls was shown as a
+  fault, which it is not while the router is off or idle. The page now says that, and what to
+  check when the router is on.
+  Test: `scripts/web-check.mjs` (services and no traffic).
+
+- Link check: when the OLT registers the stick and drops it again, the page uses how long O5
+  lasted to name the suspect. Less than a second is the PLOAM password first; two seconds or
+  more is what the stick reports of itself (vendor ID, software and hardware versions), since a
+  refused password ends it at once; in between, after a single drop, or when the totals
+  do not tell the length, it names both. It is said also on a page opened after the drops, and
+  on a line that keeps coming back to O5. When the line was registered for a minute or more
+  before, it says to wait and ask the ISP first if no setting was changed.
+  `/api/status` has two new members for it, `o5_ms` and `o5_o2` (`docs/API.md`).
+  Refs AndreZiviani/odi-oss#589, AndreZiviani/odi-oss#559.
+  Test: `scripts/web-check.mjs` (`drops:`), `scripts/smoke.sh` (the time in O5).
+
+- Link check: "carrying traffic" is said only when unicast frames pass both ways. One byte in
+  either direction was enough, so a router that asked for a connection for hours and got no
+  answer read as a working line. When the router keeps sending for three minutes and next to
+  nothing comes back to it, the page says so and points at the VLAN setting. Unicast frames
+  that the fibre port discarded are taken off the answers, as far as the port counters tell
+  them from discarded multicast and broadcast. An idle line,
+  multicast or broadcast alone, and a router that is off are not called a fault. Refs AndreZiviani/odi-oss#639, AndreZiviani/odi-oss#301.
+  Test: `scripts/web-check.mjs` (`traffic:`).
+
 - ONU identity: the page offers the hardware version the stock firmware has. Many lines need
   *ONU hardware version* set before the provider accepts the stick, and the value is often
   already on the stick, in the stock setting `HW_HWVER`. While the field is empty the value
