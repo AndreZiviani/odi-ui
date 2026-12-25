@@ -181,8 +181,9 @@ async function writeImage(part, fw) {
    busybox of the stock-based image has md5sum and no sha256sum. `other` is the
    partition this stick is not running, `noWrite` why no write command is given
    now (or null), and `writing` leaves the copy out: it could overwrite the
-   archive a running write reads. Pure. */
-function uploadCommands(host, other, noWrite, writing) {
+   archive a running write reads. `stock` is a stick running a stock-based
+   image: its starter waits anyway and refuses a third argument. Pure. */
+function uploadCommands(host, other, noWrite, writing, stock) {
   return [
     '# on your machine, in the odi-oss checkout',
     'make image                     # -> out/image/<version>.tar',
@@ -196,7 +197,7 @@ function uploadCommands(host, other, noWrite, writing) {
     ...(noWrite
       ? [`# no write command now${other === undefined ? '' : ` for partition ${other}`}:`, `# ${noWrite}`]
       : [`# writes partition ${other}, the one this stick is not running, and waits`,
-        `ssh root@${host} '/etc/scripts/fwu_starter.sh --foreground ${other} /tmp/img.tar'`]),
+        `ssh root@${host} '/etc/scripts/fwu_starter.sh ${stock ? '' : '--foreground '}${other} /tmp/img.tar'`]),
   ].join('\n');
 }
 
@@ -468,7 +469,9 @@ async function renderFirmware() {
   const noWrite = writing
     ? `Partition ${fw.write.slot} is being written. Wait for that write to end.`
     : other === undefined ? writeRefusal(fw, '0') : writeRefusal(fw, other);
-  $('#upload').textContent = uploadCommands(location.hostname, other, noWrite, writing);
+  const running = slotKind(fw, booted).kind;
+  $('#upload').textContent = uploadCommands(location.hostname, other, noWrite, writing,
+    running === 'stock' || running === 'other');
 
   /* What this image was built from, and which confd is answering: a binary
      at /etc/config/confd/confd overrides the image copy and survives

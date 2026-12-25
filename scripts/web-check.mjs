@@ -2855,6 +2855,12 @@ ok(slotKind({ slots: { 1: {} } }, '1').kind === 'unknown', 'an unreadable slot i
                      slots: {}, exe: '/bin/confd' });
   ok(offered.test(t) && /fwu_starter\.sh --foreground 1 /.test(upload()),
      'committed, both copies agreeing: partition 1 is offered, on its card and as a command');
+  for (const [kernel, flag] of [['Linux Kernel Image', ''], ['Linux-6.18.70', '--foreground ']]) {
+    await fwText({ env: { sw_active: '0', sw_commit: '0', sw_tryactive: '2' }, fallback: { sw_commit: '0' },
+                   slots: { 0: { kernel, built: 1600000000 } }, exe: '/bin/confd' });
+    ok(upload().includes(`/etc/scripts/fwu_starter.sh ${flag}1 /tmp/img.tar`),
+       `the write command fits the starter of the running image (${kernel})`);
+  }
   t = await fwText({ env: { sw_active: '0', sw_commit: '0', sw_tryactive: '2' }, fallback: {}, fallback_unsure: true,
                      slots: {}, exe: '/bin/confd' });
   ok(/fallback copy of the U-Boot environment could not be read/.test(t) && !offered.test(t)

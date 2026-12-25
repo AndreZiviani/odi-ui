@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- Firmware: the ssh write command under the upload works on a stock-based image. It passed
+  `--foreground`, which only the starter of odi-oss knows; the stock one refused the command.
+  Test: `scripts/web-check.mjs`.
+
 - Firmware: after an upload the page shows the SHA-256 of the file instead of its md5, so it can
   be compared with the one on the release page. `/api/upload` answers `sha256` and a write to
   `/api/firmware` names it; both used `md5`. confd computes it, so it no longer runs `md5sum`.
