@@ -79,6 +79,12 @@ function identitySwitchOn() {
   return Boolean((S.FW.switches || {})[IDENTITY_SWITCH]);
 }
 
+/* Whether the stick reports the stored identity: undefined while the page does
+   not know it, or on an image without the switch. */
+function identityReported() {
+  return S.FW.switches && imageAware() ? identitySwitchOn() : undefined;
+}
+
 /* Pending edits, keyed by name. Kept out of the DOM so switching tabs or
    re-filtering cannot silently drop a change the user has typed -- and read
    back by renderValue, so a re-render shows the edit rather than the stored
@@ -242,5 +248,5 @@ function pwGate(fw = S.FW) {
 
 export {
   S, EDITS, pwGate, provenance, applyOf, dependsUnmet, gatesOthers, dropIgnoredEdits, decodeMask, vlanTag, vlanRisk,
-  CLASS_LABEL, CLASS_RANK, CLASS_MEANS, CLASS_CONFIRMS, costBadge, imageAware, settingOf, IDENTITY_SWITCH, identitySwitchOn,
+  CLASS_LABEL, CLASS_RANK, CLASS_MEANS, CLASS_CONFIRMS, costBadge, imageAware, settingOf, IDENTITY_SWITCH, identitySwitchOn, identityReported,
 };

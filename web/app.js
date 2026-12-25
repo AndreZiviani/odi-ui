@@ -7,7 +7,7 @@
  */
 
 import { $, el, fail, get, oneAtATime, ask, once, wireTheme, wireHelp, send } from './dom.js';
-import { S, EDITS, pwGate } from './state.js';
+import { S, EDITS, pwGate, identityReported } from './state.js';
 import { liveFibreRates } from './overview.js';
 import { markFresh, markFailed, checkStale, renderStatus, renderLinkCheck, renderPon, renderErrors, sections, lineFacts } from './status.js';
 import { parsePorts } from './flow.js';
@@ -554,7 +554,8 @@ async function linkStatus(st) {
   const facts = lineFacts(st.raw);
   await linkOmci(st, facts);
   const ports = parsePorts(sections(st.raw)['mib dump counter port all'] || '');
-  const { T, f } = trackLink(LINK.T, { facts, st, ports, omci: LINK.omci, gem: LINK.gem, at: Date.now() });
+  const { T, f } = trackLink(LINK.T, { facts, st, ports, omci: LINK.omci, gem: LINK.gem, at: Date.now(),
+    identity: identityReported() });
   LINK.T = T;
   renderLinkCheck(f ? linkCheck(f) : null);
 }

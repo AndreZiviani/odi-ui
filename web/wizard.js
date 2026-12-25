@@ -35,7 +35,7 @@
  */
 
 import { $, el, send } from './dom.js';
-import { S, imageAware, settingOf, vlanRisk, costBadge, pwGate } from './state.js';
+import { S, imageAware, settingOf, vlanRisk, costBadge, pwGate, identityReported } from './state.js';
 import { valueProblem, sshKeyProblem, snFromHex } from './validate.js';
 import { withPairs, encode, applyOmci } from './save.js';
 import { renderAll } from './config.js';
@@ -661,7 +661,7 @@ function liveHint(facts, polls, more) {
   const m = more || {};
   /* In O5 the stall counts from reaching it: the provisioning starts there. */
   const stall = facts.state === 'O5' && m.o5Polls !== undefined ? m.o5Polls : polls;
-  const r = linkCheck({ ...facts, stalled: stall >= STALL_POLLS, onuId: m.onuId, gem: m.gem });
+  const r = linkCheck({ ...facts, stalled: stall >= STALL_POLLS, onuId: m.onuId, gem: m.gem, identity: identityReported() });
   if (r.finding.stage === 'registered' && r.finding.cls === 'warn') {
     return { cls: 'warn', text: (facts.state ? (STATES[facts.state] || facts.state) + '. ' : '') + r.finding.text };
   }

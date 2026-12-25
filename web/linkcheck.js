@@ -114,6 +114,8 @@ const o7Held = (v) => /\bheld 1\b/.test(String(v || ''));
  *              does not measure it (the setup wizard)
  *   idle       how many samples in a row moved no byte on the fibre port
  *   way        which way frames went lately, trafficWay()
+ *   identity   whether the stored identity is reported (the switch of Config, ONU
+ *              identity); undefined when the page does not know
  */
 function linkCheck(f) {
   const out = STAGES.map(([key, name]) => ({ key, name, status: 'wait', evidence: '' }));
@@ -146,6 +148,10 @@ function linkCheck(f) {
       + (f.o7Held ? 'GPON_KEEP_DISABLE keeps it across restarts of the stick.' : 'ask them why.'));
   }
   const drops = f.drops || null;
+  /* Every advice to check the identity: with the switch off no value set
+     there reaches the OLT, so changing one alone does nothing. */
+  const idOff = f.identity === false
+    ? ' The stick reports the image defaults now, not the values stored there: "Report the stored identity" turns them on.' : '';
   const loop = !!(drops && drops.loop);
   if (f.state !== 'O5' || loop) {
     const where = (f.state || 'no state')
@@ -170,12 +176,12 @@ function linkCheck(f) {
     if (drops && drops.ms < O5_ATONCE_MS) {
       return verdict('registered', 'bad', 'The OLT ranges this stick and drops it again in less than a second. '
         + 'That usually means it refuses the PLOAM password (GPON_PLOAM_PASSWD): check it with your ISP. If the '
-        + 'password is right, check what the stick reports in Config, ONU identity, the OMCC version first.');
+        + 'password is right, check what the stick reports in Config, ONU identity, the OMCC version first.' + idOff);
     }
     if (drops && drops.ms >= O5_LATER_MS) {
       return verdict('registered', 'bad', `The OLT registers this stick and drops it again after about ${Math.round(drops.ms / 1000)} s. `
         + 'A refused PLOAM password ends it at once, so check first what the stick reports: the vendor ID and the '
-        + 'software and hardware versions (Config, ONU identity).');
+        + 'software and hardware versions (Config, ONU identity).' + idOff);
     }
     if (f.state === 'O4') {
       return verdict('registered', 'bad', 'The OLT assigned an ONU-ID but ranging does not complete (O4). '
@@ -185,7 +191,7 @@ function linkCheck(f) {
       return verdict('registered', 'bad', 'The OLT ranges this stick and then drops it again before it can '
         + 'stay registered. With light on the fibre that usually means it refuses the PLOAM password '
         + '(GPON_PLOAM_PASSWD), or what the stick reports in Config, ONU identity (vendor ID, software and '
-        + 'hardware versions): check them with your ISP.');
+        + 'hardware versions): check them with your ISP.' + idOff);
     }
     if (f.ranged === false && (f.state === 'O2' || f.state === 'O3')) {
       return verdict('registered', 'bad', 'The OLT has not assigned an ONU-ID since the line stalled: it most '
@@ -207,9 +213,9 @@ function linkCheck(f) {
   if (looping) {
     done('omci', 'fail', `${r.recent} MIB resets from the OLT in ${Math.round(r.windowS / 60)} min`);
     return verdict('omci', 'bad', 'MIB reset loop: the OLT keeps throwing away what it provisioned and '
-      + 'starting again. It usually does not accept something it reads: check the identity (equipment '
+      + 'starting again. It usually does not accept something it reads: check Config, ONU identity (equipment '
       + 'ID, vendor and product codes, software versions) and the unknown classes the stick reports, '
-      + 'and the before= field of the event=mib_reset lines in the log.');
+      + 'and the before= field of the event=mib_reset lines in the log.' + idOff);
   }
   if (!o) {
     done('omci', 'unknown', 'omcid state not available');
@@ -219,7 +225,7 @@ function linkCheck(f) {
     if (!f.stalled) return verdict('omci', 'warn', 'Operational. Waiting for the OLT to provision over OMCI…');
     return verdict('omci', 'bad', 'Registered, but the OLT has not provisioned anything over OMCI. '
       + 'Some OLTs do that only for an ONU whose identity they expect: check the equipment ID and '
-      + 'the vendor and product codes against what your ISP supports.');
+      + 'the vendor and product codes (Config, ONU identity) against what your ISP supports.' + idOff);
   } else {
     done('omci', r && r.loop ? 'wait' : 'ok', `MIB data sync ${o.mibSync === null ? '?' : o.mibSync}`
       + (r ? `, ${r.recent} OLT reset${r.recent === 1 ? '' : 's'} in ${Math.round(r.windowS / 60)} min` : '')
@@ -404,6 +410,7 @@ function trackLink(T, p) {
       gem: p.gem,
       traffic,
       idle: n.idle,
+      identity: p.identity,
       way: n.way ? n.way.way : 'measuring',
     },
   };

@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- Link check and setup wizard: every advice to check the identity says so when the stick
+  reports the image defaults, because then no value set in Config, ONU identity reaches the
+  OLT, and names the button that turns it on.
+  Test: `scripts/web-check.mjs` (`identity switch:`).
+
 - Link check: a provisioned line with no byte on the fibre port for three polls was shown as a
   fault, which it is not while the router is off or idle. The page now says that, and what to
   check when the router is on.

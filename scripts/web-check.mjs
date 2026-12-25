@@ -1061,6 +1061,37 @@ ok(!/^<\d>/.test(logbox.children[0].textContent), 'the priority prefix is not sh
   ok(at(r, 'traffic') === 'wait' && /Measuring/.test(r.finding.text), 'link check: traffic needs two samples');
   ok(LC.linkCheck(null).finding.text === 'No answer from the stick yet.', 'link check: no answer');
 
+  /* The switch that reports the stored identity: said only next to an advice
+     to check the identity, and only when the page knows that it is off. */
+  {
+    const off = /reports the image defaults now/;
+    const bad = [
+      { gem: 0, stalled: true, omci: { mibSync: 0, resets: null } },
+      { omci: { mibSync: 4, resets: { olt: 3, recent: 3, windowS: 300, loop: true } } },
+      ...[100, 1500, 12000].map((ms) => ({ state: 'O3', stalled: true, ranged: true, drops: { n: 3, ms, loop: true } })),
+      { state: 'O3', stalled: true, ranged: true },
+    ];
+    ok(bad.every((b) => off.test(run({ ...b, identity: false }).finding.text)
+                        && /ONU identity/.test(run({ ...b, identity: false }).finding.text)),
+       'identity switch: off is said in every finding that names the identity, with where to turn it on');
+    ok(bad.every((b) => !off.test(run({ ...b, identity: true }).finding.text) && !off.test(run(b).finding.text)),
+       'identity switch: nothing when it is on, or not known');
+    ok(!off.test(run({ identity: false }).finding.text) && !off.test(run({ state: 'O3', stalled: true, ranged: false, identity: false }).finding.text),
+       'identity switch: nothing on a working line, or when the serial number is the suspect');
+    const st = await import(join(root, 'web', 'state.js'));
+    const keep = [st.S.FW, st.S.SETTINGS];
+    st.S.SETTINGS = { GPON_SN: {} };
+    st.S.FW = {};
+    const unknown = st.identityReported();
+    st.S.FW = { switches: {} };
+    const isOff = st.identityReported();
+    st.S.FW = { switches: { 'omci-identity.on': true } };
+    ok(unknown === undefined && isOff === false && st.identityReported() === true, 'identity switch: not known until /api/firmware answered');
+    [st.S.FW, st.S.SETTINGS] = keep;
+    ok(/trackLink\(LINK\.T, \{[^}]*identity: identityReported\(\)/.test(readFileSync(join(root, 'web', 'app.js'), 'utf8')),
+       'identity switch: the status poll passes it on');
+  }
+
   /* Which way the frames go, over polls of 15 s: each row is what one poll
      adds to unicast in, multicast in, broadcast in, unicast out, multicast
      out and broadcast out. */
