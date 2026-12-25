@@ -2958,17 +2958,24 @@ ok(slotKind({ slots: { 1: {} } }, '1').kind === 'unknown', 'an unreadable slot i
     ok(/It holds odi-oss \(kernel .Linux-6\.18\.70., built 2020-09-13/.test(q), 'try: and for odi-oss the kernel and its date');
     const keepX = globalThis.XMLHttpRequest;
     globalThis.XMLHttpRequest = class { constructor() { this.upload = {}; } open() {}
-      send() { this.status = 200; this.responseText = '{"ok":true,"bytes":10,"sha256":"00"}'; this.onload(); } };
+      send() { this.status = 200; this.responseText = `{"ok":true,"bytes":10,"sha256":"${'ab'.repeat(32)}"}`; this.onload(); } };
     API['/api/firmware'] = STOCK;
-    fwm.sendImage({ name: 'img.tar', size: 10 }, doc.createElement('div'));
+    const sent = doc.createElement('div');
+    fwm.sendImage({ name: 'img.tar', size: 10 }, sent);
     globalThis.XMLHttpRequest = keepX;
+    ok(textOf(sent).includes('sha256 ' + 'ab'.repeat(32)), 'upload: the page shows the SHA-256 the daemon answered');
     q = await tryIt(STOCK);
     ok(/file you uploaded has not been written/.test(q), 'try: with a file only uploaded it says that it is not written yet');
     globalThis.confirm = () => true;
-    globalThis.fetch = async (path, opts) => (opts && opts.method === 'POST'
-      ? { ok: true, json: async () => ({ ok: true }) } : keepFetch(path, opts));
+    let named = '';
+    globalThis.fetch = async (path, opts) => {
+      if (!(opts && opts.method === 'POST')) return keepFetch(path, opts);
+      named = new URLSearchParams(String(opts.body || '')).get('sha256');
+      return { ok: true, json: async () => ({ ok: true }) };
+    };
     API['/api/firmware'] = { ...STOCK, write: { state: 'failed', slot: '0', rc: '1', log: '' } };
     await fwm.writeImage('0', STOCK);
+    ok(named === 'ab'.repeat(32), 'write: the hash named is the one the upload answered');
     q = await tryIt(STOCK);
     ok(/file you uploaded has not been written/.test(q), 'try: still said after a write that failed');
     globalThis.confirm = () => true;
