@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- VLAN: going from the rules of the OLT to router tags now asks before the save, and warns in
+  the setup wizard, that the router may need the VLAN used on the fibre. It names that VLAN
+  when the rules omcid installed show it (`omcli services`), and says nothing when they change
+  no tag. Before, this change went through without a word. Refs AndreZiviani/odi-oss#639.
+  Test: `scripts/web-check.mjs` (`vlanRisk:`, `save: leaving`, `review: router tags`).
+
 - Services tab and link check: when omcid says that it could not apply VLAN tables of the
   provider (`refused=N` in the summary of `omcli services`, from a coming odi-oss), the page
   says that the frames pass unchanged and to choose the VLAN by hand. The link check says it

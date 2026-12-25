@@ -170,16 +170,52 @@ function vlanTag(v) {
     && set('VLAN_MANU_TAG_VID') && set('VLAN_MANU_TAG_PRI') ? v.VLAN_MANU_TAG_VID : null;
 }
 
+/* Whether a change goes from the VLAN rules of the OLT to router tags: no tag
+   of the stick before or after, so only the rules of the OLT are lost. */
+function leavesOltRules(before, after) {
+  return before.VLAN_CFG_TYPE !== '1' && after.VLAN_CFG_TYPE === '1' && vlanTag(after) === null;
+}
+
+/*
+ * What the router must tag once the rules of the OLT are gone: read from the
+ * upstream rules omcid has live (parseServices), each a pair of tags on the
+ * router side and on the fibre side. Null when they change no tag. A lone tag
+ * is the inner one.
+ */
+function oltRulesRisk(services) {
+  const lead = 'The VLAN rules of the OLT stop: the stick changes no tag any more. ';
+  const ask = 'the router may now need the VLAN used on the fibre';
+  const up = ((services || {}).rows || []).filter((r) => r.state === 'live' && r.kind === 'forward' && (r.dir === '1' || r.dir === '3'));
+  if (!up.length) return `${lead}If they added or changed the VLAN, ${ask}, and the service stops until it tags it.`;
+  const side = (r, s) => [r[s + '_outer'], r[s + '_inner']].filter((v) => v !== 'none');
+  const vlans = new Set();
+  let unread = false;
+  for (const r of up) {
+    const wan = side(r, 'wan');
+    const pon = side(r, 'pon');
+    if (r.wan_inner === r.pon_inner && r.pon_inner !== '?' && r.outer_action === 'pass' && r.inner_action === 'pass') continue;
+    if (pon.every((v) => /^\d+$/.test(v))) {
+      if (pon.length && pon.join() !== wan.join()) vlans.add(pon.join(' outside VLAN '));
+    } else if (pon.join() !== wan.join() || pon.includes('?')) unread = true;
+  }
+  if (!vlans.size) {
+    return unread ? `${lead}If they added or changed the VLAN, ${ask}, and the service stops until it tags it.` : null;
+  }
+  return `${lead}They put VLAN ${[...vlans].join(' or VLAN ')} on the fibre, so ${ask}: tag it on the WAN of the `
+    + 'router, or the service stops, even with the ONU in O5.';
+}
+
 /*
  * What a VLAN change can do to the service, or null when it cannot cut it.
  * These keys are LIVE: saving applies them at once, normally with the ONU
  * in O5, so a tag the OLT does not accept stops the traffic with every light
- * still green. `before` is what the stick holds, `after` the same with the edits.
+ * still green. `before` is what the stick holds, `after` the same with the edits,
+ * `services` the rules omcid installed, when they could be read.
  */
-function vlanRisk(before, after) {
+function vlanRisk(before, after, services) {
   const was = vlanTag(before);
   const now = vlanTag(after);
-  if (was === now) return null;
+  if (was === now) return leavesOltRules(before, after) ? oltRulesRisk(services) : null;
   if (now === null) {
     return `The stick stops tagging VLAN ${was}: upstream frames reach the OLT as the `
       + 'router sends them. On a line whose OLT accepts only tagged frames the service '
@@ -247,6 +283,6 @@ function pwGate(fw = S.FW) {
 }
 
 export {
-  S, EDITS, pwGate, provenance, applyOf, dependsUnmet, gatesOthers, dropIgnoredEdits, decodeMask, vlanTag, vlanRisk,
+  S, EDITS, pwGate, provenance, applyOf, dependsUnmet, gatesOthers, dropIgnoredEdits, decodeMask, vlanTag, vlanRisk, leavesOltRules,
   CLASS_LABEL, CLASS_RANK, CLASS_MEANS, CLASS_CONFIRMS, costBadge, imageAware, settingOf, IDENTITY_SWITCH, identitySwitchOn, identityReported,
 };

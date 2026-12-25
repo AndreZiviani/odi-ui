@@ -467,6 +467,13 @@ function parseServices(raw) {
   return summary ? { rows, summary } : null;
 }
 
+/* The rules omcid has installed now, or null when they cannot be read. A
+   question about a change waits for this, so not for long. */
+async function installedRules() {
+  const d = await fetchOmci({ cmd: 'services' }, { timeout: 10000 });
+  return d.ok ? parseServices(d.raw) : null;
+}
+
 /* VLAN tables of the OLT omcid could not apply, from the summary line
    (`refused=N`); 0 without the key, which an older omcid does not print. */
 function refusedRules(s) {
@@ -627,4 +634,4 @@ function ruleWords(g) {
   return m.what + ' → ' + act.text + (act.pri ? ', ' + act.pri : '');
 }
 
-export { renderServices, ruleWords, filterVids, parseServices, refusedRules, servicesCard };
+export { renderServices, ruleWords, filterVids, parseServices, installedRules, refusedRules, servicesCard };

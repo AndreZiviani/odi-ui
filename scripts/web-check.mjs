@@ -3618,6 +3618,33 @@ EDITS.clear();
   ok(vlanRisk(base, { ...base, VLAN_MANU_TAG_PRI: '3' }) === null && vlanRisk(base, base) === null,
      'vlanRisk: a priority change, or no change, asks nothing');
 
+  /* From the rules of the OLT to router tags. The rows have the keys of
+     `omcli services`; the VLAN ids are made up. */
+  const olt = { ...base, VLAN_CFG_TYPE: '0' };
+  const router = { ...base, VLAN_MANU_MODE: '0' };
+  const { parseServices } = await import(join(root, 'web', 'services.js'));
+  const rule = (o) => 'service ' + Object.entries({ id: 1, state: 'live', dir: 1, kind: 'forward', outer_action: 'pass', inner_action: 'pass',
+    wan_outer: 'none', wan_inner: 'none', pon_outer: 'none', pon_inner: 'none', ...o }).map(([k, v]) => k + '=' + v).join(' ');
+  const change = (...rows) => vlanRisk(olt, router, parseServices([...rows, 'summary live=1 pending=0 dry_run=0 rebuild_pending=0'].join('\n')));
+  const PUSH = rule({ inner_action: 'push', pon_inner: 100 });
+  ok(/put VLAN 100 on the fibre/.test(change(PUSH)) && /router may now need the VLAN used on the fibre/.test(change(PUSH)),
+     'vlanRisk: router tags after a rule of the OLT that tagged names the VLAN on the fibre');
+  ok(/put VLAN 200 on the fibre/.test(change(rule({ wan_inner: 10, pon_inner: 200, inner_action: 'change' }))),
+     'vlanRisk: a rule that rewrote the tag names the VLAN on the fibre, not the one of the router');
+  ok(/VLAN 30 outside VLAN 40 on the fibre/.test(change(rule({ outer_action: 'push', inner_action: 'push', pon_outer: 30, pon_inner: 40 }))),
+     'vlanRisk: two tags are named as two');
+  ok(change(rule({ wan_inner: 10, pon_inner: 10 }), rule({ dir: 3, wan_outer: '?', pon_outer: '?', wan_inner: 20, pon_inner: 20 }), rule({})) === null,
+     'vlanRisk: rules that change no tag lose nothing, so nothing is said');
+  ok(change(rule({ wan_inner: 10, pon_inner: 10 }), rule({ dir: 2, wan_inner: 'none', pon_inner: 300, inner_action: 'pop' }),
+            rule({ state: 'pending', pon_inner: '?' }), rule({ kind: 'drop', pon_inner: 400 })) === null,
+     'vlanRisk: only live upstream forward rules say what the router must tag');
+  for (const [what, t] of [['no answer', vlanRisk(olt, router, null)], ['no rule', change()],
+                           ['a VLAN the row does not say', change(rule({ inner_action: 'push', pon_inner: '?' }))]]) {
+    ok(/If they added or changed the VLAN/.test(t) && !/put VLAN/.test(t), 'vlanRisk: ' + what + ' warns without naming a VLAN');
+  }
+  ok(vlanRisk(router, olt) === null && vlanRisk(router, { ...router, VLAN_MANU_TAG_PRI: '1' }) === null,
+     'vlanRisk: nothing on the way back, or while the router already tags');
+
   const { save, refreshSaveBar, followUp } = await import(join(root, 'web', 'save.js'));
   const realFetch = globalThis.fetch;
   const posts = [];
@@ -3640,6 +3667,22 @@ EDITS.clear();
   ok(posts.some(([p, b]) => p === '/api/config' && /VLAN_MANU_MODE=0/.test(b)),
      'save: accepted, the change is written');
   EDITS.clear();
+  {
+    const keepV = S.VALUES;
+    const keepS = OMCI.services;
+    S.VALUES = { ...S.VALUES, VLAN_CFG_TYPE: '0', VLAN_MANU_MODE: '0' };
+    OMCI.services = PUSH + '\nsummary live=1 pending=0 dry_run=0 rebuild_pending=0\n';
+    globalThis.confirm = (t) => { asked.push(t); return false; };
+    asked.length = 0; posts.length = 0;
+    EDITS.set('VLAN_CFG_TYPE', '1');
+    refreshSaveBar();
+    await save();
+    ok(asked.length === 1 && /put VLAN 100 on the fibre/.test(asked[0]) && posts.length === 0,
+       'save: leaving the rules of the OLT asks first, with the VLAN they used on the fibre');
+    ok(doc.querySelector('#save').disabled === false, 'save: and Save is on again after that');
+    EDITS.clear();
+    S.VALUES = keepV; OMCI.services = keepS;
+  }
 
   /* What a save answered stays in the bar after the written edits have left
      the count: an Apply now or Reboot there is the rest of the save. */
@@ -4701,6 +4744,7 @@ ok(inputsOf('#sections') > 100,
   /* The side of confd: DEFAULT while admin:admin is in force (it then adds
      no key, as confd does). */
   let DEFAULT = false;
+  let SERVICES = '';
   globalThis.fetch = async (path, init = {}) => {
     const [key] = String(path).split('?');
     const method = init.method || 'GET';
@@ -4743,7 +4787,7 @@ ok(inputsOf('#sections') > 100,
       return ans({ ok: true });
     }
     if (key === '/api/status') return ans({ raw: diag('O5', '-18.42', false) });
-    if (key === '/api/omci') return ans({ ok: true, raw: '' });
+    if (key === '/api/omci') return ans({ ok: true, raw: /cmd=services/.test(path) ? SERVICES : '' });
     return keepFetch(path, init);
   };
   const posts = (k) => calls.filter((c) => c.key === k && c.method === 'POST');
@@ -4971,6 +5015,32 @@ ok(inputsOf('#sections') > 100,
   ok(/Operational/.test(body()), 'live: O5 is reported');
   await click('#wizard-next');
   ok(!wz.isOpen(), 'live: Finish closes the wizard');
+
+  /* From the rules of the OLT to router tags: warned at once, and with the
+     VLAN once the installed rules were read. */
+  reset();
+  S.VALUES = { ...HELD, VLAN_CFG_TYPE: '0' };
+  const toRouter = async (services) => {
+    SERVICES = services;
+    wz.openWizard(true);
+    await wz.next(); await wz.next();
+    W.f.vlan = 'router';
+    await wz.next();
+    const first = body();
+    for (let i = 0; i < 5; i++) await tick();
+    const then = body();
+    const shown = all(doc.querySelector('#wizard-body'), (n) => n.className === 'callout warn' && !n.hidden).length;
+    await wz.exitWizard();
+    SERVICES = '';
+    return [first, then, shown];
+  };
+  const R = 'service id=1 state=live dir=1 kind=forward outer_action=pass inner_action=push wan_outer=none wan_inner=none pon_outer=none pon_inner=100\n';
+  const END = 'summary live=1 pending=0 dry_run=0 rebuild_pending=0\n';
+  let [r1, r2, shown] = await toRouter(R + END);
+  ok(/VLAN rules of the OLT stop/.test(r1) && /put VLAN 100 on the fibre/.test(r2) && shown === 1,
+     'review: router tags after the rules of the OLT names the VLAN of the fibre');
+  [r1, r2, shown] = await toRouter(R.replace('push', 'pass').replace('pon_inner=100', 'pon_inner=none') + END);
+  ok(!/VLAN rules of the OLT stop/.test(r2) && shown === 0, 'review: and says nothing when the rules change no tag');
 
   /* a VLAN-only change is applied without the internet-drop warning */
   reset();

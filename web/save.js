@@ -20,12 +20,13 @@
 import { $, el, get, createHelpToggle, ask, send } from './dom.js';
 import {
   S, EDITS, CLASS_LABEL, CLASS_RANK, costBadge, imageAware, settingOf,
-  IDENTITY_SWITCH, identitySwitchOn, vlanRisk,
+  IDENTITY_SWITCH, identitySwitchOn, vlanRisk, leavesOltRules,
 } from './state.js';
 import { invalidEdits, onMgmtVlan, VLAN_KEYS } from './validate.js';
 import { renderAll, markPending } from './config.js';
 import { isNetKey, netaddrActive, startTrial, originOf, followAddresses } from './netaddr.js';
 import { followReboot } from './firmware.js';
+import { installedRules } from './services.js';
 
 /* config.js raises this whenever a field changes; it does not import this
    module, so the dependency runs one way only. */
@@ -150,7 +151,11 @@ async function writeEdits(out) {
   /* The VLAN keys apply the moment they are saved, so this is the last
      point to say that a value can stop the traffic. */
   if (imageAware()) {
-    const risk = vlanRisk(S.VALUES, { ...S.VALUES, ...Object.fromEntries(pairs) });
+    const after = { ...S.VALUES, ...Object.fromEntries(pairs) };
+    const leaves = leavesOltRules(S.VALUES, after);
+    /* One save at a time while that is read; save() turns it on again. */
+    if (leaves) $('#save').disabled = true;
+    const risk = vlanRisk(S.VALUES, after, leaves ? await installedRules() : null);
     if (risk && !(await confirmClass('live', risk + ' Continue?', 'Save'))) {
       out.append(el('div', 'warn', 'Not saved.'));
       return;
