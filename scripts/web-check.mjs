@@ -2957,6 +2957,12 @@ ok(slotKind({ slots: { 1: {} } }, '1').kind === 'unknown', 'an unreadable slot i
     globalThis.confirm = () => true;
     globalThis.fetch = async (path, opts) => (opts && opts.method === 'POST'
       ? { ok: true, json: async () => ({ ok: true }) } : keepFetch(path, opts));
+    API['/api/firmware'] = { ...STOCK, write: { state: 'failed', slot: '0', rc: '1', log: '' } };
+    await fwm.writeImage('0', STOCK);
+    q = await tryIt(STOCK);
+    ok(/file you uploaded has not been written/.test(q), 'try: still said after a write that failed');
+    globalThis.confirm = () => true;
+    API['/api/firmware'] = STOCK;
     await fwm.writeImage('0', STOCK);
     globalThis.fetch = keepFetch; globalThis.confirm = keepConfirm;
     q = await tryIt(STOCK);

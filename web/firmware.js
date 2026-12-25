@@ -166,7 +166,6 @@ async function writeImage(part, fw) {
       giveBack();
       return;
     }
-    if (UPLOADED) UPLOADED.sent = true;
     /* An image whose starter writes in the background leaves a state in
        /api/firmware to follow; one whose starter blocks has already
        finished, and its answer above is the whole story. */
@@ -278,12 +277,14 @@ async function followLoop(part, deps = followDeps) {
     /* No write state on a poll that was answered: the starter blocked and
        had finished when the write request returned ok. */
     if (!w) {
+      if (UPLOADED) UPLOADED.sent = true;
       out.append(el('div', 'good', `Partition ${part} written. Press Try on it — a `
         + 'trial boots once, and reverts by itself if the image does not come up.'));
       break;
     }
     log.textContent = writeLogText(w.log);
     if (w.state === 'ok') {
+      if (UPLOADED) UPLOADED.sent = true;
       out.append(el('div', 'good', `Partition ${w.slot} written and read back. Press Try `
         + 'on it — a trial boots once, and reverts by itself if the image does not '
         + 'come up.'));
