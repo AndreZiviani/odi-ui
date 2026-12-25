@@ -24,16 +24,22 @@ const STALL_IN_O5 = 8;
 const IDLE_FAIL = 3;
 const FIBRE_PORT = '2';
 /*
- * When "the router sends and nothing comes back" is said: no unicast frame
- * from the fibre for WAY_MS, while unicast and broadcast frames go out at
- * SENT_MIN in that time or more. A router that has a connection gets unicast answers well
+ * When "the router sends and nothing comes back" is said: no answer from the
+ * fibre for WAY_MS, while unicast and broadcast frames go out at SENT_MIN in
+ * that time or more. A router that has a connection gets unicast answers well
  * within that time (ARP, PPPoE echo, DNS), and one that is asking for one
  * repeats its broadcast. Multicast is not counted: a router announces itself
  * with it whether or not anything answers, and a few of them do so with one
  * broadcast a minute, which SENT_MIN is above.
+ *
+ * A unicast frame alone is not an answer: some OLTs send a few of their own on
+ * lines where the router never got a connection. So it counts as one when the
+ * router sends unicast too, or, for a router that only asks (ARP), when there
+ * is one for every ASK_PER_ANSWER frames it sent, or more.
  */
 const WAY_MS = 180000;
 const SENT_MIN = 10;
+const ASK_PER_ANSWER = 10;
 /*
  * How long O5 lasts before the OLT ends it. Lines that refused the password
  * ended it 0.1 to 0.2 s after O5, lines that refused the vendor id or the
@@ -265,9 +271,9 @@ function linkCheck(f) {
       + 'rule and why.');
   }
   if (f.way === 'unanswered') {
-    done('traffic', 'fail', 'frames go out on the fibre, none comes back to the router');
-    return verdict('traffic', 'warn', 'Your router sends, but for some minutes nothing addressed to it has come '
-      + 'back from the fibre. If its internet does not work, check the VLAN setting (the stick or the router '
+    done('traffic', 'fail', 'frames go out on the fibre, next to none comes back to the router');
+    return verdict('traffic', 'warn', 'Your router sends, but for some minutes next to nothing has come back '
+      + 'to it from the fibre. If its internet does not work, check the VLAN setting (the stick or the router '
       + 'tags) against what your ISP expects.');
   }
   const moved = (t.in || 0) + (t.out || 0);
@@ -281,8 +287,9 @@ function linkCheck(f) {
       return verdict('traffic', 'good', 'Operational. Nothing goes out on the fibre, which is normal while the '
         + 'router is off. If it is on, check the VLAN setting and that its WAN is the port the stick is in.');
     }
-    done('traffic', 'wait', f.way === 'quiet' ? 'little traffic' : 'measuring');
-    return verdict('traffic', 'good', f.way === 'quiet' ? 'Operational. The line is nearly idle.'
+    done('traffic', 'wait', f.way === 'quiet' ? 'no traffic both ways lately' : 'measuring');
+    return verdict('traffic', 'good', f.way === 'quiet' ? 'Operational. No traffic both ways in the last minutes, '
+      + 'which is normal while nothing uses the internet.'
       : 'Operational. Measuring traffic…');
   }
   done('traffic', 'wait', 'no byte on the fibre port since the last sample');
@@ -307,8 +314,8 @@ function linkCheck(f) {
 /*
  * Which way frames went on the fibre port lately, from the last tracker (w,
  * null at the start), the counter differences of one sample and the time:
- *   both        unicast came in and something went out, each within WAY_MS
- *   unanswered  the router sends and nothing addressed to it comes back
+ *   both        an answer came in and unicast went out, each within WAY_MS
+ *   unanswered  the router sends and next to nothing comes back to it
  *   in          nothing went out for WAY_MS
  *   quiet       none of these after WAY_MS: too little to judge
  *   measuring   not WAY_MS yet
@@ -317,8 +324,11 @@ function linkCheck(f) {
  */
 function trafficWay(w, d, now) {
   const n = { ...w };
-  if (d.outAny > 0) { n.out = now; n.sawOut = true; }
-  if (d.inUcast > 0) { n.in = now; n.sawIn = true; n.sent = 0; } else n.sent += d.sent;
+  if (d.outAny > 0) n.out = now;
+  if (d.outUcast > 0) n.outUcast = now;
+  if (d.inUcast > 0 && (d.outUcast > 0 || d.inUcast * ASK_PER_ANSWER >= d.sent)) {
+    n.in = now; n.sawIn = true; n.sent = 0;
+  } else n.sent += d.sent;
   const oldIn = now - n.in >= WAY_MS;
   const oldOut = now - n.out >= WAY_MS;
   /* A rate, not a total: one broadcast a minute adds up to SENT_MIN too. */
@@ -326,7 +336,8 @@ function trafficWay(w, d, now) {
   n.way = oldOut ? 'in'
     : oldIn && sends ? 'unanswered'
     : oldIn ? 'quiet'
-    : n.sawIn && n.sawOut ? 'both' : 'measuring';
+    : n.sawIn && n.outUcast !== null && now - n.outUcast < WAY_MS ? 'both'
+    : now - n.start >= WAY_MS ? 'quiet' : 'measuring';
   return n;
 }
 
@@ -402,8 +413,8 @@ function trackLink(T, p) {
       const inUcast = d('ifInUcastPkts');
       const out = [d('ifOutUcastPkts'), d('ifOutBroadcastPkts'), d('ifOutMulticastPkts')];
       if (inUcast >= 0 && out.every((x) => x >= 0)) {
-        n.way = trafficWay(prev.way || { in: at, out: at, sent: 0, sawIn: false, sawOut: false },
-          { inUcast, sent: out[0] + out[1], outAny: out[0] + out[1] + out[2] }, at);
+        n.way = trafficWay(prev.way || { start: at, in: at, out: at, outUcast: null, sent: 0, sawIn: false },
+          { inUcast, outUcast: out[0], sent: out[0] + out[1], outAny: out[0] + out[1] + out[2] }, at);
       }
     }
   }

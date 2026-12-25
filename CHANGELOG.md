@@ -43,11 +43,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   Refs AndreZiviani/odi-oss#589, AndreZiviani/odi-oss#559.
   Test: `scripts/web-check.mjs` (`drops:`), `scripts/smoke.sh` (the time in O5).
 
-- Link check: "carrying traffic" is said only when frames addressed to the router come in and
-  frames go out. One byte in either direction was enough, so a router that asked for a
-  connection for hours and got no answer read as a working line. When the router keeps sending
-  for three minutes and nothing addressed to it comes back, the page says so and points at the
-  VLAN setting. An idle line, multicast or broadcast alone, and a router that is off are not
+- Link check: "carrying traffic" is said only when unicast frames pass both ways. One byte in
+  either direction was enough, so a router that asked for a connection for hours and got no
+  answer read as a working line. When the router keeps sending for three minutes and next to
+  nothing comes back to it, the page says so and points at the VLAN setting. An idle line, multicast or broadcast alone, and a router that is off are not
   called a fault. Refs AndreZiviani/odi-oss#639, AndreZiviani/odi-oss#301.
   Test: `scripts/web-check.mjs` (`traffic:`).
 

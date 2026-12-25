@@ -1128,12 +1128,20 @@ ok(!/^<\d>/.test(logbox.children[0].textContent), 'the priority prefix is not sh
     };
     const PADI = [0, 0, 0, 0, 0, 5];
     let w = walk(20, PADI);
-    ok(w.way === 'unanswered' && w.cls === 'warn' && /nothing addressed to it has come back/.test(w.text) && /VLAN setting/.test(w.text),
+    ok(w.way === 'unanswered' && w.cls === 'warn' && /next to nothing has come back to it/.test(w.text) && /VLAN setting/.test(w.text),
        'traffic: a router that asks for minutes and gets no answer is told about the VLAN');
     w = walk(8, PADI);
     ok(w.cls === 'good' && /Measuring/.test(w.text), 'traffic: not in the first two minutes');
     w = walk(20, [0, 40, 3, 0, 0, 5]);
     ok(w.way === 'unanswered', 'traffic: multicast and broadcast from the fibre are no answer');
+    /* The shape of a reported line whose upstream never worked: about two
+       broadcasts a second out, a unicast frame a minute in, none out. */
+    w = walk(60, (i) => [i % 4 ? 0 : 1, 0, 0, 0, 0, 32]);
+    ok(w.way === 'unanswered' && w.cls === 'warn', 'traffic: a stray unicast frame a minute is no answer to a router that only asks');
+    w = walk(240, [3, 0, 13, 0, 0, 1]);
+    ok(w.way === 'quiet' && !/carrying/.test(w.text), 'traffic: frames the OLT sends by itself are not "carrying traffic"');
+    w = walk(240, [2, 0, 0, 0, 0, 2]);
+    ok(w.cls === 'good', 'traffic: a router that only checks its gateway, and is answered, is not a fault');
     w = walk(20, PADI);
     w = walk(1, [1, 0, 0, 1, 0, 0], w.T, 20);
     ok(w.way === 'both' && /carrying traffic/.test(w.text), 'traffic: one frame addressed to the router ends it');
