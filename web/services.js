@@ -467,6 +467,13 @@ function parseServices(raw) {
   return summary ? { rows, summary } : null;
 }
 
+/* VLAN tables of the OLT omcid could not apply, from the summary line
+   (`refused=N`); 0 without the key, which an older omcid does not print. */
+function refusedRules(s) {
+  const v = s && s.summary.refused;
+  return /^\d+$/.test(v || '') ? Number(v) : 0;
+}
+
 const DIRS = { 1: 'upstream', 2: 'downstream', 3: 'both' };
 const tagPair = (outer, inner) => (outer || '?') + ' / ' + (inner || '?');
 
@@ -517,6 +524,10 @@ function servicesCard(dump) {
     body.append(note(sm.pending + ' pending: omcid could not remove the rule, so it may still be installed.', 'bad'));
   if (Number(sm.dry_run) > 0)
     body.append(note(sm.dry_run + ' dry-run: omcid did not send the rule to the switch.'));
+  if (refusedRules(s) > 0)
+    body.append(note(sm.refused + (refusedRules(s) === 1 ? ' VLAN table' : ' VLAN tables') + ' of your provider could not be '
+      + 'applied, so the frames pass unchanged. If the internet does not work, choose the VLAN by hand (Config, '
+      + 'VLAN). The log says which rule and why.'));
   if (sm.rebuild_pending === '1')
     body.append(note('A rebuild is pending: this may lag what the OLT provisioned.'));
 
@@ -616,4 +627,4 @@ function ruleWords(g) {
   return m.what + ' → ' + act.text + (act.pri ? ', ' + act.pri : '');
 }
 
-export { renderServices, ruleWords, filterVids, parseServices };
+export { renderServices, ruleWords, filterVids, parseServices, refusedRules, servicesCard };

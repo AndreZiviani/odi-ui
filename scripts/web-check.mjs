@@ -1060,6 +1060,20 @@ ok(!/^<\d>/.test(logbox.children[0].textContent), 'the priority prefix is not sh
   r = run({ traffic: null });
   ok(at(r, 'traffic') === 'wait' && /Measuring/.test(r.finding.text), 'link check: traffic needs two samples');
   ok(LC.linkCheck(null).finding.text === 'No answer from the stick yet.', 'link check: no answer');
+  {
+    const said = /could not apply the VLAN rules of your provider/;
+    const none = { in: 0, out: 0 };
+    ok(['unanswered', 'in', 'quiet'].every((way) => said.test(run({ way, refused: 1 }).finding.text))
+       && said.test(run({ way: 'measuring', refused: 1, traffic: none, idle: 3 }).finding.text),
+       'refused rules: said while frames do not pass both ways');
+    ok(!said.test(run({ way: 'both', refused: 1 }).finding.text) && !said.test(run({ way: 'measuring', refused: 1 }).finding.text)
+       && !said.test(run({ way: 'both', refused: 1, traffic: none, idle: 9 }).finding.text),
+       'refused rules: nothing on a line that carries traffic, or before it is known');
+    ok(!said.test(run({ way: 'unanswered', refused: 0 }).finding.text) && !said.test(run({ way: 'unanswered' }).finding.text),
+       'refused rules: nothing without a refused table');
+    ok(LC.passing(null) && LC.passing({ idle: 0, way: { way: 'both' } }) && !LC.passing({ idle: 3, way: { way: 'measuring' } })
+       && !LC.passing({ idle: 0, way: { way: 'unanswered' } }), 'refused rules: a line that passes traffic costs no extra read');
+  }
 
   /* The switch that reports the stored identity: said only next to an advice
      to check the identity, and only when the page knows that it is off. */
@@ -1804,6 +1818,16 @@ Object.assign(OMCI, SAVED);
     'summary live=2 pending=1 dry_run=0 rebuild_pending=0', '',
   ].join('\n');
   const ps = parseServices(SVC);
+  {
+    const { refusedRules, servicesCard } = await import(join(root, 'web', 'services.js'));
+    const w = (sum) => { const raw = SVC.replace('rebuild_pending=0', 'rebuild_pending=0' + sum); return [refusedRules(parseServices(raw)), textOf(servicesCard({ ok: true, raw }))]; };
+    const [n2, t2] = w(' refused=2');
+    ok(n2 === 2 && /2 VLAN tables of your provider could not be applied, so the frames pass unchanged/.test(t2)
+       && /choose the VLAN by hand/.test(t2), 'services: refused tables are said on the card');
+    ok(['', ' refused=0', ' refused=x', ' later_key=5'].every((x) => { const [n, t] = w(x); return n === 0 && !/of your provider/.test(t); }),
+       'services: nothing without the key, with 0, or with a key the page does not know');
+    ok(refusedRules(null) === 0, 'services: nothing when the verb gave no answer');
+  }
   ok(ps.rows.length === 3 && ps.rows[0].wan_inner === '37' && ps.rows[2].pon_outer === '81' && ps.summary.pending === '1',
      'services: each line and the summary are read as printed');
   ok(parseServices('') === null && parseServices('unknown command: services\n') === null,
@@ -5875,7 +5899,7 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
   const app = readFileSync(join(root, 'web', 'app.js'), 'utf8');
   ok(/const refresh = oneAtATime\(/.test(app)
      && /get\('\/api\/status', \{ timeout: POLL_READ_MS \}\)/.test(app)
-     && (app.match(/get\('\/api\/omci\?cmd=[^']*', \{ timeout: POLL_READ_MS \}\)/g) || []).length === 2,
+     && (app.match(/get\('\/api\/omci\?cmd=[^']*', \{ timeout: POLL_READ_MS \}\)/g) || []).length === 3,
      'poll: refresh() runs one at a time and every read it waits for has a timeout');
 }
 

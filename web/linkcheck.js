@@ -114,6 +114,7 @@ const o7Held = (v) => /\bheld 1\b/.test(String(v || ''));
  *              does not measure it (the setup wizard)
  *   idle       how many samples in a row moved no byte on the fibre port
  *   way        which way frames went lately, trafficWay()
+ *   refused    how many VLAN tables of the OLT omcid could not apply, when it says so
  *   identity   whether the stored identity is reported (the switch of Config, ONU
  *              identity); undefined when the page does not know
  */
@@ -255,6 +256,14 @@ function linkCheck(f) {
     done('traffic', 'wait', 'measuring');
     return verdict('traffic', 'good', 'Operational. Measuring traffic…');
   }
+  /* Said only when frames do not pass both ways: a table can be refused in a
+     part that this line does not need. */
+  if (f.refused > 0 && f.way !== 'both' && (f.way !== 'measuring' || (f.idle || 0) >= IDLE_FAIL)) {
+    done('traffic', f.way === 'unanswered' ? 'fail' : 'wait', 'VLAN rules of the provider not applied');
+    return verdict('traffic', 'warn', 'The stick could not apply the VLAN rules of your provider, so the frames pass '
+      + 'unchanged. If the internet does not work, choose the VLAN by hand (Config, VLAN). The log says which '
+      + 'rule and why.');
+  }
   if (f.way === 'unanswered') {
     done('traffic', 'fail', 'frames go out on the fibre, none comes back to the router');
     return verdict('traffic', 'warn', 'Your router sends, but for some minutes nothing addressed to it has come '
@@ -348,6 +357,12 @@ function o5Drops(w, st, o5) {
   return { base, polls: (w ? w.polls : 0) + 1, n: avg < SETTLED_MS ? k : 0, ms: avg };
 }
 
+/* Whether the last poll saw frames pass both ways (or cannot tell yet), so
+   there is nothing to explain. */
+function passing(T) {
+  return !T || (T.idle < IDLE_FAIL && (!T.way || T.way.way === 'both' || T.way.way === 'measuring'));
+}
+
 function trackLink(T, p) {
   const prev = T || { inO5: 0, notO5: 0, ports: null, idle: 0, ranged: false, o3o4: null, way: null, drops: null };
   const o5 = p.facts && p.facts.state === 'O5';
@@ -411,9 +426,10 @@ function trackLink(T, p) {
       traffic,
       idle: n.idle,
       identity: p.identity,
+      refused: p.refused || 0,
       way: n.way ? n.way.way : 'measuring',
     },
   };
 }
 
-export { linkCheck, trackLink, omciState, onuIdOf, allocCount, o7Held, STAGES, IDLE_FAIL };
+export { linkCheck, trackLink, passing, omciState, onuIdOf, allocCount, o7Held, STAGES, IDLE_FAIL };

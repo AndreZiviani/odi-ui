@@ -11,12 +11,12 @@ import { S, EDITS, pwGate, identityReported } from './state.js';
 import { liveFibreRates } from './overview.js';
 import { markFresh, markFailed, checkStale, renderStatus, renderLinkCheck, renderPon, renderErrors, sections, lineFacts } from './status.js';
 import { parsePorts } from './flow.js';
-import { linkCheck, trackLink, omciState } from './linkcheck.js';
+import { linkCheck, trackLink, omciState, passing } from './linkcheck.js';
 import { parseOmci } from './omci.js';
 import { renderAll, renderDeviceNameFallback } from './config.js';
 import { save, refreshSaveBar, saveoutIdle, renderIdentitySwitch } from './save.js';
 import { renderFirmware, wireFirmware, renderTrial } from './firmware.js';
-import { renderServices } from './services.js';
+import { renderServices, parseServices, refusedRules } from './services.js';
 import { renderMeBrowser } from './mebrowser.js';
 import { renderTopology } from './topology.js';
 import { renderPhone, wirePhone, hideSecrets } from './phone.js';
@@ -520,11 +520,12 @@ async function resetConfig() {
 
 /*
  * The link check's inputs beyond /api/status: what omcid says of itself and
- * how many GEM ports the MIB holds. Two omcicli runs, so at most once a
- * minute and only where they answer: the odi-oss image (its /api/status has
- * onu_id) in O5, the only state the stages that need them are checked in.
+ * how many GEM ports the MIB holds. Two omcicli runs, and a third while frames
+ * do not pass both ways, so at most once a minute and only where they answer:
+ * the odi-oss image (its /api/status has onu_id) in O5, the only state the
+ * stages that need them are checked in.
  */
-const LINK = { T: null, omci: null, gem: undefined, at: 0 };
+const LINK = { T: null, omci: null, gem: undefined, refused: 0, at: 0 };
 const LINK_OMCI_MS = 60000;
 /* What a read of the status poll may take before it is given up (see refresh). */
 const POLL_READ_MS = 60000;
@@ -535,6 +536,7 @@ async function linkOmci(st, facts) {
        the two omcicli runs at most once a minute. */
     LINK.omci = null;
     LINK.gem = undefined;
+    LINK.refused = 0;
     return;
   }
   if (Date.now() - LINK.at < LINK_OMCI_MS) return;
@@ -548,6 +550,12 @@ async function linkOmci(st, facts) {
     LINK.omci = null;
     LINK.gem = undefined;
   }
+  LINK.refused = 0;
+  if (passing(LINK.T)) return;
+  /* An image without the verb refuses it: that is no answer about the line. */
+  try {
+    LINK.refused = refusedRules(parseServices((await get('/api/omci?cmd=services', { timeout: POLL_READ_MS })).raw));
+  } catch (e) { /* unknown, so nothing is said */ }
 }
 
 async function linkStatus(st) {
@@ -555,7 +563,7 @@ async function linkStatus(st) {
   await linkOmci(st, facts);
   const ports = parsePorts(sections(st.raw)['mib dump counter port all'] || '');
   const { T, f } = trackLink(LINK.T, { facts, st, ports, omci: LINK.omci, gem: LINK.gem, at: Date.now(),
-    identity: identityReported() });
+    refused: LINK.refused, identity: identityReported() });
   LINK.T = T;
   renderLinkCheck(f ? linkCheck(f) : null);
 }

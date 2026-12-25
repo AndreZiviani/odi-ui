@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- Services tab and link check: when omcid says that it could not apply VLAN tables of the
+  provider (`refused=N` in the summary of `omcli services`, from a coming odi-oss), the page
+  says that the frames pass unchanged and to choose the VLAN by hand. The link check says it
+  only while frames do not pass both ways, and reads `omcli services` only then. Nothing is
+  shown without the key. Refs AndreZiviani/odi-oss#301.
+  Test: `scripts/web-check.mjs` (`refused rules:`, `services:`).
+
 - Link check and setup wizard: every advice to check the identity says so when the stick
   reports the image defaults, because then no value set in Config, ONU identity reaches the
   OLT, and names the button that turns it on.
