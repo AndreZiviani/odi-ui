@@ -170,48 +170,51 @@
       </details>
     </section>
 
-    <!-- Line errors, drops and PAUSE, every second; shown when the answer has any. -->
-    <section class="block" id="errblock" aria-labelledby="errhead" hidden>
-      <div class="block-head">
-        <h2 id="errhead">Errors and drops</h2>
-        <button id="errrate" type="button" class="quiet" hidden>Show per second</button>
-        <button id="errcount" type="button">Count from now</button>
-      </div>
-      <p class="help">Since the stick started, and how fast each is rising. Count from now to see only new ones, after a game or a call. Your browser does the counting, so it ends when you close the page.</p>
-      <p class="hint" id="errnote" role="status"></p>
-      <table class="data err" id="errtable">
-        <thead><tr><th scope="col">Counter</th><th scope="col">Since start</th><th scope="col" id="errsincehead">Per second</th></tr></thead>
-        <tbody id="errrows"></tbody>
-      </table>
-      <p class="err-quiet" id="errquiet"></p>
-      <button id="errall" type="button" class="chip" hidden>Show all rows</button>
-      <p class="hint" id="errfec" hidden></p>
-      <p class="hint" id="erralarms" hidden></p>
-    </section>
-
     <div class="block-row">
-      <section class="block">
-        <h2>Forwarding</h2>
-        <div class="flow" id="flow"></div>
-        <p class="help">Healthy looks like a mirror: what the fibre receives, the host side sends.</p>
-        <details class="more">
-          <summary>Why rates, not totals</summary>
-          <p>Traffic crosses the switch in hardware, so these counters are the only
-             place forwarding is visible. Compare the rates, measured between two
-             refreshes of this page, not the running totals: a side can count
-             frames that never reach the other one, and the stock firmware clears
-             the host side every fifteen minutes.</p>
-        </details>
+      <!-- Line errors, drops and PAUSE, every second; shown when the answer has any. -->
+      <section class="block" id="errblock" aria-labelledby="errhead" hidden>
+        <div class="block-head">
+          <h2 id="errhead">Errors and drops</h2>
+          <button id="errrate" type="button" class="quiet" hidden>Show per second</button>
+          <button id="errcount" type="button">Count from now</button>
+        </div>
+        <p class="help">Since the stick started, and how fast each is rising. Count from now to see only new ones, after a game or a call. Your browser does the counting, so it ends when you close the page.</p>
+        <p class="hint" id="errnote" role="status"></p>
+        <table class="data err" id="errtable">
+          <thead><tr><th scope="col">Counter</th><th scope="col">Since start</th><th scope="col" id="errsincehead">Per second</th></tr></thead>
+          <tbody id="errrows"></tbody>
+        </table>
+        <p class="err-quiet" id="errquiet"></p>
+        <button id="errall" type="button" class="chip" hidden>Show all rows</button>
+        <p class="hint" id="errfec" hidden></p>
+        <p class="hint" id="erralarms" hidden></p>
       </section>
 
-      <section class="block">
-        <div class="block-head">
-          <h2>Learned addresses</h2>
-          <button id="l2-load" type="button">Read the MAC table</button>
-        </div>
-        <p class="help">Every address the switch has learned, and the side it learned it on.</p>
-        <div id="l2"></div>
-      </section>
+      <!-- Beside Errors and drops; side by side when that one is hidden (style.css). -->
+      <div class="traffic">
+        <section class="block">
+          <h2>Forwarding</h2>
+          <div class="flow" id="flow"></div>
+          <p class="help">Healthy looks like a mirror: what the fibre receives, the host side sends.</p>
+          <details class="more">
+            <summary>Why rates, not totals</summary>
+            <p>Traffic crosses the switch in hardware, so these counters are the only
+               place forwarding is visible. Compare the rates, measured between two
+               refreshes of this page, not the running totals: a side can count
+               frames that never reach the other one, and the stock firmware clears
+               the host side every fifteen minutes.</p>
+          </details>
+        </section>
+
+        <section class="block">
+          <div class="block-head">
+            <h2>Learned addresses</h2>
+            <button id="l2-load" type="button">Read the MAC table</button>
+          </div>
+          <p class="help">Every address the switch has learned, and the side it learned it on.</p>
+          <div id="l2"></div>
+        </section>
+      </div>
     </div>
 
     <details class="more">

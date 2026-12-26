@@ -183,7 +183,7 @@ button.themetoggle svg { width: 18px; height: 18px; fill: none; stroke: currentC
 
 /* --- layout --- */
 main { padding: 24px 24px 120px; }
-.block-row { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 0 48px; align-items: start; }
+.block-row, #errblock[hidden] + .traffic { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 0 48px; align-items: start; }
 /* First in a subtab, the subtab bar already rules the row off. */
 .sub > .block-row:first-child > .block { border-top: 0; }
 /* What follows a row is ruled off from it, as one block is from the next. */
@@ -809,7 +809,10 @@ table.err .err-group th { padding-top: 14px; font-weight: 600; font-size: 13px; 
 #errblock .block-head { max-width: 760px; }
 @media (max-width: 720px) {
   table.err thead th:not(:first-child), table.err td { width: 6.4em; padding-right: 4px; }
-  /* Show per second wraps here, not Count from now, which was just pressed. */
+}
+/* Show per second wraps here, not Count from now, which was just pressed.
+   The second range is where the card is half of a narrow two-column row. */
+@media (max-width: 720px), (min-width: 901px) and (max-width: 940px) {
   #errrate { order: 1; }
 }
 
@@ -981,7 +984,7 @@ button.mib-row:focus-visible { outline-offset: -2px; }
 /* --- narrow --- */
 @media (max-width: 900px) {
   .status-grid { grid-template-columns: minmax(0, 1fr); }
-  .block-row { grid-auto-flow: row; grid-template-columns: minmax(0, 1fr); }
+  .block-row, #errblock[hidden] + .traffic { grid-auto-flow: row; grid-template-columns: minmax(0, 1fr); }
   .sub > .block-row:first-child > .block + .block { border-top: 1px solid var(--line); }
 }
 @media (max-width: 720px) {
