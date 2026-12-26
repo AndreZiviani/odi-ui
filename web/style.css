@@ -183,7 +183,7 @@ button.themetoggle svg { width: 18px; height: 18px; fill: none; stroke: currentC
 
 /* --- layout --- */
 main { padding: 24px 24px 120px; }
-.block-row { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 0 48px; align-items: start; }
+.block-row, #errblock[hidden] + .traffic { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 0 48px; align-items: start; }
 /* First in a subtab, the subtab bar already rules the row off. */
 .sub > .block-row:first-child > .block { border-top: 0; }
 /* What follows a row is ruled off from it, as one block is from the next. */
@@ -981,7 +981,7 @@ button.mib-row:focus-visible { outline-offset: -2px; }
 /* --- narrow --- */
 @media (max-width: 900px) {
   .status-grid { grid-template-columns: minmax(0, 1fr); }
-  .block-row { grid-auto-flow: row; grid-template-columns: minmax(0, 1fr); }
+  .block-row, #errblock[hidden] + .traffic { grid-auto-flow: row; grid-template-columns: minmax(0, 1fr); }
   .sub > .block-row:first-child > .block + .block { border-top: 1px solid var(--line); }
 }
 @media (max-width: 720px) {

@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- Status: Forwarding and Learned addresses sit beside Errors and drops on a wide screen, which
+  left an empty half before. On a phone the order is the same. Refs AndreZiviani/odi-oss#606.
+  Test: `scripts/web-check.mjs`.
+
 ## v1.28.0 (2026-12-25)
 
 - Firmware: the ssh write command under the upload works on a stock-based image. It passed

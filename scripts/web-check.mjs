@@ -702,6 +702,10 @@ ok(true, 'renderStatus runs against a diag capture');
     errForget();
     renderErrors({ ok: true });
     ok(q('#errblock').hidden === true, 'errors: no card without any counter');
+    /* style.css puts the two traffic cards side by side by this neighbour rule. */
+    ok(/<\/section>\s*(<!--.*?-->\s*)?<div class="traffic">/.test(readFileSync(join(root, 'web', 'index.html'), 'utf8').split('id="errblock"')[1] || '')
+       && readFileSync(join(root, 'web', 'style.css'), 'utf8').split('#errblock[hidden] + .traffic').length === 3,
+       'errors: the traffic cards sit beside the card, and side by side without it');
     tick({});
     ok(q('#errblock').hidden === false && rows().length === 0 && textOf(q('#errquiet')) === 'No errors or drops.'
        && q('#errtable').hidden === true && q('#errall').hidden === false, 'errors: all zero is one quiet line');
