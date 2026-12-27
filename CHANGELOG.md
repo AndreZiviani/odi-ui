@@ -19,6 +19,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     tag of the router off, and names the VLAN. Changing back to the rules of the OLT warns too.
   - Six minutes after the last try to register, the page no longer blames the password for a
     line that is stuck before O5 for another reason, a wrong serial number for example.
+  - After an outage without light the page says "Registering" when the light is back. It named the
+    password or the serial number until the line was up. A line that worked before gets the
+    advice to wait first with the serial number too.
+  - After a restart of the stick with the page open, the OLT gets two minutes to provision again
+    before the page says that it did not.
   - A page opened on a line that the OLT keeps refusing says "Registering", not "Operational",
     during a short O5.
   - With the wrong VLAN for the internet and TV multicast that passes, the page said "carrying

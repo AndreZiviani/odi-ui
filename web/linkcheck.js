@@ -19,6 +19,7 @@
  */
 
 /* Polls of the Status tab (15 s apart): see trackLink(). */
+const POLL_S = 15;
 const STALL_NOT_O5 = 4;
 const STALL_IN_O5 = 8;
 const IDLE_FAIL = 3;
@@ -80,6 +81,10 @@ const TRIES_OLD = 24;
 const NO_GRANTS = 2;
 const GRANTS_APART_MS = 5000;
 const GRANTS_MIN = 0.5;
+/* Polls after the last one without grants that it is still said for: past the
+   time between two O5 of such a line, and short of blaming it for the next
+   fault. */
+const NO_GRANTS_KEPT = 8;
 /* Frames without an answer after which a silence does not start the time over. */
 const ASKS_KEPT = 4;
 const HELD_BACK = 'Operational. Something on the router side sends, but the stick lets none of it out on the fibre. '
@@ -255,7 +260,7 @@ function linkCheck(f) {
     }
     if (f.ranged === false && (f.state === 'O2' || f.state === 'O3')) {
       return verdict('registered', 'bad', 'The OLT has not assigned an ONU-ID since the line stalled: it most '
-        + 'likely does not know this serial number (GPON_SN). Check it with your ISP.');
+        + 'likely does not know this serial number (GPON_SN). Check it with your ISP.' + before);
     }
     return verdict('registered', 'bad', 'Still not operational. With light on the fibre, being stuck before '
       + 'O5 usually means a wrong serial number or PLOAM password: check them with your ISP.');
@@ -509,7 +514,7 @@ function unanswered(T) {
 }
 
 function trackLink(T, p) {
-  const prev = T || { inO5: 0, notO5: 0, ports: null, idle: 0, ranged: false, o3o4: null, way: null, host: null, held: null, drops: null, cuts: null, still: 0, grants: null, noGrants: 0 };
+  const prev = T || { inO5: 0, notO5: 0, ports: null, idle: 0, ranged: false, o3o4: null, way: null, host: null, held: null, drops: null, cuts: null, still: 0, grants: null, noGrants: 0, granted: 0 };
   const o5 = p.facts && p.facts.state === 'O5';
   const st0 = p.st || {};
   /* The driver counts every O3 to O4 (onu_transitions): a count that moved
@@ -525,11 +530,16 @@ function trackLink(T, p) {
   const at = p.at === undefined ? Date.now() : p.at;
   const cuts = Number(st0.o5_o2 || 0);
   const grants = /^\s*\d+\s*$/.test(String(st0.ds_grants ?? '')) ? Number(st0.ds_grants) : null;
-  const still = o5 || got || cuts !== prev.cuts ? 0 : prev.still + 1;
+  /* Without light, or stopped by the OLT (O7), the stick cannot try: those
+     polls count neither as a stall nor as time without a try. */
+  const cannot = !!(p.facts && (p.facts.los || p.facts.state === 'O7'));
+  const still = o5 || got || cuts !== prev.cuts ? 0 : prev.still + (cannot ? 0 : 1);
   const old = still >= TRIES_OLD;
+  const lasted = /^\s*\d+\s*$/.test(String(st0.in_state_s ?? '')) ? Number(st0.in_state_s) : null;
   const n = {
-    inO5: o5 ? prev.inO5 + 1 : 0,
-    notO5: o5 ? 0 : prev.notO5 + 1,
+    /* Not more than this O5 has lasted: failed polls can hide a restart. */
+    inO5: o5 ? Math.min(prev.inO5 + 1, lasted === null ? Infinity : Math.floor(lasted / POLL_S) + 1) : 0,
+    notO5: o5 || cannot ? 0 : prev.notO5 + 1,
     /* A poll without the counters is skipped: the next one covers its time. */
     ports: now || prev.ports,
     host: now ? delivered(prev.host, p.ports) : prev.host,
@@ -538,7 +548,8 @@ function trackLink(T, p) {
     still,
     at,
     grants,
-    noGrants: old ? 0 : prev.noGrants,
+    noGrants: old || prev.granted >= NO_GRANTS_KEPT ? 0 : prev.noGrants,
+    granted: prev.granted + 1,
     idle: prev.idle,
     /* From the last O5 on: a drop out of O5 counts as having got further. */
     ranged: got || (!o5 && !old && prev.ranged),
@@ -546,12 +557,14 @@ function trackLink(T, p) {
     way: o5 && !now ? prev.way : null,
     drops: o5Drops(prev.drops, st0, o5),
   };
-  /* Judged between two polls in O5 only, and kept outside it: the drop that
-     follows comes from it, and ranging again brings a few grants. */
-  if (o5 && prev.inO5 && grants !== null && prev.grants !== null) {
+  /* Judged between two polls of one O5 only, and kept outside it: the drop
+     that follows comes from it. The driver can leave O5 and be back between
+     two polls. */
+  const same = o5 && prev.inO5 && cuts === prev.cuts && (lasted === null || (lasted + 1) * 1000 >= at - prev.at);
+  if (same && grants !== null && prev.grants !== null) {
     const more = grants - prev.grants;
     if (more < 0 || more * 1000 >= GRANTS_MIN * Math.max(1000, at - prev.at)) n.noGrants = 0;
-    else if (at - prev.at >= GRANTS_APART_MS) n.noGrants++;
+    else if (at - prev.at >= GRANTS_APART_MS) { n.noGrants++; n.granted = 0; }
   }
   /* Drops since boot or since the line was settled: it did get that far,
      also when they came before the page was opened. */

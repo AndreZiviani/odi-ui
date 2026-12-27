@@ -1379,10 +1379,33 @@ mib resets : olt 4  local 1  olt in last 600 s 3  loop yes  (loops 1)
   q = seq(flap);
   ok(seq([['O5', 12000 * 8 + 20000, 8, 20]], q.T).r.finding.cls === 'bad' && seq([['O5', 12000 * 8 + 30000, 8, 30]], q.T).r.finding.cls !== 'bad',
      'drops: with drops after 12 s it takes twice that');
+  /* An outage: no try is possible without light, so nothing is blamed when it is back. */
+  {
+    const go = (T, facts, i, st = {}) => LC.trackLink(T, { facts: { ...o3, ...facts }, ports: {}, at: i * 15000,
+      st: { onu_id: facts.state === 'O5' ? '2' : '-1', o5_ms: '9000000', in_state_s: '9000', ...st } });
+    let x = { T: null }, i = 0;
+    for (; i < 4; i++) x = go(x.T, { state: 'O5' }, i);
+    for (; i < 64; i++) x = go(x.T, { state: 'O1', los: true }, i, { o5_o2: '1' });
+    x = go(x.T, { state: 'O2' }, i++, { o5_o2: '1' });
+    ok(/^Registering/.test(LC.linkCheck(x.f).finding.text), 'outage: with light back after 15 minutes the line is registering');
+    for (let k = 0; k < 40; k++) x = go(x.T, { state: 'O2' }, i++, { o5_o2: '1' });
+    const t = LC.linkCheck(x.f).finding.text;
+    ok(/serial number/.test(t) && /was registered before/.test(t), 'outage: and ten minutes on, the serial number comes with the word that it was registered before');
+  }
+  /* A restart of the stick between two good polls: the OLT gets its two minutes again. */
+  {
+    let x = { T: null };
+    const go = (i, s) => LC.trackLink(x.T, { facts: { ...o3, state: 'O5' }, ports: {}, at: i * 15000, gem: 0,
+      omci: { state: 'O5', mibSync: 0, resets: null }, st: { onu_id: '2', o5_ms: String(s * 1000), in_state_s: String(s) } });
+    for (let i = 0; i < 20; i++) x = go(i, 900 + 15 * i);
+    ok(x.f.stalled === true, 'restart: a line without OMCI for minutes is stalled');
+    x = go(25, 5);
+    ok(x.f.stalled === false, 'restart: and one that is back in O5 for five seconds is not');
+  }
   /* O5 without upstream grants: the driver leaves it after 30 s, then 60 s and more. */
   {
-    const poll = (T, state, grants, i, gap = 15000) => LC.trackLink(T, { facts: { ...o3, state }, ports: {}, at: i * gap,
-      st: { onu_id: state === 'O5' ? '2' : '-1', in_state_s: '10', o5_ms: '10000', ...(grants === null ? {} : { ds_grants: String(grants) }) } });
+    const poll = (T, state, grants, i, gap = 15000, inS = 20) => LC.trackLink(T, { facts: { ...o3, state }, ports: {}, at: i * gap,
+      st: { onu_id: state === 'O5' ? '2' : '-1', in_state_s: String(inS), o5_ms: '10000', ...(grants === null ? {} : { ds_grants: String(grants) }) } });
     const say = (x) => LC.linkCheck(x.f).finding.text;
     let x = { T: null };
     for (let i = 0; i < 2; i++) x = poll(x.T, 'O5', 500, i);
@@ -1391,9 +1414,12 @@ mib resets : olt 4  local 1  olt in last 600 s 3  loop yes  (loops 1)
     ok(/gives it no time to send/.test(say(x)) && !/vendor ID/.test(say(x)), 'grants: a line in O5 that gets none is told so');
     x = poll(x.T, 'O2', 500, 3);
     ok(/gives it no time to send/.test(say(x)), 'grants: and the drop that follows is not blamed on the identity');
-    x = poll(x.T, 'O5', 512, 4);
-    x = poll(x.T, 'O5', 515, 5);
-    ok(/gives it no time to send/.test(say(x)), 'grants: the few that come with ranging again do not end it');
+    x = poll(x.T, 'O5', 900, 4, 15000, 3);
+    x = poll(x.T, 'O5', 1400, 5, 15000, 9);
+    ok(/gives it no time to send/.test(say(x)), 'grants: an O5 left and entered again between two polls does not end it');
+    { let y = x; for (let i = 6; i < 30; i++) y = LC.trackLink(y.T, { facts: { ...o3, state: 'O2' }, ports: {}, at: i * 15000,
+      st: { onu_id: '-1', in_state_s: '2', o5_ms: '10000', o5_o2: String(i), o3_o4: String(i) } });
+    ok(!/no time to send/.test(say(y)), 'grants: a line that then fails for another reason is not told so for long'); }
     ok(!/no time to send/.test(say(poll(x.T, 'O5', 90000, 6))), 'grants: a line that is served again does');
     x = { T: null };
     for (let i = 0; i < 9; i++) x = poll(x.T, 'O5', 500, i, 500);
