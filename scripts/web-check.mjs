@@ -1161,7 +1161,7 @@ ok(!/^<\d>/.test(logbox.children[0].textContent), 'the priority prefix is not sh
     ok(w.way === 'in' && w.cls === 'good' && /normal while the router is off/.test(w.text),
        'traffic: only multicast and broadcast coming in is not a fault, and not "carrying traffic"');
     w = walk(20, PADI);
-    w = walk(20, [0, 40, 3, 0, 0, 0], w.T, 20);
+    w = walk(28, [0, 40, 3, 0, 0, 0], w.T, 20);
     ok(w.way === 'in' && w.cls === 'good', 'traffic: a router switched off after that is not blamed any more');
     w = walk(240, (i) => [0, 0, 0, 0, 2, i % 4 ? 0 : 1]);
     ok(w.way === 'quiet' && w.cls === 'good', 'traffic: an idle router that announces itself for an hour is not a fault');
@@ -1190,11 +1190,11 @@ ok(!/^<\d>/.test(logbox.children[0].textContent), 'the priority prefix is not sh
       x = walk(1, i % 24 < 5 ? [0, 0, 0, 0, 0, 1] : [0, 0, 0, 0, 0, 0], x.T, i);
       if (x.way === 'unanswered') warned++;
     }
-    ok(warned > 10, 'traffic: bursts with minutes between them are told from the second one on');
+    ok(warned > 60, 'traffic: bursts with minutes between them are told from the second one on, and between them');
     /* Wrong VLAN for the internet while TV multicast passes: nothing at the
        fibre port tells the discarded unicast from the rest, what leaves the
        host port does. The stick answers its own web page beside it. */
-    const tv = (gone, own = 40, skew = 0, polls = 20) => {
+    const tv = (gone, own = 40, skew = () => 0, polls = 40) => {
       let T = null, f = null;
       for (let i = 0; i < polls; i++) {
         const mine = 9000 + own * i;
@@ -1202,14 +1202,33 @@ ok(!/^<\d>/.test(logbox.children[0].textContent), 'the priority prefix is not sh
           0: { ifOutUcastPkts: String(mine + (gone ? 0 : 30 * i)) },
           2: { ifInOctets: String(9e4 * i), ifOutOctets: String(2e3 * i), ifInUcastPkts: String(30 * i), ifInMulticastPkts: String(750 * i),
                dot1dTpPortInDiscards: String(gone ? 30 * i : 0), ifOutUcastPkts: String(30 * i), ifOutBroadcastPkts: String(5 * i) },
-          3: { ifInUcastPkts: String(mine + (i % 2 ? skew : 0)) } } });
+          3: { ifInUcastPkts: String(mine + skew(i)) } } });
         T = f.T;
       }
       return f.f.way;
     };
     ok(tv(true) === 'unanswered', 'traffic: unicast thrown away while multicast passes is no answer');
-    ok(tv(true, 40, 2) === 'unanswered', 'traffic: nor with a frame of the stick between the reads of two ports');
-    ok(tv(false) === 'both' && tv(false, 40, 2) === 'both', 'traffic: and unicast that reaches the router is');
+    /* The reads of two ports with the stick answering in between: the dips
+       measured under heavy management load, 60 polls in a row. */
+    const DIPS = [2, 0, 0, 0, 0, 0, 0, 0, 6, 0, 0, 0, 0, 15, 5, 0, 0, 0, 0, 11, 0, 16, 4, 3, 4, 0, 5, 0, 1, 0,
+      0, 0, 0, 0, 0, 0, 6, 0, 8, 1, 0, 0, 6, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 7, 0, 4, 0, 5, 4];
+    ok([20, 30, 40, 50, 60].every((n) => tv(true, 40, (i) => DIPS[i], n) === 'unanswered'), 'traffic: nor with frames of the stick between the reads of two ports');
+    ok(tv(false) === 'both' && tv(false, 40, (i) => DIPS[i], 60) === 'both', 'traffic: and unicast that reaches the router is');
+    /* Nothing out on the fibre, with and without broadcasts from the router side. */
+    const held = (rate, inn, polls = 20) => {
+      let T = null, f = null;
+      for (let i = 0; i < polls; i++) {
+        f = LC.trackLink(T, { facts: O5, st: { onu_id: '1' }, at: i * 15000, gem: 6, omci: { state: 'O5', mibSync: 9, resets: null }, ports: {
+          0: { ifOutUcastPkts: '0', ifInBroadcastPkts: String(Math.floor(rate * i)) }, 3: { ifInUcastPkts: '0' },
+          2: { ifInOctets: String(inn * i), ifOutOctets: '700', ifInMulticastPkts: String(inn ? 3 * i : 0) } } });
+        T = f.T;
+      }
+      return LC.linkCheck(f.f).finding;
+    };
+    ok(/router side sends/.test(held(1, 200).text) && /router side sends/.test(held(1, 0).text) && held(1, 0).cls === 'good',
+       'traffic: broadcasts of the router side that the stick keeps back are said');
+    ok(/normal while the router/.test(held(0, 200).text) && /normal while the router/.test(held(0.2, 0).text),
+       'traffic: and without them, or with one a minute, the router may be off');
     /* An hour with the router off, then 20 broadcasts a minute. */
     const off = walk(240, [0, 40, 3, 0, 0, 0]);
     const copy = () => ({ T: off.T.T, c: [...off.T.c] });
@@ -1339,7 +1358,10 @@ mib resets : olt 4  local 1  olt in last 600 s 3  loop yes  (loops 1)
     ok(/gives it no time to send/.test(say(x)) && !/vendor ID/.test(say(x)), 'grants: a line in O5 that gets none is told so');
     x = poll(x.T, 'O2', 500, 3);
     ok(/gives it no time to send/.test(say(x)), 'grants: and the drop that follows is not blamed on the identity');
-    ok(!/no time to send/.test(say(poll(x.T, 'O5', 90000, 4))), 'grants: the first grant ends it');
+    x = poll(x.T, 'O5', 512, 4);
+    x = poll(x.T, 'O5', 515, 5);
+    ok(/gives it no time to send/.test(say(x)), 'grants: the few that come with ranging again do not end it');
+    ok(!/no time to send/.test(say(poll(x.T, 'O5', 90000, 6))), 'grants: a line that is served again does');
     x = { T: null };
     for (let i = 0; i < 9; i++) x = poll(x.T, 'O5', 500, i, 500);
     ok(!/no time to send/.test(say(x)), 'grants: polls within a second of each other say nothing');

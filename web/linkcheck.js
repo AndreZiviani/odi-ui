@@ -43,14 +43,17 @@ const WAY_MS = 180000;
 const SENT_MIN = 4;
 const ASK_PER_ANSWER = 3;
 /* The ports are read one after the other, so a frame of the stick itself can
-   be in one count and not yet in the other: how many the difference may fall
-   by for that reason. */
+   be in one count and not yet in the other. That only lowers the difference,
+   for one poll: by up to 14 frames in a third of the polls of a stick under
+   heavy management load, and hardly ever without it. So the highest of
+   DIFF_POLLS polls is taken, and SKEW frames on top. */
+const DIFF_POLLS = 4;
 const SKEW = 3;
 /*
  * How long O5 lasts before the OLT ends it. Lines that refused the password
  * ended it 0.1 to 0.2 s after O5, lines that refused the vendor id or the
- * software version after 3 to 17 s. The driver counts in steps of about half
- * a second, so what lies between the two bounds names both. Past SETTLED_MS
+ * software version after 3 to 17 s. The driver counts in steps of about a
+ * second, so what lies between the two bounds names both. Past SETTLED_MS
  * the line had registered, and the cause is not read from the length.
  */
 const O5_ATONCE_MS = 1000;
@@ -69,14 +72,19 @@ const KEPT_MS = 20000;
  * after about four.
  */
 const TRIES_OLD = 24;
-/* Polls in O5 without one upstream grant since the poll before, after which
-   that is said. An OLT that serves a line grants it a thousand times a second
-   or more. The driver counts once a second, so polls closer than
-   GRANTS_APART_MS (a refresh by hand) say nothing. */
+/* Polls in O5 with next to no upstream grant (GRANTS_MIN a second) since the
+   poll before, after which that is said. An OLT that serves a line grants it a
+   thousand times a second or more; the few of the ranging itself can be added
+   to the total late, as the driver counts once a second. For the same reason
+   polls closer than GRANTS_APART_MS (a refresh by hand) say nothing. */
 const NO_GRANTS = 2;
 const GRANTS_APART_MS = 5000;
+const GRANTS_MIN = 0.5;
 /* Frames without an answer after which a silence does not start the time over. */
 const ASKS_KEPT = 4;
+const HELD_BACK = 'Operational. Something on the router side sends, but the stick lets none of it out on the fibre. '
+  + 'If the router is on, check the VLAN setting (the stick or the router tags) and that its WAN is the port the '
+  + 'stick is in.';
 /* omcid's loop threshold (odi-oss events.c, MIBLOOP_RESETS). */
 const LOOP_RESETS = 3;
 
@@ -329,6 +337,7 @@ function linkCheck(f) {
     }
     if (f.way === 'in') {
       done('traffic', 'wait', 'frames come in from the fibre, none goes out');
+      if (f.held) return verdict('traffic', 'good', HELD_BACK);
       return verdict('traffic', 'good', 'Operational. Nothing goes out on the fibre, which is normal while the '
         + 'router is off. If it is on, check the VLAN setting and that its WAN is the port the stick is in.');
     }
@@ -339,6 +348,7 @@ function linkCheck(f) {
   }
   done('traffic', 'wait', 'no byte on the fibre port since the last sample');
   if ((f.idle || 0) < IDLE_FAIL) return verdict('traffic', 'good', 'Operational. No traffic in the last sample.');
+  if (f.held) return verdict('traffic', 'good', HELD_BACK);
   return verdict('traffic', 'good', 'Operational. Nothing crosses the fibre port, which is normal while the router '
     + 'is off. If it is on, check the VLAN setting (the stick or the router tags) and that its WAN is the port '
     + 'the stick is in.');
@@ -396,8 +406,11 @@ function trafficWay(w, d, now) {
   /* A rate, not a total: a sample can span hours, when the computer slept. */
   const sends = now - n.begin >= WAY_MS
     && sum('sent') * WAY_MS >= SENT_MIN * Math.max(WAY_MS, now - n.win[0].from);
-  n.way = oldOut ? 'in'
-    : oldIn && sends ? 'unanswered'
+  if (oldIn && sends) n.warned = now;
+  /* Kept for WAY_MS more, over the silence between two bursts, until an answer comes. */
+  const warned = oldIn && n.warned !== null && now - n.warned < WAY_MS && n.warned > n.in;
+  n.way = warned ? 'unanswered'
+    : oldOut ? 'in'
     : oldIn ? 'quiet'
     : n.sawIn && n.outUcast !== null && now - n.outUcast < WAY_MS ? 'both'
     : now - n.start >= WAY_MS ? 'quiet' : 'measuring';
@@ -407,10 +420,11 @@ function trafficWay(w, d, now) {
 /*
  * Unicast frames of the fibre that left the host port, from the totals: what
  * left it less what the CPU port took in, as the stick answers only on the host
- * side. On the working lines seen it is what the fibre port took in, to about
- * a frame in a thousand.
+ * side. On almost all working lines seen it is what the fibre port took in, to
+ * about a frame in a thousand; one line delivered a quarter less.
  * w is the last result: `top` the highest difference so far, which only a new
- * frame of the fibre exceeds. got is -1 when a counter started over; null
+ * frame of the fibre exceeds; it comes down when the last polls (`diffs`) are
+ * all below it, as after frames lost on a host link that was down. got is -1 when a counter started over; null
  * without the ports.
  */
 function delivered(w, ports) {
@@ -422,9 +436,24 @@ function delivered(w, ports) {
   const own = read(CPU_PORT);
   if (out === null || own === null) return null;
   const now = out - own;
-  if (!w) return { out, own, top: now, got: 0 };
-  if (out < w.out || own < w.own) return { out, own, top: now, got: -1 };
-  return { out, own, top: Math.min(Math.max(w.top, now), now + SKEW), got: Math.max(0, now - w.top) };
+  if (!w) return { out, own, diffs: [now], top: now, got: 0 };
+  if (out < w.out || own < w.own) return { out, own, diffs: [now], top: now, got: -1 };
+  const diffs = [...w.diffs, now].slice(-DIFF_POLLS);
+  return { out, own, diffs, top: Math.min(Math.max(w.top, now), Math.max(...diffs) + SKEW), got: Math.max(0, now - w.top) };
+}
+
+/*
+ * Whether the router side sends broadcasts and the stick lets nothing out on
+ * the fibre: for WAY_MS or more, at SENT_MIN in that time. It does not say why
+ * (no rule for the VLAN, or a device that is not the router). w is the last
+ * result, null at the start, which begins again when a byte goes out.
+ */
+function heldBack(w, ports, now) {
+  const bytes = Number(ports[FIBRE_PORT].ifOutOctets || 0);
+  const asks = Number((ports[HOST_PORT] || {}).ifInBroadcastPkts || 0);
+  if (!w || bytes !== w.bytes || asks < w.asks) return { since: now, bytes, asks, held: false };
+  const ms = now - w.since;
+  return { ...w, held: ms >= WAY_MS && (asks - w.asks) * WAY_MS >= SENT_MIN * ms };
 }
 
 /*
@@ -474,7 +503,7 @@ function unanswered(T) {
 }
 
 function trackLink(T, p) {
-  const prev = T || { inO5: 0, notO5: 0, ports: null, idle: 0, ranged: false, o3o4: null, way: null, host: null, drops: null, cuts: null, still: 0, grants: null, noGrants: 0 };
+  const prev = T || { inO5: 0, notO5: 0, ports: null, idle: 0, ranged: false, o3o4: null, way: null, host: null, held: null, drops: null, cuts: null, still: 0, grants: null, noGrants: 0 };
   const o5 = p.facts && p.facts.state === 'O5';
   const st0 = p.st || {};
   /* The driver counts every O3 to O4 (onu_transitions): a count that moved
@@ -498,13 +527,12 @@ function trackLink(T, p) {
     /* A poll without the counters is skipped: the next one covers its time. */
     ports: now || prev.ports,
     host: now ? delivered(prev.host, p.ports) : prev.host,
+    held: !o5 ? null : now ? heldBack(prev.held, p.ports, at) : prev.held,
     cuts,
     still,
     at,
     grants,
-    /* Kept outside O5: a drop that follows comes from it. */
-    noGrants: old || (grants !== null && prev.grants !== null && grants !== prev.grants) ? 0
-      : prev.noGrants + (o5 && prev.inO5 && grants !== null && grants === prev.grants && at - prev.at >= GRANTS_APART_MS ? 1 : 0),
+    noGrants: old ? 0 : prev.noGrants,
     idle: prev.idle,
     /* From the last O5 on: a drop out of O5 counts as having got further. */
     ranged: got || (!o5 && !old && prev.ranged),
@@ -512,6 +540,13 @@ function trackLink(T, p) {
     way: o5 && !now ? prev.way : null,
     drops: o5Drops(prev.drops, st0, o5),
   };
+  /* Judged between two polls in O5 only, and kept outside it: the drop that
+     follows comes from it, and ranging again brings a few grants. */
+  if (o5 && prev.inO5 && grants !== null && prev.grants !== null) {
+    const more = grants - prev.grants;
+    if (more < 0 || more * 1000 >= GRANTS_MIN * Math.max(1000, at - prev.at)) n.noGrants = 0;
+    else if (at - prev.at >= GRANTS_APART_MS) n.noGrants++;
+  }
   /* Drops since boot or since the line was settled: it did get that far,
      also when they came before the page was opened. */
   const again = !!n.drops && n.drops.n >= 2 && !n.drops.kept;
@@ -528,16 +563,17 @@ function trackLink(T, p) {
       /* A unicast frame the switch throws away at the fibre port, for a VLAN it
          does not pass for example, is counted as received too and did not reach
          the router. What did reach it is what left the host port and did not
-         come from the stick itself (delivered()). Without those two ports, the
-         discards say it in part: they are one count for all kinds, so all
-         multicast and broadcast of the sample are taken off first. */
-      const lost = d('dot1dTpPortInDiscards') - d('ifInMulticastPkts') - d('ifInBroadcastPkts');
+         come from the stick itself (delivered()). The discards bound it: they
+         are one count for all kinds, so what exceeds all of them did reach the
+         router, and what they exceed all multicast and broadcast by did not. */
+      const discards = d('dot1dTpPortInDiscards');
+      const lost = discards - d('ifInMulticastPkts') - d('ifInBroadcastPkts');
       const got = n.host && prev.host ? n.host.got : Infinity;
       const inUcast = d('ifInUcastPkts') < 0 || got < 0 ? -1
-        : Math.max(0, Math.min(got, d('ifInUcastPkts') - Math.max(0, lost)));
+        : Math.max(0, d('ifInUcastPkts') - Math.max(0, discards), Math.min(got, d('ifInUcastPkts') - Math.max(0, lost)));
       const out = [d('ifOutUcastPkts'), d('ifOutBroadcastPkts'), d('ifOutMulticastPkts')];
       if (inUcast >= 0 && out.every((x) => x >= 0)) {
-        n.way = trafficWay(prev.way || { start: at, last: at, in: at, out: at, asked: at, begin: at, asks: 0, outUcast: null, sawIn: false, win: [] },
+        n.way = trafficWay(prev.way || { start: at, last: at, in: at, out: at, asked: at, begin: at, asks: 0, outUcast: null, sawIn: false, warned: null, win: [] },
           { inUcast, outUcast: out[0], sent: out[0] + out[1], outAny: out[0] + out[1] + out[2] }, at);
       }
     }
@@ -565,6 +601,7 @@ function trackLink(T, p) {
       identity: p.identity,
       refused: p.refused || 0,
       way: n.way ? n.way.way : 'measuring',
+      held: !!(n.held && n.held.held),
     },
   };
 }
