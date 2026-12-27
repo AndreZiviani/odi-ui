@@ -1184,6 +1184,32 @@ ok(!/^<\d>/.test(logbox.children[0].textContent), 'the priority prefix is not sh
     ok(walk(1, PADI, { T: miss.T, c: w.T.c }, 21).way === 'unanswered', 'traffic: and so does the one after it');
     w = walk(240, (i) => [i % 4 === 1 ? 1 : 0, 0, 0, i % 4 ? 0 : 1, 0, 30]);
     ok(w.way === 'both', 'traffic: an answer that falls in the poll after its request is one');
+    /* A DHCP client that asks in a burst and then waits five minutes. */
+    let warned = 0;
+    for (let i = 0, x = { T: null }; i < 120; i++) {
+      x = walk(1, i % 24 < 5 ? [0, 0, 0, 0, 0, 1] : [0, 0, 0, 0, 0, 0], x.T, i);
+      if (x.way === 'unanswered') warned++;
+    }
+    ok(warned > 10, 'traffic: bursts with minutes between them are told from the second one on');
+    /* Wrong VLAN for the internet while TV multicast passes: nothing at the
+       fibre port tells the discarded unicast from the rest, what leaves the
+       host port does. The stick answers its own web page beside it. */
+    const tv = (gone, own = 40, skew = 0, polls = 20) => {
+      let T = null, f = null;
+      for (let i = 0; i < polls; i++) {
+        const mine = 9000 + own * i;
+        f = LC.trackLink(T, { facts: O5, st: { onu_id: '1' }, at: i * 15000, gem: 6, ports: {
+          0: { ifOutUcastPkts: String(mine + (gone ? 0 : 30 * i)) },
+          2: { ifInOctets: String(9e4 * i), ifOutOctets: String(2e3 * i), ifInUcastPkts: String(30 * i), ifInMulticastPkts: String(750 * i),
+               dot1dTpPortInDiscards: String(gone ? 30 * i : 0), ifOutUcastPkts: String(30 * i), ifOutBroadcastPkts: String(5 * i) },
+          3: { ifInUcastPkts: String(mine + (i % 2 ? skew : 0)) } } });
+        T = f.T;
+      }
+      return f.f.way;
+    };
+    ok(tv(true) === 'unanswered', 'traffic: unicast thrown away while multicast passes is no answer');
+    ok(tv(true, 40, 2) === 'unanswered', 'traffic: nor with a frame of the stick between the reads of two ports');
+    ok(tv(false) === 'both' && tv(false, 40, 2) === 'both', 'traffic: and unicast that reaches the router is');
     /* An hour with the router off, then 20 broadcasts a minute. */
     const off = walk(240, [0, 40, 3, 0, 0, 0]);
     const copy = () => ({ T: off.T.T, c: [...off.T.c] });
@@ -1301,6 +1327,26 @@ mib resets : olt 4  local 1  olt in last 600 s 3  loop yes  (loops 1)
   q = seq(flap);
   ok(seq([['O5', 12000 * 8 + 20000, 8, 20]], q.T).r.finding.cls === 'bad' && seq([['O5', 12000 * 8 + 30000, 8, 30]], q.T).r.finding.cls !== 'bad',
      'drops: with drops after 12 s it takes twice that');
+  /* O5 without upstream grants: the driver leaves it after 30 s, then 60 s and more. */
+  {
+    const poll = (T, state, grants, i, gap = 15000) => LC.trackLink(T, { facts: { ...o3, state }, ports: {}, at: i * gap,
+      st: { onu_id: state === 'O5' ? '2' : '-1', in_state_s: '10', o5_ms: '10000', ...(grants === null ? {} : { ds_grants: String(grants) }) } });
+    const say = (x) => LC.linkCheck(x.f).finding.text;
+    let x = { T: null };
+    for (let i = 0; i < 2; i++) x = poll(x.T, 'O5', 500, i);
+    ok(!/no time to send/.test(say(x)), 'grants: one poll without any is not enough');
+    x = poll(x.T, 'O5', 500, 2);
+    ok(/gives it no time to send/.test(say(x)) && !/vendor ID/.test(say(x)), 'grants: a line in O5 that gets none is told so');
+    x = poll(x.T, 'O2', 500, 3);
+    ok(/gives it no time to send/.test(say(x)), 'grants: and the drop that follows is not blamed on the identity');
+    ok(!/no time to send/.test(say(poll(x.T, 'O5', 90000, 4))), 'grants: the first grant ends it');
+    x = { T: null };
+    for (let i = 0; i < 9; i++) x = poll(x.T, 'O5', 500, i, 500);
+    ok(!/no time to send/.test(say(x)), 'grants: polls within a second of each other say nothing');
+    x = { T: null };
+    for (let i = 0; i < 9; i++) x = poll(x.T, 'O5', null, i);
+    ok(!/no time to send/.test(say(x)), 'grants: a driver without the counter says nothing');
+  }
   /* Days in O5, then the OLT cuts it and starts to refuse it. */
   q = seq([['O5', 9e8, 0, 9e5], ['O3', 9.0001e8, 1, 2]]);
   ok(q.f.drops === null, 'drops: the end of a long session is not counted as a short one');

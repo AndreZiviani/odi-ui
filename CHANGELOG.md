@@ -21,8 +21,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     line that is stuck before O5 for another reason, a wrong serial number for example.
   - A page opened on a line that the OLT keeps refusing says "Registering", not "Operational",
     during a short O5.
+  - With the wrong VLAN for the internet and TV multicast that passes, the page said "carrying
+    traffic". It now counts what reaches the router: what leaves the host port and does not
+    come from the stick itself.
+  - A router that asks in short bursts with minutes between them is told as well.
+  - A line in O5 that gets no upstream time from the OLT is told so, instead of being told to
+    check its identity. `/api/status` and `/api/ponload` have `ds_grants` for it, from odi-oss.
 
-  Test: `scripts/web-check.mjs`.
+  Test: `scripts/web-check.mjs`, `scripts/smoke.sh`.
 
 - Status: Forwarding and Learned addresses sit beside Errors and drops on a wide screen, which
   left an empty half before. On a phone the order is the same. In a narrow window where the

@@ -23,6 +23,8 @@ const STALL_NOT_O5 = 4;
 const STALL_IN_O5 = 8;
 const IDLE_FAIL = 3;
 const FIBRE_PORT = '2';
+const HOST_PORT = '0';
+const CPU_PORT = '3';
 /*
  * When "the router sends and nothing comes back" is said: no answer from the
  * fibre for WAY_MS, while unicast and broadcast frames go out at SENT_MIN in
@@ -38,8 +40,12 @@ const FIBRE_PORT = '2';
  * is one for every ASK_PER_ANSWER frames it sent in the last WAY_MS, or more.
  */
 const WAY_MS = 180000;
-const SENT_MIN = 6;
+const SENT_MIN = 4;
 const ASK_PER_ANSWER = 3;
+/* The ports are read one after the other, so a frame of the stick itself can
+   be in one count and not yet in the other: how many the difference may fall
+   by for that reason. */
+const SKEW = 3;
 /*
  * How long O5 lasts before the OLT ends it. Lines that refused the password
  * ended it 0.1 to 0.2 s after O5, lines that refused the vendor id or the
@@ -63,6 +69,14 @@ const KEPT_MS = 20000;
  * after about four.
  */
 const TRIES_OLD = 24;
+/* Polls in O5 without one upstream grant since the poll before, after which
+   that is said. An OLT that serves a line grants it a thousand times a second
+   or more. The driver counts once a second, so polls closer than
+   GRANTS_APART_MS (a refresh by hand) say nothing. */
+const NO_GRANTS = 2;
+const GRANTS_APART_MS = 5000;
+/* Frames without an answer after which a silence does not start the time over. */
+const ASKS_KEPT = 4;
 /* omcid's loop threshold (odi-oss events.c, MIBLOOP_RESETS). */
 const LOOP_RESETS = 3;
 
@@ -129,6 +143,7 @@ const o7Held = (v) => /\bheld 1\b/.test(String(v || ''));
  *              minutes and the O5 under way is not longer than those; trying
  *              when that O5 may still be cut like them. Null for none, when not
  *              reported, or when the last try is long ago
+ *   noGrants   the OLT gave no upstream time while the line was in O5
  *   settled    whether the line was registered for a minute or more before
  *              (since the page was opened, or by the totals)
  *   omci       omciState(), or null
@@ -184,6 +199,12 @@ function linkCheck(f) {
   const before = f.settled ? ' This line was registered before, so if you changed nothing, wait some minutes and ask '
     + 'your ISP first.' : '';
   const trying = !!(drops && drops.trying);
+  if (f.noGrants) {
+    done('registered', 'fail', (f.state || 'no state') + ', no upstream time from the OLT');
+    return verdict('registered', 'bad', 'The OLT registered this stick but gives it no time to send, so nothing goes out '
+      + 'and the connection starts over from time to time. No setting here is known to cause that: ask your ISP to check '
+      + 'the line on the OLT.');
+  }
   if (f.state !== 'O5' || loop || trying) {
     const where = (f.state || 'no state')
       + (id === null ? ', no ONU-ID' : typeof id === 'number' ? `, ONU-ID ${id}` : '')
@@ -349,8 +370,10 @@ function linkCheck(f) {
  * The frames are summed over the samples of the last WAY_MS (n.win), so neither
  * one sample nor the hours before decide. n.begin is when the router started to
  * send after samples that saw WAY_MS of silence: it gets that long for an
- * answer. The time between two samples is not silence, the computer may have
- * slept while the router went on sending.
+ * answer, unless what it sent before the silence (n.asks) got none either: a
+ * DHCP client can ask in short bursts with minutes between them. The time
+ * between two samples is not silence, the computer may have slept while the
+ * router went on sending.
  */
 function trafficWay(w, d, now) {
   const n = { ...w, last: now };
@@ -359,13 +382,14 @@ function trafficWay(w, d, now) {
   if (d.outAny > 0) n.out = now;
   if (d.outUcast > 0) n.outUcast = now;
   if (d.sent > 0) {
-    if (w.last - n.asked >= WAY_MS) n.begin = now;
+    if (w.last - n.asked >= WAY_MS && n.asks < ASKS_KEPT) { n.begin = now; n.asks = 0; }
     n.asked = now;
+    n.asks += d.sent;
   }
   /* Unicast out in the sample before counts too: the poll can fall between a
      request and its answer. */
   if (d.inUcast > 0 && (d.outUcast > 0 || w.outUcast === w.last || sum('got') * ASK_PER_ANSWER >= sum('sent'))) {
-    n.in = now; n.sawIn = true;
+    n.in = now; n.sawIn = true; n.asks = 0;
   }
   const oldIn = now - n.in >= WAY_MS;
   const oldOut = now - n.out >= WAY_MS;
@@ -378,6 +402,29 @@ function trafficWay(w, d, now) {
     : n.sawIn && n.outUcast !== null && now - n.outUcast < WAY_MS ? 'both'
     : now - n.start >= WAY_MS ? 'quiet' : 'measuring';
   return n;
+}
+
+/*
+ * Unicast frames of the fibre that left the host port, from the totals: what
+ * left it less what the CPU port took in, as the stick answers only on the host
+ * side. On the working lines seen it is what the fibre port took in, to about
+ * a frame in a thousand.
+ * w is the last result: `top` the highest difference so far, which only a new
+ * frame of the fibre exceeds. got is -1 when a counter started over; null
+ * without the ports.
+ */
+function delivered(w, ports) {
+  const read = (port) => {
+    const v = ports[port] && ports[port][port === HOST_PORT ? 'ifOutUcastPkts' : 'ifInUcastPkts'];
+    return /^\d+$/.test(String(v ?? '').trim()) ? Number(v) : null;
+  };
+  const out = read(HOST_PORT);
+  const own = read(CPU_PORT);
+  if (out === null || own === null) return null;
+  const now = out - own;
+  if (!w) return { out, own, top: now, got: 0 };
+  if (out < w.out || own < w.own) return { out, own, top: now, got: -1 };
+  return { out, own, top: Math.min(Math.max(w.top, now), now + SKEW), got: Math.max(0, now - w.top) };
 }
 
 /*
@@ -427,7 +474,7 @@ function unanswered(T) {
 }
 
 function trackLink(T, p) {
-  const prev = T || { inO5: 0, notO5: 0, ports: null, idle: 0, ranged: false, o3o4: null, way: null, drops: null, cuts: null, still: 0 };
+  const prev = T || { inO5: 0, notO5: 0, ports: null, idle: 0, ranged: false, o3o4: null, way: null, host: null, drops: null, cuts: null, still: 0, grants: null, noGrants: 0 };
   const o5 = p.facts && p.facts.state === 'O5';
   const st0 = p.st || {};
   /* The driver counts every O3 to O4 (onu_transitions): a count that moved
@@ -440,7 +487,9 @@ function trackLink(T, p) {
     || ['O4', 'O5', 'O6'].includes(p.facts && p.facts.state)
     || (o3o4 !== null && prev.o3o4 !== null && o3o4 > prev.o3o4);
   const now = p.ports && p.ports[FIBRE_PORT] ? p.ports[FIBRE_PORT] : null;
+  const at = p.at === undefined ? Date.now() : p.at;
   const cuts = Number(st0.o5_o2 || 0);
+  const grants = /^\s*\d+\s*$/.test(String(st0.ds_grants ?? '')) ? Number(st0.ds_grants) : null;
   const still = o5 || got || cuts !== prev.cuts ? 0 : prev.still + 1;
   const old = still >= TRIES_OLD;
   const n = {
@@ -448,8 +497,14 @@ function trackLink(T, p) {
     notO5: o5 ? 0 : prev.notO5 + 1,
     /* A poll without the counters is skipped: the next one covers its time. */
     ports: now || prev.ports,
+    host: now ? delivered(prev.host, p.ports) : prev.host,
     cuts,
     still,
+    at,
+    grants,
+    /* Kept outside O5: a drop that follows comes from it. */
+    noGrants: old || (grants !== null && prev.grants !== null && grants !== prev.grants) ? 0
+      : prev.noGrants + (o5 && prev.inO5 && grants !== null && grants === prev.grants && at - prev.at >= GRANTS_APART_MS ? 1 : 0),
     idle: prev.idle,
     /* From the last O5 on: a drop out of O5 counts as having got further. */
     ranged: got || (!o5 && !old && prev.ranged),
@@ -462,7 +517,6 @@ function trackLink(T, p) {
   const again = !!n.drops && n.drops.n >= 2 && !n.drops.kept;
   const dr = n.drops && n.drops.n && !old
     ? { n: n.drops.n, ms: n.drops.ms, loop: again && n.drops.polls >= STALL_IN_O5, trying: again && o5 } : null;
-  const at = p.at === undefined ? Date.now() : p.at;
   let traffic = null;
   if (now && prev.ports) {
     const d = (k) => Number(n.ports[k] || 0) - Number(prev.ports[k] || 0);
@@ -473,14 +527,17 @@ function trackLink(T, p) {
     if (traffic && o5) {
       /* A unicast frame the switch throws away at the fibre port, for a VLAN it
          does not pass for example, is counted as received too and did not reach
-         the router. The discards are one count for all kinds, so all multicast
-         and broadcast of the sample are taken off first: where some of those
-         pass, discarded unicast can stay counted. */
+         the router. What did reach it is what left the host port and did not
+         come from the stick itself (delivered()). Without those two ports, the
+         discards say it in part: they are one count for all kinds, so all
+         multicast and broadcast of the sample are taken off first. */
       const lost = d('dot1dTpPortInDiscards') - d('ifInMulticastPkts') - d('ifInBroadcastPkts');
-      const inUcast = d('ifInUcastPkts') < 0 ? -1 : Math.max(0, d('ifInUcastPkts') - Math.max(0, lost));
+      const got = n.host && prev.host ? n.host.got : Infinity;
+      const inUcast = d('ifInUcastPkts') < 0 || got < 0 ? -1
+        : Math.max(0, Math.min(got, d('ifInUcastPkts') - Math.max(0, lost)));
       const out = [d('ifOutUcastPkts'), d('ifOutBroadcastPkts'), d('ifOutMulticastPkts')];
       if (inUcast >= 0 && out.every((x) => x >= 0)) {
-        n.way = trafficWay(prev.way || { start: at, last: at, in: at, out: at, asked: at, begin: at, outUcast: null, sawIn: false, win: [] },
+        n.way = trafficWay(prev.way || { start: at, last: at, in: at, out: at, asked: at, begin: at, asks: 0, outUcast: null, sawIn: false, win: [] },
           { inUcast, outUcast: out[0], sent: out[0] + out[1], outAny: out[0] + out[1] + out[2] }, at);
       }
     }
@@ -499,6 +556,7 @@ function trackLink(T, p) {
       stalled: o5 ? n.inO5 >= STALL_IN_O5 : n.notO5 >= STALL_NOT_O5,
       ranged: odi ? n.ranged || !!dr : undefined,
       drops: dr,
+      noGrants: n.noGrants >= NO_GRANTS,
       settled: !!(n.drops && n.drops.settled),
       omci: p.omci || null,
       gem: p.gem,
