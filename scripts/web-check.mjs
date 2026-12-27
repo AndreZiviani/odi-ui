@@ -1607,6 +1607,14 @@ ok(wide.invalid.length === 0, 'an address is judged under the mask the backup ca
     const refused = await restored(SWITCH, { sw: false });
     ok(/omci-identity\.on: refused/.test(refused.text) && refused.apply === 0, 'restore: nor a switch that the stick refused');
     ok((await restored(SWITCH)).apply === 1, 'restore: a switch that was set does');
+    /* A key that omcid reports only with the identity switch on. */
+    const VER = '<Value Name="OMCI_SW_VER1" Value="V1.0-220923"/>';
+    const off = await restored(VER, { cfg: ['OMCI_SW_VER1'] });
+    ok(off.apply === 0 && /nothing to apply/.test(off.text), 'restore: an identity key with the switch off has nothing to apply, and says so');
+    ok((await restored(VER, { cfg: ['OMCI_SW_VER1'], on: true })).apply === 1, 'restore: with the switch on it has');
+    ok((await restored(VER + '<!-- odi-switch omci-identity.on=on -->', { cfg: ['OMCI_SW_VER1'] })).apply === 1,
+       'restore: and with the switch restored beside it');
+    ok((await restored(VER + VID, { cfg: ['OMCI_SW_VER1', 'VLAN_MANU_TAG_VID'] })).apply === 1, 'restore: or with a key that is reported whatever the switch');
   }
 
   /* The plain download button hands the browser a download link to /api/backup

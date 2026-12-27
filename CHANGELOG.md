@@ -14,7 +14,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     request stays, also one with the same words.
   - Status: O6 and O7 no longer show the five steps as done.
   - Restore and Reset point to an Apply now button and now bring it with them. Restore only when
-    an OMCI key or the identity switch was written.
+    an OMCI key or the identity switch was written; a key the stick reports only with that switch
+    on has nothing to apply while it is off, as after a save, and the page says so.
   - Config: the question before the stick starts to tag says to remove the VLAN from the WAN of a
     router that tags.
   Test: `scripts/web-check.mjs`.
