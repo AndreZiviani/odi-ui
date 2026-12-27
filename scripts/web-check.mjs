@@ -356,6 +356,10 @@ ok(true, 'renderStatus runs against a diag capture');
   fail(new Error('another'));
   clearFail(e);
   ok(!box.hidden && box.textContent === 'another', 'error box: an error that came after it stays');
+  fail(e);
+  fail(new Error('/api/status: no answer'));
+  clearFail(e);
+  ok(!box.hidden, 'error box: also one with the same words, from another request');
   box.hidden = true;
   box.textContent = '';
 }
