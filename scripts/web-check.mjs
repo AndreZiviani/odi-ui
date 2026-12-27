@@ -1561,6 +1561,54 @@ ok(wide.invalid.length === 0, 'an address is judged under the mask the backup ca
     S.VALUES = keepValues;
   }
 
+  /* What a restore leaves to apply. cfg: the names /api/config answers as
+     written; sw: whether /api/switch takes the switch; on: the identity
+     switch before. The identity rows are all ticked. */
+  {
+    const restored = async (text, { cfg = [], sw = true, on = false } = {}) => {
+      const keep = [globalThis.confirm, globalThis.fetch, S.FW, S.VALUES, S.SETTINGS];
+      S.SETTINGS = {
+        VLAN_MANU_TAG_VID: { name: 'VLAN_MANU_TAG_VID', action: 'omci', apply: 'live', reader: 'omcid, on SIGHUP' },
+        OMCI_SW_VER1: { name: 'OMCI_SW_VER1', action: 'omci', apply: 'internet', reader: 'omcid, on SIGHUP, with omci-identity.on' },
+        NTP_SERVER: { name: 'NTP_SERVER', action: 'ntp', apply: 'restart', reader: 'svc-ntpd.sh' },
+      };
+      S.FW = { switches: { 'omci-identity.on': on } };
+      S.VALUES = { ...S.VALUES, VLAN_MANU_TAG_VID: '10', OMCI_SW_VER1: 'OLD', NTP_SERVER: '' };
+      globalThis.confirm = () => true;
+      globalThis.fetch = async (path, opts) => {
+        if (opts && opts.method === 'POST') {
+          const body = path === '/api/switch' ? (sw ? { ok: true, on: true } : { ok: false, error: 'refused' })
+            : { results: [...new URLSearchParams(opts.body).keys()].filter((k) => k !== '_confirm')
+              .map((name) => (cfg.includes(name) ? { name, ok: true } : { name, ok: false, error: 'refused' })) };
+          return { ok: true, status: 200, json: async () => body };
+        }
+        if (String(path).startsWith('/api/values')) return { ok: true, status: 200, json: async () => ({ ...S.VALUES }) };
+        return keep[1](path, opts);
+      };
+      const bytes = new TextEncoder().encode(text);
+      wireRestore();
+      const fileEl = doc.querySelector('#restore-file');
+      fileEl.files = [{ size: bytes.length, arrayBuffer: async () => bytes.buffer }];
+      await fileEl.onchange();
+      const out = doc.querySelector('#restore-out');
+      const tick = (n) => { if (n && n.tagName === 'input' && n.type === 'checkbox') n.checked = true; for (const c of (n && n.children) || []) tick(c); };
+      tick(out);
+      await doc.querySelector('#restore-go').onclick();
+      const buttons = (n) => (n.tagName === 'button' ? [textOf(n)] : (n.children || []).flatMap(buttons));
+      const got = { apply: buttons(out).filter((t) => /^Apply now/.test(t)).length, text: out.textContent };
+      [globalThis.confirm, globalThis.fetch, S.FW, S.VALUES, S.SETTINGS] = keep;
+      return got;
+    };
+    const VID = '<Value Name="VLAN_MANU_TAG_VID" Value="20"/>';
+    const SWITCH = '<Value Name="VLAN_MANU_TAG_VID" Value="10"/><!-- odi-switch omci-identity.on=on -->';
+    ok((await restored(VID, { cfg: ['VLAN_MANU_TAG_VID'] })).apply === 1, 'restore: a restored OMCI key brings the Apply now button');
+    ok((await restored(VID)).apply === 0, 'restore: not when the key was refused');
+    ok((await restored('<Value Name="NTP_SERVER" Value="192.0.2.1"/>', { cfg: ['NTP_SERVER'] })).apply === 0, 'restore: nor a key that OMCI does not read');
+    const refused = await restored(SWITCH, { sw: false });
+    ok(/omci-identity\.on: refused/.test(refused.text) && refused.apply === 0, 'restore: nor a switch that the stick refused');
+    ok((await restored(SWITCH)).apply === 1, 'restore: a switch that was set does');
+  }
+
   /* The plain download button hands the browser a download link to /api/backup
      (the daemon names the file), and leaves no stray link in the page. */
   {

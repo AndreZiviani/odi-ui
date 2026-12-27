@@ -13,7 +13,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   - The red error box of a failed poll goes away with the next good one. An error of another
     request stays, also one with the same words.
   - Status: O6 and O7 no longer show the five steps as done.
-  - Restore and Reset point to an Apply now button and now bring it with them.
+  - Restore and Reset point to an Apply now button and now bring it with them. Restore only when
+    an OMCI key or the identity switch was written.
   - Config: the question before the stick starts to tag says to remove the VLAN from the WAN of a
     router that tags.
   Test: `scripts/web-check.mjs`.
