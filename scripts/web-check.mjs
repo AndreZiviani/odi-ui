@@ -1214,6 +1214,25 @@ ok(!/^<\d>/.test(logbox.children[0].textContent), 'the priority prefix is not sh
       0, 0, 0, 0, 0, 0, 6, 0, 8, 1, 0, 0, 6, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 7, 0, 4, 0, 5, 4];
     ok([20, 30, 40, 50, 60].every((n) => tv(true, 40, (i) => DIPS[i], n) === 'unanswered'), 'traffic: nor with frames of the stick between the reads of two ports');
     ok(tv(false) === 'both' && tv(false, 40, (i) => DIPS[i], 60) === 'both', 'traffic: and unicast that reaches the router is');
+    /* An idle line that works: one unicast frame out and one back every two
+       minutes, broadcasts of the router beside. A dip hides the frame from
+       the host port count of its poll, and the next poll has it there and
+       not at the fibre port: what was not discarded counts all the same. */
+    const idleLine = (off) => {
+      let T = null, said = false, u = 0;
+      for (let i = 0; i < 60; i++) {
+        if ((i + off) % 8 === 0) u++;
+        const mine = 9000 + 40 * i;
+        const f = LC.trackLink(T, { facts: O5, st: { onu_id: '1' }, at: i * 15000, gem: 6, omci: { state: 'O5', mibSync: 9, resets: null }, ports: {
+          0: { ifOutUcastPkts: String(mine + u) }, 3: { ifInUcastPkts: String(mine + DIPS[i]) },
+          2: { ifInOctets: String(100 * u), ifOutOctets: String(100 * u + 64 * i), ifInUcastPkts: String(u), ifOutUcastPkts: String(u),
+               ifOutBroadcastPkts: String(i) } } });
+        T = f.T;
+        said = said || f.f.way === 'unanswered';
+      }
+      return said;
+    };
+    ok([0, 1, 2, 3, 4, 5, 6, 7].every((off) => !idleLine(off)), 'traffic: an idle working line is not blamed for those frames');
     /* Nothing out on the fibre, with and without broadcasts from the router side:
        rate is how many a poll, a number or by the poll; sent, the polls at
        which a frame goes out on the fibre. */
