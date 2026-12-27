@@ -6187,6 +6187,33 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
 }
 
 
+/* --- Reset, through its button: the Apply now it points to comes with it --- */
+{
+  const keep = [globalThis.confirm, globalThis.fetch, S.SETTINGS, S.VALUES, globalThis.URL.createObjectURL, doc.createElement];
+  const out = doc.querySelector('#reset-out');
+  const posts = [];
+  globalThis.confirm = () => true;
+  if (!globalThis.URL.createObjectURL) globalThis.URL.createObjectURL = () => 'blob:x';
+  doc.createElement = (t) => { const e = keep[5](t); if (t === 'a') e.click = () => {}; return e; };
+  globalThis.fetch = async (path, opts) => {
+    if (path === '/api/backup') return { ok: true, status: 200, arrayBuffer: async () => new TextEncoder().encode('<Value Name="LOID" Value="x"/>').buffer };
+    if (opts && opts.method === 'POST') { posts.push([path, String(opts.body)]); return { ok: true, status: 200, json: async () => ({ ok: true }) }; }
+    if (String(path).startsWith('/api/values')) return { ok: true, status: 200, json: async () => ({ ...keep[3] }) };
+    return keep[1](path, opts);
+  };
+  const buttons = (n) => (n.tagName === 'button' ? [textOf(n)] : (n.children || []).flatMap(buttons));
+  const applies = () => buttons(out).filter((t) => /^Apply now/.test(t)).length;
+  await doc.querySelector('#reset-go').onclick();
+  ok(posts.length === 1 && posts[0][0] === '/api/reset' && /take effect when OMCI is applied/.test(out.textContent) && applies() === 1,
+     'reset: on an image that says what reads each key, the Apply now button comes with the answer');
+  S.SETTINGS = {};
+  posts.length = 0;
+  await doc.querySelector('#reset-go').onclick();
+  ok(posts.length === 1 && applies() === 0, 'reset: not on an image that does not (the stock firmware)');
+  [globalThis.confirm, globalThis.fetch, S.SETTINGS, S.VALUES, globalThis.URL.createObjectURL, doc.createElement] = keep;
+  out.textContent = '';
+}
+
 /* --- the diagnostics bundle: a counter, paused polls, a clear failure ------ */
 {
   const { downloadBundle, renderTools, BUNDLE_WAIT_MS, BUNDLE_SSH, BUNDLE_DOC, BUNDLE_FILE, BUNDLE_CLOSE_MS } = await import(join(root, 'web', 'tools.js'));
