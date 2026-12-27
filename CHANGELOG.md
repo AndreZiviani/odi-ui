@@ -6,6 +6,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- Advice that was wrong or stayed too long:
+  - Services: on a stick that runs from partition 1 the software version card named
+    `OMCI_SW_VER2`. The OLT reads `OMCI_SW_VER1` there too, so the card follows the image the OLT
+    sees running.
+  - The red error box of a failed poll goes away with the next good one.
+  - Status: O6 and O7 no longer show the five steps as done.
+  - Restore and Reset point to an Apply now button and now bring it with them.
+  - Config: the question before the stick starts to tag says to remove the VLAN from the WAN of a
+    router that tags.
+  Test: `scripts/web-check.mjs`.
+
 - Status: Forwarding and Learned addresses sit beside Errors and drops on a wide screen, which
   left an empty half before. On a phone the order is the same. In a narrow window where the
   card head does not fit on one line, Show per second is the button that wraps, not Count from

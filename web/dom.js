@@ -49,6 +49,12 @@ function fail(e) {
   box.hidden = false;
 }
 
+/* Takes an error off again, unless another one replaced it. */
+function clearFail(e) {
+  const box = $('#err');
+  if (e && box.textContent === String(e.message || e)) box.hidden = true;
+}
+
 /* How long any request waits. confd answers one request at a time and lets a
    flash write or the diagnostics bundle run for 180 s, so a request queued
    behind one of those is not given up. */
@@ -257,4 +263,4 @@ async function once(btn, fn) {
   return true;
 }
 
-export { $, el, reconcile, fail, get, send, oneAtATime, bytes, ask, once, currentTheme, setTheme, wireTheme, createHelpToggle, setFullHelp, wireHelp, THEME_KEY, HELP_KEY };
+export { $, el, reconcile, fail, clearFail, get, send, oneAtATime, bytes, ask, once, currentTheme, setTheme, wireTheme, createHelpToggle, setFullHelp, wireHelp, THEME_KEY, HELP_KEY };

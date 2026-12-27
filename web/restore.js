@@ -15,9 +15,9 @@
  */
 
 import { $, el, ask, get, send } from './dom.js';
-import { S, IDENTITY_SWITCH } from './state.js';
+import { S, IDENTITY_SWITCH, imageAware, settingOf } from './state.js';
 import { renderAll } from './config.js';
-import { renderIdentitySwitch } from './save.js';
+import { renderIdentitySwitch, applyButton, applyOmci } from './save.js';
 import { valueProblem, restoreSizeProblem } from './validate.js';
 import { isNetKey, netaddrActive, startTrial } from './netaddr.js';
 import { isEncrypted, encryptBackup, decryptBackup } from './crypto.js';
@@ -515,8 +515,10 @@ function wireRestore() {
     out.append(line('warn', 'Written, not applied. Each restored key takes effect '
       + 'the way its class on the Config tab says: the addresses are tried when '
       + 'the image has the trial and applied when you save them again there when it does not, '
-      + 'the OMCI keys with Apply now, the rest at '
+      + 'the OMCI keys when OMCI is applied, the rest at '
       + 'the next reboot. Keys only the stock firmware reads change nothing here, except OMCI_CUSTOM_ME (bit 64 makes the CTC capability entity, bit 256 decides whether the VEIP slot applies) and bit 1 of OMCI_CUSTOM_MCAST.'));
+    if (imageAware() && (sws.length || results.some((r) => r.ok && (settingOf(r.name) || {}).action === 'omci')))
+      out.append(applyButton('internet', 'Apply now', () => applyOmci(out, true)));
   };
 }
 
