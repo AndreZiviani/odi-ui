@@ -44,7 +44,7 @@ const SENT_MIN = 4;
 const ASK_PER_ANSWER = 3;
 /* The ports are read one after the other, so a frame of the stick itself can
    be in one count and not yet in the other. That only lowers the difference,
-   for one poll: by up to 14 frames in a third of the polls of a stick under
+   for one poll: by up to 16 frames in a third of the polls of a stick under
    heavy management load, and hardly ever without it. So the highest of
    DIFF_POLLS polls is taken, and SKEW frames on top. */
 const DIFF_POLLS = 4;
