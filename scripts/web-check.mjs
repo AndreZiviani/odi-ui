@@ -1214,13 +1214,17 @@ ok(!/^<\d>/.test(logbox.children[0].textContent), 'the priority prefix is not sh
       0, 0, 0, 0, 0, 0, 6, 0, 8, 1, 0, 0, 6, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 7, 0, 4, 0, 5, 4];
     ok([20, 30, 40, 50, 60].every((n) => tv(true, 40, (i) => DIPS[i], n) === 'unanswered'), 'traffic: nor with frames of the stick between the reads of two ports');
     ok(tv(false) === 'both' && tv(false, 40, (i) => DIPS[i], 60) === 'both', 'traffic: and unicast that reaches the router is');
-    /* Nothing out on the fibre, with and without broadcasts from the router side. */
-    const held = (rate, inn, polls = 20) => {
-      let T = null, f = null;
+    /* Nothing out on the fibre, with and without broadcasts from the router side:
+       rate is how many a poll, a number or by the poll; sent, the polls at
+       which a frame goes out on the fibre. */
+    const held = (rate, inn, polls = 20, sent = []) => {
+      let T = null, f = null, asks = 0, bytes = 700;
       for (let i = 0; i < polls; i++) {
+        asks += typeof rate === 'function' ? rate(i) : rate;
+        if (sent.includes(i)) bytes += 64;
         f = LC.trackLink(T, { facts: O5, st: { onu_id: '1' }, at: i * 15000, gem: 6, omci: { state: 'O5', mibSync: 9, resets: null }, ports: {
-          0: { ifOutUcastPkts: '0', ifInBroadcastPkts: String(Math.floor(rate * i)) }, 3: { ifInUcastPkts: '0' },
-          2: { ifInOctets: String(inn * i), ifOutOctets: '700', ifInMulticastPkts: String(inn ? 3 * i : 0) } } });
+          0: { ifOutUcastPkts: '0', ifInBroadcastPkts: String(Math.floor(asks)) }, 3: { ifInUcastPkts: '0' },
+          2: { ifInOctets: String(inn * i), ifOutOctets: String(bytes), ifInMulticastPkts: String(inn ? 3 * i : 0) } } });
         T = f.T;
       }
       return LC.linkCheck(f.f).finding;
@@ -1229,6 +1233,16 @@ ok(!/^<\d>/.test(logbox.children[0].textContent), 'the priority prefix is not sh
        'traffic: broadcasts of the router side that the stick keeps back are said');
     ok(/normal while the router/.test(held(0, 200).text) && /normal while the router/.test(held(0.2, 0).text),
        'traffic: and without them, or with one a minute, the router may be off');
+    /* Judged by the last three minutes, not by all the time the page was open. */
+    ok([200, 0].every((inn) => /router side sends/.test(held((i) => (i < 240 ? 1 : 0), inn, 246).text)
+      && /normal while the router/.test(held((i) => (i < 240 ? 1 : 0), inn, 256).text)),
+       'traffic: broadcasts that stopped after an hour are not said for long');
+    ok([200, 0].every((inn) => /normal while the router/.test(held((i) => (i < 240 ? 0 : 1), inn, 240).text)
+      && /router side sends/.test(held((i) => (i < 240 ? 0 : 1), inn, 254).text)),
+       'traffic: and ones that start after an hour of silence are said within minutes');
+    ok(/router side sends/.test(held(1, 200, 40).text) && !/router side sends/.test(held(1, 200, 40, [34]).text)
+      && !/router side sends/.test(held(1, 0, 40, [34]).text),
+       'traffic: a frame that went out on the fibre in that time ends it');
     /* An hour with the router off, then 20 broadcasts a minute. */
     const off = walk(240, [0, 40, 3, 0, 0, 0]);
     const copy = () => ({ T: off.T.T, c: [...off.T.c] });

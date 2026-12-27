@@ -444,16 +444,22 @@ function delivered(w, ports) {
 
 /*
  * Whether the router side sends broadcasts and the stick lets nothing out on
- * the fibre: for WAY_MS or more, at SENT_MIN in that time. It does not say why
- * (no rule for the VLAN, or a device that is not the router). w is the last
- * result, null at the start, which begins again when a byte goes out.
+ * the fibre: no byte out for WAY_MS or more, and SENT_MIN broadcasts in the
+ * last WAY_MS (a rate, as a sample can span hours). It does not say why (no
+ * rule for the VLAN, or a device that is not the router). w is the last
+ * result, null at the start, which begins again when a byte goes out. w.win
+ * has the samples of the last WAY_MS and the newest one before, so broadcasts
+ * that stopped are forgotten after that time, and ones that start late are
+ * not weighed against the hours before.
  */
 function heldBack(w, ports, now) {
   const bytes = Number(ports[FIBRE_PORT].ifOutOctets || 0);
   const asks = Number((ports[HOST_PORT] || {}).ifInBroadcastPkts || 0);
-  if (!w || bytes !== w.bytes || asks < w.asks) return { since: now, bytes, asks, held: false };
-  const ms = now - w.since;
-  return { ...w, held: ms >= WAY_MS && (asks - w.asks) * WAY_MS >= SENT_MIN * ms };
+  const win = !w || bytes !== w.bytes || asks < w.win[w.win.length - 1].asks ? [] : [...w.win];
+  win.push({ at: now, asks });
+  while (win.length > 1 && now - win[1].at >= WAY_MS) win.shift();
+  const ms = now - win[0].at;
+  return { bytes, win, held: ms >= WAY_MS && (asks - win[0].asks) * WAY_MS >= SENT_MIN * ms };
 }
 
 /*

@@ -28,7 +28,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   - A line in O5 that gets no upstream time from the OLT is told so, instead of being told to
     check its identity. `/api/status` and `/api/ponload` have `ds_grants` for it, from odi-oss.
   - When devices on the router side send and nothing goes out on the fibre, the page says so and
-    points to the VLAN and the WAN port, instead of "normal while the router is off".
+    points to the VLAN and the WAN port, instead of "normal while the router is off". It goes by
+    the last three minutes, so it ends when they stop and shows when they start late.
 
   Test: `scripts/web-check.mjs`, `scripts/smoke.sh`.
 
