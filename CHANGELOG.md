@@ -6,15 +6,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
-- Status: four cases where the page gave the wrong advice, all reported on #193.
-  - A router that asks slowly and gets a stray frame now and then is told that nothing comes
-    back; the page took the stray frame for an answer.
+- Status and VLAN: the page gave the wrong advice, or none, in several cases. The first four were
+  reported on #193.
+  - A router that asks and gets a stray frame now and then is told that nothing comes back; the
+    page took the stray frame for an answer. A router that asks only two or three times a
+    minute is told too, and a poll without counters no longer starts the three minutes over.
   - The same warning comes three minutes after the router starts to send, however long it was
     off before. After an hour off it took about twelve.
-  - Once a line stays in O5 for longer than the tries the OLT cut, the page no longer says that
-    the OLT refuses it. It said so for the first minute after the password was corrected.
+  - Once a line stays in O5 for longer than the tries the OLT cut, 20 seconds at least, the page
+    no longer says that the OLT refuses it. It said so for the first minute.
   - VLAN: changing from the rules of the OLT to router tags also warns when those rules take the
-    tag of the router off, and names the VLAN.
+    tag of the router off, and names the VLAN. Changing back to the rules of the OLT warns too.
+  - Six minutes after the last try to register, the page no longer blames the password for a
+    line that is stuck before O5 for another reason, a wrong serial number for example.
+  - A page opened on a line that the OLT keeps refusing says "Registering", not "Operational",
+    during a short O5.
 
   Test: `scripts/web-check.mjs`.
 

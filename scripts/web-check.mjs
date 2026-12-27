@@ -1173,6 +1173,17 @@ ok(!/^<\d>/.test(logbox.children[0].textContent), 'the priority prefix is not sh
     ok(w.way === 'unanswered' && w.cls === 'warn', 'traffic: a stray unicast frame a minute is no answer to a router that asks slowly either');
     w = walk(20, [1, 0, 0, 0, 0, 1], w.T, 240);
     ok(w.way !== 'unanswered', 'traffic: and answers to its requests end it');
+    w = walk(60, (i) => [i % 4 ? 0 : 3, 0, 0, 0, 0, 5]);
+    ok(w.way === 'unanswered', 'traffic: nor are three a minute for twenty requests');
+    w = walk(40, (i) => [0, 0, 0, 0, 0, i % 4 ? 0 : 3]);
+    ok(w.way === 'unanswered', 'traffic: a router that asks three times a minute is told too');
+    /* A poll whose answer has no counters does not start the time over. */
+    w = walk(20, PADI);
+    let miss = LC.trackLink(w.T.T, { facts: O5, st: { onu_id: '1' }, ports: {}, at: 20 * 15000, gem: 6 });
+    ok(LC.linkCheck(miss.f).finding.cls === 'warn', 'traffic: a poll without counters keeps the warning');
+    ok(walk(1, PADI, { T: miss.T, c: w.T.c }, 21).way === 'unanswered', 'traffic: and so does the one after it');
+    w = walk(240, (i) => [i % 4 === 1 ? 1 : 0, 0, 0, i % 4 ? 0 : 1, 0, 30]);
+    ok(w.way === 'both', 'traffic: an answer that falls in the poll after its request is one');
     /* An hour with the router off, then 20 broadcasts a minute. */
     const off = walk(240, [0, 40, 3, 0, 0, 0]);
     const copy = () => ({ T: off.T.T, c: [...off.T.c] });
@@ -1274,10 +1285,19 @@ mib resets : olt 4  local 1  olt in last 600 s 3  loop yes  (loops 1)
   /* The password is corrected: the line stays in O5, for longer than the refused tries. */
   const refusedPw = seq(rep(10, ['O3', 500, 5, 0]));
   ok(/less than a second/.test(seq([['O5', 600, 5, 0]], refusedPw.T).text), 'drops: a poll that lands in one of the short O5 changes nothing');
-  q = seq([['O5', 10500, 5, 10]], refusedPw.T);
+  ok(seq([['O5', 10500, 5, 10]], refusedPw.T).r.finding.cls === 'bad', 'drops: ten seconds are not enough, some are refused after 17');
+  q = seq([['O5', 25500, 5, 25]], refusedPw.T);
   ok(q.r.finding.cls !== 'bad' && !/drops it again/.test(q.text), 'drops: an O5 that outlasts them is not called refused any more');
-  ok(/less than a second/.test(seq([['O3', 10700, 6, 1], ['O3', 10900, 8, 1]], refusedPw.T).text) === false
-     && seq([['O3', 10700, 6, 1]], q.T).r.finding.cls === 'bad', 'drops: and is again when it drops');
+  ok(seq([['O3', 25700, 6, 1]], q.T).r.finding.cls === 'bad', 'drops: and is again when it drops');
+  /* Then the serial number is changed to one the OLT does not know: no try at all any more. */
+  ok(/less than a second/.test(seq(rep(12, ['O3', 500, 5, 180]), refusedPw.T).text), 'drops: a time without a try keeps what the tries said');
+  ok(/does not know this serial/.test(seq(rep(30, ['O3', 500, 5, 450]), refusedPw.T).text), 'drops: minutes without a try, and it is the serial number');
+  ok(/does not know this serial/.test(seq(rep(30, ['O3', 1e6, 6, 450]), seq([['O5', 1e6, 5, 300]], refusedPw.T).T).text),
+     'drops: the same after a time that it worked');
+  /* A page opened on a line that is refused, the poll in one of the short O5. */
+  q = seq([['O5', 6000 * 50 + 2000, 50, 2]]);
+  ok(/Registering/.test(q.text) && !/Operational/.test(q.text), 'drops: an O5 like the ones that were cut is not "Operational" yet');
+  ok(!/Registering/.test(seq([['O5', 6000 * 50 + 30000, 50, 30]]).text), 'drops: past them it is');
   q = seq(flap);
   ok(seq([['O5', 12000 * 8 + 20000, 8, 20]], q.T).r.finding.cls === 'bad' && seq([['O5', 12000 * 8 + 30000, 8, 30]], q.T).r.finding.cls !== 'bad',
      'drops: with drops after 12 s it takes twice that');
@@ -3784,8 +3804,11 @@ EDITS.clear();
                            ['a VLAN the row does not say', change(rule({ inner_action: 'push', pon_inner: '?' }))]]) {
     ok(/If they added or changed the VLAN/.test(t) && !/put VLAN/.test(t), 'vlanRisk: ' + what + ' warns without naming a VLAN');
   }
-  ok(vlanRisk(router, olt) === null && vlanRisk(router, { ...router, VLAN_MANU_TAG_PRI: '1' }) === null,
-     'vlanRisk: nothing on the way back, or while the router already tags');
+  ok(/rules of the OLT apply again/.test(vlanRisk(router, olt)) && !/stops tagging VLAN/.test(vlanRisk(router, olt))
+     && /stops tagging VLAN 11\. The VLAN rules of the OLT apply again/.test(vlanRisk(base, olt)) && !/as the router sends them/.test(vlanRisk(base, olt)),
+     'vlanRisk: back to the rules of the OLT says that they decide');
+  ok(vlanRisk(router, { ...router, VLAN_MANU_TAG_PRI: '1' }) === null && vlanRisk(olt, { ...olt, VLAN_MANU_TAG_PRI: '1' }) === null,
+     'vlanRisk: nothing while the router, or the OLT, already decides');
 
   const { save, refreshSaveBar, followUp } = await import(join(root, 'web', 'save.js'));
   const realFetch = globalThis.fetch;

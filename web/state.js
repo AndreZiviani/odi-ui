@@ -227,6 +227,11 @@ function oltRulesRisk(services) {
 function vlanRisk(before, after, services) {
   const was = vlanTag(before);
   const now = vlanTag(after);
+  if (before.VLAN_CFG_TYPE === '1' && after.VLAN_CFG_TYPE !== '1') {
+    return (was === null ? '' : `The stick stops tagging VLAN ${was}. `) + 'The VLAN rules of the OLT apply again: frames of the '
+      + 'router that no rule names may be dropped, so the router may have to tag another VLAN, or none. If the rules do not fit '
+      + 'what the router sends, the service stops, even with the ONU in O5.';
+  }
   if (was === now) return leavesOltRules(before, after) ? oltRulesRisk(services) : null;
   if (now === null) {
     return `The stick stops tagging VLAN ${was}: upstream frames reach the OLT as the `

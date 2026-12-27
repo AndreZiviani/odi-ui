@@ -38,8 +38,8 @@ const FIBRE_PORT = '2';
  * is one for every ASK_PER_ANSWER frames it sent in the last WAY_MS, or more.
  */
 const WAY_MS = 180000;
-const SENT_MIN = 10;
-const ASK_PER_ANSWER = 10;
+const SENT_MIN = 6;
+const ASK_PER_ANSWER = 3;
 /*
  * How long O5 lasts before the OLT ends it. Lines that refused the password
  * ended it 0.1 to 0.2 s after O5, lines that refused the vendor id or the
@@ -52,11 +52,17 @@ const O5_LATER_MS = 2000;
 const SETTLED_MS = 60000;
 /*
  * When the O5 under way has outlasted the ones that were cut, so those no
- * longer say what the line does: twice their average and KEPT_MIN_MS at least,
- * or KEPT_MS, past the longest of the refused ones above, without an average.
+ * longer say what the line does: twice their average, and KEPT_MS at least,
+ * past the longest of the refused ones above.
  */
-const KEPT_MIN_MS = 5000;
 const KEPT_MS = 20000;
+/*
+ * Polls without a new try to register after which the earlier ones say nothing
+ * about the line any more: a corrected password can be followed by a wrong
+ * serial number. Six minutes: some OLTs let a line they refused try again only
+ * after about four.
+ */
+const TRIES_OLD = 24;
 /* omcid's loop threshold (odi-oss events.c, MIBLOOP_RESETS). */
 const LOOP_RESETS = 3;
 
@@ -117,11 +123,12 @@ const o7Held = (v) => /\bheld 1\b/.test(String(v || ''));
  *   stalled    long enough before O5 that it is not still registering
  *   ranged     since the stall began the line got an ONU-ID or reached O4,
  *              O5 or O6 (true), never did (false), or not tracked (undefined)
- *   drops      { n, ms, loop }: how often the OLT ended an O5 since the line was
+ *   drops      { n, ms, loop, trying }: how often the OLT ended an O5 since the line was
  *              last settled and how long those lasted on average, null when
  *              that says nothing (o5Drops()); loop when it has gone on for
- *              minutes and the O5 under way is not longer than those. Null for
- *              none, or when not reported
+ *              minutes and the O5 under way is not longer than those; trying
+ *              when that O5 may still be cut like them. Null for none, when not
+ *              reported, or when the last try is long ago
  *   settled    whether the line was registered for a minute or more before
  *              (since the page was opened, or by the totals)
  *   omci       omciState(), or null
@@ -176,12 +183,13 @@ function linkCheck(f) {
      drops a line too, and then no setting here is at fault. */
   const before = f.settled ? ' This line was registered before, so if you changed nothing, wait some minutes and ask '
     + 'your ISP first.' : '';
-  if (f.state !== 'O5' || loop) {
+  const trying = !!(drops && drops.trying);
+  if (f.state !== 'O5' || loop || trying) {
     const where = (f.state || 'no state')
       + (id === null ? ', no ONU-ID' : typeof id === 'number' ? `, ONU-ID ${id}` : '')
       + (drops ? `, dropped ${drops.n} time${drops.n === 1 ? '' : 's'}`
         + (held === undefined ? '' : ` after ${held < O5_ATONCE_MS ? 'less than a second' : `about ${Math.round(held / 1000)} s`} in O5`) : '');
-    if (!f.stalled && !loop) {
+    if ((!f.stalled || trying) && !loop) {
       done('registered', 'wait', where);
       return verdict('registered', 'warn', 'Registering with the OLT…');
     }
@@ -274,7 +282,7 @@ function linkCheck(f) {
     done('traffic', 'unknown', 'not measured here');
     return verdict(null, 'good', 'Operational. The line is registered.');
   }
-  if (!t) {
+  if (!t && f.way !== 'unanswered') {
     done('traffic', 'wait', 'measuring');
     return verdict('traffic', 'good', 'Operational. Measuring traffic…');
   }
@@ -354,7 +362,9 @@ function trafficWay(w, d, now) {
     if (w.last - n.asked >= WAY_MS) n.begin = now;
     n.asked = now;
   }
-  if (d.inUcast > 0 && (d.outUcast > 0 || sum('got') * ASK_PER_ANSWER >= sum('sent'))) {
+  /* Unicast out in the sample before counts too: the poll can fall between a
+     request and its answer. */
+  if (d.inUcast > 0 && (d.outUcast > 0 || w.outUcast === w.last || sum('got') * ASK_PER_ANSWER >= sum('sent'))) {
     n.in = now; n.sawIn = true;
   }
   const oldIn = now - n.in >= WAY_MS;
@@ -406,7 +416,7 @@ function o5Drops(w, st, o5) {
   const from = n - first.n >= 2 ? first : base;
   const avg = mean(from);
   const known = n - from.n >= 2 && (from === first || avg < O5_ATONCE_MS || ms - base.ms < SETTLED_MS);
-  const kept = now >= (known ? Math.max(KEPT_MIN_MS, 2 * avg) : KEPT_MS);
+  const kept = now >= Math.max(KEPT_MS, known ? 2 * avg : 0);
   return { base, first, polls: (w ? w.polls : 0) + 1, n: k, ms: known ? avg : null, settled, kept };
 }
 
@@ -417,7 +427,7 @@ function unanswered(T) {
 }
 
 function trackLink(T, p) {
-  const prev = T || { inO5: 0, notO5: 0, ports: null, idle: 0, ranged: false, o3o4: null, way: null, drops: null };
+  const prev = T || { inO5: 0, notO5: 0, ports: null, idle: 0, ranged: false, o3o4: null, way: null, drops: null, cuts: null, still: 0 };
   const o5 = p.facts && p.facts.state === 'O5';
   const st0 = p.st || {};
   /* The driver counts every O3 to O4 (onu_transitions): a count that moved
@@ -429,23 +439,32 @@ function trackLink(T, p) {
   const got = typeof onuIdOf(st0.onu_id) === 'number'
     || ['O4', 'O5', 'O6'].includes(p.facts && p.facts.state)
     || (o3o4 !== null && prev.o3o4 !== null && o3o4 > prev.o3o4);
+  const now = p.ports && p.ports[FIBRE_PORT] ? p.ports[FIBRE_PORT] : null;
+  const cuts = Number(st0.o5_o2 || 0);
+  const still = o5 || got || cuts !== prev.cuts ? 0 : prev.still + 1;
+  const old = still >= TRIES_OLD;
   const n = {
     inO5: o5 ? prev.inO5 + 1 : 0,
     notO5: o5 ? 0 : prev.notO5 + 1,
-    ports: p.ports && p.ports[FIBRE_PORT] ? p.ports[FIBRE_PORT] : null,
+    /* A poll without the counters is skipped: the next one covers its time. */
+    ports: now || prev.ports,
+    cuts,
+    still,
     idle: prev.idle,
     /* From the last O5 on: a drop out of O5 counts as having got further. */
-    ranged: got || (!o5 && prev.ranged),
+    ranged: got || (!o5 && !old && prev.ranged),
     o3o4,
-    way: null,
+    way: o5 && !now ? prev.way : null,
     drops: o5Drops(prev.drops, st0, o5),
   };
   /* Drops since boot or since the line was settled: it did get that far,
      also when they came before the page was opened. */
-  const dr = n.drops && n.drops.n ? { n: n.drops.n, ms: n.drops.ms, loop: n.drops.n >= 2 && n.drops.polls >= STALL_IN_O5 && !n.drops.kept } : null;
+  const again = !!n.drops && n.drops.n >= 2 && !n.drops.kept;
+  const dr = n.drops && n.drops.n && !old
+    ? { n: n.drops.n, ms: n.drops.ms, loop: again && n.drops.polls >= STALL_IN_O5, trying: again && o5 } : null;
   const at = p.at === undefined ? Date.now() : p.at;
   let traffic = null;
-  if (n.ports && prev.ports) {
+  if (now && prev.ports) {
     const d = (k) => Number(n.ports[k] || 0) - Number(prev.ports[k] || 0);
     const din = d('ifInOctets');
     const dout = d('ifOutOctets');
