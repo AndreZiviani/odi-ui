@@ -1167,6 +1167,23 @@ ok(!/^<\d>/.test(logbox.children[0].textContent), 'the priority prefix is not sh
     ok(w.way === 'quiet' && w.cls === 'good', 'traffic: an idle router that announces itself for an hour is not a fault');
     w = walk(240, (i) => (i % 8 ? [0, 20, 2, 0, 0, 0] : [1, 20, 2, 1, 0, 0]));
     ok(w.way === 'both', 'traffic: a line with only a keepalive every two minutes is a working one');
+    /* The same stray frame against a router that asks slowly: few frames a
+       poll, many since the last answer. */
+    w = walk(240, (i) => [i % 4 ? 0 : 1, 0, 0, 0, 0, 5]);
+    ok(w.way === 'unanswered' && w.cls === 'warn', 'traffic: a stray unicast frame a minute is no answer to a router that asks slowly either');
+    w = walk(20, [1, 0, 0, 0, 0, 1], w.T, 240);
+    ok(w.way !== 'unanswered', 'traffic: and answers to its requests end it');
+    /* An hour with the router off, then 20 broadcasts a minute. */
+    const off = walk(240, [0, 40, 3, 0, 0, 0]);
+    const copy = () => ({ T: off.T.T, c: [...off.T.c] });
+    w = walk(8, PADI, copy(), 240);
+    ok(w.cls === 'good', 'traffic: a router just switched on is not blamed at once');
+    w = walk(14, PADI, copy(), 240);
+    ok(w.way === 'unanswered', 'traffic: and is told after three minutes, however long it was off');
+    /* One sample over an hour, a computer that slept: a rate, not a total. */
+    w = walk(20, (i) => [0, 0, 0, 0, 0, i % 4 ? 0 : 1]);
+    w = walk(1, [0, 0, 0, 0, 0, 60], w.T, 260);
+    ok(w.way === 'quiet', 'traffic: an hour of rare broadcasts in one sample is not a router that asks');
   }
 
   const st = `onu state  : O5
@@ -1250,6 +1267,16 @@ mib resets : olt 4  local 1  olt in last 600 s 3  loop yes  (loops 1)
   ok(q.r.finding.cls !== 'bad', 'drops: not before, a boot can need a few tries');
   q = seq([['O5', 101000, 5, 100]], q.T);
   ok(q.r.finding.cls !== 'bad' && q.f.drops === null, 'drops: a minute in O5 clears it');
+  /* The password is corrected: the line stays in O5, for longer than the refused tries. */
+  const refusedPw = seq(rep(10, ['O3', 500, 5, 0]));
+  ok(/less than a second/.test(seq([['O5', 600, 5, 0]], refusedPw.T).text), 'drops: a poll that lands in one of the short O5 changes nothing');
+  q = seq([['O5', 10500, 5, 10]], refusedPw.T);
+  ok(q.r.finding.cls !== 'bad' && !/drops it again/.test(q.text), 'drops: an O5 that outlasts them is not called refused any more');
+  ok(/less than a second/.test(seq([['O3', 10700, 6, 1], ['O3', 10900, 8, 1]], refusedPw.T).text) === false
+     && seq([['O3', 10700, 6, 1]], q.T).r.finding.cls === 'bad', 'drops: and is again when it drops');
+  q = seq(flap);
+  ok(seq([['O5', 12000 * 8 + 20000, 8, 20]], q.T).r.finding.cls === 'bad' && seq([['O5', 12000 * 8 + 30000, 8, 30]], q.T).r.finding.cls !== 'bad',
+     'drops: with drops after 12 s it takes twice that');
   /* Days in O5, then the OLT cuts it and starts to refuse it. */
   q = seq([['O5', 9e8, 0, 9e5], ['O3', 9.0001e8, 1, 2]]);
   ok(q.f.drops === null, 'drops: the end of a long session is not counted as a short one');
@@ -3740,6 +3767,15 @@ EDITS.clear();
   ok(change(rule({ wan_inner: 10, pon_inner: 10 }), rule({ dir: 2, wan_inner: 'none', pon_inner: 300, inner_action: 'pop' }),
             rule({ state: 'pending', pon_inner: '?' }), rule({ kind: 'drop', pon_inner: 400 })) === null,
      'vlanRisk: only live upstream forward rules say what the router must tag');
+  {
+    const POP = rule({ wan_inner: 10, inner_action: 'pop' });
+    ok(/take VLAN 10 off/.test(change(POP)) && /stops? tagging/.test(change(POP)) && !/on the fibre, so/.test(change(POP)),
+       'vlanRisk: a rule that takes the tag off names the VLAN the router must stop tagging');
+    const both = change(POP, PUSH);
+    ok(/take VLAN 10 off/.test(both) && /put VLAN 100 on the fibre/.test(both), 'vlanRisk: a line with both kinds of rule names both');
+    ok(/take a VLAN tag off/.test(change(rule({ wan_inner: 'tagged', inner_action: 'pop' }))),
+       'vlanRisk: a tag taken off without its VLAN in the row is told without a number');
+  }
   for (const [what, t] of [['no answer', vlanRisk(olt, router, null)], ['no rule', change()],
                            ['a VLAN the row does not say', change(rule({ inner_action: 'push', pon_inner: '?' }))]]) {
     ok(/If they added or changed the VLAN/.test(t) && !/put VLAN/.test(t), 'vlanRisk: ' + what + ' warns without naming a VLAN');

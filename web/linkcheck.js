@@ -35,7 +35,7 @@ const FIBRE_PORT = '2';
  * A unicast frame alone is not an answer: some OLTs send a few of their own on
  * lines where the router never got a connection. So it counts as one when the
  * router sends unicast too, or, for a router that only asks (ARP), when there
- * is one for every ASK_PER_ANSWER frames it sent, or more.
+ * is one for every ASK_PER_ANSWER frames it sent in the last WAY_MS, or more.
  */
 const WAY_MS = 180000;
 const SENT_MIN = 10;
@@ -50,6 +50,13 @@ const ASK_PER_ANSWER = 10;
 const O5_ATONCE_MS = 1000;
 const O5_LATER_MS = 2000;
 const SETTLED_MS = 60000;
+/*
+ * When the O5 under way has outlasted the ones that were cut, so those no
+ * longer say what the line does: twice their average and KEPT_MIN_MS at least,
+ * or KEPT_MS, past the longest of the refused ones above, without an average.
+ */
+const KEPT_MIN_MS = 5000;
+const KEPT_MS = 20000;
 /* omcid's loop threshold (odi-oss events.c, MIBLOOP_RESETS). */
 const LOOP_RESETS = 3;
 
@@ -113,7 +120,8 @@ const o7Held = (v) => /\bheld 1\b/.test(String(v || ''));
  *   drops      { n, ms, loop }: how often the OLT ended an O5 since the line was
  *              last settled and how long those lasted on average, null when
  *              that says nothing (o5Drops()); loop when it has gone on for
- *              minutes. Null for none, or when not reported
+ *              minutes and the O5 under way is not longer than those. Null for
+ *              none, or when not reported
  *   settled    whether the line was registered for a minute or more before
  *              (since the page was opened, or by the totals)
  *   omci       omciState(), or null
@@ -329,18 +337,29 @@ function linkCheck(f) {
  *   measuring   not WAY_MS yet
  * `in` is unicast only: broadcast and multicast reach every line of a VLAN,
  * so they say nothing about an answer to this router.
+ *
+ * The frames are summed over the samples of the last WAY_MS (n.win), so neither
+ * one sample nor the hours before decide. n.begin is when the router started to
+ * send after WAY_MS of silence: it gets that long for an answer.
  */
 function trafficWay(w, d, now) {
-  const n = { ...w };
+  const n = { ...w, last: now };
+  n.win = [...w.win.filter((s) => now - s.to < WAY_MS), { from: w.last, to: now, got: d.inUcast, sent: d.sent }];
+  const sum = (k) => n.win.reduce((a, s) => a + s[k], 0);
   if (d.outAny > 0) n.out = now;
   if (d.outUcast > 0) n.outUcast = now;
-  if (d.inUcast > 0 && (d.outUcast > 0 || d.inUcast * ASK_PER_ANSWER >= d.sent)) {
-    n.in = now; n.sawIn = true; n.sent = 0;
-  } else n.sent += d.sent;
+  if (d.sent > 0) {
+    if (now - n.asked >= WAY_MS) n.begin = now;
+    n.asked = now;
+  }
+  if (d.inUcast > 0 && (d.outUcast > 0 || sum('got') * ASK_PER_ANSWER >= sum('sent'))) {
+    n.in = now; n.sawIn = true;
+  }
   const oldIn = now - n.in >= WAY_MS;
   const oldOut = now - n.out >= WAY_MS;
-  /* A rate, not a total: one broadcast a minute adds up to SENT_MIN too. */
-  const sends = n.sent * WAY_MS >= SENT_MIN * (now - n.in);
+  /* A rate, not a total: a sample can span hours, when the computer slept. */
+  const sends = now - n.begin >= WAY_MS
+    && sum('sent') * WAY_MS >= SENT_MIN * Math.max(WAY_MS, now - n.win[0].from);
   n.way = oldOut ? 'in'
     : oldIn && sends ? 'unanswered'
     : oldIn ? 'quiet'
@@ -361,7 +380,8 @@ function trafficWay(w, d, now) {
  * short ones have the average of a line that is cut after some seconds. So a
  * length is given for two drops or more, and past O5_ATONCE_MS only for drops
  * counted since the page was opened (w.first) or while all of O5 adds up to
- * less than one settled session. ms is null otherwise.
+ * less than one settled session. ms is null otherwise. kept: the O5 under way
+ * has outlasted those.
  */
 function o5Drops(w, st, o5) {
   if (!/^\s*\d+\s*$/.test(String(st.o5_ms ?? ''))) return null;
@@ -384,7 +404,8 @@ function o5Drops(w, st, o5) {
   const from = n - first.n >= 2 ? first : base;
   const avg = mean(from);
   const known = n - from.n >= 2 && (from === first || avg < O5_ATONCE_MS || ms - base.ms < SETTLED_MS);
-  return { base, first, polls: (w ? w.polls : 0) + 1, n: k, ms: known ? avg : null, settled };
+  const kept = now >= (known ? Math.max(KEPT_MIN_MS, 2 * avg) : KEPT_MS);
+  return { base, first, polls: (w ? w.polls : 0) + 1, n: k, ms: known ? avg : null, settled, kept };
 }
 
 /* Whether the last poll saw a router that gets no answer: only then is there
@@ -419,7 +440,7 @@ function trackLink(T, p) {
   };
   /* Drops since boot or since the line was settled: it did get that far,
      also when they came before the page was opened. */
-  const dr = n.drops && n.drops.n ? { n: n.drops.n, ms: n.drops.ms, loop: n.drops.n >= 2 && n.drops.polls >= STALL_IN_O5 } : null;
+  const dr = n.drops && n.drops.n ? { n: n.drops.n, ms: n.drops.ms, loop: n.drops.n >= 2 && n.drops.polls >= STALL_IN_O5 && !n.drops.kept } : null;
   const at = p.at === undefined ? Date.now() : p.at;
   let traffic = null;
   if (n.ports && prev.ports) {
@@ -438,7 +459,7 @@ function trackLink(T, p) {
       const inUcast = d('ifInUcastPkts') < 0 ? -1 : Math.max(0, d('ifInUcastPkts') - Math.max(0, lost));
       const out = [d('ifOutUcastPkts'), d('ifOutBroadcastPkts'), d('ifOutMulticastPkts')];
       if (inUcast >= 0 && out.every((x) => x >= 0)) {
-        n.way = trafficWay(prev.way || { start: at, in: at, out: at, outUcast: null, sent: 0, sawIn: false },
+        n.way = trafficWay(prev.way || { start: at, last: at, in: at, out: at, asked: at, begin: at, outUcast: null, sawIn: false, win: [] },
           { inUcast, outUcast: out[0], sent: out[0] + out[1], outAny: out[0] + out[1] + out[2] }, at);
       }
     }

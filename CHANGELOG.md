@@ -6,6 +6,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- Status: four cases where the page gave the wrong advice, all reported on #193.
+  - A router that asks slowly and gets a stray frame now and then is told that nothing comes
+    back; the page took the stray frame for an answer.
+  - The same warning comes three minutes after the router starts to send, however long it was
+    off before. After an hour off it took about twelve.
+  - Once a line stays in O5 for longer than the tries the OLT cut, the page no longer says that
+    the OLT refuses it. It said so for the first minute after the password was corrected.
+  - VLAN: changing from the rules of the OLT to router tags also warns when those rules take the
+    tag of the router off, and names the VLAN.
+
+  Test: `scripts/web-check.mjs`.
+
 - Status: Forwarding and Learned addresses sit beside Errors and drops on a wide screen, which
   left an empty half before. On a phone the order is the same. In a narrow window where the
   card head does not fit on one line, Show per second is the button that wraps, not Count from
