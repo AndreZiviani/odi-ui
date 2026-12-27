@@ -6332,6 +6332,10 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
   await refresh();
   ok(asked === 1 && err.hidden === false && rootData.stale === '1',
      'live: the same poll without a build asks, fails loudly and marks the outage');
+  /* The real path: the poll that works again takes its own error off. */
+  globalThis.fetch = keepFetch;
+  await refresh();
+  ok(err.hidden === true && !rootData.stale, 'live: and the next good poll takes the red box off again');
   markFresh(performance.now());
   err.hidden = true;
   let fall;
