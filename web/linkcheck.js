@@ -340,7 +340,9 @@ function linkCheck(f) {
  *
  * The frames are summed over the samples of the last WAY_MS (n.win), so neither
  * one sample nor the hours before decide. n.begin is when the router started to
- * send after WAY_MS of silence: it gets that long for an answer.
+ * send after samples that saw WAY_MS of silence: it gets that long for an
+ * answer. The time between two samples is not silence, the computer may have
+ * slept while the router went on sending.
  */
 function trafficWay(w, d, now) {
   const n = { ...w, last: now };
@@ -349,7 +351,7 @@ function trafficWay(w, d, now) {
   if (d.outAny > 0) n.out = now;
   if (d.outUcast > 0) n.outUcast = now;
   if (d.sent > 0) {
-    if (now - n.asked >= WAY_MS) n.begin = now;
+    if (w.last - n.asked >= WAY_MS) n.begin = now;
     n.asked = now;
   }
   if (d.inUcast > 0 && (d.outUcast > 0 || sum('got') * ASK_PER_ANSWER >= sum('sent'))) {

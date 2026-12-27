@@ -1184,6 +1184,10 @@ ok(!/^<\d>/.test(logbox.children[0].textContent), 'the priority prefix is not sh
     w = walk(20, (i) => [0, 0, 0, 0, 0, i % 4 ? 0 : 1]);
     w = walk(1, [0, 0, 0, 0, 0, 60], w.T, 260);
     ok(w.way === 'quiet', 'traffic: an hour of rare broadcasts in one sample is not a router that asks');
+    /* A router that asks all along, on a computer that sleeps for an hour. */
+    w = walk(20, PADI);
+    w = walk(1, [0, 0, 0, 0, 0, 1200], w.T, 259);
+    ok(w.way === 'unanswered' && w.cls === 'warn', 'traffic: a sleep of the computer is no silence of the router, so the warning stays');
   }
 
   const st = `onu state  : O5
