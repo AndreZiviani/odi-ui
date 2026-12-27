@@ -1392,6 +1392,19 @@ mib resets : olt 4  local 1  olt in last 600 s 3  loop yes  (loops 1)
     const t = LC.linkCheck(x.f).finding.text;
     ok(/serial number/.test(t) && /was registered before/.test(t), 'outage: and ten minutes on, the serial number comes with the word that it was registered before');
   }
+  /* The time that no try was possible is not time without a try: the line got as
+     far as O5, so it is the password that is named, not the serial number. */
+  for (const [what, dark] of [['no light', { state: 'O1', los: true }], ['O7', { state: 'O7' }]]) {
+    let x = { T: null }, i = 0;
+    const go = (facts, st) => { x = LC.trackLink(x.T, { facts: { ...o3, ...facts }, ports: {}, at: i++ * 15000, st: { onu_id: '-1', o5_ms: '9000000', in_state_s: '9000', ...st } }); };
+    go({ state: 'O5' }, { onu_id: '2' });
+    go({ state: 'O5' }, { onu_id: '2' });
+    while (i < 40) go(dark, { o5_o2: '1' });
+    go({ state: 'O2' }, { o5_o2: '1' });
+    ok(/^Registering/.test(LC.linkCheck(x.f).finding.text), `outage: ${what} for ten minutes, then the line is registering`);
+    for (let k = 0; k < 5; k++) go({ state: 'O2' }, { o5_o2: '1' });
+    ok(/PLOAM password/.test(LC.linkCheck(x.f).finding.text) && !/serial/.test(LC.linkCheck(x.f).finding.text), `outage: ${what} does not make it a line that was never ranged`);
+  }
   /* A restart of the stick between two good polls: the OLT gets its two minutes again. */
   {
     let x = { T: null };
@@ -1421,6 +1434,16 @@ mib resets : olt 4  local 1  olt in last 600 s 3  loop yes  (loops 1)
       st: { onu_id: '-1', in_state_s: '2', o5_ms: '10000', o5_o2: String(i), o3_o4: String(i) } });
     ok(!/no time to send/.test(say(y)), 'grants: a line that then fails for another reason is not told so for long'); }
     ok(!/no time to send/.test(say(poll(x.T, 'O5', 90000, 6))), 'grants: a line that is served again does');
+    x = { T: null };
+    let kept = true;
+    for (let i = 0; i < 64; i++) { x = poll(x.T, 'O5', 500, i, 15000, 15 * i + 5); if (i > 2 && !/no time to send/.test(say(x))) kept = false; }
+    ok(kept, 'grants: it is said for as long as an O5 of 16 minutes lasts');
+    const cut = (T, i, n, g) => LC.trackLink(T, { facts: { ...o3, state: 'O5' }, ports: {}, at: i * 15000,
+      st: { onu_id: '2', in_state_s: '20', o5_ms: '90000', o5_o2: String(n), ds_grants: String(g) } });
+    x = { T: null };
+    for (let i = 0; i < 3; i++) x = cut(x.T, i, 1, 500);
+    x = cut(x.T, 3, 2, 900);
+    ok(/no time to send/.test(say(x)), 'grants: a drop counted between two polls makes them two O5');
     x = { T: null };
     for (let i = 0; i < 9; i++) x = poll(x.T, 'O5', 500, i, 500);
     ok(!/no time to send/.test(say(x)), 'grants: polls within a second of each other say nothing');
