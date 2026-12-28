@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- Restore: the page names the written keys by when they take effect: at once, once OMCI is applied, or
+  at the next reboot. One text for every file put keys that act at once, such as `OMCI_ACCEPT_REBOOT`,
+  off to the next reboot. Test: `scripts/web-check.mjs`.
+
 - An OMCI apply that `omcid` had not finished after 20 s was shown as *Applied*, since `apply.sh` then
   exits 0 and says so only in its text. A live one now says *Not finished yet*, in Setup too, with a
   Try again that finds out; one that re-registers says that it started. Test: `scripts/web-check.mjs`.

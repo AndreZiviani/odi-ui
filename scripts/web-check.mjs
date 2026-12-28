@@ -1966,6 +1966,18 @@ ok(wide.invalid.length === 0, 'an address is judged under the mask the backup ca
       if (b) await b.onclick();
       ok(applied.join() === (cost ? 'what=' + cost : '') && !/changes nothing on the line/.test(out.textContent), `restore: ${what}: ${applied.join() || 'no Apply now'}`);
     }
+    /* When each key takes effect: only what holds for the keys of this file. */
+    {
+      const flip = (k) => ({ [k]: '0' });
+      const NOW = /read each time they are used: ([^.]*)\./, BOOT = /at the next reboot: ([^.]*)\./, ON = /once OMCI is applied: ([^.]*)\./;
+      const says = (re) => (re.exec(out.textContent) || [])[1] || '';
+      await restore({ ...TAG, ...OLDSN }, flip('OMCI_ACCEPT_REBOOT'));
+      ok(says(NOW) === 'OMCI_ACCEPT_REBOOT' && !/reboot:|OMCI is applied/.test(out.textContent), 'restore: a key that acts at once is not put off to a reboot: ' + says(NOW));
+      await restore({ ...TAG, ...OLDSN, OMCI_CUSTOM_RDP: '4' }, { ...flip('OMCI_ACCEPT_REBOOT'), ...VID, ...VER, ...flip('GPON_DYING_GASP'), NTP_SERVER: '192.0.2.9', OMCI_CUSTOM_RDP: '0' });
+      ok(says(NOW) === 'OMCI_ACCEPT_REBOOT' && says(ON) === 'VLAN_MANU_TAG_VID' && says(BOOT).split(', ').sort().join() === 'GPON_DYING_GASP,NTP_SERVER'
+         && /identity switch is off: OMCI_SW_VER1\./.test(out.textContent) && /1 of the written settings change nothing/.test(out.textContent),
+         `restore: each key of a mixed file is named with its own moment: ${says(NOW)} | ${says(ON)} | ${says(BOOT)}`);
+    }
     /* A serial number saved before and never applied: VLAN keys leave it alone. */
     await restore({ ...TAG, ...OLDSN }, VID);
     answers = [{ ok: false, applied: false, deferred: true, output: '' }];

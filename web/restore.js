@@ -343,6 +343,27 @@ async function applyAndRefresh(pairs, confirmed) {
   return { results, fresh };
 }
 
+/* When each written key takes effect, as [class, text] lines: only what holds
+   for these keys. A restore runs no action but the OMCI one it offers, so a
+   key with another waits for the boot, which reads them all. */
+function whenText(names, before, after) {
+  if (!names.length) return [];
+  if (!imageAware()) return [['warn', 'Written, not applied. A reboot applies all of it.']];
+  const by = { now: [], omci: [], off: [], boot: [], stock: [] };
+  for (const k of names) {
+    const cost = omciCost([k], before, after);
+    const set = settingOf(k);
+    by[cost === 'unreported' ? 'off' : cost ? 'omci' : !set ? 'stock' : set.action === 'none' ? 'now' : 'boot'].push(k);
+  }
+  const out = [];
+  if (by.now.length) out.push([null, 'Nothing to apply, read each time they are used: ' + by.now.join(', ') + '.']);
+  if (by.omci.length) out.push(['warn', 'Written, and in effect once OMCI is applied: ' + by.omci.join(', ') + '.']);
+  if (by.off.length && by.omci.length) out.push([null, 'Not reported to the OLT while the identity switch is off: ' + by.off.join(', ') + '.']);
+  if (by.boot.length) out.push(['warn', 'Written, and in effect at the next reboot: ' + by.boot.join(', ') + '.']);
+  if (by.stock.length) out.push([null, `${by.stock.length} of the written settings change nothing on this firmware.`]);
+  return out;
+}
+
 let PLAN = null;
 let BYTES = null;
 
@@ -554,15 +575,11 @@ function wireRestore() {
       await startTrial(net, out);
     }
 
-    out.append(line('warn', 'Written, not applied. Each restored key takes effect '
-      + 'the way its class on the Config tab says: the addresses are tried when '
-      + 'the image has the trial and applied when you save them again there when it does not, '
-      + 'the OMCI keys when OMCI is applied, the rest at '
-      + 'the next reboot. Keys only the stock firmware reads change nothing here, except OMCI_CUSTOM_ME (bit 64 makes the CTC capability entity, bit 256 decides whether the VEIP slot applies) and bit 1 of OMCI_CUSTOM_MCAST.'));
     /* As after a save (followUp in save.js): keys rebuilt in place go as
        live, so nothing drops and an identity change saved earlier is not taken
        along unsaid. The switch re-registers the ONU. */
     const after = { ...before, ...Object.fromEntries(written) };
+    for (const [cls, text] of whenText(written.map(([k]) => k), before, after)) out.append(line(cls, text));
     const cost = set.length ? 'internet' : omciCost(written.map(([k]) => k), before, after);
     if (!imageAware() || !cost) return;
     if (cost === 'unreported') {
