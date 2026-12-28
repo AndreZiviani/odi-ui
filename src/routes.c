@@ -2729,11 +2729,13 @@ void serve(int conn)
 	 * literal cannot.
 	 *
 	 * Even so this blocks for a few seconds: three packets at one per
-	 * second, and nothing else is served meanwhile.
+	 * second, and nothing else is served meanwhile. Without -W, ping waits
+	 * 10 s for a silent host, past PING_TIMEOUT_MS: "no reply" would then
+	 * read as a ping that did not run.
 	 */
 	if (seq(path, "/api/ping") && seq(method, "POST")) {
 		char host[64];
-		char *argv[6];
+		char *argv[7];
 		long got, code = -1;
 
 		if (!form_get(body, "host", host, sizeof(host))) {
@@ -2754,8 +2756,10 @@ void serve(int conn)
 		argv[0] = "ping";
 		argv[1] = "-c";
 		argv[2] = "3";
-		argv[3] = host;
-		argv[4] = 0;
+		argv[3] = "-W";
+		argv[4] = "2";
+		argv[5] = host;
+		argv[6] = 0;
 
 		got = run_to_buf_ex(PING_PATH, argv, status, sizeof(status), &code,
 				   PING_TIMEOUT_MS);

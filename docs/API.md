@@ -30,7 +30,7 @@ value back before reporting success.
 confd serves one request at a time. A route that runs a child process holds
 every other request until it answers, up to the bound it is given (in
 `src/confd.h`): `/api/status` and `/api/l2` run `diag` (3 s); `/api/ping` runs
-`ping -c 3` (6 s); `/api/omci`, `/api/voip` and `/api/voip/secrets` run
+`ping -c 3 -W 2` (6 s); `/api/omci`, `/api/voip` and `/api/voip/secrets` run
 `omcicli` (2 s); `/api/values`, `/api/init`, `/api/backup`, `/api/config` and
 `/api/reset` run `flash` (5 s each run; a read is two runs, `cs` then `hs`);
 `/api/apply` runs `apply.sh` (25 s); `/api/hostlink` runs its scripts (20 s);
@@ -438,9 +438,9 @@ Refused regardless of schema: `LAN_SDS_MODE`, `LAN_SPEED_MODE`, `FIBER_MODE`.
                                           (stock), raw and truncated only
     POST /api/ping       host=<IPv4>      a literal a host can have (first number
                                           1-223, not 127, no leading zeros), no DNS;
-                                          runs `ping -c 3` and holds the daemon for up
-                                          to 6 s; {"ok","output"}, plus `error` when
-                                          there is no ping in the image
+                                          runs `ping -c 3 -W 2` and holds the daemon for
+                                          up to 6 s; {"ok","output"}, plus `error` when
+                                          there is no ping in the image or it did not end
     GET  /api/l2                         `diag l2-table get entry address valid`
                                           (stock and odi-oss, different column sets)
     GET  /api/diag                       the diagnostics bundle, a tar.gz download:

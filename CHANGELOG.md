@@ -6,6 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- System, Logs & tools: a ping to a host that does not answer says *No reply* with the lost packets. It said
+  *could not run ping*. Test: `scripts/smoke.sh`.
+
 - Config, Line: a new serial number, PLOAM password, LOID or LOID password is tried first. The stick
   registers with it, stores it when the line held for ten minutes, and goes back by itself when it did
   not. A bar on every view says what it does and how it ended, with *Keep now* and *Go back now*, also

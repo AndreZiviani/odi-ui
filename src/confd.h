@@ -285,7 +285,7 @@
 #define APPLY_TIMEOUT_MS  25000   /* apply.sh and the runomci.sh restart script:
 				   * up to a 15 s poll loop plus a 3 s settle
 				   * (mib.c apply_omci, routes.c /api/apply) */
-#define PING_TIMEOUT_MS    6000   /* `ping -c 3`, ~1 s per probe plus slack */
+#define PING_TIMEOUT_MS    6000   /* `ping -c 3 -W 2`: 4 s for a silent host, plus slack */
 #define HOSTLINK_TIMEOUT_MS 20000 /* host-autoneg.sh, host-serdes.sh: up to 10 s for its lock,
 				   * then a flash set and its read-back, 5 s
 				   * each at worst; try returns at once */
