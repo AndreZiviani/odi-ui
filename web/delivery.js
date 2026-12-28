@@ -250,7 +250,10 @@ function sinceText(w) {
     return lead + 'your router sends, and nothing comes back for three minutes. Compare the VLAN and who adds it with what your '
       + 'provider says, or go back to the choice you had.';
   }
-  if (y && y.sawIn) return lead + 'your router sends, and answers come back.';
+  /* Some OLTs send unicast of their own, also to a router that never sent. */
+  const sent = y && (y.asks > 0 || y.outUcast !== null || y.asked > y.start);
+  if (sent && y.sawIn) return lead + 'your router sends, and answers come back.';
+  if (y && y.asks && y.way === 'quiet') return lead + 'your router sends little, and nothing has come back yet.';
   if (y && y.asks) return lead + 'your router sends. No answer yet: give it three minutes.';
   return lead + 'waiting for your router to send.';
 }

@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- Config, VLAN: *Since the change: your router sends, and answers come back* was said for a router that
+  sent nothing, when the OLT sends a few unicast frames of its own; and a router that asks seldom was
+  told to give it three minutes for ever. Refs AndreZiviani/odi-oss#520. Test:
+  `scripts/web-check.mjs`.
+
 - Config, VLAN: after a save that could not be applied, a changed outer VLAN, inner VLAN beside it or
   priority is no longer called in force. Refs AndreZiviani/odi-oss#520. Test:
   `scripts/web-check.mjs`.

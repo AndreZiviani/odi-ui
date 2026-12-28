@@ -4394,9 +4394,29 @@ EDITS.clear();
   const way = (w) => d.sinceText({ T: { way: w }, off: false });
   ok(d.sinceText(null) === '' && /waiting for your router to send/.test(d.sinceText({ T: null })) && /waiting/.test(way({ way: 'measuring', asks: 0, sawIn: false }))
      && /waiting/.test(way({ way: 'quiet', asks: 0, sawIn: false })), 'since the change: a silent router is waited for');
-  ok(/sends\. No answer yet/.test(way({ way: 'measuring', asks: 4, sawIn: false })) && /answers come back/.test(way({ way: 'both', asks: 0, sawIn: true }))
+  ok(/sends\. No answer yet/.test(way({ way: 'measuring', asks: 4, sawIn: false })) && /answers come back/.test(way({ way: 'both', asks: 0, sawIn: true, outUcast: 5, start: 0, asked: 5 }))
      && /nothing comes back/.test(way({ way: 'unanswered', asks: 40, sawIn: false })) && /not registered/.test(d.sinceText({ off: true })),
      'since the change: sent, answered, not answered, and off the line');
+
+  {
+    /* Polls of 15 s: [unicast in, broadcast out] of each. The host port hands on all that comes in. */
+    const { trackLink } = await import(join(root, 'web', 'linkcheck.js'));
+    const follow = (polls) => {
+      let T = null; const c = { in: 0, out: 0 }; const said = [];
+      polls.forEach(([i, o], n) => {
+        c.in += i; c.out += o;
+        T = trackLink(T, { facts: { state: 'O5' }, st: {}, at: 1e6 + n * 15000, ports: {
+          2: { ifInOctets: c.in * 100, ifOutOctets: c.out * 100, ifInUcastPkts: c.in, ifOutBroadcastPkts: c.out, ifOutUcastPkts: 0,
+            ifOutMulticastPkts: 0, dot1dTpPortInDiscards: 0, ifInMulticastPkts: 0, ifInBroadcastPkts: 0 } } }).T;
+        said.push(d.sinceText({ T, off: false }));
+      });
+      return said;
+    };
+    const idle = follow(Array.from({ length: 20 }, (_, n) => [n % 3 ? 0 : 1, 0]));
+    ok(idle.every((t) => /waiting for your router to send/.test(t)), 'since the change: unicast the OLT sends by itself is no answer to a router that sent nothing: ' + idle.at(-1));
+    const slow = follow(Array.from({ length: 40 }, (_, n) => [0, n % 5 === 1 ? 1 : 0]));
+    ok(/sends little, and nothing has come back yet/.test(slow.at(-1)), 'since the change: a router that asks once a minute is not told to wait three minutes for ever: ' + slow.at(-1));
+  }
 
   /* The warnings before a save. */
   const enter = vlanRisk(LINE.olt, LINE.outer, null);
