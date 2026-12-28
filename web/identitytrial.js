@@ -175,8 +175,13 @@ async function ended() {
   }
   tried = [];
   try { S.VALUES = await get('/api/values'); } catch (e) { /* the page reads them again when it is reloaded */ }
-  /* It comes by itself, maybe while someone types: the focus and the caret go
-     to the field drawn in place of the one they were in. */
+  redraw();
+  document.dispatchEvent(new Event('edits-changed'));
+}
+
+/* The settings again, maybe while someone types: the focus and the caret go to
+   the field drawn in place of the one they were in. */
+function redraw() {
   const at = document.activeElement;
   const caret = at && at.setSelectionRange ? [at.selectionStart, at.selectionEnd] : null;
   renderAll();
@@ -185,7 +190,6 @@ async function ended() {
     again.focus({ preventScroll: true });
     if (caret && again.setSelectionRange) again.setSelectionRange(...caret);
   }
-  document.dispatchEvent(new Event('edits-changed'));
 }
 
 /* Reads, draws, and asks again only while a trial runs and the page is seen. */
@@ -271,7 +275,7 @@ async function trySaved(pairs, out, saved) {
   }
   tried = login;
   for (const [k] of login) saved(k);
-  renderAll();
+  redraw();
   /* Shown at once; the read that follows says the rest. */
   if (res.ok) T = { phase: 'applying', watcher: '', keys, light: T.light, seconds_left: '620' };
   render();

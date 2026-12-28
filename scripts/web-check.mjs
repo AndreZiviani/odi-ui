@@ -8902,6 +8902,12 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
     now = st({ outcome: 'kept', keys: 'GPON_SN', started: '800', event_uptime: '1500' });
     await tick();
     ok(doc.activeElement === drawn && String(sel) === '2,4', 'login trial: its end keeps the focus and the caret in the field typed in');
+    reset(); now = st({}); after = run('applying', { seconds_left: '610' }); sel = null;
+    { const f = globalThis.fetch;
+      globalThis.fetch = async (p, o = {}) => { if (o.method === 'POST') doc.activeElement = old; return f(p, o); };
+      await put({ GPON_SN: 'ABCD00000002' });
+      globalThis.fetch = f; }
+    ok(doc.activeElement === drawn && String(sel) === '2,4', 'login trial: and so does its start, for who typed on while it was sent');
     El.prototype.focus = keepFocus; doc.querySelector = qs;
     delete doc.activeElement; }
 
