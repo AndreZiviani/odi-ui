@@ -3654,6 +3654,7 @@ check "safe-mode boot: LAN_ROUTES asks for the network action" yes \
 rm -f /var/run/safe-mode
 check "the netaddr page module is served" 200 "$(code -u "$AUTH" "http://127.0.0.1:$PORT/netaddr.js")"
 check "the static routes editor module is served" 200 "$(code -u "$AUTH" "http://127.0.0.1:$PORT/lanroutes.js")"
+check "the service lanes module is served" 200 "$(code -u "$AUTH" "http://127.0.0.1:$PORT/lanes.js")"
 rm -f /etc/scripts/mgmt-addr.sh /var/run/mgmt-addr
 
 echo "== request deadlines, and a body that is not what it declared"

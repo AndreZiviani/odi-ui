@@ -1,0 +1,401 @@
+/*
+ * The service lanes: what happens to the VLAN tags of each service between the
+ * fibre and the router, one lane a service, and what to set on the router.
+ *
+ * Read from the rules omcid installed (`omcicli services`), not worked out
+ * from the MIB: the MIB says what the OLT asked for, and a manual tag, a
+ * refused table or a setting can make the stick do something else. The fields
+ * are described in odi-oss docs/TOOLS.md, Installed VLAN rules. The rule this
+ * page shares with services.js holds here too: never invent a meaning. A rule
+ * whose fields do not settle what it does is shown as printed, and what the
+ * list leaves out (the priority or the frame type a rule compares) is said to
+ * be left out.
+ *
+ * buildLanes() and laneWords() are pure, so scripts/web-check.mjs drives them.
+ * This view shows only. The router cell (.lane-router) is the last one of a
+ * lane, a column of its own: a control that changes how a service is handed
+ * over goes at its end.
+ */
+
+import { el } from './dom.js';
+
+const isVid = (v) => /^\d{1,4}$/.test(v || '') && Number(v) < 4096;
+
+/* The tags of one side, [outer, inner], each null for no tag, a VLAN id as
+   text, or '*' for a tag whose VLAN the rule does not name. undefined for a
+   field the rule does not settle. */
+const tagOf = (v) => (v === 'none' ? null : v === 'tagged' ? '*' : isVid(v) ? String(Number(v)) : undefined);
+
+/*
+ * One line of the list as { kind, wan, pon }, or null when it does not say
+ * enough. `kind`:
+ *   every  all frames, as they come (rule_gen 0 compares nothing)
+ *   any    tagged frames of any VLAN, as they come (rule_gen 2, and 3, which
+ *          compares the priority alone)
+ *   tags   the tags of the two sides
+ *   drop   frames of one VLAN, discarded
+ * rule_gen 4 compares the VLAN id and not whether there is a tag outside it,
+ * so its outer `?` is a field it does not look at, not one that is missing. So
+ * does the way back of such a rule on a GEM port that takes none of its
+ * priorities, a rule_gen 7 one (odi-oss evtocd_fallback_ds()): the other rules
+ * of rule_gen 7 always say whether there is an outer tag.
+ */
+function readRule(r) {
+  if (!['1', '2', '3'].includes(r.dir) || r.state === 'pending') return null;
+  const wan = [tagOf(r.wan_outer), tagOf(r.wan_inner)];
+  const pon = [tagOf(r.pon_outer), tagOf(r.pon_inner)];
+  const pass = r.outer_action === 'pass' && r.inner_action === 'pass';
+
+  if (r.kind === 'drop') {
+    const vid = r.dir === '1' ? wan[1] : r.dir === '2' ? pon[1] : undefined;
+    return vid && vid !== '*' ? { kind: 'drop', wan: [null, r.dir === '1' ? vid : null], pon: [null, r.dir === '2' ? vid : null] } : null;
+  }
+  if (r.kind !== 'forward') return null;
+  if (r.rule_gen === '0' && pass) return { kind: 'every', wan: [], pon: [] };
+  if ((r.rule_gen === '2' || r.rule_gen === '3') && pass && wan[1] === '*' && pon[1] === '*')
+    return { kind: 'any', wan: [null, '*'], pon: [null, '*'] };
+  if ((r.rule_gen === '4' || (r.rule_gen === '7' && r.dir === '2')) && pass && r.wan_outer === '?' && r.pon_outer === '?') {
+    if (wan[1] === '*' && pon[1] === '*') return { kind: 'any', wan: [null, '*'], pon: [null, '*'] };
+    wan[0] = pon[0] = null;
+  }
+  if ([...wan, ...pon].includes(undefined)) return null;
+  return { kind: 'tags', wan, pon };
+}
+
+const same = (a, b) => a[0] === b[0] && a[1] === b[1];
+const bare = (t) => t[0] === null && t[1] === null;
+
+/*
+ * The lanes of a rule list. `ctx`:
+ *   mcast   GEM ports the MIB calls multicast (a Set), or null when not read
+ *   pri     ids of the rules that compare a priority (a Set), or null
+ *   values  the stored settings
+ * Several rules make one lane when both sides carry the same tags: the two
+ * directions of a class 171 entry are two rules, and so is each GEM port a
+ * priority mapper spreads a service over.
+ *
+ * A lane: { kind, wan, pon, mcast, up, down (Sets of GEM ports), hasUp,
+ * hasDown, rows, outerOnly, vid0, eapol, byPri, split, noQueue }; kind 'unread'
+ * keeps the row.
+ */
+function buildLanes(rows, ctx = {}) {
+  const values = ctx.values || {};
+  let lanes = [];
+  const by = new Map();
+
+  for (const r of rows) {
+    const rule = readRule(r);
+    if (!rule) {
+      lanes.push({ kind: 'unread', rows: [r] });
+      continue;
+    }
+    const mcast = !!ctx.mcast && ctx.mcast.has(r.ds_gem);
+    const key = JSON.stringify([rule, mcast, r.state]);
+    let l = by.get(key);
+    if (!l) {
+      l = { ...rule, mcast, state: r.state, up: new Set(), down: new Set(), hasUp: false, hasDown: false, rows: [], noQueue: [] };
+      by.set(key, l);
+      lanes.push(l);
+    }
+    l.rows.push(r);
+    if (r.dir !== '2') {
+      l.hasUp = true;
+      if (isVid(r.us_gem)) l.up.add(r.us_gem);
+      /* tcont_me is the upload queue omcid programmed for the GEM port. */
+      if (r.state === 'live' && l.kind !== 'drop' && isVid(r.us_gem) && r.tcont_me === '?' && !l.noQueue.includes(r.us_gem)) l.noQueue.push(r.us_gem);
+    }
+    if (r.dir !== '1') {
+      l.hasDown = true;
+      if (isVid(r.ds_gem)) l.down.add(r.ds_gem);
+    }
+  }
+
+  const drop = (l) => { lanes = lanes.filter((x) => x !== l); };
+  const merge = (into, l) => {
+    l.up.forEach((g) => into.up.add(g));
+    l.down.forEach((g) => into.down.add(g));
+    into.rows.push(...l.rows);
+    into.noQueue.push(...l.noQueue.filter((g) => !into.noQueue.includes(g)));
+    drop(l);
+  };
+  const uni = (l) => l.kind === 'tags' && !l.mcast;
+  /* The way back of a rule that leaves two tags compares the outer one and
+     says only `tagged` of the inner one (odi-oss evtocd_plan_ds()), for each
+     inner VLAN of the way up. It belongs to every lane it undoes. */
+  const undoes = (d, u) => d.pon[1] === '*' && d.pon[0] !== null && d.pon[0] === u.pon[0] && isVid(u.pon[1]) && d.wan[0] === u.wan[0]
+    && (d.wan[1] === u.wan[1] || (d.wan[1] === '*' && u.wan[1] === u.pon[1]));
+  for (const d of lanes.filter((x) => uni(x) && !x.hasUp)) {
+    const ups = lanes.filter((u) => uni(u) && !u.hasDown && u.state === d.state && undoes(d, u));
+    for (const u of ups) { u.hasDown = u.outerOnly = true; merge(u, d); }
+  }
+  const adds = lanes.filter((l) => uni(l) && l.hasUp && bare(l.wan) && !bare(l.pon));
+
+  /* An OLT that tags untagged frames often has the same rule for frames with
+     a tag of VLAN 0, a priority and no VLAN: one service, said once. */
+  for (const l of lanes.filter((x) => uni(x) && x.wan[0] === null && x.wan[1] === '0')) {
+    const t = adds.find((x) => same(x.pon, l.pon) && x.state === l.state);
+    if (t) { t.vid0 = true; merge(t, l); }
+  }
+  /* Several GEM ports, picked by priority: proven when every rule that takes
+     the same frames to more than one of them compares a priority. */
+  for (const l of lanes.filter((x) => x.kind !== 'unread' && x.up.size > 1)) {
+    const at = new Map();
+    for (const r of l.rows.filter((x) => x.dir !== '2')) {
+      const k = r.wan_outer + ' ' + r.wan_inner;
+      at.set(k, [...(at.get(k) || []), r]);
+    }
+    l.byPri = !!ctx.pri && [...at.values()].every((g) => new Set(g.map((r) => r.us_gem)).size < 2 || g.every((r) => ctx.pri.has(r.id)));
+  }
+  /* VLAN_EAPOL_UNTAGGED puts rules of its own beside the one that tags the
+     untagged frames, on its GEM port: untagged frames both ways, and VLAN 0
+     untagged down. The list does not print the frame type they compare, so
+     they are read as that only while the setting is on. */
+  if (values.VLAN_EAPOL_UNTAGGED === '1') {
+    const gen = (l) => l.rows.every((r) => r.rule_gen === '7');
+    const e = lanes.find((l) => uni(l) && gen(l) && l.hasUp && l.hasDown && bare(l.wan) && bare(l.pon));
+    const t = e && adds.find((x) => [...e.up].every((g) => x.up.has(g)));
+    if (t) {
+      t.eapol = true;
+      merge(t, e);
+      const z = lanes.find((l) => uni(l) && gen(l) && !l.hasUp && bare(l.wan) && l.pon[0] === null && l.pon[1] === '0');
+      if (z) merge(t, z);
+    }
+  }
+
+  /* Two lanes for the same frames of one side: what tells them apart is not
+     in the list. */
+  const clash = (a, b) => a !== b && a.kind !== 'unread' && b.kind !== 'unread' && !a.mcast && !b.mcast
+    && ['tags', 'drop'].includes(a.kind) && ['tags', 'drop'].includes(b.kind)
+    && ((a.hasUp && b.hasUp && same(a.wan, b.wan)) || (a.hasDown && b.hasDown && same(a.pon, b.pon)));
+  for (const l of lanes) l.split = lanes.some((o) => clash(l, o));
+
+  const rank = (l) => (l.kind === 'unread' ? 5 : l.kind === 'drop' ? 4 : l.mcast ? 3 : !l.hasUp ? 2 : l.kind === 'tags' ? 0 : 1);
+  return lanes.map((l, i) => [l, i]).sort((a, b) => rank(a[0]) - rank(b[0]) || a[1] - b[1]).map((x) => x[0]);
+}
+
+const vlan = (v) => (v === '*' ? 'any VLAN' : 'VLAN ' + v);
+const list = (t) => t.filter((v) => v !== null && v !== undefined);
+/* A tag of VLAN 0 is a priority and no VLAN: nothing to set on a router. */
+const zero = (t) => t[0] === null && t[1] === '0';
+const words = (t) => (list(t).length ? list(t).map(vlan).join(' outside ') : 'untagged');
+
+/* What the stick does to go from the tags of one side to those of the other. */
+function change(from, to) {
+  const off = [];
+  const on = [];
+  for (const i of [0, 1]) {
+    if (from[i] === to[i]) continue;
+    if (from[i] !== null) off.push(from[i]);
+    if (to[i] !== null) on.push(to[i]);
+  }
+  const say = (a) => a.map(vlan).join(' and ');
+  if (!off.length && !on.length) return 'passes as is';
+  return !off.length ? 'adds ' + say(on) : !on.length ? 'removes ' + say(off) : 'replaces ' + say(off) + ' with ' + say(on);
+}
+
+/* Who chose the tag a lane adds to untagged frames, '' when that is not
+   certain. rule_gen 5 is the rule of the manual tag and also of the one class
+   171 or 78 shape built the same way, so the stored settings decide; with the
+   VLAN of the setting on the line and the mode of the OLT stored, a change
+   may be waiting for its apply. */
+function tagSource(l, v) {
+  if (!l.hasUp || !bare(l.wan) || bare(l.pon) || v.VLAN_CFG_TYPE === undefined) return '';
+  const own = l.rows.some((r) => r.rule_gen === '5' && r.dir === '3') && l.pon[1] === String(Number(v.VLAN_MANU_TAG_VID));
+  if (v.VLAN_CFG_TYPE === '1') return own && v.VLAN_MANU_MODE === '1' ? 'The tag is your setting in Config, VLAN.' : '';
+  return own ? '' : 'The tag comes from the OLT.';
+}
+
+/*
+ * The words of a lane: { title, does: [[what, which way]], router, notes }.
+ * `router` is the sentence that says what to set on the router.
+ */
+function laneWords(l, all, values = {}) {
+  const others = all.some((o) => o !== l && o.kind !== 'unread');
+  const notes = [];
+  const w = { title: '', does: [], router: '', notes };
+
+  if (l.kind === 'unread') {
+    w.title = 'A rule this page cannot read';
+    w.router = l.rows[0].state === 'pending'
+      ? 'omcid could not remove this rule, so it may still be installed, and it no longer says what it does.'
+      : 'omcid does not say what this rule does to the tags. This is the rule as it prints it.';
+    return w;
+  }
+  if (l.state !== 'live') notes.push('omcid did not send this rule to the switch, so it does nothing now.');
+
+  if (l.kind === 'drop') {
+    const v = vlan(l.hasUp ? l.wan[1] : l.pon[1]);
+    w.title = v + ', dropped';
+    w.does = [['drops it', l.hasUp ? 'from the router' : 'from the fibre']];
+    w.router = l.hasUp ? (l.split ? 'The OLT asks the stick to drop some of what the router sends on ' + v + '.' : 'Do not use ' + v + ' on the router: the OLT asks the stick to drop it.')
+      : 'Nothing to set on the router: ' + v + ' belongs to a service that is not for it, so the stick keeps it out.';
+    if (l.hasUp && !l.split) notes.push('The rule list does not say whether this is for one priority only: see VLAN translation below.');
+    if (l.split) notes.push('Another lane passes some frames of this VLAN. The rule list does not say which: see VLAN translation below.');
+    return w;
+  }
+
+  const as = l.kind !== 'tags' || same(l.wan, l.pon);
+  if (as) {
+    /* A rewrite to the same VLAN: only the priority can change. */
+    const re = l.rows.some((r) => /rewrite/.test(r.outer_action + r.inner_action));
+    w.does = [[re ? 'keeps the VLAN, may change its priority' : 'passes as is', l.hasUp && l.hasDown ? 'both ways' : l.hasUp ? 'toward the operator' : 'toward the router']];
+  } else {
+    if (l.hasUp) w.does.push([change(l.wan, l.pon), 'toward the operator']);
+    if (l.hasDown) w.does.push([change(l.pon, l.wan), 'toward the router']);
+  }
+
+  const inner = list(l.wan);
+  if (l.mcast) {
+    w.title = 'Multicast';
+    if (l.kind !== 'tags') w.router = 'Multicast reaches the router with the tags it has on the fibre. The rule names no VLAN, so this page cannot say which one the router should expect.';
+    else if (bare(l.wan)) w.router = (bare(l.pon) ? 'Multicast' : zero(l.pon) ? 'Multicast with a tag of VLAN 0 (a priority and no VLAN)' : 'Multicast on ' + words(l.pon))
+      + ' reaches the router untagged: receive it on the WAN port with no VLAN.';
+    else if (zero(l.wan)) w.router = 'This multicast reaches the router with a tag of VLAN 0, a priority and no VLAN: there is no VLAN to set for it, and a router that drops such frames does not get it.';
+    else w.router = 'Receive multicast on ' + words(l.wan) + ' on the router' + (as ? ': the stick leaves the tag on.' : ': the stick changes the tag on the way.');
+    if (l.kind === 'tags' && all.some((o) => !o.mcast && o.hasDown)) notes.push('Multicast on the VLAN of another lane is handed over as that lane says.');
+  } else if (l.kind === 'every') {
+    w.title = others ? 'Everything else' : 'Everything, on any VLAN';
+    w.router = others ? 'Frames no other lane names pass with the tags they have. Set on the router the VLAN your provider expects.'
+      : 'Set on the router the VLAN your provider expects, or none if it expects none. The stick changes no tag, and its rules do not name the VLAN.';
+  } else if (l.kind === 'any') {
+    w.title = others ? 'Any other VLAN' : 'Any VLAN';
+    w.router = 'Set on the router the VLAN your provider expects: tagged frames pass unchanged, and the rules do not name the VLAN.';
+    /* rule_gen 3 is one rule a priority, eight of them for all. */
+    const up = l.rows.filter((r) => r.dir !== '2');
+    if (up.length && up.length < 8 && up.every((r) => r.rule_gen === '3')) notes.push('Only frames of some priorities (802.1p) take this lane, and the rule list does not name them: frames of another priority may not pass.');
+  } else {
+    w.title = bare(l.pon) ? 'Untagged on the fibre' : words(l.pon) + ' on the fibre';
+    if (!l.hasUp) {
+      w.router = 'Only what comes down: the router gets it ' + (bare(l.wan) ? 'untagged' : zero(l.wan) ? 'with a tag of VLAN 0' : 'on ' + words(l.wan)) + '.';
+    } else {
+      const start = !inner.length ? 'Set no VLAN on the router: it sends this untagged'
+        : zero(l.wan) ? 'There is no VLAN to set: this is for frames the router sends with a tag of VLAN 0'
+        : l.wan[1] === '*' && l.pon[1] === '*' ? 'Set on the router ' + (l.wan[0] === null ? '' : 'two tags (QinQ), ' + vlan(l.wan[0]) + ' outside ') + 'the VLAN your provider expects, which the rule does not name'
+        : inner.includes('*') ? 'The router may send ' + words(l.wan)
+          : inner.length === 1 ? 'Set ' + words(l.wan) + ' on the router'
+            : 'Set two tags on the router (QinQ), ' + words(l.wan);
+      const did = change(l.wan, l.pon);
+      w.router = start + '; the stick ' + (as ? 'passes it unchanged' : did
+        + (/^adds/.test(did) && inner.length && l.wan[0] === null && l.pon[1] === l.wan[1] ? ' around it' : '')) + '.';
+    }
+  }
+
+  if (!l.mcast && (l.wan[1] === '0' || l.pon[1] === '0')) notes.push('VLAN 0 is a tag that carries a priority and no VLAN.');
+  if (l.vid0) notes.push('Frames tagged VLAN 0 (a priority and no VLAN) go the same way.');
+  if (l.eapol) notes.push('802.1X sign-in frames keep no tag, because VLAN_EAPOL_UNTAGGED is on.');
+  if (l.outerOnly) notes.push('Coming down, the stick compares only the outer tag, ' + vlan(l.pon[0]) + ': a frame with another VLAN inside it goes the same way.');
+  if (!l.mcast && l.hasUp && !l.hasDown) notes.push('This rule works toward the operator only. Replies on the same VLAN come back by another lane, or not at all.');
+  if (l.split) notes.push('Another lane takes some of the same frames. The stick tells them apart by priority or frame type, which its rule list does not name: see VLAN translation below.');
+  if (l.up.size > 1) notes.push(l.byPri ? 'The priority of a frame picks its GEM port. Topology shows which.'
+    : 'The rule list does not say how a frame picks one of the GEM ports.');
+  if (l.noQueue.length) notes.push('omcid names no upload queue (T-CONT) for GEM port ' + l.noQueue.join(', ') + ', so what the router sends may not leave the stick. The OLT assigns the queue.');
+  if (l.kind === 'tags' && !l.mcast) w.source = tagSource(l, values);
+  return w;
+}
+
+/* What the lanes together say about the frames no lane names; '' while a
+   rule is not read, since that one could be for them. */
+function restWords(lanes) {
+  const up = lanes.filter((l) => l.hasUp && l.kind !== 'drop');
+  if (!up.length || lanes.some((l) => l.kind === 'unread') || up.some((l) => l.kind === 'every')) return '';
+  const noTag = up.some((l) => l.kind === 'tags' && bare(l.wan));
+  const anyVid = up.some((l) => l.kind === 'any' || (l.kind === 'tags' && l.wan[0] === null && l.wan[1] === '*'));
+  return (noTag ? '' : 'No rule takes untagged frames, so the router has to tag what it sends. ')
+    + (anyVid ? '' : 'What the router sends on a VLAN no lane names does not reach the operator.');
+}
+
+/* --- drawing ---------------------------------------------------------------- */
+
+/* The tags as frames in frames: the outer tag is the box around the inner
+   one. `own` marks the tags that only this side has, which the stick puts on
+   or takes off. Named for a screen reader as one thing. */
+function tagBox(tags, other, none) {
+  const t = list(tags);
+  const box = el('span', 'lane-tags' + (t.length ? '' : ' bare'));
+  box.setAttribute('role', 'img');
+  box.setAttribute('aria-label', t.length ? words(tags) : none);
+  if (!t.length) { box.textContent = none; return box; }
+  let at = box;
+  tags.forEach((v, i) => {
+    if (v === null) return;
+    const c = el('span', 'tag' + (v !== other[i] ? ' own' : ''), vlan(v));
+    at.append(c);
+    at = c;
+  });
+  return box;
+}
+
+function gemText(l) {
+  const s = (x) => [...x].join(', ');
+  const p = (x) => 'GEM port' + (x.size > 1 ? 's ' : ' ') + s(x);
+  if (!l.up.size && !l.down.size) return l.kind === 'drop' ? '' : 'GEM port not known';
+  if (!l.up.size || !l.down.size) return p(l.up.size ? l.up : l.down);
+  if (s(l.up) === s(l.down)) return p(l.up);
+  return p(l.up) + ' up, ' + s(l.down) + ' down';
+}
+
+function cell(cls, head) {
+  const c = el('div', 'lane-cell ' + cls);
+  c.append(el('span', 'lane-cap', head));
+  return c;
+}
+
+const HEADS = ['On the fibre', 'What the stick does', 'At the router'];
+
+function drawLane(l, all, values) {
+  const w = laneWords(l, all, values);
+  const li = el('li', 'lane' + (l.kind === 'drop' ? ' cut-' + (l.hasUp ? 'up' : 'down') : l.kind === 'unread' ? ' unread' : ''));
+  li.append(el('h4', '', w.title));
+  if (l.kind === 'unread') {
+    li.append(el('p', 'lane-say', w.router));
+    li.append(el('code', 'lane-raw', Object.entries(l.rows[0]).map(([k, v]) => k + '=' + v).join(' ')));
+    return li;
+  }
+  const row = el('div', 'lane-path');
+  const fibre = cell('lane-fibre', HEADS[0]);
+  const stick = cell('lane-stick', HEADS[1]);
+  const router = cell('lane-router', HEADS[2]);
+  const none = l.kind === 'drop' ? 'nothing' : l.kind === 'every' ? 'any tags or none' : 'untagged';
+  fibre.append(tagBox(l.pon, l.wan, none));
+  const gem = gemText(l);
+  const does = el('span', 'lane-does');
+  for (const [what, way] of w.does) {
+    const line = el('span', '');
+    line.append(el('b', '', what), document.createTextNode(' '), el('small', '', way));
+    does.append(line);
+  }
+  stick.append(does);
+  router.append(tagBox(l.wan, l.pon, none));
+  row.append(fibre);
+  if (gem) row.append(el('span', 'lane-gem', gem));
+  row.append(stick, router);
+  li.append(row, el('p', 'lane-say', w.router));
+  const more = [w.source, ...w.notes].filter(Boolean).join(' ');
+  if (more) li.append(el('p', 'lane-more', more));
+  return li;
+}
+
+function drawLanes(lanes, values, whole = true) {
+  const box = el('div', 'lanes');
+  const head = el('div', 'lane-path lane-head');
+  head.setAttribute('aria-hidden', 'true');   /* each cell says its own */
+  for (const h of HEADS) head.append(el('span', '', h));
+  const ul = el('ul', '');
+  ul.setAttribute('role', 'list');
+  for (const l of lanes) ul.append(drawLane(l, lanes, values));
+  /* The lanes say different things to set, and only one is the internet. */
+  if (lanes.filter((l) => l.hasUp && l.kind !== 'drop').length > 1)
+    box.append(el('p', 'me-note', 'Each lane speaks for its own frames only, and the rules do not say which one carries the internet: '
+      + 'follow the lane that takes the VLAN your provider gave you, or untagged frames if it gave none.'));
+  box.append(head, ul);
+  const rest = whole ? restWords(lanes) : '';
+  if (rest) box.append(el('p', 'me-note', rest));
+  /* The setting is read at boot, and the page has only the stored one. */
+  if (lanes.some((l) => [l.wan, l.pon].some((t) => t && t[0])))
+    box.append(el('p', 'me-note', values.SVLAN_TPID_8100 === '1'
+      ? 'An outer tag here has TPID 0x8100, because SVLAN_TPID_8100 is on. If it was turned on after the last restart of the stick, the tag still has 0x88a8.'
+      : 'An outer tag here is an S-tag, TPID 0x88a8 (802.1ad), not a second 0x8100 tag, unless the stick last started with SVLAN_TPID_8100 on.'));
+  return box;
+}
+
+export { buildLanes, laneWords, restWords, drawLanes };

@@ -168,6 +168,8 @@ ARIA tablists: arrow keys move between tabs, Home and End jump to the ends.
   On a stock-based image the editable subtabs hold the 23 keys the line
   profiles in `odi-sandbox` carry.
 - **OMCI** &mdash; *Services*, what the OLT actually provisioned, in sentences;
+  first the service lanes, what the stick does to the VLAN tags of each service
+  and what to set on the router;
   *Topology*, how those entities connect, drawn from their pointers (T-CONT,
   GEM port, interworking TP, 802.1p mapper, bridge port, bridge, UNI, and
   the VLAN tagging rules in words), with
@@ -457,6 +459,45 @@ What the page does differently there:
   whether they are a learned address or a multicast group (`Type`, `Ports`),
   and the page shows a group with its member ports.
 
+## The service lanes
+
+The first card of OMCI &gt; Services answers the question people with VLAN
+trouble have: what do I set on the router? One lane a service, three columns:
+the tags and the GEM port on the fibre, what the stick does to the tags each
+way, and what the router sends and gets. A sentence under it says what to set.
+It is in Services because that tab already read the same answer, and it took the
+place of the table that card showed, which is now folded inside it with the raw
+text. Config &gt; VLAN links to it. The code is `web/lanes.js`; `buildLanes()`
+and `laneWords()` are pure.
+
+- **The source is the rules omcid installed** (`omcicli services`), not the MIB.
+  A manual tag, a refused table or a setting makes the two differ, and the cards
+  below the lanes already say what the OLT asked for.
+- **Nothing is guessed.** A rule whose fields do not settle what it does is a
+  lane of its own that shows the line as printed. The list has no priority and no
+  frame type: a rule known to be for one priority, and a discard, which may be, say so,
+  and two lanes for the same frames say that this is what may tell them
+  apart. A lane is titled by its VLAN, never "Internet" or "TV".
+- **Two tags**: coming down the switch compares the outer tag alone, so the rule
+  back says `tagged` for the inner one. It joins every lane whose way up it
+  undoes, with a note that only the outer tag is compared.
+- **Multicast** is a lane whose GEM port a multicast interworking TP (ME 281)
+  points at. "The priority picks the GEM port" is said only when every rule of
+  that split compares a priority in `omcicli dump conn`. Both are read only when
+  a rule calls for them, after the list and `omcicli state`, when the tab opens
+  or on *Read again*. Nothing is polled.
+- **What no lane names** ("the router has to tag what it sends") is said only
+  when the whole list was read and every rule in it was understood.
+- **States**: not in O5 (with rules left from before, or none); in O5 with
+  nothing set up; omcid not answering; a firmware without the list; an answer cut
+  short, whose last line is dropped because it may stop inside a number.
+- **The drawing**: the fibre is the yellow line and the host side the dashes of
+  the Status drawing. An outer tag is a box around the inner one, and a tag only
+  one side has is filled; the words beside it say the same, so neither the colour
+  nor the fill carries it alone. Under 820 px a lane runs from top to bottom.
+- `.lane-router` is the last cell of a lane. A control that changes how a service
+  is handed to the router goes at its end; today the view only shows.
+
 ## The MIB tabs
 
 The config keys are what this stick **asked for**. The OMCI MIB is what the line
@@ -465,8 +506,7 @@ whole reason these two tabs exist, and it is the one most "state is O5 but
 nothing passes" threads turn on.
 
 **Services** answers six questions in plain language, reading ME 7, 131, 84,
-171, 47, 262 and 268, under a card of the VLAN rules omcid installed (`omcli
-services`, on an omcid that has the verb):
+171, 47, 262 and 268, under the service lanes (next section):
 
 - the software version the OLT sees &mdash; the only version string the ISP
   gets, and the one `chk_swver_fix.sh` rewrites at boot
