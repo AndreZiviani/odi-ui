@@ -354,7 +354,10 @@ Refused regardless of schema: `LAN_SDS_MODE`, `LAN_SPEED_MODE`, `FIBER_MODE`.
                                           and `ds_gem_idle_sat` ("ctr_saturated ds_gem_idle ",
                                           there when a sample ever read the idle register
                                           full), each absent when its line is. A driver
-                                          without ctr_ds_superframe sends none of them
+                                          without ctr_ds_superframe sends none of them.
+                                          From the same read `ds_grants` ("ctr
+                                          ds_bwmap_accepted "): the upstream grants the
+                                          ONU took, also in /api/ponload
     GET  /api/ponload                    {"ok":true} with the shared PON members of
                                           /api/status (`ds_superframe`, `ds_gem_idle`,
                                           `ds_fec`, `ds_gem_idle_sat`, same rules) and

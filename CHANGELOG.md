@@ -20,6 +20,41 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     router that tags.
   Test: `scripts/web-check.mjs`.
 
+- Status and VLAN: the page gave the wrong advice, or none, in several cases. The first four were
+  reported on #193.
+  - A router that asks and gets a stray frame now and then is told that nothing comes back; the
+    page took the stray frame for an answer. A router that asks only two or three times a
+    minute is told too, and a poll without counters no longer starts the three minutes over.
+  - The same warning comes three minutes after the router starts to send, however long it was
+    off before. After an hour off it took about twelve. A router that restarts has the three
+    minutes too, from the first frame that gets no answer.
+  - On a quiet line that works, a keepalive whose answer shows a poll late in the host port
+    count is an answer, and a frame count that wraps does not start the check over.
+  - Once a line stays in O5 for longer than the tries the OLT cut, 20 seconds at least, the page
+    no longer says that the OLT refuses it. It said so for the first minute.
+  - VLAN: changing from the rules of the OLT to router tags also warns when those rules take the
+    tag of the router off, and names the VLAN, also when the rule does not say the outer tag. Changing back to the rules of the OLT warns too.
+  - Six minutes after the last try to register, the page no longer blames the password for a
+    line that is stuck before O5 for another reason, a wrong serial number for example.
+  - After an outage without light the page says "Registering" when the light is back. It named the
+    password or the serial number until the line was up, also after drops as the light went. A line that worked before gets the
+    advice to wait first with the serial number too.
+  - After a restart of the stick with the page open, the OLT gets two minutes to provision again
+    before the page says that it did not.
+  - A page opened on a line that the OLT keeps refusing says "Registering", not "Operational",
+    during a short O5.
+  - With the wrong VLAN for the internet and TV multicast that passes, the page said "carrying
+    traffic". It now counts what reaches the router: what leaves the host port and does not
+    come from the stick itself.
+  - A router that asks in short bursts with minutes between them is told as well.
+  - A line in O5 that gets no upstream time from the OLT is told so, instead of being told to
+    check its identity. `/api/status` and `/api/ponload` have `ds_grants` for it, from odi-oss.
+  - When devices on the router side send and nothing goes out on the fibre, the page says so and
+    points to the VLAN and the WAN port, instead of "normal while the router is off". It goes by
+    the last three minutes, so it ends when they stop and shows when they start late.
+
+  Test: `scripts/web-check.mjs`, `scripts/smoke.sh`.
+
 - Status: Forwarding and Learned addresses sit beside Errors and drops on a wide screen, which
   left an empty half before. On a phone the order is the same. In a narrow window where the
   card head does not fit on one line, Show per second is the button that wraps, not Count from
