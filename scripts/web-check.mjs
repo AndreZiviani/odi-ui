@@ -6969,6 +6969,7 @@ ok(inputsOf('#sections') > 100,
   for (let i = 0; i < 10 && !wizButton(/Apply now/); i++) await tick();
   ok(W.phase === 'applying' && wizButton(/Apply now/) && wizButton(/Apply now/).disabled === true,
      'deferred: Apply now is shown, but off while the wizard still writes');
+  ok(doc.querySelector('#wizard-back').hidden, 'apply: no Back while it runs, or the answer would land on a step that is gone');
   openGate();
   await running;
   ok(W.phase === 'pending' && wizButton(/Apply now/).disabled === false, 'deferred: and on once it says saved, not applied');

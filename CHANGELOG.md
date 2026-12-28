@@ -6,6 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- Setup: no *Back* while the changes are applied. After it, an apply that failed or was held back left the wizard
+  without its *Try again* or *Apply now*. Test: `scripts/web-check.mjs`.
+
 - Config: a field put back to its old value while a save of it runs, by hand or with *Undo*, stays as a change to
   save. The page took the value just saved instead. Test: `scripts/web-check.mjs`.
 

@@ -565,7 +565,8 @@ function paint() {
   /* Pending: written, and the apply is waiting on its Apply now. */
   const done = W.phase === 'live' || W.phase === 'pending';
   const i = W.steps.indexOf(W.step);
-  $('#wizard-back').hidden = done || i <= 0;
+  /* Not while it applies either: the answer, with its Try again, lands on this step. */
+  $('#wizard-back').hidden = W.phase !== 'edit' || i <= 0;
   const set = (id, text) => { if (W.msgs[id]) W.msgs[id].textContent = text || ''; };
   let bad = null;
   if (W.step === 'access') {
