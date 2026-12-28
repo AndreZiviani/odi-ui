@@ -17,14 +17,14 @@
  * restarting omci_app and a reboot.
  */
 
-import { $, el, get, createHelpToggle, ask, send } from './dom.js';
+import { $, el, createHelpToggle, ask, send } from './dom.js';
 import {
-  S, EDITS, CLASS_LABEL, CLASS_RANK, costBadge, imageAware, settingOf,
-  IDENTITY_SWITCH, identitySwitchOn, vlanRisk, waitingVlanRisk, leavesOltRules,
+  S, EDITS, readValues, CLASS_LABEL, CLASS_RANK, costBadge, imageAware, settingOf,
+  IDENTITY_SWITCH, identitySwitchOn, vlanRisk, waitingVlanRisk, leavesOltRules, dropIgnoredEdits,
 } from './state.js';
 import { invalidEdits, onMgmtVlan, VLAN_KEYS } from './validate.js';
 import { renderAll, markPending } from './config.js';
-import { isNetKey, netaddrActive, startTrial, originOf, followAddresses } from './netaddr.js';
+import { isNetKey, netaddrActive, servedOn, startTrial, originOf, followAddresses } from './netaddr.js';
 import { trySaved } from './identitytrial.js';
 import { followReboot } from './firmware.js';
 import { installedRules } from './services.js';
@@ -184,7 +184,7 @@ async function writeEdits(out) {
 
   /* Changing the management VLAN from a page opened over that VLAN cuts this
      very connection a second after the answer. Said before the save, not after. */
-  if (pairs.some(([k]) => VLAN_KEYS.includes(k)) && onMgmtVlan(location.hostname)) {
+  if (pairs.some(([k]) => VLAN_KEYS.includes(k)) && onMgmtVlan(servedOn())) {
     const ok = await confirmClass('live', 'This page is open over the management VLAN, and this change moves or '
       + 'turns off that VLAN: the connection is lost a moment after saving. Reconnect through the untagged '
       + 'management address (or the new VLAN address). Continue?', 'Save');
@@ -246,6 +246,9 @@ async function writeEdits(out) {
       res = await r.json();
     }
     const written = [];
+    /* Put back to the old value while the save ran, by hand or with Undo: no
+       change against what was stored, but one against what is stored now. */
+    const undone = [];
 
     for (const item of res.results || []) {
       const line = el('div', item.ok ? 'good' : 'bad');
@@ -253,10 +256,20 @@ async function writeEdits(out) {
         ? `${item.name} = ${item.value}`
         : `${item.name}: ${item.error}`;
       out.append(line);
-      if (item.ok) { saved(item.name); written.push(item.name); }
+      if (!item.ok) continue;
+      if (typed.has(item.name) && !EDITS.has(item.name)) {
+        undone.push([item.name, S.VALUES[item.name] || (settingOf(item.name) || {}).unset || '']);
+      }
+      saved(item.name);
+      written.push(item.name);
     }
 
     await readBack(res, out);
+    if (undone.length) {
+      for (const [k, v] of undone) if (!EDITS.has(k)) EDITS.set(k, v);
+      dropIgnoredEdits();
+      renderAll();
+    }
 
     if (imageAware()) {
       await followUp(res, written, out, live);
@@ -296,7 +309,7 @@ const UNREAD = 'The stored values could not be read back. Reload the page to see
    need its apply, so the caller goes on. */
 async function readBack(res, out) {
   try {
-    S.VALUES = await get('/api/values');
+    await readValues();
   } catch (e) {
     const stored = (res.results || []).filter((x) => x.ok).map((x) => [x.name, x.value]);
     S.VALUES = { ...S.VALUES, ...Object.fromEntries(stored) };

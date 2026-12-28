@@ -599,7 +599,8 @@ static const char *key_refusal(const char *name, const char *value,
  * an empty value for a stock key; the stock flash refuses it, and the failed
  * write says so. GPON_SN is not here: a stick without a serial does not
  * range. ODI_DEVICE_NAME is odi-only and empty removes it, which shows the
- * fixed header again; it is a str32, which has no clear of its own.
+ * fixed header again; it is a str32, which has no clear of its own. So does
+ * OMCI_POTS_SLOT_ID, an int: empty is the first free slot.
  * POSIX_TZ_STRING is a stock key whose empty value is its default, UTC.
  * web/validate.js keeps the same list.
  */
@@ -608,7 +609,7 @@ static int empty_ok_key(const char *name)
 	return seq(name, "LOID") || seq(name, "LOID_PASSWD") ||
 	       seq(name, "LOID_OLD") || seq(name, "LOID_PASSWD_OLD") ||
 	       seq(name, "GPON_PLOAM_PASSWD") || seq(name, "ODI_DEVICE_NAME") ||
-	       seq(name, "POSIX_TZ_STRING");
+	       seq(name, "POSIX_TZ_STRING") || seq(name, "OMCI_POTS_SLOT_ID");
 }
 
 /*
@@ -907,7 +908,7 @@ static void handle_write(int conn, const char *body)
 			;
 		else if ((err = key_refusal(name, value, body)))
 			;
-		else
+		else if (value[0])
 			meta_ok(name, value, &err);   /* sets err, or clears it */
 
 		if (!first)
@@ -2729,11 +2730,13 @@ void serve(int conn)
 	 * literal cannot.
 	 *
 	 * Even so this blocks for a few seconds: three packets at one per
-	 * second, and nothing else is served meanwhile.
+	 * second, and nothing else is served meanwhile. Without -W, ping waits
+	 * 10 s for a silent host, past PING_TIMEOUT_MS: "no reply" would then
+	 * read as a ping that did not run.
 	 */
 	if (seq(path, "/api/ping") && seq(method, "POST")) {
 		char host[64];
-		char *argv[6];
+		char *argv[7];
 		long got, code = -1;
 
 		if (!form_get(body, "host", host, sizeof(host))) {
@@ -2754,8 +2757,10 @@ void serve(int conn)
 		argv[0] = "ping";
 		argv[1] = "-c";
 		argv[2] = "3";
-		argv[3] = host;
-		argv[4] = 0;
+		argv[3] = "-W";
+		argv[4] = "2";
+		argv[5] = host;
+		argv[6] = 0;
 
 		got = run_to_buf_ex(PING_PATH, argv, status, sizeof(status), &code,
 				   PING_TIMEOUT_MS);

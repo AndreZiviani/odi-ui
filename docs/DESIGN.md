@@ -1224,8 +1224,8 @@ Clearing a key is rejected with a message saying why, except two groups. The
 odi-only keys of types `hostport`, `ascii14`, `ascii4`, `fixedme`, `routes`,
 `ipv4list3`, `vlanid`, `mcastvid` and `cidr4host` (`SYSLOG_SERVER`, `NTP_SERVER`,
 `ONU_HW_VERSION`, `ONU_VENDOR_ID`, `OMCI_FIXED_ME`, `LAN_ROUTES`, `DNS_SERVERS`,
-`MGMT_VLAN`, `OMCI_MCAST_VID`, `VLAN_MANU_OUTER_VID`, `MGMT_VLAN_ADDR`), and `ODI_DEVICE_NAME` (a `str32`, listed by name beside the
-LOID keys in `empty_ok_key`), which odi-oss `flash` keeps in its own file and
+`MGMT_VLAN`, `OMCI_MCAST_VID`, `VLAN_MANU_OUTER_VID`, `MGMT_VLAN_ADDR`), and `ODI_DEVICE_NAME` (a `str32`) and `OMCI_POTS_SLOT_ID`
+(an `int`), both listed by name beside the LOID keys in `empty_ok_key`, which odi-oss `flash` keeps in its own file and
 removes on an empty value; and the stock keys whose empty value is their default or off
 state: `RTK_DEVINFO_SPECVER`, `LOID`, `LOID_PASSWD`, `LOID_OLD`,
 `LOID_PASSWD_OLD`, `GPON_PLOAM_PASSWD` and `POSIX_TZ_STRING` (empty is UTC). odi-oss `flash` stores an empty
@@ -1637,8 +1637,8 @@ They are class live with the action `mgmt-vlan` (`apply.sh mgmt-vlan`), run once
 for either key right after the save. It prints its plan and applies one second
 later, so the answer leaves before a connection over the VLAN is cut; the page
 shows that line. Neither key goes through the address trial: nothing here can
-take the untagged way in down. Before saving, a page opened on an address inside
-the stored VLAN network (`onMgmtVlan()`) asks for confirmation, since the change
+take the untagged way in down. Before saving, a page served on an address inside
+the stored VLAN network (`onMgmtVlan()`, with `via` of `/api/netaddr`) asks for confirmation, since the change
 drops that very connection. A stored VLAN that the stick has since turned off
 (a management address moved onto its network, which nothing refuses) is said
 under the VLAN address (`mgmtVlanWarning()`). A restore writes the two keys right

@@ -797,6 +797,15 @@ ok(true, 'renderStatus runs against a diag capture');
     ok(row('pon_discards') === '500|0', 'errors: a press after a pause in the reads counts nothing from before it');
     tick({ pon_discards: '505' });
     ok(row('pon_discards') === '505|5', 'errors: and counts from the next read on');
+    /* A late answer and the next one on its heels, then the press. */
+    errForget();
+    tick({ pon_discards: '7' });
+    tick({ pon_discards: '107' }, 0.2);
+    up = Math.round(up);
+    errCountFromNow();
+    ok(row('pon_discards') === '107|0', 'errors: count from now, right after two answers close together');
+    tick({ pon_discards: '110' });
+    ok(row('pon_discards') === '110|3', 'errors: what was already in the total does not come back into the count: ' + row('pon_discards'));
     errForget();
     tick({ pon_discards: '50' });
     errCountFromNow();
@@ -1837,6 +1846,19 @@ ok(plan.change.some(([n]) => n === 'LAN_IP_ADDR'),
    'an ordinary key is queued for writing');
 ok(!plan.change.some(([n]) => n === 'GPON_SN'),
    'and identity keys are not in that list unless asked for');
+
+/* The only difference is a key that a restore never writes: named, not a match. */
+{
+  const keep = S.VALUES;
+  S.VALUES = { ...S.VALUES, HOST_SERDES: 'fiber1g' };
+  const said = (text) => { const host = doc.createElement('div'); return [renderPlan(classify(parseBackup(text)), host), host.textContent]; };
+  const [go, text] = said('<Value Name="HOST_SERDES" Value="hisgmii"/>');
+  ok(go === false && /Not restorable, and skipped: HOST_SERDES/.test(text) && !/matches/.test(text), 'restore: a backup that differs in HOST_SERDES alone is not a match: ' + text);
+  ok(/Host port tries one before it is stored/.test(text) && !/Host port tries/.test(said('<Value Name="LAN_SDS_MODE" Value="99"/>')[1]),
+     'restore: and it says where the page does set that key');
+  ok(/matches what the stick already holds/.test(said('<Value Name="HOST_SERDES" Value="fiber1g"/>')[1]), 'restore: and one that does not differ is');
+  S.VALUES = keep;
+}
 
 /* A key already holding the backup's value must not be rewritten: a restore
    that reports 184 writes tells you nothing about what actually changed. */
@@ -3529,7 +3551,7 @@ ok(slotKind({ slots: { 1: {} } }, '1').kind === 'unknown', 'an unreadable slot i
     const save = app.slice(app.indexOf('async function savePasswordOnce'));
     ok(/await checkAuth\(\);\s*renderBanner\(\);/.test(save.slice(0, save.indexOf('\n}\n'))),
        'password: a save reads /api/firmware again and then draws the safe-mode bar again');
-    ok(/\n\s*try \{\s*S\.VALUES = await get\('\/api\/values', \{ timeout: 10000 \}\);\s*renderAll\(\);\s*\} catch \(e\) \{(?:(?!\breturn\b|\bthrow\b)[^}])*\}\s*(\/\*[\s\S]*?\*\/\s*)?await checkAuth\(\);/.test(save.slice(0, save.indexOf('\n}\n'))),
+    ok(/\n\s*try \{\s*await readValues\(\{ timeout: 10000 \}\);\s*renderAll\(\);\s*\} catch \(e\) \{(?:(?!\breturn\b|\bthrow\b)[^}])*\}\s*(\/\*[\s\S]*?\*\/\s*)?await checkAuth\(\);/.test(save.slice(0, save.indexOf('\n}\n'))),
        'password: a save reads the values confd withheld and draws the settings before the gate lifts, and a failed read does not keep the gate');
     S.FW = keepFW;
   }
@@ -6960,6 +6982,7 @@ ok(inputsOf('#sections') > 100,
   for (let i = 0; i < 10 && !wizButton(/Apply now/); i++) await tick();
   ok(W.phase === 'applying' && wizButton(/Apply now/) && wizButton(/Apply now/).disabled === true,
      'deferred: Apply now is shown, but off while the wizard still writes');
+  ok(doc.querySelector('#wizard-back').hidden, 'apply: no Back while it runs, or the answer would land on a step that is gone');
   openGate();
   await running;
   ok(W.phase === 'pending' && wizButton(/Apply now/).disabled === false, 'deferred: and on once it says saved, not applied');
@@ -7910,6 +7933,52 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
      && /get\('\/api\/hostlink', \{ timeout: acting \? \d+ : 10000 \}\)/.test(web('hostlink.js')),
      'limit: the password check and the two trial dialog polls give up sooner');
 
+  /* The read right after a trial started is lost: the next one still takes the
+     page to the new address, and nothing names an address meanwhile. */
+  {
+    const was = { si: globalThis.setInterval, ci: globalThis.clearInterval, f: globalThis.fetch, l: globalThis.location, c: globalThis.confirm };
+    const na = await import(join(root, 'web', 'netaddr.js'));
+    const hl = await import(join(root, 'web', 'hostlink.js'));
+    const turn = async () => { for (let i = 0; i < 10; i++) await new Promise((r) => setImmediate(r)); };
+    const st = { phase: 'steady', prev_ip: '10.0.0.1', new_LAN_IP_ADDR: '10.0.0.2' };
+    let tick, lost = false;
+    const went = [], sent = [];
+    globalThis.clearInterval = () => {};
+    globalThis.setInterval = (f) => { tick = f; return 1; };
+    globalThis.fetch = async (path, o) => {
+      const ans = (j) => ({ ok: true, status: 200, json: async () => j });
+      if (o.method === 'POST') { sent.push(String(o.body)); lost = true; st.phase = 'trial'; Object.assign(st, { trial_id: '5.5', trial_deadline: '420' }); return ans({ ok: true }); }
+      if (lost) { lost = false; throw new TypeError('Failed to fetch'); }
+      if (path === '/api/hostlink') return ans({ supported: true, state: { phase: 'steady' }, serdes: { supported: true, state: { phase: 'steady' } }, uptime: '330' });
+      return ans({ supported: true, state: { ...st }, via: '10.0.0.1', uptime: '330' });
+    };
+    na.deps.navigate = (u) => went.push(u);
+    na.deps.probe = async () => true;
+    await na.renderNetaddr();
+    await na.startTrial([['LAN_IP_ADDR', '10.0.0.2']], doc.createElement('div'));
+    await turn();
+    const link = doc.querySelector('#netaddr-link');
+    ok(!went.length && link.hidden && doc.querySelector('#netaddr-keep').disabled && na.netaddrActive(),
+       'address trial: with the first read lost, the dialog names no address and offers no Keep');
+    for (let i = 0; i < 3; i++) await tick();
+    await turn();
+    ok(went.join() === 'http://10.0.0.2/' && !link.hidden, 'address trial: and the next read still opens the new address: ' + went);
+    na.stopFollow();
+    Object.assign(st, { phase: 'steady', trial_id: '', trial_deadline: '' });
+    for (let i = 0; i < 3; i++) await tick();
+    na.deps.probe = null;
+    /* The host port: which of the two trials it is does not depend on that read. */
+    sent.length = 0;
+    globalThis.confirm = () => true;
+    hl.wireHostlink();
+    doc.querySelector('#hostlink-sd-mode').value = 'hisgmii';
+    await doc.querySelector('#hostlink-sd-try').onclick();
+    lost = false;
+    await doc.querySelector('#hostlink-keep').onclick();
+    ok(sent.join() === 'action=serdes-try&mode=hisgmii,action=serdes-confirm', 'host port trial: Keep is of the trial that was started: ' + sent);
+    Object.assign(globalThis, { setInterval: was.si, clearInterval: was.ci, fetch: was.f, confirm: was.c });
+  }
+
   /* The poll beside a Keep waits as long as confd may take for the Keep, or the
      dialog says the address is gone while it is being stored. */
   const trial = { phase: 'trial', trial_id: '1.1', trial_deadline: '420', setting: 'on', prev_ip: '10.0.0.1', new_LAN_IP_ADDR: '10.0.0.1' };
@@ -8095,6 +8164,99 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
   out.textContent = '';
   EDITS.clear();
   [globalThis.confirm, globalThis.fetch, S.SETTINGS, S.VALUES, S.FW] = keep;
+  renderAll();
+}
+
+/* --- a field put back to its old value while the save runs ----------------- */
+{
+  const { save } = await import(join(root, 'web', 'save.js'));
+  const keep = [globalThis.fetch, S.SETTINGS, S.VALUES, S.FW, globalThis.confirm];
+  let store, during;
+  globalThis.confirm = () => true;
+  S.SETTINGS = Object.fromEntries(SETT.map((x) => [x.name, x]));
+  S.FW = { switches: {} };
+  globalThis.fetch = async (path, opts) => {
+    const ans = (j) => ({ ok: true, status: 200, json: async () => j });
+    if (path === '/api/config') {
+      during();
+      const kv = [...new URLSearchParams(opts.body)];
+      Object.assign(store, Object.fromEntries(kv));
+      return ans({ results: kv.map(([name, value]) => ({ name, ok: true, value })), needs: [] });
+    }
+    if (path === '/api/values') return ans({ ...store });
+    return keep[0](path, opts);
+  };
+  const run = async (held, edits, act) => {
+    store = { ...keep[2], ...held };
+    S.VALUES = { ...store };
+    EDITS.clear();
+    for (const [k, v] of Object.entries(edits)) EDITS.set(k, v);
+    renderAll();
+    during = act;
+    await save();
+    return JSON.stringify([...EDITS]);
+  };
+  const all = (n) => [n, ...(n.children || []).flatMap(all)];
+  const field = (k) => ['#set-expert', '#set-services'].flatMap((h) => all(doc.querySelector(h)))
+    .find((n) => ['input', 'select'].includes(n.tagName) && n.dataset.name === k);
+  const type = (k, v) => () => { const f = field(k); f.value = v; f.oninput(); };
+  let left = await run({ OMCI_UNKNOWN_ME_OK: '0' }, { OMCI_UNKNOWN_ME_OK: '1' }, type('OMCI_UNKNOWN_ME_OK', '0'));
+  ok(store.OMCI_UNKNOWN_ME_OK === '1' && left === '[["OMCI_UNKNOWN_ME_OK","0"]]', 'undone during a save: the old value is a change to save now: ' + left);
+  left = await run({ NTP_SERVER: '' }, { NTP_SERVER: '192.0.2.1' }, type('NTP_SERVER', ''));
+  ok(left === '[["NTP_SERVER",""]]', 'undone during a save: also an empty one: ' + left);
+  left = await run({ OMCI_UNKNOWN_ME_OK: '0' }, { OMCI_UNKNOWN_ME_OK: '1' }, () => {});
+  ok(left === '[]', 'undone during a save: nothing is left when nothing was touched: ' + left);
+  /* The field that goes away with the choice another one makes is not undone. */
+  left = await run({ VLAN_CFG_TYPE: '1', VLAN_MANU_MODE: '1', VLAN_MANU_TAG_PRI: '0' }, { VLAN_MANU_TAG_PRI: '3' },
+    () => { EDITS.set('VLAN_CFG_TYPE', '0'); EDITS.delete('VLAN_MANU_TAG_PRI'); });
+  ok(left === '[["VLAN_CFG_TYPE","0"]]', 'undone during a save: a key the new choice does not use stays out: ' + left);
+  /* A field the stick has no value for: the store leaves the key out. */
+  S.VALUES = { ...keep[2] };
+  delete S.VALUES.OMCI_POTS_SLOT_ID;
+  EDITS.clear();
+  renderAll();
+  type('OMCI_POTS_SLOT_ID', '9')();
+  left = JSON.stringify([...EDITS]);
+  type('OMCI_POTS_SLOT_ID', '')();
+  ok(left === '[["OMCI_POTS_SLOT_ID","9"]]' && !EDITS.size, 'an unset field typed in and emptied again is no change: ' + JSON.stringify([...EDITS]));
+  EDITS.clear();
+  doc.querySelector('#saveout').textContent = '';
+  [globalThis.fetch, S.SETTINGS, S.VALUES, S.FW, globalThis.confirm] = keep;
+  renderAll();
+}
+
+/* --- a page opened by name over the management VLAN ------------------------- */
+{
+  const { save } = await import(join(root, 'web', 'save.js'));
+  const na = await import(join(root, 'web', 'netaddr.js'));
+  const keep = [globalThis.confirm, globalThis.fetch, S.SETTINGS, S.VALUES, S.FW, API['/api/netaddr'], globalThis.location.hostname];
+  const out = doc.querySelector('#saveout');
+  let asked, posts;
+  S.SETTINGS = Object.fromEntries(SETT.map((x) => [x.name, x]));
+  S.FW = { switches: {}, mgmt_vlan: true };
+  globalThis.confirm = (t) => { asked.push(t); return false; };
+  globalThis.fetch = async (path, opts) => {
+    if (opts && opts.method === 'POST') { posts++; return { ok: true, status: 200, json: async () => ({ results: [], needs: [] }) }; }
+    return keep[1](path, opts);
+  };
+  globalThis.location.hostname = 'stick.lan';
+  for (const [via, said] of [['192.168.40.2', true], ['192.168.1.1', false]]) {
+    API['/api/netaddr'] = { supported: true, state: { phase: 'steady' }, via, uptime: '9' };
+    await na.renderNetaddr();
+    for (const v of ['200', '0']) {
+      S.VALUES = { ...keep[3], LAN_IP_ADDR: '192.168.1.1', LAN_SUBNET: '255.255.255.0', LAN_ROUTES: '', MGMT_VLAN: '100', MGMT_VLAN_ADDR: '192.168.40.2/30' };
+      asked = []; posts = 0;
+      EDITS.clear();
+      EDITS.set('MGMT_VLAN', v);
+      await save();
+      ok(said ? asked.length === 1 && /open over the management VLAN/.test(asked[0]) && !posts : !asked.length && posts === 1,
+         `management VLAN: ${v} from a page opened by name on ${via}: ${said ? 'asked first' : 'no question'}`);
+    }
+  }
+  out.textContent = '';
+  EDITS.clear();
+  [globalThis.confirm, globalThis.fetch, S.SETTINGS, S.VALUES, S.FW, API['/api/netaddr'], globalThis.location.hostname] = keep;
+  await na.renderNetaddr();
   renderAll();
 }
 
@@ -8672,6 +8834,38 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
   [globalThis.fetch, S.VALUES, Date.now] = keep;
   Object.assign(app.LINK, keep[3]);
   ok(/dead: LINK\.dead/.test(readFileSync(join(root, 'web', 'app.js'), 'utf8')), 'nothing goes out: the status poll passes it on');
+}
+
+/* --- the first password, with the values lost right after it --------------- */
+{
+  const { applyAndRefresh } = await import(join(root, 'web', 'restore.js'));
+  const keep = [globalThis.fetch, S.FW, S.VALUES];
+  const box = doc.querySelector('#err'), out = doc.querySelector('#pw-out');
+  let lost = true;
+  S.FW = { switches: {}, defaultauth: true };
+  S.VALUES = { ...S.VALUES, GPON_SN: '' };
+  globalThis.fetch = async (path, opts) => {
+    const ans = (j) => ({ ok: true, status: 200, json: async () => j });
+    if (path === '/api/password') return ans({ ok: true });
+    if (path === '/api/firmware') return ans({ switches: {}, defaultauth: false });
+    if (path === '/api/values') { if (lost) throw new TypeError('Failed to fetch'); return ans({ ...keep[2] }); }
+    return keep[0](path, opts);
+  };
+  for (const [id, v] of [['user', 'admin'], ['pass', 'secret12'], ['pass2', 'secret12'], ['cur', '']]) doc.querySelector('#pw-' + id).value = v;
+  await doc.querySelector('#pw-save').onclick();
+  /* #pw-out is on System, Access, which the page leaves when the gate lifts. */
+  ok(S.FW.defaultauth === false && !box.hidden && /look empty here\. Reload the page/.test(textOf(box)),
+     'first password: values that could not be read are said above every view: ' + textOf(box));
+  lost = false;
+  await applyAndRefresh([]);
+  ok(!/look empty here/.test(textOf(box)), 'first password: and no longer once they were read, whatever read them');
+  lost = true;
+  for (const id of ['pass', 'pass2']) doc.querySelector('#pw-' + id).value = 'secret34';
+  await doc.querySelector('#pw-save').onclick();
+  ok(!/look empty here/.test(textOf(box)), 'a later password: the fields hold their values, so nothing is said about them');
+  out.textContent = '';
+  [globalThis.fetch, S.FW, S.VALUES] = keep;
+  renderAll();
 }
 
 /* --- the ISP login as a trial ------------------------------------------- */

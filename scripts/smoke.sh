@@ -2795,6 +2795,25 @@ check "ping accepts an IPv4 literal" 200 \
 # to look at the network instead of at the image.
 check "a missing ping says so, rather than 'no reply'" yes \
 	"$(err "$(curl -s -u "$AUTH" -X POST -d 'host=192.0.2.1' "http://127.0.0.1:$PORT/api/ping")" 'no ping in this image')"
+# A host that does not answer, as busybox ping has it: three packets a second
+# apart, then the seconds of -W, 10 without it. It has to end on its own, or the
+# page says that ping could not run.
+cat > /bin/ping <<'PING'
+#!/bin/sh
+w=10
+while [ $# -gt 1 ]; do
+	[ "$1" = -W ] && w=$2
+	shift
+done
+sleep $((2 + w))
+echo "3 packets transmitted, 0 packets received, 100% packet loss"
+exit 1
+PING
+chmod +x /bin/ping
+quiet=$(curl -s -u "$AUTH" -X POST -d 'host=192.0.2.1' "http://127.0.0.1:$PORT/api/ping")
+rm -f /bin/ping
+check "a host that does not answer shows the lost packets" yes "$(err "$quiet" '100% packet loss')"
+check "and is not an error" 0 "$(printf '%s' "$quiet" | grep -c '"error"')"
 check "the kernel log comes back" yes \
 	"$(err "$(curl -s -u "$AUTH" "http://127.0.0.1:$PORT/api/log")" '"truncated"')"
 check "and it is not empty" yes \

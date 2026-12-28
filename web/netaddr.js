@@ -25,7 +25,7 @@
  */
 
 import { $, el, get, send } from './dom.js';
-import { S } from './state.js';
+import { S, readValues } from './state.js';
 import { NET_KEYS, setTrialProbe } from './validate.js';
 import { renderAll } from './config.js';
 
@@ -45,6 +45,9 @@ let following = 0;     /* the id of the running follow loop, 0 when none */
 
 /* Whether an address change goes through the trial on this image. */
 const netaddrActive = () => !!(NA && NA.supported);
+/* The address of the stick this page is served on, from the socket: the one in
+   the address bar may be a name. */
+const servedOn = () => (NA && NA.via) || location.hostname;
 const isNetKey = (k) => NET_KEYS.includes(k);
 setTrialProbe(netaddrActive);
 
@@ -199,6 +202,9 @@ function dialogView(h, loc) {
 }
 
 function dialogBody(h, loc) {
+  if (!h || !h.state) {
+    return { text: 'The stick took the trial. This page asks it again for the state in a few seconds.', link: null, canKeep: false };
+  }
   const fresh = freshAddrs(h);
   const via = (h && h.via) || '';
   if (routesOnly(h)) {
@@ -279,7 +285,8 @@ function startFollow() {
 }
 
 async function refresh() {
-  try { NA = await get('/api/netaddr'); } catch (e) { NA = null; }
+  /* No answer: the trial is not known, but what the image can do does not change. */
+  try { NA = await get('/api/netaddr'); } catch (e) { NA = NA && { supported: NA.supported, via: NA.via }; }
   if (NA && NA.supported && NA.state && NA.state.phase === 'trial' && !tick) openDialog();
   return NA;
 }
@@ -355,11 +362,14 @@ function openDialog() {
     polling = true;
     try {
       const h = await get('/api/netaddr', { timeout: acting ? 35000 : 10000 });
+      const first = !NA || !NA.state;
       NA = h;
       const l = trialLeft(h);
       if (l === null) { await closeDialog(h); return; }
       left = l;
       paint();
+      /* The read right after the start failed: the way to the new address starts here. */
+      if (first) startFollow();
       say('#netaddr-dialog-out', null, '');
     } catch (e) {
       say('#netaddr-dialog-out', 'bad', 'No answer from this address. If you kept the change on the new '
@@ -406,11 +416,12 @@ async function closeDialog(h) {
   const link = $('#netaddr-result-link');
   link.textContent = '';
   const worded = what && !only && routesChanged(h) ? what.replace('back to the address before', 'back to the address and routes before') : what;
-  $('#netaddr-result-text').textContent = worded ? worded + withRoutes : st.message || '';
+  $('#netaddr-result-text').textContent = worded ? worded + withRoutes : st.message
+    || 'The stick did not say how the trial ended. Reload the page to see the addresses it has.';
   box.className = 'callout banner' + (st.event === 'trial_confirmed' ? '' : ' warn');
   box.hidden = false;
   if (st.event === 'trial_confirmed') {
-    try { S.VALUES = await get('/api/values'); renderAll(); } catch (e) { /* the page reloads on the next visit */ }
+    try { await readValues(); renderAll(); } catch (e) { /* the page reloads on the next visit */ }
     if (!only && to && h.via && h.via !== to) {
       const a = el('a', 'fwbtn', `Continue on ${originOf(to)}`);
       a.href = originOf(to);
@@ -454,7 +465,7 @@ function wireNetaddr() {
 }
 
 export {
-  NET_KEYS, isNetKey, netaddrActive, trialLeft, freshAddrs, routesOnly, routesChanged, dialogView,
+  NET_KEYS, isNetKey, netaddrActive, servedOn, trialLeft, freshAddrs, routesOnly, routesChanged, dialogView,
   originOf, probeAddr, firstAnswering, redirectTargets, followLoop, followText, wasFollowed, markFollowed,
   deps, stopFollow, followAddresses,
   refresh as renderNetaddr, startTrial, wireNetaddr,

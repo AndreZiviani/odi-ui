@@ -375,7 +375,7 @@ function renderValue(row, raw, readonly = false) {
     const sn = row.type === 'gponsn' ? snFromHex(input.value) : null;
     if (sn) input.value = sn;
     const v = input.value;
-    const same = v === raw || (fallback !== undefined && v === fallback);
+    const same = v === (raw === undefined ? '' : raw) || (fallback !== undefined && v === fallback);
     if (same) EDITS.delete(row.name); else EDITS.set(row.name, v);
     input.classList.toggle('changed', !same);
     undo.hidden = same;

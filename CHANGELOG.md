@@ -6,6 +6,39 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- Config: a field that holds nothing on the stick, typed in and emptied again, is no longer counted as a change. For
+  *Phone ports' slot* a save of it offered an apply that interrupts the internet. Test: `scripts/web-check.mjs`.
+
+- When the settings cannot be read right after the first password is saved, the page says so in the red box above
+  every view, and that the serial number, passwords and LOID only look empty. The line was on the view that closes at
+  that moment. Test: `scripts/web-check.mjs`.
+
+- Config, ONU identity: *Phone ports' slot* can be emptied, which takes the first free slot, as its help says. The stick
+  and the page refused it. Test: `scripts/fixtures/validation-vectors.tsv`.
+
+- System, Backup & reset: a backup that differs from the stick only in a setting that a restore does not write, such as
+  `HOST_SERDES`, names that setting and where to set it. The page said that the backup matches. Test: `scripts/web-check.mjs`.
+
+- Setup: no *Back* while the changes are applied. After it, an apply that failed or was held back left the wizard
+  without its *Try again* or *Apply now*. Test: `scripts/web-check.mjs`.
+
+- Config: a field put back to its old value while a save of it runs, by hand or with *Undo*, stays as a change to
+  save. The page took the value just saved instead. Test: `scripts/web-check.mjs`.
+
+- Config, Network: after *Try the address* the page opens the new address by itself also when its first question to
+  the stick is lost. It stayed, and the trial went back after 90 seconds unless the address was opened by hand. The
+  dialog also named 192.168.1.1 then. The host port trial of the SerDes mode keeps the right trial in that case.
+  Test: `scripts/web-check.mjs`.
+
+- Config, Network: changing or turning off the management VLAN from a page opened over it asks first also when the
+  page was opened by name. Only an IP address in the address bar was recognised. Test: `scripts/web-check.mjs`.
+
+- Status, Errors and drops: *Count from now* counts only what comes after the press. Errors already in the
+  total could be counted again when two answers of the stick came close together. Test: `scripts/web-check.mjs`.
+
+- System, Logs & tools: a ping to a host that does not answer says *No reply* with the lost packets. It said
+  *could not run ping*. Test: `scripts/smoke.sh`.
+
 - Config, Line: a new serial number, PLOAM password, LOID or LOID password is tried first. The stick
   registers with it, stores it when the line held for ten minutes, and goes back by itself when it did
   not. A bar on every view says what it does and how it ended, with *Keep now* and *Go back now*, also

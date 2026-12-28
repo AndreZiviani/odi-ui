@@ -430,6 +430,7 @@ async function tryMode(mode) {
     const res = await post('action=try&mode=' + encodeURIComponent(mode));
     if (!res.ok) { say('#hostlink-out', 'bad', res.error || res.output || 'not started'); return; }
   } catch (e) { say('#hostlink-out', 'bad', String(e.message || e)); return; }
+  kind = 'autoneg';
   await refresh();
   openDialog();
 }
@@ -445,6 +446,8 @@ async function trySerdes() {
     const res = await post('action=serdes-try&mode=' + encodeURIComponent(mode));
     if (!res.ok) { say('#hostlink-sd-out', 'bad', tryError(mode, res)); return; }
   } catch (e) { say('#hostlink-sd-out', 'bad', String(e.message || e)); return; }
+  /* Known also when the read below fails, or Keep would be of the other trial. */
+  kind = 'serdes';
   await refresh();
   openDialog();
 }

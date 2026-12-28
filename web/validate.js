@@ -723,8 +723,8 @@ function mgmtVlanSuspended(name, fw = S.FW) {
     + 'Pick another VLAN ID to use it now.';
 }
 
-/* Whether a connection to `host` (a page address) is over the stored
-   management VLAN: the host is inside the network of the stored address. */
+/* Whether a connection to `host` (an address of the stick) is over the stored
+   management VLAN: it is inside the network of the stored address. */
 function onMgmtVlan(host, get = (k) => S.VALUES[k]) {
   if (!vlanVid(get('MGMT_VLAN') || '')) return false;
   const addr = vlanAddrParse(get('MGMT_VLAN_ADDR') || '');
@@ -759,11 +759,12 @@ function textProblem(raw, max) {
 }
 
 /* Keys whose empty value is their default: no LOID, no PLOAM password (stock
-   keys), no device name (ODI_DEVICE_NAME, odi-only, empty removes it), no
+   keys), no device name (ODI_DEVICE_NAME, odi-only, empty removes it), the
+   first free slot (OMCI_POTS_SLOT_ID, odi-only, empty removes it), no
    time zone (POSIX_TZ_STRING, a stock key; empty is UTC).
    GPON_SN stays required. src/routes.c (empty_ok_key) keeps the same list. */
 const EMPTY_OK_KEYS = ['LOID', 'LOID_PASSWD', 'LOID_OLD', 'LOID_PASSWD_OLD', 'GPON_PLOAM_PASSWD', 'ODI_DEVICE_NAME',
-  'POSIX_TZ_STRING'];
+  'POSIX_TZ_STRING', 'OMCI_POTS_SLOT_ID'];
 
 function valueProblem(row, raw, ctx = defaultCtx) {
   /* hostport keys (SYSLOG_SERVER, NTP_SERVER), ascii14 (ONU_HW_VERSION),

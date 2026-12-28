@@ -14,8 +14,8 @@
  * device holds and nothing is written until the differences have been shown.
  */
 
-import { $, el, ask, get, send } from './dom.js';
-import { S, IDENTITY_SWITCH, imageAware, settingOf, vlanRisk, waitingVlanRisk, leavesOltRules, vlanChoice } from './state.js';
+import { $, el, ask, send } from './dom.js';
+import { S, readValues, IDENTITY_SWITCH, imageAware, settingOf, vlanRisk, waitingVlanRisk, leavesOltRules, vlanChoice } from './state.js';
 import { renderAll } from './config.js';
 import { renderIdentitySwitch, offer, applyOmci, omciCost, UNREAD } from './save.js';
 import { installedRules } from './services.js';
@@ -222,18 +222,31 @@ function identityQuestion(keys, switches) {
   return t + '\n\nContinue?';
 }
 
+/* What the file has and a restore leaves out, and why. */
+function renderSkipped(plan, host) {
+  for (const [name, value, why] of plan.invalid)
+    host.append(line('warn', `${name} = ${value === '' ? '(empty)' : value} is skipped: ${why}.`));
+  for (const t of plan.notes) host.append(line('warn', t));
+  if (plan.refused.length)
+    host.append(line('warn', 'Not restorable, and skipped: ' + plan.refused.join(', ')
+      + '. A wrong host port mode cuts every way into the stick, so a restore '
+      + 'never writes it.' + (plan.refused.some((k) => k.startsWith('HOST_'))
+      ? ' Config, Network, Host port tries one before it is stored.' : '')));
+  if (plan.unknown.length)
+    host.append(line('warn', plan.unknown.length + ' key(s) in the file are not in '
+      + "this image's schema and will be skipped."));
+}
+
 function renderPlan(plan, host) {
   host.textContent = '';
   PICK = new Map();
   const n = plan.change.length + plan.identity.length + plan.switches.length;
 
   if (!n) {
-    host.append(plan.invalid.length
-      ? line('bad', 'Nothing in this backup can be restored: every difference is a value the stick would refuse.')
+    host.append(plan.invalid.length || plan.refused.length
+      ? line('bad', 'Nothing in this backup can be restored: every difference is one a restore leaves out.')
       : line('good', 'This backup matches what the stick already holds. Nothing to restore.'));
-    for (const [name, value, why] of plan.invalid)
-      host.append(line('warn', `${name} = ${value === '' ? '(empty)' : value} is skipped: ${why}.`));
-    for (const t of plan.notes) host.append(line('warn', t));
+    renderSkipped(plan, host);
     return false;
   }
 
@@ -291,16 +304,7 @@ function renderPlan(plan, host) {
     host.append(all);
   }
 
-  for (const [name, value, why] of plan.invalid)
-    host.append(line('warn', `${name} = ${value === '' ? '(empty)' : value} is skipped: ${why}.`));
-  for (const t of plan.notes) host.append(line('warn', t));
-  if (plan.refused.length)
-    host.append(line('warn', 'Not restorable, and skipped: ' + plan.refused.join(', ')
-      + '. A wrong SerDes mode costs every management path at once, so this '
-      + 'daemon refuses those keys however they arrive.'));
-  if (plan.unknown.length)
-    host.append(line('warn', plan.unknown.length + ' key(s) in the file are not in '
-      + "this image's schema and will be skipped."));
+  renderSkipped(plan, host);
   return true;
 }
 
@@ -368,7 +372,7 @@ async function applyAndRefresh(pairs, confirmed) {
   const results = await apply(pairs, confirmed);
   let fresh = true;
   try {
-    S.VALUES = await get('/api/values');
+    await readValues();
     renderAll();
   } catch (e) { fresh = false; }
   return { results, fresh };
