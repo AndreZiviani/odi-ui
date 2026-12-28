@@ -518,11 +518,11 @@ ok(true, 'renderStatus runs against a diag capture');
   t += 10000;
   renderStatus(raw2, null, st('150 0 150 900 0 0 0 0 0 0'));
   ok(/50 % busy/.test(ov()), 'overview: CPU busy is the non-idle share between two polls');
-  ok(/↓ 30\.0 kB\/s/.test(ov()) && /↑ 6\.00 kB\/s/.test(ov()),
+  ok(/↓ 240 kbit\/s/.test(ov()) && /↑ 48\.0 kbit\/s/.test(ov()),
      'overview: the switch rates are the fibre port deltas, down what it receives, up what it sends');
   {
     const line = doc.querySelector('#overview').children[1];
-    ok(line.className === 'ov-line ov-glass flowing' && textOf(line) === '\u2193 30.0 kB/s\u2191 6.00 kB/s',
+    ok(line.className === 'ov-line ov-glass flowing' && textOf(line) === '\u2193 240 kbit/s\u2191 48.0 kbit/s',
        'overview: in service the fibre line moves and carries the two rates of the fibre side');
   }
   t += 10000;
@@ -698,7 +698,7 @@ ok(true, 'renderStatus runs against a diag capture');
     t += 1000;
     let r = liveFibreRates(o(1500000, 530000));
     ok(r && r.down === 500000 && r.up === 30000, 'live rates: a second later, bytes per second down and up');
-    ok(textOf(doc.querySelector('#overview .ov-glass')) === '\u2193 500.0 kB/s\u2191 30.0 kB/s',
+    ok(textOf(doc.querySelector('#overview .ov-glass')) === '\u2193 4.00 Mbit/s\u2191 240 kbit/s',
        'live rates: the fibre line is drawn from it');
     t += 2000;
     r = liveFibreRates(o(2500000, 590000));
@@ -2483,12 +2483,12 @@ Object.assign(OMCI, SAVED);
 
     ok(await open([pass(1001, 700)], one(1000, 500)) === wait && /average over about ten seconds/.test(textOf(laneCard())), 'rates: the first read gives no figure, and the line is there');
     ok(await later(2, one(5000, 600)) === wait, 'rates: two seconds are too short for a once a second count');
-    ok(await later(8, one(12001000, 20500)) === 'Download 1.20 MB/s Upload 2.00 kB/s', 'rates: ten seconds after the first read, bytes a second each way');
+    ok(await later(8, one(12001000, 20500)) === 'Download 9.60 Mbit/s Upload 16.0 kbit/s', 'rates: ten seconds after the first read, bits a second each way');
     const box = find(laneCard(), 'lane-rate')[0].children[0].children[1];
-    ok(await later(20, one(32001000, 20500)) === 'Download 1.00 MB/s Upload 0 B/s', 'rates: an uneven interval is divided by its length');
+    ok(await later(20, one(32001000, 20500)) === 'Download 8.00 Mbit/s Upload 0 bit/s', 'rates: an uneven interval is divided by its length');
     ok(find(laneCard(), 'lane-rate')[0].children[0].children[1] === box, 'rates: and only the text of the figure changes');
     ok(await later(10, one(32000999, 30500)) === wait, 'rates: a total that went back drops the figures both ways');
-    ok(await later(10, one(33000999, 40500)) === 'Download 100.0 kB/s Upload 1.00 kB/s', 'rates: the next read measures from there');
+    ok(await later(10, one(33000999, 40500)) === 'Download 800 kbit/s Upload 8.00 kbit/s', 'rates: the next read measures from there');
     ok(await later(10, one(43000999, 50500), -400) === wait, 'rates: a restart is seen by the uptime, whatever the totals say');
     await later(10, one(44000999, 60500));
     ok(await later(10, one(94000999, 160500), 3600) === wait, 'rates: so is a clock of the page that stood still');
@@ -2500,7 +2500,7 @@ Object.assign(OMCI, SAVED);
     ok(await later(10, [['us', 1, 700, 280500], ['us', 4, 701, 0]]) === 'Download \u2014 Upload measuring', 'rates: a GEM port the driver does not have shows a dash');
     ok(await later(10, null) === 'Download \u2014 Upload \u2014', 'rates: no answer takes the figures off');
     await later(10, one('18446744073709541615', '9007199254740993'));
-    ok(await later(10, one('18446744073709551615', '9007199254741003')) === 'Download 1.00 kB/s Upload 1 B/s', 'rates: totals over 2^53 are subtracted whole');
+    ok(await later(10, one('18446744073709551615', '9007199254741003')) === 'Download 8.00 kbit/s Upload 8 bit/s', 'rates: totals over 2^53 are subtracted whole');
     await later(10, [['ds', 2, 700, 'x'], ['us', 1, 700, 1]]);
     ok(rates()[0] === 'Download \u2014 Upload \u2014', 'rates: an answer that cannot be read is none');
 
@@ -2533,7 +2533,7 @@ Object.assign(OMCI, SAVED);
       flows = one(61000, 61000);
       t += 10000; up += 10;
       const late = laneTick();
-      ok(rates()[0] === 'Download 1.00 kB/s Upload 1.00 kB/s', 'rates: a read on its way leaves the figure');
+      ok(rates()[0] === 'Download 8.00 kbit/s Upload 8.00 kbit/s', 'rates: a read on its way leaves the figure');
       t += 10000; up += 10;
       await laneTick();
       ok(asked === m + 1 && rates()[0] === wait && waits.join() === '60000', 'rates: still no answer at the next tick: no second request, and no old figure');
@@ -2541,7 +2541,7 @@ Object.assign(OMCI, SAVED);
       await late;
       globalThis.setTimeout = clock;
       globalThis.fetch = plain;
-      ok(rates()[0] === 'Download 500 B/s Upload 500 B/s', 'rates: a late answer is divided by its own interval');
+      ok(rates()[0] === 'Download 4.00 kbit/s Upload 4.00 kbit/s', 'rates: a late answer is divided by its own interval');
     }
 
     /* Which figure is whose. */
@@ -2559,7 +2559,7 @@ Object.assign(OMCI, SAVED);
     ok(await open([pass(1001, 700, { dir: 1, ds_gem: '?' })], one(0, 0)) === 'Upload measuring', 'rates: one way only, one figure');
     const two = [['ds', 2, 700, 0], ['ds', 3, 701, 0], ['us', 1, 700, 0], ['us', 2, 701, 0]];
     await open([pass(1001, 700), pass(1001, 701)], two);
-    ok(await later(10, two.map((f, i) => [...f.slice(0, 3), 10000 * (i + 1)])) === 'Download 3.00 kB/s Upload 7.00 kB/s', 'rates: a lane on two GEM ports adds them up');
+    ok(await later(10, two.map((f, i) => [...f.slice(0, 3), 10000 * (i + 1)])) === 'Download 24.0 kbit/s Upload 56.0 kbit/s', 'rates: a lane on two GEM ports adds them up');
     const mcast = await open([mc({ pon_inner: 1900, wan_inner: 1900 }), mc({ dir: 3, us_gem: 4094, pon_inner: 1901, wan_inner: 1901 })], [['ds', 9, 4094, 0]]);
     ok(/Download measuring/.test(mcast) && !/Upload/.test(mcast), 'rates: multicast only goes down');
     globalThis.fetch = get;
@@ -2586,7 +2586,9 @@ Object.assign(OMCI, SAVED);
   OMCI[262] = SAVED[262];
 }
 {
-  const { bytes } = await import(join(root, 'web', 'dom.js'));
+  const { bytes, bitrate } = await import(join(root, 'web', 'dom.js'));
+  ok([0, 124, 125, 12500, 124999, 62500000, 311000000].map(bitrate).join() === '0 bit/s,992 bit/s,1.00 kbit/s,100 kbit/s,1000 kbit/s,500 Mbit/s,2488 Mbit/s',
+     'bitrate: bytes a second in bits, and never past Mbit/s');
   ok(bytes(123.456789) === '123.46 B' && bytes(12345.678) === '12.3 kB' && bytes(1234.5) === '1.23 kB',
      'a rate never shows more than two decimals');
 }

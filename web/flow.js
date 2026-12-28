@@ -3,7 +3,7 @@
  * traffic is actually crossing the ONU.
  */
 
-import { $, el, bytes } from './dom.js';
+import { $, el, bitrate } from './dom.js';
 
 /*
  * Port 2 faces the fibre and port 0 the host, established by correlating their
@@ -58,7 +58,7 @@ function renderFlow(text) {
     for (const [k, label] of [['ifInOctets', 'in'], ['ifOutOctets', 'out']]) {
       const r = rate(id, k);
       dl.append(el('dt', null, label),
-                el('dd', 'num', r === null ? 'measuring' : bytes(r) + '/s'));
+                el('dd', 'num', r === null ? 'measuring' : bitrate(r)));
     }
     dl.append(el('dt', null, 'dropped'),
               el('dd', 'num', Number(p.dot1dTpPortInDiscards || 0).toLocaleString()));

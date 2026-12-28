@@ -6,6 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- Every speed on the page is in Mbit/s (kbit/s when small), the unit of plans and speed tests; Status
+  showed MB/s. Test: `scripts/web-check.mjs`.
+
 - OMCI, Services: each service lane shows what it downloads and uploads now, so you can see which
   service carries traffic. The number is counted on the GEM port, an average over about ten seconds, and
   lanes that share a port say so. It is read every 10 s while the lanes are on screen, and needs a

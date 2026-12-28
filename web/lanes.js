@@ -18,7 +18,7 @@
  * over goes at its end.
  */
 
-import { el, bytes } from './dom.js';
+import { el, bitrate } from './dom.js';
 
 const isVid = (v) => /^\d{1,4}$/.test(v || '') && Number(v) < 4096;
 
@@ -368,7 +368,7 @@ function paintRates() {
   for (const { box, dir, gems } of SLOTS) {
     const r = gems.map((g) => (RATES ? RATES.get(dir + ' ' + g) : undefined));
     const text = r.includes(undefined) ? '\u2014' : r.includes(null) ? 'measuring'
-      : bytes(Math.round(r.reduce((a, b) => a + b, 0))) + '/s';
+      : bitrate(r.reduce((a, b) => a + b, 0));
     if (box.textContent !== text) box.textContent = text;
   }
 }
