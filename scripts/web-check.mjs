@@ -6933,6 +6933,19 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
   doc.querySelector('#discard').onclick();
   ok(distinct(2) && names().some((n) => /ntpd/.test(n)) && names().some((n) => /syslogd/.test(n)),
      'offer: two failed restarts stay as two buttons that say which is which: ' + names().join(' | '));
+  /* The dns action restarts them itself, for a server that is a name: nothing is left to retry then. */
+  for (const [said, left] of [['nothing', 'ntpd,syslogd'], ['ntpd', 'syslogd'], ['ntpd syslogd', '']]) {
+    answers = [{ ok: true, applied: true, output: `apply: dns restarted: ${said}` }];
+    await put('DNS_SERVERS', store.DNS_SERVERS === '192.0.2.53' ? '192.0.2.54' : '192.0.2.53');
+    const got = names().map((n) => /: (\w+)/.exec(n)[1]).sort().join();
+    ok(got === left, `offer: a DNS apply that restarted ${said} leaves a Try again for: ${got || 'nothing'}`);
+  }
+  answers = [{ ok: false, applied: false, error: 'no' }, { ok: false, applied: false, error: 'no' }];
+  EDITS.set('DNS_SERVERS', '192.0.2.55');
+  await put('NTP_SERVER', '192.0.2.8');
+  answers = [{ ok: true, applied: true, output: 'apply: dns restarted: ntpd' }];
+  await btns(/^Try again: DNS/)[0].onclick();
+  ok(names().length === 0, 'offer: and so does the Try again of the DNS apply: ' + (names().join(' | ') || 'none left'));
   {
     const { followUp } = await import(join(root, 'web', 'save.js'));
     const actions = [...new Set(SETT.map((x) => x.action))].filter((a) => !['none', 'reboot', '', 'action'].includes(a));

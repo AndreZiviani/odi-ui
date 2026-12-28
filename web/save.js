@@ -525,8 +525,13 @@ async function applyLive(out, what, done, failed = 'Saved, but it was not applie
   } catch (e) {
     out.append(el('div', 'bad', String(e.message || e)));
   }
-  if (res && res.ok) dropOffers(what);
-  else offerAgain(out, what, cls, () => applyLive(out, what, done, failed, cls));
+  if (res && res.ok) {
+    dropOffers(what);
+    /* What the dns action restarted has read its own setting again, too. */
+    const also = what === 'dns' ? dnsRestarted(res.output) : [];
+    if (also.includes('ntpd')) dropOffers('ntp');
+    if (also.includes('syslogd')) dropOffers('syslog');
+  } else offerAgain(out, what, cls, () => applyLive(out, what, done, failed, cls));
   return res;
 }
 
