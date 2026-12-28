@@ -4370,6 +4370,14 @@ EDITS.clear();
      && d.onlyVids({ ok: false, instances: [] }, table([]), {}) === null && d.onlyVids(null, null, {}) === null,
      'services: a port without filter, a code that passes more, a list cut short, an unknown port or no answer prove nothing');
 
+  /* After a change. */
+  const way = (w) => d.sinceText({ T: { way: w }, off: false });
+  ok(d.sinceText(null) === '' && /waiting for your router to send/.test(d.sinceText({ T: null })) && /waiting/.test(way({ way: 'measuring', asks: 0, sawIn: false }))
+     && /waiting/.test(way({ way: 'quiet', asks: 0, sawIn: false })), 'since the change: a silent router is waited for');
+  ok(/sends\. No answer yet/.test(way({ way: 'measuring', asks: 4, sawIn: false })) && /answers come back/.test(way({ way: 'both', asks: 0, sawIn: true }))
+     && /nothing comes back/.test(way({ way: 'unanswered', asks: 40, sawIn: false })) && /not registered/.test(d.sinceText({ off: true })),
+     'since the change: sent, answered, not answered, and off the line');
+
   /* The warnings before a save. */
   const enter = vlanRisk(LINE.olt, LINE.outer, null);
   ok(/rules of the OLT stop/.test(enter) && /VLAN 4001 around the VLAN the router sends/.test(enter) && /needs a restart/.test(enter) && /passes as is/.test(enter)
@@ -4431,6 +4439,15 @@ EDITS.clear();
     d.forgetFilterVids();
   }
 
+  /* A saved change starts the count again, an apply of anything else does not. */
+  draw(LINE.stick);
+  const poll = () => d.vlanPoll({ facts: { state: 'O5' }, st: {}, ports: [], at: Date.now() });
+  poll();
+  doc.dispatchEvent(new Event('omci-applied'));
+  ok(!/Since the change/.test(allText('#set-vlan')), 'since the change: an apply that leaves the VLAN alone starts nothing');
+  S.VALUES = { ...S.VALUES, VLAN_MANU_TAG_VID: '36' };
+  doc.dispatchEvent(new Event('omci-applied'));
+  ok(/Since the change: waiting for your router to send/.test(allText('#set-vlan')), 'since the change: a new VLAN waits for the router');
   await new Promise((r) => setTimeout(r, 5));
   S.VALUES = keepV; S.FW = keepF; EDITS.clear(); S.VLAN_PICK = null; d.forgetFilterVids();
   renderAll();
@@ -6789,7 +6806,9 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
   ok(!bare.length, 'limit: every request to the stick goes through get() or send(): ' + bare);
   ok(/xhr\.timeout = \d+;/.test(web('firmware.js')) && /xhr\.ontimeout = /.test(web('firmware.js')),
      'limit: the image upload has one too, and says so when it is hit');
-    ok(/get\('\/api\/firmware', \{ timeout: \d+ \}\)/.test(web('app.js'))
+  ok(/vlanPoll\(\{ facts, st, ports, at: Date\.now\(\) \}\)/.test(web('app.js')) && /dispatchEvent\(new Event\('omci-applied'\)\)/.test(web('save.js')),
+     'since the change: the poll and a VLAN apply reach the VLAN card');
+  ok(/get\('\/api\/firmware', \{ timeout: \d+ \}\)/.test(web('app.js'))
      && /get\('\/api\/netaddr', \{ timeout: acting \? \d+ : 10000 \}\)/.test(web('netaddr.js'))
      && /get\('\/api\/hostlink', \{ timeout: acting \? \d+ : 10000 \}\)/.test(web('hostlink.js')),
      'limit: the password check and the two trial dialog polls give up sooner');

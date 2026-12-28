@@ -857,6 +857,7 @@ table.err .err-group th { padding-top: 14px; font-weight: 600; font-size: 13px; 
 .deliver-foot p { margin: 0; max-width: 72ch; }
 .deliver-foot .warn { color: var(--yellow-ink); }
 .deliver-foot .good { color: var(--green-ink); }
+.deliver-since { grid-column: 1 / -1; }
 /* The service lanes: the fibre in its yellow, the host lane in the dashes the
    Status drawing gives it, and the tags as boxes, the outer one around the
    inner one. A tag the stick puts on or takes off is filled. */

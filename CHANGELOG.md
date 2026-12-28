@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- Config, VLAN follows a saved VLAN change: waiting for the router to send, sent and answered, or sent
+  and not answered for three minutes, from the frame counts the page already polls. A router that
+  sends nothing is waited for, never called a failure. After a change that takes a restart it starts
+  over with the page. Refs AndreZiviani/odi-oss#520. Test: `scripts/web-check.mjs`.
+
 - Config, VLAN asks one question, "What does your router send?", in place of the rows of the keys
   that answer it: what the OLT set up; untagged, the stick adds the VLAN; tagged, the stick passes it
   on; and, on a line with two VLANs, the stick adds the outer VLAN, or both. Each choice draws the

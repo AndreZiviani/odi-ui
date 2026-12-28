@@ -493,6 +493,10 @@ next one that uses them. Values no choice writes still read as one: any type but
 - "The OLT set up no service on VLAN n" needs proof (`onlyVids()`): every bridge
   port to a GEM port (class 47) has a class 84 filter with a full list and a
   forward operation that passes only what is listed. Anything else says nothing.
+- After a saved change the tracker of the link check starts afresh on the frame
+  counts the page polls anyway: waiting for the router to send, sent and answered,
+  or sent and not answered for three minutes. A router that sends nothing is
+  waited for. A change that takes a restart starts over with the page after it.
 
 The keys are checked together on the page only (`vlanPickProblems()`): the daemon
 takes them one by one, as a restore in parts has to pass.

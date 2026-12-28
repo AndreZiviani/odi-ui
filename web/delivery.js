@@ -10,7 +10,8 @@
  *
  * What runs now is what `omcicli vlan` says, never worked out from the keys:
  * a stored key can be refused, or wait for a restart. Read when the view
- * opens, after an apply and on Read again.
+ * opens, after an apply and on Read again; the frame counts come from the poll
+ * the page makes anyway.
  */
 
 import { $, el, once } from './dom.js';
@@ -20,6 +21,7 @@ import {
 import { fetchOmci, fetchMe, attr, unavailable } from './omci.js';
 import { filterVids, fields } from './services.js';
 import { tagBox } from './lanes.js';
+import { trackLink } from './linkcheck.js';
 
 const TYPE = 'VLAN_CFG_TYPE';
 const MODE = 'VLAN_MANU_MODE';
@@ -212,6 +214,57 @@ function onlyVids(ports, filters, V) {
 /* The VLAN of the fibre side typed for a choice, as the OLT looks at it. */
 const onFibre = (id) => (twoTags(id) ? num(OUTER) : id === 'stick' ? num(VID) : '');
 
+/* --- after a change --------------------------------------------------------- */
+
+/* The keys omcid was last known to run, to tell an apply that changed the VLAN
+   handling from any other, and the tracker of the link check started afresh at
+   that change, so nothing the router sent before it counts. */
+let RAN = null;
+let WAIT = null;
+const AFTER_RESTART = 'odi-vlan-changed';
+const store = (f) => { try { return f(globalThis.sessionStorage); } catch (e) { return null; } };
+const keysOf = (V) => VLAN_SET.map((k) => V[k] || '').join();
+
+/* What the router did since: '' while there is nothing to follow. */
+function sinceText(w) {
+  if (!w) return '';
+  const lead = 'Since the change: ';
+  if (w.off) return lead + 'the stick is not registered with the OLT, so nothing can be seen yet.';
+  const y = w.T && w.T.way;
+  if (y && y.way === 'unanswered') {
+    return lead + 'your router sends, and nothing comes back for three minutes. Compare the VLAN and who adds it with what your '
+      + 'provider says, or go back to the choice you had.';
+  }
+  if (y && y.sawIn) return lead + 'your router sends, and answers come back.';
+  if (y && y.asks) return lead + 'your router sends. No answer yet: give it three minutes.';
+  return lead + 'waiting for your router to send.';
+}
+
+/* One status poll (app.js), with what trackLink() takes. */
+function vlanPoll(p) {
+  if (RAN === null && imageAware()) {
+    RAN = keysOf(S.VALUES);
+    if (store((s) => s.getItem(AFTER_RESTART))) { store((s) => s.removeItem(AFTER_RESTART)); WAIT = { T: null, off: false }; }
+  }
+  if (!WAIT) return;
+  WAIT.T = trackLink(WAIT.T, p).T;
+  WAIT.off = !(p.facts && p.facts.state === 'O5');
+  paintSince();
+}
+
+/* An apply of omcid worked (save.js says so with an event). */
+function vlanApplied() {
+  const now = keysOf(S.VALUES);
+  if (RAN !== null && now !== RAN) {
+    WAIT = { T: null, off: false };
+    /* A change that waits for a restart starts over with the page after it. */
+    store((s) => (vlanHeld(S.VALUES, NOW.r) ? s.setItem(AFTER_RESTART, '1') : s.removeItem(AFTER_RESTART)));
+  }
+  RAN = now;
+  paintSince();
+  if (HOST && NOW.asked) readVlan();
+}
+
 /* --- the card --------------------------------------------------------------- */
 
 /* Whether the VLAN handling of V waits for a restart: the switch takes the
@@ -292,7 +345,9 @@ function paint() {
   const text = !NOW.asked ? 'Reading…' : NOW.error ? 'The stick could not be asked: ' + NOW.error : f.text;
   fill(PARTS.now, el('b', f.ok === true ? 'good' : f.ok === false ? 'warn' : '', f.ok === true ? 'The saved choice is in force. ' : f.ok === false ? 'The saved choice is not in force. ' : ''),
     el('span', '', text));
+  paintSince();
 }
+function paintSince() { if (HOST) say(PARTS.since, sinceText(WAIT)); }
 
 /* Whether the card takes the place of the rows: on an image that says what it
    reads, with every key of the choices that are not new. */
@@ -340,11 +395,13 @@ function renderDelivery(host, row, redraw) {
     set.append(li);
   }
   PARTS.now = el('p', 'deliver-now');
+  PARTS.since = el('p', 'deliver-since');
+  PARTS.since.setAttribute('role', 'status');
   const again = el('button', 'quiet', 'Read again');
   again.type = 'button';
   again.onclick = () => { forgetFilterVids(); return once(again, readVlan); };
   const foot = el('div', 'deliver-foot');
-  foot.append(PARTS.now, again);
+  foot.append(PARTS.now, again, PARTS.since);
   host.append(set, foot);
   paint();
   if (WANTED && !NOW.asked) readVlan();
@@ -375,9 +432,9 @@ function picked(id, keys, row) {
 }
 
 document.addEventListener('edits-changed', () => { if (HOST) paint(); });
-document.addEventListener('omci-applied', () => { if (HOST && NOW.asked) readVlan(); });
+document.addEventListener('omci-applied', vlanApplied);
 
 export {
-  renderDelivery, hasCard, showVlan, filterVidsOnce, forgetFilterVids,
-  choiceKeys, missingKey, parseVlan, inForce, onlyVids, CHOICES,
+  renderDelivery, hasCard, showVlan, vlanPoll, filterVidsOnce, forgetFilterVids,
+  choiceKeys, missingKey, parseVlan, inForce, onlyVids, sinceText, CHOICES,
 };
