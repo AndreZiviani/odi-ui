@@ -209,6 +209,8 @@ async function trySaved(pairs, out, saved) {
   if (rest.length) return no('warn', 'The ISP login is not saved yet: it is tried on its own. Press Save again for it.');
 
   const names = labels(login.map(([k]) => k));
+  /* In the order the stick takes and names them, not the order they were typed in. */
+  const keys = KEYS.filter((k) => login.some(([x]) => x === k)).join(',');
   const held = T.outcome === 'held';
   const text = 'Try the new ISP login?\n\n'
     + (held ? 'The OLT refused the last changes. Check the login with your ISP first.\n\n' : '')
@@ -225,15 +227,17 @@ async function trySaved(pairs, out, saved) {
   } catch (e) { res = { ok: false, lost: true, why: String(e.message || e) }; }
   if (!res.ok) {
     await refresh();
-    /* An answer that came too late: the trial may run all the same. */
-    if (!T || !running(T) || T.keys !== login.map(([k]) => k).join(',')) return no('bad', res.lost ? `The stick did not say whether it tries the new ISP login (${res.why}). Reload the page to see.`
+    /* An answer that did not come in time: the trial may run all the same. A
+       refusal is one, also while another browser tries the same keys. */
+    const ours = (res.lost || res.error) && T && running(T) && T.keys === keys;
+    if (!ours) return no('bad', res.lost ? `The stick did not say whether it tries the new ISP login (${res.why}). Reload the page to see.`
       : `The new ISP login was not tried: ${res.why}`);
   }
   tried = login;
   for (const [k] of login) saved(k);
   renderAll();
   /* Shown at once; the read that follows says the rest. */
-  if (res.ok) T = { phase: 'applying', watcher: '', keys: login.map(([k]) => k).join(','), light: T.light, seconds_left: '620' };
+  if (res.ok) T = { phase: 'applying', watcher: '', keys, light: T.light, seconds_left: '620' };
   render();
   await refresh();
   return [];

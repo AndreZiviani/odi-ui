@@ -8856,6 +8856,19 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
     ok([...EDITS].join() === 'GPON_SN,ABCD00000009', 'login trial: what was typed over a value while it was sent stays an edit: ' + [...EDITS]);
   }
 
+  /* Refused, for a trial another browser started in between; and an answer that came too late. */
+  reset(); now = st({}); answer = { ok: false, output: 'identity-trial: a trial is already running (applying, keys GPON_SN); keep or revert it first\n' };
+  { const f = globalThis.fetch;
+    globalThis.fetch = async (p, o = {}) => { const r = await f(p, o); if (o.method === 'POST') now = run('applying', { seconds_left: '600' }); return r; };
+    await put({ GPON_SN: 'ABCD00000002' });
+    ok(EDITS.has('GPON_SN') && /was not tried: a trial is already running/.test(textOf(out)), 'login trial: a refusal is no try, also when another browser tries the same key');
+    reset(); now = st({}); answer = { ok: false, output: '', error: 'the script did not answer in time' };
+    globalThis.fetch = async (p, o = {}) => { const r = await f(p, o); if (o.method === 'POST') now = run('applying', { seconds_left: '600', keys: 'GPON_SN,LOID' }); return r; };
+    await put({ LOID: 'x', GPON_SN: 'ABCD00000002' });
+    ok(!EDITS.size && !textOf(out) && /^Trying/.test(band()), 'login trial: one that runs after all is followed, in whatever order it was typed: ' + textOf(out));
+    globalThis.fetch = f; }
+  answer = { ok: true, output: '' };
+
   /* The other ends, from the status alone. */
   const text = (o, w) => { const v = it.trialView(st(o), w); return v ? `${v.head} ${v.text}|${['bad', 'keep', 'back', 'dismiss'].filter((k) => v[k])}` : null; };
   ok(text({}) === null, 'login trial: no trial since the boot, no bar');
