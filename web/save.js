@@ -513,15 +513,19 @@ async function applyOmci(out, interrupts, live, opts = {}) {
       out.append(el('div', 'warn', res.deferred
         ? 'Saved, not applied: an identity change saved earlier is waiting, and applying '
           + 'it re-registers the ONU. Apply now applies everything that waits, together.'
-        : 'Saved, not applied: this image cannot apply VLAN keys on their own. '
+        : 'Nothing was applied: this image cannot apply VLAN keys on their own. '
           + 'Apply now applies all pending OMCI changes and re-registers the ONU.'));
       offer(true);
       return res.deferred ? 'deferred' : 'unsupported';
     }
     const done = 'The Status tab shows O5 and the Services tab the '
       + 'provisioned services once the OLT is done.';
+    /* What apply.sh prints when omcid found no difference: ok, yet nothing
+       ran. Also the answer of an omcid that does not read the key. */
+    const none = /^apply: nothing changed in the store/m.test(String(res.output || ''));
     out.append(el('div', res.ok ? 'good' : 'bad', res.ok
-      ? (interrupts ? 'Applied. ' + done
+      ? (none ? 'Nothing was waiting: the OMCI daemon finds no difference from what it runs.'
+        : interrupts ? 'Applied. ' + done
         : res.reregistered
           ? 'Applied, and the ONU re-registers: the last apply left it off the line, '
             + 'so this one registers it again. ' + done

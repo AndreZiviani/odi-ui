@@ -4308,7 +4308,7 @@ EDITS.clear();
   ok(vlanRisk(router, { ...router, VLAN_MANU_TAG_PRI: '1' }) === null && vlanRisk(olt, { ...olt, VLAN_MANU_TAG_PRI: '1' }) === null,
      'vlanRisk: nothing while the router, or the OLT, already decides');
 
-  const { save, refreshSaveBar, followUp } = await import(join(root, 'web', 'save.js'));
+  const { save, refreshSaveBar, followUp, applyOmci } = await import(join(root, 'web', 'save.js'));
   const realFetch = globalThis.fetch;
   const posts = [];
   globalThis.fetch = async (path, opts) => {
@@ -4786,6 +4786,15 @@ EDITS.clear();
     await followUp({ needs: ['omci'], interrupts: false }, ['VLAN_MANU_TAG_VID'], out4);
     ok(sent.length === 1 && sent[0] === 'what=omci-live' && /Applied without a re-registration/.test(textOf(out4)),
        'followUp: VLAN keys alone are applied at once, as live: ' + sent.join(' | '));
+    /* apply.sh exits 0 also when omcid found no difference: nothing ran then. */
+    answer = { ok: true, applied: true, output: 'apply: omcid 412 told to reload its configuration\napply: nothing changed in the store; nothing done' };
+    for (const full of [false, true]) {
+      const o = new El('div');
+      await applyOmci(o, full, !full);
+      ok(/Nothing was waiting/.test(textOf(o)) && !/Applied|once the OLT is done/.test(textOf(o)),
+         `apply: ${full ? 'the full' : 'the live'} one that found nothing to do does not say Applied`);
+      sent.pop();
+    }
     answer = { ok: true, applied: true, reregistered: true, output: 'the last reload left the ONU off the line: this one re-registers it' };
     const out4b = new El('div');
     await followUp({ needs: ['omci'], interrupts: false }, ['VLAN_MANU_TAG_VID'], out4b);
@@ -4819,6 +4828,8 @@ EDITS.clear();
        it is not run as the full apply, and the page offers that one. */
     answer = { ok: false, error: 'what must be network, omci, syslog, ntp, igmp or sfp' };
     status = 400;
+    ok(/Nothing was applied: this image/.test(textOf(out7)) && !/Saved, not applied/.test(textOf(out7)),
+       'followUp: and it does not say that something waits, which it cannot know');
     const out8 = new El('div');
     await followUp({ needs: ['omci'], interrupts: false }, ['VLAN_MANU_TAG_VID'], out8);
     ok(sent[4] === 'what=omci-live' && /cannot apply VLAN keys on their own/.test(textOf(out8))

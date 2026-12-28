@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- An OMCI apply that finds nothing to do says so. It said *Applied*, though `apply.sh` had printed that
+  nothing changed: after *Apply what is stored* with nothing waiting, a value written in another way
+  (`02104` for `2104`) or a second click. An image without the live apply no longer says that a change
+  is saved and waits, which the page cannot know. Test: `scripts/web-check.mjs`.
+
 - Restore: a file that changes only `OMCI_CUSTOM_ME` (bit 64, or 256 with a VEIP slot) or bit 1 of
   `OMCI_CUSTOM_MCAST` offers Apply now, with what each costs. The page looked only at the keys it
   offers for editing, and said that nothing was to apply when an identity key was written beside
