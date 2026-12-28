@@ -5065,8 +5065,12 @@ EDITS.clear();
   draw(LINE.stick);
   const poll = () => d.vlanPoll({ facts: { state: 'O5' }, st: {}, ports: [], at: Date.now() });
   poll();
+  /* The tests before this one applied other values. */
   doc.dispatchEvent(new Event('omci-applied'));
-  ok(!/Since the change/.test(allText('#set-vlan')), 'since the change: an apply that leaves the VLAN alone starts nothing');
+  const sinceNow = () => (/Since the change[^.]*/.exec(allText('#set-vlan')) || [''])[0];
+  const wasSince = sinceNow();
+  doc.dispatchEvent(new Event('omci-applied'));
+  ok(sinceNow() === wasSince, 'since the change: an apply that leaves the VLAN alone starts nothing');
   S.VALUES = { ...S.VALUES, VLAN_MANU_TAG_VID: '36' };
   doc.dispatchEvent(new Event('omci-applied'));
   ok(/Since the change: waiting for your router to send/.test(allText('#set-vlan')), 'since the change: a new VLAN waits for the router');
