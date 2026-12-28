@@ -480,8 +480,15 @@ function wireRestore() {
        stick keeps the old ones beside the new, and stores them only when the
        new ones answer. */
     const net = netaddrActive() ? pairs.filter(([k]) => isNetKey(k)) : [];
-    const { results, fresh } = await applyAndRefresh(net.length ? pairs.filter(([k]) => !isNetKey(k)) : pairs,
-      new Set(ids.map(([k]) => k)));
+    let wrote;
+    try {
+      wrote = await applyAndRefresh(net.length ? pairs.filter(([k]) => !isNetKey(k)) : pairs, new Set(ids.map(([k]) => k)));
+    } catch (e) {
+      out.append(line('bad', String(e.message || e)), line('warn', 'The restore broke off, and some settings may be written '
+        + 'already. Reload the page and choose the file again: it shows what still differs.'));
+      return;
+    }
+    const { results, fresh } = wrote;
     const bad = results.filter((r) => !r.ok);
     const written = pairs.filter(([k]) => results.some((r) => r.ok && r.name === k));
     if (!fresh) out.append(line('warn', 'The stored values could not be read back: reload the page to see them.'));

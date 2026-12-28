@@ -2007,6 +2007,19 @@ ok(wide.invalid.length === 0, 'an address is judged under the mask the backup ca
       ok(!button(APPLY) && button(/^Apply what is stored/) && !/nothing to apply/.test(out.textContent),
          `restore: ${Object.keys(kv)[0]} without an apply of its own keeps the way to apply what waits`);
     }
+    /* The write gets no answer: said, not left at "Writing". */
+    {
+      const stub = globalThis.fetch;
+      globalThis.fetch = async (path, opts) => {
+        if (path === '/api/config') throw new TypeError('Failed to fetch');
+        return stub(path, opts);
+      };
+      let threw = false;
+      try { await restore({ ...TAG, ...OLDSN }, VID); } catch (e) { threw = true; }
+      ok(!threw && /Failed to fetch/.test(out.textContent) && /some settings may be written/.test(out.textContent) && !/ refused\./.test(out.textContent),
+         'restore: a write without an answer says that some settings may be written');
+      globalThis.fetch = stub;
+    }
     /* One Apply now, not two buttons for the same thing. */
     await restore({ ...TAG, ...OLDSN }, { VLAN_MANU_TAG_VID: '10', ...SN });
     ok(button(APPLY) && !button(/^Apply what is stored/) && !/apply it here/.test(out.textContent),

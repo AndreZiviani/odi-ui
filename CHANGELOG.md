@@ -6,6 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- Restore: a write that got no answer left the page at *Writing* for good. It now says that some
+  settings may be written, and how to see which. Test: `scripts/web-check.mjs`.
+
 - Reset: when the values could not be read back, or no answer came, the page said *Nothing was reset*
   after a reset that was or may have been done, and offered no apply. It now says which it is, and
   keeps Apply now after one that was done. Test: `scripts/web-check.mjs`.
