@@ -545,6 +545,11 @@ function wireRestore() {
       await startTrial(net, out);
     }
 
+    /* Applying OMCI takes the outer VLAN off at once, the TPID only a restart. */
+    if (pairs.some(([k, v]) => k === 'SVLAN_TPID_8100' && v !== '1') && results.some((r) => r.ok && r.name === 'SVLAN_TPID_8100'))
+      out.append(line('warn', 'SVLAN_TPID_8100 goes off: restart the stick for it, also after Apply now. Until then, if it has started '
+        + 'with it, it drops what comes down with one VLAN tag.'));
+
     out.append(line('warn', 'Written, not applied. Each restored key takes effect '
       + 'the way its class on the Config tab says: the addresses are tried when '
       + 'the image has the trial and applied when you save them again there when it does not, '
