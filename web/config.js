@@ -29,7 +29,7 @@ import { setTitle } from './status.js';
 const GROUPS = {
   line: ['GPON_SN', 'GPON_PLOAM_PASSWD', 'LOID', 'LOID_PASSWD', 'LOID_OLD', 'LOID_PASSWD_OLD',
     'GPON_KEEP_DISABLE', 'GPON_DYING_GASP', 'ODI_LASER_UNVERIFIED'],
-  vlan: ['VLAN_CFG_TYPE', 'VLAN_MANU_MODE', 'VLAN_MANU_TAG_VID', 'VLAN_MANU_TAG_PRI', 'VLAN_EAPOL_UNTAGGED',
+  vlan: ['VLAN_CFG_TYPE', 'VLAN_MANU_MODE', 'VLAN_MANU_TAG_VID', 'VLAN_MANU_TAG_PRI', 'VLAN_MANU_OUTER_VID', 'VLAN_EAPOL_UNTAGGED',
     'RTK_DEVINFO_SPECVER', 'OMCI_MCAST_VID', 'SVLAN_TPID_8100'],
   identity: ['OMCI_VENDOR_PRODUCT_CODE', 'GPON_ONU_MODEL', 'ONU_HW_VERSION', 'ONU_VENDOR_ID', 'OMCI_SW_VER1', 'OMCI_SW_VER2', 'OMCC_VER',
     'OLT_SW_DOWNLOAD', 'OMCI_ACCEPT_REBOOT', 'OMCI_UNI_LOCK', 'OMCI_TCONT_ALLOC_UNSET',
@@ -53,9 +53,10 @@ const GROUPS = {
    refuses them too. Kept off the Stock keys subtab as well: this image reads them. */
 const OWN_CONTROL = ['HOST_AUTONEG', 'HOST_SERDES'];
 /* Keys offered only on an image that can act on them: the daemon says so in
-   the firmware answer (mgmt_vlan: the switch driver has the parameter). Hidden
+   the firmware answer (mgmt_vlan: the switch driver has the parameter; outer_vid: flash knows the key). Hidden
    everywhere else, not shown as stock keys either: the image does not read them. */
-const GATED = { MGMT_VLAN: () => !!S.FW.mgmt_vlan, MGMT_VLAN_ADDR: () => !!S.FW.mgmt_vlan };
+const GATED = { MGMT_VLAN: () => !!S.FW.mgmt_vlan, MGMT_VLAN_ADDR: () => !!S.FW.mgmt_vlan,
+  VLAN_MANU_OUTER_VID: () => !!S.FW.outer_vid };
 const offered = (r) => !GATED[r.name] || GATED[r.name]();
 /* A key GROUPS does not name, by its schema section. */
 /* Where a group is drawn: expert settings sit on the ONU identity subtab. */

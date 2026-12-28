@@ -419,6 +419,14 @@ key	OMCI_MCAST_VID	%2B5	bad	mcastvid: no plus
 key	OMCI_MCAST_VID	1e3	bad	mcastvid: no exponent
 key	OMCI_MCAST_VID	%20210	bad	mcastvid: no space
 key	OMCI_MCAST_VID	21.0	bad	mcastvid: no dot
+key	VLAN_MANU_OUTER_VID		ok	mcastvid: empty is off, and removes the key
+key	VLAN_MANU_OUTER_VID	2	ok	mcastvid: the lowest VID
+key	VLAN_MANU_OUTER_VID	4094	ok	mcastvid: the highest VID
+key	VLAN_MANU_OUTER_VID	0210	ok	mcastvid: a leading zero, as omcid reads it
+key	VLAN_MANU_OUTER_VID	1	bad	mcastvid: VID 1 is refused, 2 to 4094
+key	VLAN_MANU_OUTER_VID	4095	bad	mcastvid: past 4094
+key	VLAN_MANU_OUTER_VID	00000002	bad	mcastvid: eight characters, omcid ignores it
+key	VLAN_MANU_OUTER_VID	abc	bad	mcastvid: digits only
 key	SVLAN_TPID_8100	0	ok	a 0/1 switch: 0 is off
 key	SVLAN_TPID_8100	1	ok	a 0/1 switch: 1 is on
 key	SVLAN_TPID_8100	2	bad	a 0/1 switch: only 0 and 1

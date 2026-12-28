@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- `VLAN_MANU_OUTER_VID`, the outer VLAN the stick adds on a line with two tags, is a key the page
+  knows, so a backup and a restore carry it; a restore skipped it. `/api/firmware` says in
+  `outer_vid` whether the firmware has it, and `/api/omci?cmd=vlan` answers `omcicli vlan`, the VLAN
+  handling in force. Refs AndreZiviani/odi-oss#520. Tests: `scripts/smoke.sh`,
+  `scripts/pon-state-test.sh`, `scripts/web-check.mjs`.
+
 - OMCI, Services: the first card now draws what the stick does with each service the OLT set up, one
   lane a service: the VLAN tags and the GEM port on the fibre, what the stick adds, removes or
   replaces, and what the router sends and gets, with a sentence that says what to set on the router:

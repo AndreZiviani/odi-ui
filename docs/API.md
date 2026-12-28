@@ -37,7 +37,8 @@ every other request until it answers, up to the bound it is given (in
 `/api/netaddr` runs `mgmt-addr.sh` (30 s); `/api/diag` runs the bundle script
 (180 s, then up to 8 s to clean up); `/api/identity-snapshot` runs `identity.sh` (5 s to show, 20 s to
 restore or keep); `/api/firmware` and the `firmware` part of `/api/init` run
-`nv` twice (`env`, `fallback`, 2 s each), and a `POST` to `/api/firmware`
+`nv` twice (`env`, `fallback`, 2 s each) and, until it has answered once,
+`flash get` (5 s), and a `POST` to `/api/firmware`
 also runs `nv setenv` (12 s) for a try or a cancel, `nv commit` (10 s) and then
 `slot-state.sh` (12 s) for a commit, the flash starter (180 s) for a write, and
 the reboot script (3 s, after the answer is sent) for a reboot. A bound that is
@@ -233,6 +234,11 @@ Refused regardless of schema: `LAN_SDS_MODE`, `LAN_SPEED_MODE`, `FIBER_MODE`.
                                           Read again, with `cmd=state`; `me=281`
                                           and `cmd=dump&what=conn` only when a rule
                                           needs them
+                                          `cmd=vlan`: `omcicli vlan` (the VLAN
+                                          handling omcid runs, and why a stored key is
+                                          not in force); odi-oss only, refused like
+                                          `cmd=state`. Read by Config > VLAN when it
+                                          opens, after an apply and on Read again
                                           `cmd=dump&what=conn|srvflow|qmap|tasks`:
                                           `omcicli dump <what>`, nothing else of
                                           `dump` is reachable; any other `what` is 400
@@ -463,6 +469,10 @@ Refused regardless of schema: `LAN_SDS_MODE`, `LAN_SPEED_MODE`, `FIBER_MODE`.
                                           the `odi_switch.mgmt_vlan` parameter, which
                                           is what offers `MGMT_VLAN` and
                                           `MGMT_VLAN_ADDR` on Config > Network),
+                                          `outer_vid` (whether the image has the key
+                                          `VLAN_MANU_OUTER_VID`, by one `flash get`
+                                          that is kept; left out when `flash` did
+                                          not answer),
                                           `service_vids` (the VLANs the OLT
                                           provisions for a service, as the switch
                                           driver reports them, `2,100-110`; a

@@ -39,9 +39,12 @@ check "$url/api/pon-state"; [ "$(cat /tmp/confd-pon-body)" = '{"state":"unknown"
 # omcicli; this container has none, which the answer says.
 want=200; check -u admin:synthetic-password "$url/api/omci?cmd=services"
 grep -q '"error":"no omcicli in this image"' /tmp/confd-pon-body
+check -u admin:synthetic-password "$url/api/omci?cmd=vlan&me=/etc/passwd"
+grep -q '"error":"no omcicli in this image"' /tmp/confd-pon-body
 want=200; rm -f "$status"
 check "$url/api/pon-state"; [ "$(cat /tmp/confd-pon-body)" = '{"state":"unknown"}' ]
 want=400; check -u admin:synthetic-password "$url/api/omci?cmd=services"
+check -u admin:synthetic-password "$url/api/omci?cmd=vlan"
 want=403; check -H 'Sec-Fetch-Site: cross-site' "$url/api/pon-state"
 # The error totals of /api/ponload, from a counters file as the driver writes
 # it. The switch device here is a plain file, so every ioctl on it fails: the
@@ -68,4 +71,4 @@ rm -f /etc/config/confd.auth
 want=403; check -u admin:admin -X POST -d 'name=login-pon-state.on&on=1' "$url/api/switch"
 [ ! -f "$marker" ]
 want=204; check "$url/api/pon-state"
-echo 'ok: public PON status off/on/missing/malformed; auth, origin and host checks; services behind the status file; ponload error totals'
+echo 'ok: public PON status off/on/missing/malformed; auth, origin and host checks; services and vlan behind the status file; ponload error totals'

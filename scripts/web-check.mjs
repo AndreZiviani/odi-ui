@@ -149,7 +149,7 @@ const API = {
   '/api/status': { raw: 'RTK.0> gpon get onu-state\n  Operation State(O5)\n' },
   '/api/firmware': {
     running: 'ODI-260910-6861b53', confd: 'test', mem: '26 MB', build: {},
-    defaultauth: false, switches: { 'omci-identity.on': false }, lanip_override: false, mgmt_vlan: true,
+    defaultauth: false, switches: { 'omci-identity.on': false }, lanip_override: false, mgmt_vlan: true, outer_vid: true,
     env: { sw_active: '0', sw_commit: '0', sw_tryactive: '2',
            sw_version0: 'ODI-260910-6861b53', sw_version1: 'V1.0-220923' },
   },
@@ -1680,6 +1680,11 @@ ok(inv.invalid.map(([n]) => n).sort().join() === 'DNS1,LAN_IP_ADDR,LAN_SUBNET,SN
    'values the daemon would refuse are listed as skipped, not queued: ' + JSON.stringify(inv.invalid));
 ok(inv.change.some(([n]) => n === 'VLAN_MANU_TAG_VID') && !inv.change.some(([n]) => n === 'DNS1'),
    'and the rest of the backup still restores');
+{
+  const plan = classify(parseBackup('<Value Name="VLAN_MANU_OUTER_VID" Value="4001"/><Value Name="SVLAN_TPID_8100" Value="1"/>'));
+  ok(plan.change.some(([n, v]) => n === 'VLAN_MANU_OUTER_VID' && v === '4001'),
+     'a backup with the outer VLAN of the stick restores it: ' + JSON.stringify(plan.change));
+}
 const wide = classify(parseBackup('<Value Name="LAN_IP_ADDR" Value="192.168.1.0"/><Value Name="LAN_SUBNET" Value="255.255.0.0"/>'));
 ok(wide.invalid.length === 0, 'an address is judged under the mask the backup carries (192.168.1.0 is a host on a /16): ' + JSON.stringify(wide.invalid));
 

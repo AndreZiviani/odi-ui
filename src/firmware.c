@@ -390,6 +390,22 @@ static void emit_mgmt_vlan_guard(int fd)
 	put_u32_fd(fd, mgmt_vlan_clash_vid());
 }
 
+/*
+ * Whether the image has VLAN_MANU_OUTER_VID, which came after most of the keys
+ * the page offers. The image does not change under a running confd, so one
+ * answer is kept; a `flash` that did not answer is asked again. Left out while
+ * not known.
+ */
+static void emit_outer_vid(int fd)
+{
+	static int known = -1;
+
+	if (known < 0)
+		known = key_known("VLAN_MANU_OUTER_VID");
+	if (known >= 0)
+		put_fd(fd, known ? ",\"outer_vid\":true" : ",\"outer_vid\":false");
+}
+
 static void emit_dev_files(int fd)
 {
 	char raw[64], addr[20];
@@ -616,6 +632,7 @@ void emit_firmware_body(int fd)
 	put_fd(fd, ",\"mgmt_vlan\":");
 	put_fd(fd, file_exists(MGMT_VLAN_PARAM) ? "true" : "false");
 	emit_mgmt_vlan_guard(fd);
+	emit_outer_vid(fd);
 	emit_dev_files(fd);
 
 	/* Which credential is in force. A built-in default nobody can see is the
