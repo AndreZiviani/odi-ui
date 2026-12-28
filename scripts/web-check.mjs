@@ -8920,6 +8920,12 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
     ok(/for 6 minutes more and then/.test(band()) && words.childNodes.length === first.length && words.childNodes.every((c, i) => c === first[i])
        && first.find((c) => textOf(c) === '6 minutes').getAttribute('aria-live') === 'off', 'login trial: the time left changes alone, in a part that is not live: ' + band()); }
 
+  /* What the wizard points to. */
+  now = st({}); await it.renderIdentityTrial();
+  const plain = it.identityTrialActive();
+  now = st({ safe_mode_boot: '1' }); await it.renderIdentityTrial();
+  ok(plain && !it.identityTrialActive(), 'login trial: the wizard does not send there in a safe-mode boot, which stores the login');
+
   /* The other ends, from the status alone. */
   const text = (o, w) => { const v = it.trialView(st(o), w); return v ? `${v.head} ${v.text}|${['bad', 'keep', 'back', 'dismiss'].filter((k) => v[k])}` : null; };
   ok(text({}) === null, 'login trial: no trial since the boot, no bar');

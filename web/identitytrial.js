@@ -24,7 +24,8 @@ let timer = 0;
 let asked = null;      /* { what, phase }: a keep or revert the stick took, until the phase moves */
 let tried = [];        /* what this page tried: back in the fields when the stick did not try it */
 
-const identityTrialActive = () => !!T;
+/* Whether a Save in Config, Line is a trial: not in a safe-mode boot (trySaved). */
+const identityTrialActive = () => !!T && T.safe_mode_boot !== '1';
 const steady = (st) => st.phase === 'steady';
 /* Something on the stick will end this trial. */
 const running = (st) => !steady(st) && st.watcher !== 'none';
