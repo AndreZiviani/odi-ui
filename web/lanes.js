@@ -69,7 +69,8 @@ const bare = (t) => t[0] === null && t[1] === null;
  * priority mapper spreads a service over.
  *
  * A lane: { kind, wan, pon, mcast, up, down (Sets of GEM ports), hasUp,
- * hasDown, rows, vid0, eapol, byPri, split, noQueue }; kind 'unread' keeps the row.
+ * hasDown, rows, outerOnly, vid0, eapol, byPri, split, noQueue }; kind 'unread'
+ * keeps the row.
  */
 function buildLanes(rows, ctx = {}) {
   const values = ctx.values || {};
@@ -112,6 +113,15 @@ function buildLanes(rows, ctx = {}) {
     drop(l);
   };
   const uni = (l) => l.kind === 'tags' && !l.mcast;
+  /* The way back of a rule that leaves two tags compares the outer one and
+     says only `tagged` of the inner one (odi-oss evtocd_plan_ds()), for each
+     inner VLAN of the way up. It belongs to every lane it undoes. */
+  const undoes = (d, u) => d.pon[1] === '*' && d.pon[0] !== null && d.pon[0] === u.pon[0] && isVid(u.pon[1]) && d.wan[0] === u.wan[0]
+    && (d.wan[1] === u.wan[1] || (d.wan[1] === '*' && u.wan[1] === u.pon[1]));
+  for (const d of lanes.filter((x) => uni(x) && !x.hasUp)) {
+    const ups = lanes.filter((u) => uni(u) && !u.hasDown && u.state === d.state && undoes(d, u));
+    for (const u of ups) { u.hasDown = u.outerOnly = true; merge(u, d); }
+  }
   const adds = lanes.filter((l) => uni(l) && l.hasUp && bare(l.wan) && !bare(l.pon));
 
   /* An OLT that tags untagged frames often has the same rule for frames with
@@ -258,6 +268,7 @@ function laneWords(l, all, values = {}) {
   if (!l.mcast && (l.wan[1] === '0' || l.pon[1] === '0')) notes.push('VLAN 0 is a tag that carries a priority and no VLAN.');
   if (l.vid0) notes.push('Frames tagged VLAN 0 (a priority and no VLAN) go the same way.');
   if (l.eapol) notes.push('802.1X sign-in frames keep no tag, because VLAN_EAPOL_UNTAGGED is on.');
+  if (l.outerOnly) notes.push('Coming down, the stick compares only the outer tag, ' + vlan(l.pon[0]) + ': a frame with another VLAN inside it goes the same way.');
   if (!l.mcast && l.hasUp && !l.hasDown) notes.push('This rule works toward the operator only. Replies on the same VLAN come back by another lane, or not at all.');
   if (l.split) notes.push('Another lane takes some of the same frames. The stick tells them apart by priority or frame type, which its rule list does not name: see VLAN translation below.');
   if (l.up.size > 1) notes.push(l.byPri ? 'The priority of a frame picks its GEM port. Topology shows which.'

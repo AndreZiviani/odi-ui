@@ -9,7 +9,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - OMCI, Services: the first card now draws what the stick does with each service the OLT set up, one
   lane a service: the VLAN tags and the GEM port on the fibre, what the stick adds, removes or
   replaces, and what the router sends and gets, with a sentence that says what to set on the
-  router. Multicast has a lane of its own. It is read from the rules omcid installed, and a rule
+  router. Multicast has a lane of its own. On a line with two tags the
+  way back, which compares the outer tag alone, is drawn in the lane it belongs to. It is read from the rules omcid installed, and a rule
   that cannot be read with certainty is shown as printed. The table of rules the card had is folded
   inside it. Config, VLAN links to it. The card also says when the stick is not registered, when the
   OLT set up nothing, and when omcid does not answer or the firmware is too old to list its rules,

@@ -477,6 +477,9 @@ and `laneWords()` are pure.
   lane of its own that shows the line as printed. The list has no priority and no
   frame type, so two lanes for the same frames say that this is what may tell them
   apart. A lane is titled by its VLAN, never "Internet" or "TV".
+- **Two tags**: coming down the switch compares the outer tag alone, so the rule
+  back says `tagged` for the inner one. It joins every lane whose way up it
+  undoes, with a note that only the outer tag is compared.
 - **Multicast** is a lane whose GEM port a multicast interworking TP (ME 281)
   points at. "The priority picks the GEM port" is said only when every rule of
   that split compares a priority in `omcicli dump conn`. Both are read only when

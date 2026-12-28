@@ -2292,8 +2292,20 @@ Object.assign(OMCI, SAVED);
   is(say(both({ inner_action: 'rewrite', wan_inner: 35, pon_inner: 1001 })),
      [/replaces VLAN 35 with VLAN 1001 toward the operator; replaces VLAN 1001 with VLAN 35 toward the router \| Set VLAN 35 on the router/],
      'class 171 retag: the two directions are one lane');
-  is(say(both({ outer_action: 'push', wan_inner: 100, pon_outer: 1001, pon_inner: 100 })),
-     [/^VLAN 1001 outside VLAN 100 .*Set VLAN 100 on the router; the stick adds VLAN 1001 around it\./], 'class 171 S+C: a tag around the one of the router');
+  /* Two tags on the fibre: coming down the switch compares the outer one, and
+     the list says `tagged` for the inner one. */
+  const sc = (vid) => ({ dir: 1, us_gem: 700, outer_action: 'push', wan_inner: vid, pon_outer: 1001, pon_inner: vid });
+  const scDown = { dir: 2, ds_gem: 700, outer_action: 'pop', wan_inner: 'tagged', pon_outer: 1001, pon_inner: 'tagged' };
+  is(say([sc(100), scDown]),
+     [/^VLAN 1001 outside VLAN 100 on the fibre \| adds VLAN 1001 toward the operator; removes VLAN 1001 toward the router \| Set VLAN 100 on the router; the stick adds VLAN 1001 around it\. \| .*compares only the outer tag, VLAN 1001: (?!.*toward the operator only)/],
+     'class 171 S+C: a tag around the one of the router, and the way back is of the same lane');
+  is(say([sc(100), sc(200), scDown]), [100, 200].map((v) => new RegExp(`^VLAN 1001 outside VLAN ${v} .*; removes VLAN 1001 toward the router \\| Set VLAN ${v} on the router; [^|]*\\| Coming down`)),
+     'one way back serves every inner VLAN');
+  is(say([{ dir: 1, us_gem: 657, outer_action: 'push', inner_action: 'push', pon_outer: 4001, pon_inner: 10 },
+          { dir: 2, ds_gem: 657, outer_action: 'pop', inner_action: 'pop', pon_outer: 4001, pon_inner: 'tagged' }], { values: { VLAN_CFG_TYPE: '1' } }),
+     [/^VLAN 4001 outside VLAN 10 on the fibre \| adds VLAN 4001 and VLAN 10 toward the operator; removes VLAN 4001 and VLAN 10 toward the router \| Set no VLAN on the router: [^|]*adds VLAN 4001 and VLAN 10\. \| Coming down/],
+     'VLAN_MANU_OUTER_VID with the stick adding both tags is one lane, both ways');
+  is(say([sc(100), { ...scDown, pon_outer: 1002 }]), [/toward the operator only/, /^VLAN 1002 outside any VLAN .*Only what comes down/], 'a way back of another outer VLAN is not its own');
   is(say(both({ wan_outer: 1001, wan_inner: 100, pon_outer: 1001, pon_inner: 100 })), [/Set two tags on the router \(QinQ\), VLAN 1001 outside VLAN 100/], 'two tags the router has to send');
   is(say([{ dir: 1, us_gem: 700, inner_action: 'push', pon_inner: 1001 }, { dir: 1, us_gem: 700, inner_action: 'rewrite', wan_inner: 0, pon_inner: 1001 }]),
      [/^VLAN 1001 .*Frames tagged VLAN 0 .* go the same way.*toward the operator only/], 'untagged and priority-tagged frames with one result are one lane');
