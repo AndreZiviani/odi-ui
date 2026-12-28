@@ -85,6 +85,8 @@ all)
 <Value Name="GPON_PLOAM_PASSWD" Value="PLOAMSECRET"/>
 <Value Name="LOID_PASSWD" Value="LOIDSECRET"/>
 <Value Name="USER_PASSWORD" Value="USERPWSECRET"/>
+<Value Name="HW_SERIAL_NO" Value="HWSERIALSECRET"/>
+<Value Name="OMCI_FIXED_ME" Value="FIXEDMESECRET"/>
 IDENT
 	cat <<'XML'
 <Dir Name="MIB_TABLE">
@@ -1966,9 +1968,9 @@ mv /etc/config/confd.auth.kept /etc/config/confd.auth
 # step. The keys stay listed, empty.
 echo "== values and init under the built-in default"
 touch /etc/config/identkeys
-secrets='ODIXSECRET01|MACKEYSECRET|HWVERSECRET|PLOAMSECRET|LOIDSECRET|USERPWSECRET'
+secrets='ODIXSECRET01|MACKEYSECRET|HWVERSECRET|PLOAMSECRET|LOIDSECRET|USERPWSECRET|HWSERIALSECRET|FIXEDMESECRET'
 for r in values init; do
-	check "/api/$r with a password set carries the identity keys" 6 \
+	check "/api/$r with a password set carries the identity keys" 8 \
 		"$(curl -s -u "$AUTH" "http://127.0.0.1:$PORT/api/$r" | grep -oE "$secrets" | sort -u | wc -l | tr -d ' ')"
 done
 mv /etc/config/confd.auth /etc/config/confd.auth.kept
@@ -1976,7 +1978,7 @@ for r in values init; do
 	check "/api/$r under the default leaks no identity or secret key" 0 \
 		"$(curl -s -u admin:admin "http://127.0.0.1:$PORT/api/$r" | grep -cE "$secrets")"
 	check "  but still lists the keys, empty" yes \
-		"$(err "$(curl -s -u admin:admin "http://127.0.0.1:$PORT/api/$r")" '"GPON_SN":"","MAC_KEY":"","HW_HWVER":"","GPON_PLOAM_PASSWD":"","LOID_PASSWD":"","USER_PASSWORD":""')"
+		"$(err "$(curl -s -u admin:admin "http://127.0.0.1:$PORT/api/$r")" '"GPON_SN":"","MAC_KEY":"","HW_HWVER":"","GPON_PLOAM_PASSWD":"","LOID_PASSWD":"","USER_PASSWORD":"","HW_SERIAL_NO":"","OMCI_FIXED_ME":""')"
 	check "  and still answers the rest of the store" yes \
 		"$(err "$(curl -s -u admin:admin "http://127.0.0.1:$PORT/api/$r")" '"LAN_IP_ADDR":"192.168.1.1"')"
 done
