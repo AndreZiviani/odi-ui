@@ -6036,6 +6036,20 @@ ok(inputsOf('#sections') > 100,
   await wz.exitWizard();
   globalThis.confirm = keepConfirm;
 
+  /* Written, but the values cannot be read back: applied all the same, and
+     the refusal is not taken for the values. */
+  for (const [what, fail] of [['no answer', () => { throw new TypeError('Failed to fetch'); }],
+    ['an error', () => ({ ok: false, status: 500, json: async () => ({ error: 'busy' }) })]]) {
+    reset();
+    const stub = globalThis.fetch;
+    globalThis.fetch = async (path, init) => (String(path).startsWith('/api/values') ? fail() : stub(path, init));
+    await vlanToReview();
+    globalThis.fetch = stub;
+    ok(W.phase === 'live' && posts('/api/apply').length === 1 && /could not be read back/.test(body()) && S.VALUES.GPON_SN === HELD.GPON_SN,
+       `read-back: the setup applies what it wrote when the values give ${what}: ${W.phase}`);
+    await wz.exitWizard();
+  }
+
   /* nothing to write: Finish just writes the marker */
   reset();
   wz.openWizard(false);
@@ -6955,6 +6969,30 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
     answers = [];
     for (const b of btns(/^Try again/)) await b.onclick();
   }
+  /* Stored, but the values cannot be read back: what the save needs still comes. */
+  const stub = globalThis.fetch;
+  globalThis.fetch = async (path, opts) => {
+    if (String(path).startsWith('/api/values')) throw new TypeError('Failed to fetch');
+    return stub(path, opts);
+  };
+  const UNREAD = /could not be read back: reload the page/;
+  await put('OMCI_UNKNOWN_ME_OK', '1');
+  ok(btns(/^Apply now/).length === 1 && UNREAD.test(out.textContent), 'read-back: a save whose values cannot be read back still offers Apply now, and says it');
+  await put('GPON_DYING_GASP', '0');
+  ok(btns(/^Reboot/).length === 1 && UNREAD.test(out.textContent), 'read-back: and Reboot');
+  sent.length = 0;
+  /* An image without the address trial: a save stores the address and applies it. */
+  await (await import(join(root, 'web', 'netaddr.js'))).renderNetaddr();
+  await put('LAN_IP_ADDR', '192.0.2.77');
+  ok(sent.join() === 'what=network' && /Continue on http:\/\/192\.0\.2\.77/.test(out.textContent) && S.VALUES.LAN_IP_ADDR === '192.0.2.77',
+     'read-back: and a live apply runs, with the address that was stored: ' + sent.join());
+  S.SETTINGS = {};
+  globalThis.fetch = async (path, opts) => (path === '/api/config'
+    ? { ok: true, status: 200, json: async () => ({ results: [{ name: 'LOID', ok: true, value: 'x' }], apply: 'restart:omci' }) }
+    : globalThis.fetch.stub(path, opts));
+  globalThis.fetch.stub = async () => { throw new TypeError('Failed to fetch'); };
+  await put('LOID', 'x');
+  ok(btns(/^Apply now: restarts OMCI/).length === 1, 'read-back: and on a stock-based image');
   out.textContent = '';
   EDITS.clear();
   [globalThis.confirm, globalThis.fetch, S.SETTINGS, S.VALUES, S.FW] = keep;

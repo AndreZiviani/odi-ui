@@ -236,8 +236,7 @@ async function writeEdits(out) {
       if (item.ok) { EDITS.delete(item.name); written.push(item.name); }
     }
 
-    S.VALUES = await get('/api/values');
-    renderAll();
+    await readBack(res, out);
 
     if (imageAware()) {
       await followUp(res, written, out);
@@ -266,6 +265,20 @@ async function writeEdits(out) {
   } catch (e) {
     out.append(el('div', 'bad', String(e.message || e)));
   }
+}
+
+/* The stored values after a write, and the page drawn from them. When they
+   cannot be read, what the write answered counts: it is stored and may still
+   need its apply, so the caller goes on. */
+async function readBack(res, out) {
+  try {
+    S.VALUES = await get('/api/values');
+  } catch (e) {
+    const stored = (res.results || []).filter((x) => x.ok).map((x) => [x.name, x.value]);
+    S.VALUES = { ...S.VALUES, ...Object.fromEntries(stored) };
+    out.append(el('div', 'warn', 'The stored values could not be read back: reload the page to see them.'));
+  }
+  renderAll();
 }
 
 /*
@@ -723,4 +736,4 @@ function renderIdentitySwitch() {
   host.append(text, acts);
 }
 
-export { refreshSaveBar, saveoutIdle, save, doApply, withPairs, encode, applyOmci, renderIdentitySwitch, offer, clearAnswers, rebootWarning, followUp, omciCost, ALL_WAITING, dnsRestarted };
+export { refreshSaveBar, saveoutIdle, save, doApply, withPairs, encode, applyOmci, renderIdentitySwitch, offer, clearAnswers, readBack, rebootWarning, followUp, omciCost, ALL_WAITING, dnsRestarted };

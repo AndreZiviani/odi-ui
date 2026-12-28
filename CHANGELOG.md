@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- Save bar and Setup: when the values could not be read back after a write, the page ended there, with
+  the edits gone and no Apply now or Reboot. It now goes on from what the write answered, and says that
+  the values could not be read. Test: `scripts/web-check.mjs`.
+
 - Restore: the page names the written keys by when they take effect: at once, once OMCI is applied, or
   at the next reboot. One text for every file put keys that act at once, such as `OMCI_ACCEPT_REBOOT`,
   off to the next reboot. Test: `scripts/web-check.mjs`.

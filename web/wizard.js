@@ -37,8 +37,7 @@
 import { $, el, send } from './dom.js';
 import { S, imageAware, settingOf, vlanRisk, leavesOltRules, costBadge, pwGate, identityReported } from './state.js';
 import { valueProblem, sshKeyProblem, snFromHex } from './validate.js';
-import { withPairs, encode, applyOmci, ALL_WAITING } from './save.js';
-import { renderAll } from './config.js';
+import { withPairs, encode, applyOmci, readBack, ALL_WAITING } from './save.js';
 import { OPTICS, STATES, drawLadder, lineFacts } from './status.js';
 import { parseOmci } from './omci.js';
 import { installedRules } from './services.js';
@@ -596,8 +595,7 @@ async function apply(pairs) {
         if (!item.ok) failed++;
         out.append(el('div', item.ok ? 'good' : 'bad', item.ok ? `${item.name}: saved` : `${item.name}: ${item.error}`));
       }
-      S.VALUES = await (await wfetch('/api/values')).json();
-      renderAll();
+      await readBack(res, out);
       if (failed) {
         out.append(el('div', 'bad', 'Some keys were not saved, so nothing was applied. Fix them, or use Config.'));
         W.phase = 'edit';
