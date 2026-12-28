@@ -57,6 +57,11 @@ function dismissSaveout() {
 }
 $('#saveout-dismiss').onclick = dismissSaveout;
 
+/* A save asks the stick or writes: Save stays off, whatever is typed meanwhile,
+   and so does Discard, which would not stop it. */
+let SAVING = false;
+function holdSave(on) { SAVING = $('#save').disabled = $('#discard').disabled = on; }
+
 function saveoutIdle() { return saveoutBusy === 0; }
 
 async function intoSaveout(run) {
@@ -81,7 +86,7 @@ function refreshSaveBar() {
   /* Disabled rather than failing on click: the field is already marked, and a
      Save button that does nothing is worse than one that says it cannot. */
   const bad = invalidEdits();
-  $('#save').disabled = bad.length > 0;
+  $('#save').disabled = SAVING || bad.length > 0;
   $('#save').title = bad.length
     ? bad.map(([k, w]) => `${k}: ${w}`).join('\n') : '';
   const identity = [...EDITS.keys()].filter(
@@ -119,10 +124,11 @@ const form = (body) => ({
 /* Every way out of a save, the early ones included, ends in refreshSaveBar():
    what it put into #saveout is only seen once the bar shows it. */
 async function save() {
+  if (SAVING) return;
   const out = $('#saveout');
   clearAnswers();
   await intoSaveout(async () => {
-    try { await writeEdits(out); } finally { $('#save').disabled = false; }
+    try { await writeEdits(out); } finally { holdSave(false); }
   });
 }
 
@@ -130,6 +136,9 @@ async function writeEdits(out) {
   const edited = [...EDITS.entries()];
   if (!edited.length) return;
   const pairs = withPairs(edited);
+  /* What was typed over a value while the save ran is still to be saved. */
+  const typed = new Map(edited);
+  const saved = (k) => { if (EDITS.get(k) === typed.get(k)) EDITS.delete(k); };
 
   if (!$('#confirmwrap').hidden && !$('#confirm').checked) {
     out.append(el('div', 'bad', 'Identity keys need the confirmation ticked.'));
@@ -157,7 +166,7 @@ async function writeEdits(out) {
     const leaves = leavesOltRules(S.VALUES, after);
     const live = omciCost(pairs.map(([k]) => k)) === 'live';
     /* One save at a time while the stick is asked; save() turns it on again. */
-    if (leaves || live) $('#save').disabled = true;
+    if (leaves || live) holdSave(true);
     const own = vlanRisk(S.VALUES, after, leaves ? await installedRules() : null);
     const risk = [own, live ? await waitingRisk(pairs, own) : null].filter(Boolean).join(' ');
     if (risk && !(await confirmClass(pairs.some(([k]) => k === 'SVLAN_TPID_8100') ? 'reboot' : 'live', risk + ' Continue?', 'Save'))) {
@@ -212,12 +221,12 @@ async function writeEdits(out) {
   const startNet = async () => {
     if (!net.length) return;
     if (await startTrial(net, out)) {
-      for (const [k] of net) EDITS.delete(k);
+      for (const [k] of net) saved(k);
       renderAll();
     }
   };
 
-  $('#save').disabled = true;
+  holdSave(true);
   try {
     let res = { results: [], needs: [], apply: 'none' };
     if (rest.some(([k]) => k !== '_confirm')) {
@@ -237,7 +246,7 @@ async function writeEdits(out) {
         ? `${item.name} = ${item.value}`
         : `${item.name}: ${item.error}`;
       out.append(line);
-      if (item.ok) { EDITS.delete(item.name); written.push(item.name); }
+      if (item.ok) { saved(item.name); written.push(item.name); }
     }
 
     await readBack(res, out);

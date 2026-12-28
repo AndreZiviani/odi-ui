@@ -13,6 +13,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   stored 01 as 1. The VLAN it names is the stored one, also when another page or `flash set` stored it after
   this page read the values. Test: `scripts/web-check.mjs`.
 
+- Config: *Save* stays off until a save is done, also when a field is changed while the stick is still asked. It came
+  back on then, and a second click saved twice. *Discard* is off too: it did not stop the save. A value typed over the one being saved stays as a
+  change to save. Test: `scripts/web-check.mjs`.
+
 - When the stored values cannot be read back after a write, the page says to use the Apply now, Try again
   or Reboot shown there before the reload it asks for, which takes these buttons away. Test: `scripts/web-check.mjs`.
 

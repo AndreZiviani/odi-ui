@@ -8167,6 +8167,20 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
   /* Typed while the stick answers: not part of this save. */
   await run(MC, says('VLAN_MANU_TAG_VID'), { meanwhile: () => EDITS.set('VLAN_MANU_TAG_VID', '40') });
   ok(asked.length === 1 && SURE.test(asked[0]) && /VLAN 20\./.test(asked[0]), 'waiting VLAN: a VLAN ID typed while the stick answers does not hide the one that waits');
+  {
+    let off, second;
+    await run(MC, says(''), { meanwhile: () => {
+      during = null;
+      EDITS.set('OMCI_MCAST_VID', '2105');
+      doc.dispatchEvent(new Event('edits-changed'));
+      off = doc.querySelector('#save').disabled && doc.querySelector('#discard').disabled;
+      second = save();
+    } });
+    await second;
+    ok(off && sent.join() === WENT, 'waiting VLAN: a field changed while the stick answers leaves Save and Discard off, and a second save writes nothing: ' + sent.join());
+    ok(store.OMCI_MCAST_VID === '2104' && EDITS.get('OMCI_MCAST_VID') === '2105' && !doc.querySelector('#save').disabled && !doc.querySelector('#discard').disabled,
+       'waiting VLAN: what was typed meanwhile is still a change to save, and both are on again');
+  }
   await run({ VLAN_MANU_TAG_VID: '30' }, new TypeError('Failed to fetch'));
   ok(asked.length === 1 && !MAYBE.test(asked[0]), 'waiting VLAN: not added to a question that is asked anyway');
 
