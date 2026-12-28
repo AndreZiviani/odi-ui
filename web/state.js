@@ -9,7 +9,7 @@
  * import would capture the old empty array.
  */
 
-import { el } from './dom.js';
+import { el, get, clearFail } from './dom.js';
 
 const S = {
   SCHEMA: [], VALUES: {}, META: {}, CONS: {}, DEFAULTS: {}, BASELINE: {},
@@ -413,8 +413,15 @@ function pwGate(fw = S.FW) {
   return !!(fw && fw.defaultauth && !fw.authsaved);
 }
 
+/* The stored values from the stick, and with them the end of the red box that
+   says they could not be read. */
+async function readValues(opts) {
+  S.VALUES = await get('/api/values', opts);
+  clearFail('values');
+}
+
 export {
-  S, EDITS, pwGate, provenance, applyOf, dependsUnmet, gatesOthers, dropIgnoredEdits, decodeMask, vlanTag, vlanRisk, waitingVlanRisk, leavesOltRules,
+  S, EDITS, readValues, pwGate, provenance, applyOf, dependsUnmet, gatesOthers, dropIgnoredEdits, decodeMask, vlanTag, vlanRisk, waitingVlanRisk, leavesOltRules,
   VLAN_SET, vlanChoice, vlanPicked, vlanNow, twoTags, outerKnown, cfgNum,
   CLASS_LABEL, CLASS_RANK, CLASS_MEANS, CLASS_CONFIRMS, costBadge, imageAware, settingOf, IDENTITY_SWITCH, identitySwitchOn, identityReported,
 };

@@ -3551,7 +3551,7 @@ ok(slotKind({ slots: { 1: {} } }, '1').kind === 'unknown', 'an unreadable slot i
     const save = app.slice(app.indexOf('async function savePasswordOnce'));
     ok(/await checkAuth\(\);\s*renderBanner\(\);/.test(save.slice(0, save.indexOf('\n}\n'))),
        'password: a save reads /api/firmware again and then draws the safe-mode bar again');
-    ok(/\n\s*try \{\s*S\.VALUES = await get\('\/api\/values', \{ timeout: 10000 \}\);\s*renderAll\(\);\s*\} catch \(e\) \{(?:(?!\breturn\b|\bthrow\b)[^}])*\}\s*(\/\*[\s\S]*?\*\/\s*)?await checkAuth\(\);/.test(save.slice(0, save.indexOf('\n}\n'))),
+    ok(/\n\s*try \{\s*await readValues\(\{ timeout: 10000 \}\);\s*renderAll\(\);\s*\} catch \(e\) \{(?:(?!\breturn\b|\bthrow\b)[^}])*\}\s*(\/\*[\s\S]*?\*\/\s*)?await checkAuth\(\);/.test(save.slice(0, save.indexOf('\n}\n'))),
        'password: a save reads the values confd withheld and draws the settings before the gate lifts, and a failed read does not keep the gate');
     S.FW = keepFW;
   }
@@ -8838,7 +8838,7 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
 
 /* --- the first password, with the values lost right after it --------------- */
 {
-  const { readBack } = await import(join(root, 'web', 'save.js'));
+  const { applyAndRefresh } = await import(join(root, 'web', 'restore.js'));
   const keep = [globalThis.fetch, S.FW, S.VALUES];
   const box = doc.querySelector('#err'), out = doc.querySelector('#pw-out');
   let lost = true;
@@ -8857,8 +8857,12 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
   ok(S.FW.defaultauth === false && !box.hidden && /look empty here\. Reload the page/.test(textOf(box)),
      'first password: values that could not be read are said above every view: ' + textOf(box));
   lost = false;
-  await readBack({}, doc.createElement('div'));
-  ok(!/look empty here/.test(textOf(box)), 'first password: and no longer once they were read');
+  await applyAndRefresh([]);
+  ok(!/look empty here/.test(textOf(box)), 'first password: and no longer once they were read, whatever read them');
+  lost = true;
+  for (const id of ['pass', 'pass2']) doc.querySelector('#pw-' + id).value = 'secret34';
+  await doc.querySelector('#pw-save').onclick();
+  ok(!/look empty here/.test(textOf(box)), 'a later password: the fields hold their values, so nothing is said about them');
   out.textContent = '';
   [globalThis.fetch, S.FW, S.VALUES] = keep;
   renderAll();

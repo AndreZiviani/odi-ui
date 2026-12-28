@@ -14,8 +14,8 @@
  * device holds and nothing is written until the differences have been shown.
  */
 
-import { $, el, ask, get, send } from './dom.js';
-import { S, IDENTITY_SWITCH, imageAware, settingOf, vlanRisk, waitingVlanRisk, leavesOltRules, vlanChoice } from './state.js';
+import { $, el, ask, send } from './dom.js';
+import { S, readValues, IDENTITY_SWITCH, imageAware, settingOf, vlanRisk, waitingVlanRisk, leavesOltRules, vlanChoice } from './state.js';
 import { renderAll } from './config.js';
 import { renderIdentitySwitch, offer, applyOmci, omciCost, UNREAD } from './save.js';
 import { installedRules } from './services.js';
@@ -372,7 +372,7 @@ async function applyAndRefresh(pairs, confirmed) {
   const results = await apply(pairs, confirmed);
   let fresh = true;
   try {
-    S.VALUES = await get('/api/values');
+    await readValues();
     renderAll();
   } catch (e) { fresh = false; }
   return { results, fresh };
