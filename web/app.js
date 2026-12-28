@@ -15,7 +15,7 @@ import { linkCheck, trackLink, omciState, unanswered, heldNow, deadEnd } from '.
 import { parseOmci, fetchMe } from './omci.js';
 import { renderAll, renderDeviceNameFallback } from './config.js';
 import { showVlan, vlanPoll } from './delivery.js';
-import { save, refreshSaveBar, saveoutIdle, renderIdentitySwitch, offer, clearAnswers, applyOmci, omciCost } from './save.js';
+import { save, refreshSaveBar, saveoutIdle, renderIdentitySwitch, offer, clearAnswers, applyOmci, omciCost, UNREAD } from './save.js';
 import { renderFirmware, wireFirmware, renderTrial } from './firmware.js';
 import { renderServices, laneTick, LANE_MS, parseServices, refusedRules } from './services.js';
 import { renderMeBrowser } from './mebrowser.js';
@@ -512,7 +512,7 @@ async function resetConfig() {
       S.VALUES = await get('/api/values');
       renderAll();
     } catch (e) {
-      out.append(el('div', 'warn', 'The stored values could not be read back: reload the page to see them.'));
+      out.append(el('div', 'warn', UNREAD));
     }
     /* omcid reads the LOID keys and bits 64 and 256 of OMCI_CUSTOM_ME, and
        they apply the way every omcid key does; the rest of the reset keys
