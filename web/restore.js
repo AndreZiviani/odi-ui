@@ -429,7 +429,7 @@ function wireRestore() {
        applied: an apply that failed, or a page that was closed first. The
        page cannot tell; omcid can, and what=omci-live only acts on what waits:
        it asks for the full apply when that re-registers the ONU. */
-    const omci = (name) => (settingOf(name) || {}).action === 'omci';
+    const omci = (name) => (settingOf(name) || {}).action === 'omci' || /^OMCI_CUSTOM_(ME|MCAST)$/.test(name);
     if (imageAware() && PLAN.same.some(omci) && !PLAN.change.some(([k]) => omci(k))) {
       out.append(line('help', 'If an OMCI key of this backup was stored before and never applied, apply it here. '
         + 'Nothing happens when none waits, and a change that re-registers the ONU asks first.'),
@@ -532,10 +532,11 @@ function wireRestore() {
       + 'the image has the trial and applied when you save them again there when it does not, '
       + 'the OMCI keys when OMCI is applied, the rest at '
       + 'the next reboot. Keys only the stock firmware reads change nothing here, except OMCI_CUSTOM_ME (bit 64 makes the CTC capability entity, bit 256 decides whether the VEIP slot applies) and bit 1 of OMCI_CUSTOM_MCAST.'));
-    /* As after a save (followUp in save.js): the VLAN keys alone go as live,
-       so nothing drops and an identity change saved earlier is not taken
+    /* As after a save (followUp in save.js): keys rebuilt in place go as
+       live, so nothing drops and an identity change saved earlier is not taken
        along unsaid. The switch re-registers the ONU. */
-    const cost = switched ? 'internet' : omciCost(written.map(([k]) => k));
+    const after = { ...before, ...Object.fromEntries(written) };
+    const cost = switched ? 'internet' : omciCost(written.map(([k]) => k), before, after);
     if (!imageAware() || !cost) return;
     if (cost === 'unreported') {
       out.append(line(null, 'The restored OMCI keys are not reported to the OLT while the identity switch is '
@@ -543,7 +544,6 @@ function wireRestore() {
       return;
     }
     /* A save asks this before it writes, because it applies at once. */
-    const after = { ...before, ...Object.fromEntries(written) };
     const risk = vlanRisk(before, after, leavesOltRules(before, after) ? await installedRules() : null);
     if (risk) out.append(line('warn', 'Once OMCI is applied: ' + risk));
     out.append(cost === 'internet' ? applyButton('internet', 'Apply now', () => applyOmci(out, true))

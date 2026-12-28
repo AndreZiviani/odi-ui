@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- Restore: a file that changes only `OMCI_CUSTOM_ME` (bit 64, or 256 with a VEIP slot) or bit 1 of
+  `OMCI_CUSTOM_MCAST` offers Apply now, with what each costs. The page looked only at the keys it
+  offers for editing, and said that nothing was to apply when an identity key was written beside
+  them with the identity switch off. Test: `scripts/web-check.mjs`.
+
 - Restore: Apply now after VLAN keys alone is the live apply a save of them runs. It announced an
   outage that does not happen, and took along a serial number saved earlier without saying so. The
   warning a save gives about what a VLAN change can stop is shown too. Reset asks about the outage

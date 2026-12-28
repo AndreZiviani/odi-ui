@@ -392,6 +392,7 @@ apply before left off the line (a failed activation), and says so
 by then, so a second save would write nothing and offer nothing.
 Restore and Reset offer the same two, by what they changed (`omciCost()` in
 `web/save.js`): the VLAN keys alone go as `omci-live`.
+It also knows the three mask bits omcid reads, which have no settings row.
 
 The class is what APPLYING costs. What a VALUE does to the service is a second
 question, and a live key is where it bites: a VLAN save applies at once, the

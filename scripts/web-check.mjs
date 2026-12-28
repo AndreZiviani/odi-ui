@@ -1947,6 +1947,24 @@ ok(wide.invalid.length === 0, 'an address is judged under the mask the backup ca
       ok(/Once OMCI is applied: The stick tags with VLAN 20 instead of 10/.test(out.textContent) === ('VLAN_MANU_TAG_VID' in kv),
          `restore: ${what}: the VLAN warning a save gives`);
     }
+    /* The stock masks have no settings row, and omcid reads three of their bits. */
+    const MASKS = { ...TAG, ...OLDSN, OMCI_CUSTOM_ME: '65536', OMCI_CUSTOM_MCAST: '0', OMCI_VEIP_SLOT_ID: '14' };
+    for (const [what, kv, held, cost] of [
+      ['bit 64 of OMCI_CUSTOM_ME', { OMCI_CUSTOM_ME: '65600' }, {}, 'omci'],
+      ['bit 256 of OMCI_CUSTOM_ME, a VEIP slot stored', { OMCI_CUSTOM_ME: '65792' }, {}, 'omci'],
+      ['bit 256 with the slot in the same file', { OMCI_CUSTOM_ME: '65792', OMCI_VEIP_SLOT_ID: '14' }, { OMCI_VEIP_SLOT_ID: '255' }, 'omci'],
+      ['bit 256 without a slot', { OMCI_CUSTOM_ME: '65792' }, { OMCI_VEIP_SLOT_ID: '255' }, null],
+      ['another bit of OMCI_CUSTOM_ME', { OMCI_CUSTOM_ME: '65540' }, {}, null],
+      ['bit 1 of OMCI_CUSTOM_MCAST', { OMCI_CUSTOM_MCAST: '1' }, {}, 'omci-live'],
+      ['another bit of OMCI_CUSTOM_MCAST', { OMCI_CUSTOM_MCAST: '2' }, {}, null],
+      ['bit 64 and an identity key, the switch off', { OMCI_CUSTOM_ME: '65600', ...VER }, {}, 'omci'],
+      ['bit 1 of the multicast mask and an identity key, the switch off', { OMCI_CUSTOM_MCAST: '1', ...VER }, {}, 'omci-live'],
+    ]) {
+      await restore({ ...MASKS, ...held }, kv);
+      const b = button(APPLY);
+      if (b) await b.onclick();
+      ok(applied.join() === (cost ? 'what=' + cost : '') && !/nothing to apply/.test(out.textContent), `restore: ${what}: ${applied.join() || 'no Apply now'}`);
+    }
     /* A serial number saved before and never applied: VLAN keys leave it alone. */
     await restore({ ...TAG, ...OLDSN }, VID);
     answers = [{ ok: false, applied: false, deferred: true, output: '' }];
@@ -6670,6 +6688,7 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
   };
   ok(await cost({}) === 'what=omci-live', 'reset: nothing omcid reads has changed: the live apply, no outage announced');
   ok(await cost({ LOID: 'myloid' }) === 'what=omci', 'reset: a LOID that was emptied: the full apply');
+  ok(await cost({ OMCI_CUSTOM_ME: String(Number(keep[3].OMCI_CUSTOM_ME || 0) ^ 64) }) === 'what=omci', 'reset: bit 64 of OMCI_CUSTOM_ME cleared: the full apply');
   S.SETTINGS = {};
   posts.length = 0;
   await doc.querySelector('#reset-go').onclick();

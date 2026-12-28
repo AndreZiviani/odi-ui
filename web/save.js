@@ -340,13 +340,33 @@ function reportedNow(name) {
   return !(set && /omci-identity\.on/.test(set.reader)) || identitySwitchOn();
 }
 
+/* The stock masks have no settings row (the page never offers them), yet omcid
+   reads three of their bits: 64 of OMCI_CUSTOM_ME makes the CTC capability
+   entity, 256 there puts the VEIP in the slot of OMCI_VEIP_SLOT_ID, and 1 of
+   OMCI_CUSTOM_MCAST strips the multicast tag, rebuilt in place. Any other bit,
+   and 256 without a slot other than the default 6, changes nothing here. */
+function maskCost(name, before, after) {
+  const flipped = parseInt(before[name], 10) ^ parseInt(after[name], 10);
+  if (name === 'OMCI_CUSTOM_MCAST') return flipped & 1 ? 'live' : null;
+  if (name !== 'OMCI_CUSTOM_ME') return null;
+  const slot = Number(after.OMCI_VEIP_SLOT_ID);
+  const moves = slot >= 2 && slot <= 254 && slot !== 128 && slot !== 6;
+  return flipped & 64 || (flipped & 256 && moves) ? 'internet' : null;
+}
+
 /* What applying the written keys `names` through omcid costs: 'internet' when
    one re-registers the ONU, 'live' when all are rebuilt in place, 'unreported'
    when the identity switch keeps every one from the OLT (omcid finds no
-   difference: nothing to apply, nothing drops), null when omcid reads none. */
-function omciCost(names) {
-  const costs = names.filter((k) => (settingOf(k) || {}).action === 'omci')
-    .map((k) => (!reportedNow(k) ? 'unreported' : settingOf(k).apply === 'live' ? 'live' : 'internet'));
+   difference: nothing to apply, nothing drops), null when omcid reads none.
+   `before` and `after` are the stored values around the write, for the masks;
+   a save cannot change those. */
+function omciCost(names, before = {}, after = {}) {
+  const costs = names.map((k) => {
+    const set = settingOf(k);
+    if (!set) return maskCost(k, before, after);
+    if (set.action !== 'omci') return null;
+    return !reportedNow(k) ? 'unreported' : set.apply === 'live' ? 'live' : 'internet';
+  });
   return ['internet', 'live', 'unreported'].find((c) => costs.includes(c)) || null;
 }
 

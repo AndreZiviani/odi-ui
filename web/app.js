@@ -514,7 +514,8 @@ async function resetConfig() {
     /* Live unless a key that re-registers the ONU changed here: omcid then
        says whether something else waits, and the page asks before that. */
     if (imageAware()) {
-      const full = omciCost(Object.keys(S.VALUES).filter((k) => S.VALUES[k] !== before[k])) === 'internet';
+      const full = omciCost(Object.keys(S.VALUES).filter((k) => S.VALUES[k] !== before[k]),
+        before, S.VALUES) === 'internet';
       out.append(applyButton(full ? 'internet' : 'live', 'Apply now', () => applyOmci(out, full, !full)));
     }
   } catch (e) {
