@@ -1697,7 +1697,7 @@ ok(inv.change.some(([n]) => n === 'VLAN_MANU_TAG_VID') && !inv.change.some(([n])
   const vlan = (p) => p.change.filter(([k]) => /OUTER|TPID/.test(k)).join(' ');
 
   Object.assign(S.VALUES, { VLAN_MANU_OUTER_VID: '4001', SVLAN_TPID_8100: '1' });
-  ok(vlan(classify(parseBackup(one))) === 'VLAN_MANU_OUTER_VID, SVLAN_TPID_8100,0', 'restore: a one-tag backup takes the two-tag keys off');
+  ok(vlan(classify(parseBackup(one))) === 'SVLAN_TPID_8100,0 VLAN_MANU_OUTER_VID,', 'restore: a one-tag backup takes the two-tag keys off, the TPID first');
   ok(vlan(classify(parseBackup(one + two))) === '', 'restore: a two-tag backup keeps them');
   ok(vlan(classify(parseBackup('<Value Name="VLAN_MANU_TAG_PRI" Value="1"/>'))) === '', 'restore: a file without the VLAN choice leaves them');
   Object.assign(S.VALUES, { VLAN_MANU_OUTER_VID: '', SVLAN_TPID_8100: '0' });
@@ -1717,7 +1717,7 @@ ok(inv.change.some(([n]) => n === 'VLAN_MANU_TAG_VID') && !inv.change.some(([n])
   ok(renderPlan(kept, said) === (kept.change.length > 0) && /so it stays on/.test(textOf(said)), 'restore: the page shows that note');
   ok(vlan(classify(parseBackup(one))) === 'SVLAN_TPID_8100,0', 'restore: it goes when the file has the stick add one tag');
   Object.assign(S.VALUES, { VLAN_CFG_TYPE: '1', VLAN_MANU_OUTER_VID: '4001' });
-  ok(vlan(classify(parseBackup(byOlt))) === 'VLAN_MANU_OUTER_VID, SVLAN_TPID_8100,0', 'restore: and with the two tags of the stick');
+  ok(vlan(classify(parseBackup(byOlt))) === 'SVLAN_TPID_8100,0 VLAN_MANU_OUTER_VID,', 'restore: and with the two tags of the stick');
   if (keep.VLAN_CFG_TYPE === undefined) delete S.VALUES.VLAN_CFG_TYPE; else S.VALUES.VLAN_CFG_TYPE = keep.VLAN_CFG_TYPE;
   for (const k of ['VLAN_MANU_OUTER_VID', 'SVLAN_TPID_8100']) if (k in keep) S.VALUES[k] = keep[k]; else delete S.VALUES[k];
 }
