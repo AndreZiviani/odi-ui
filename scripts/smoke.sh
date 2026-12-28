@@ -273,8 +273,10 @@ sw=""
 dump() {
 	printf "${sw}"
 	if [ -f /tmp/nv.pad ]; then
+		# Read once: a cat per line took about the 2 s confd gives nv.
 		i=0
-		while [ "$i" -lt "$(cat /tmp/nv.pad)" ]; do echo "pad$i=0123456789012345678901234567890123456789"; i=$((i + 1)); done
+		n=$(cat /tmp/nv.pad)
+		while [ "$i" -lt "$n" ]; do echo "pad$i=0123456789012345678901234567890123456789"; i=$((i + 1)); done
 	fi
 	printf "sw_commit=$com\nsw_tryactive=$try\nsw_version0=a\nsw_version1=b\n"
 }
