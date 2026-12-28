@@ -561,7 +561,9 @@ so it costs no request. `askedCard()` in `web/services.js` draws it.
   gives each its class and reason in words, says most are harmless, and has no
   red but for a LOID the OLT did not take. With nothing refused it is one line
   and a fold; with nothing to say at all there is no card. The fold opens by
-  itself only while omcid reports a MIB reset loop.
+  itself only in a MIB reset loop that goes on, by the rule of the link check (omcid
+  keeps its flag up for a while after). A line that drops out of O5 loops too, so
+  the card does not call the last request the cause.
 - **Absent is silent, `?` is not known.** `pre-reset`, `olt read` and `loid
   status` are new in omcid: without them the card has no word on them. After a
   respawn omcid prints `?`, which the card says as not known, never as none.

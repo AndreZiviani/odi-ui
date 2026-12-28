@@ -2533,8 +2533,11 @@ reregister : none
   ok(/Restart the stickthe stick does not do this1/.test(text(old('1  not_supported 1\n  rejected class=256 op=25 mt=25 result=not_supported count=1')))
      && /Install a new firmware \(software download\)\. /.test(pre('not_supported', 'mt19')), 'asked: a type omcid prints as a number has its words');
 
-  const LOOP = READ.replace('loop no', 'loop yes');
-  ok(fold(LOOP).open === true && /look here first/.test(text(LOOP)), 'asked: a reset loop opens the last request');
+  const LOOP = READ.replace('600 s 0  loop no', '600 s 3  loop yes');
+  ok(fold(LOOP).open === true && /keeps starting the set-up again: it may not accept what the stick answers, or the line drops/.test(text(LOOP)),
+     'asked: a reset loop opens the last request, and names both causes');
+  const WAS = LOOP.replace('600 s 3', '600 s 1');
+  ok(fold(WAS).open === false && !/keeps starting/.test(text(WAS)), 'asked: a loop that has stopped, its flag still up, is not told as going on');
   const loid = (g, c) => text(now('none', 'get=none upload=none', `onu_g=${g} ctc=${c}`));
   ok(/LOID is wrong\. Check it in Config, Line/.test(loid('none', 'loid_error')) && /LOID password is wrong/.test(loid('password_error', 'password_error'))
      && loid('password_error', 'password_error').split('password is wrong').length === 2 && /another ONU has the same LOID/.test(loid('none', 'duplicate_loid')),

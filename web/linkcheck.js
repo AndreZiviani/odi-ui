@@ -656,4 +656,4 @@ function trackLink(T, p) {
   };
 }
 
-export { linkCheck, trackLink, unanswered, omciState, onuIdOf, allocCount, o7Held, STAGES, IDLE_FAIL };
+export { linkCheck, trackLink, unanswered, omciState, onuIdOf, allocCount, o7Held, STAGES, IDLE_FAIL, LOOP_RESETS };

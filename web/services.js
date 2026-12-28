@@ -19,7 +19,7 @@
 import { $, el, get } from './dom.js';
 import { fetchMe, fetchOmci, attr, unavailable } from './omci.js';
 import { S } from './state.js';
-import { omciState } from './linkcheck.js';
+import { omciState, LOOP_RESETS } from './linkcheck.js';
 import { buildLanes, drawLanes } from './lanes.js';
 import { CATALOG } from './mebrowser.js';
 
@@ -754,7 +754,9 @@ function gapWords(s) {
  */
 function askedCard(raw) {
   const a = parseAsked(raw);
-  const loop = ((omciState(raw) || {}).resets || {}).loop === true;
+  /* omcid keeps the flag for a while after a loop ends: the count says it goes on. */
+  const r = (omciState(raw) || {}).resets;
+  const loop = !!r && r.loop && r.recent >= LOOP_RESETS;
   const more = [];
   const bad = a.loid.filter((x) => LOID_BAD[x]);
 
@@ -765,11 +767,11 @@ function askedCard(raw) {
   }
   if (a.pre === '?') more.push('The last request before the last MIB reset of the OLT is not known: omcid restarted since.');
   else if (a.pre) {
-    const r = a.pre.result;
+    const res = a.pre.result;
     more.push('The last request before the last MIB reset of the OLT (' + gapWords(a.pre.gap) + ' before): ' + requestWords(a.pre.op, a.pre.cls) + '. '
-      + (r === 'success' ? 'The stick answered it.' : r === 'partial' ? 'The stick answered part of it, as not everything fits in one answer.'
-        : r === 'none' ? 'It asked for no answer.' : 'The stick refused it: ' + refusalWords(r) + '.')
-      + (loop ? ' The OLT keeps starting the set-up again, so look here first.' : ''));
+      + (res === 'success' ? 'The stick answered it.' : res === 'partial' ? 'The stick answered part of it, as not everything fits in one answer.'
+        : res === 'none' ? 'It asked for no answer.' : 'The stick refused it: ' + refusalWords(res) + '.')
+      + (loop ? ' The OLT keeps starting the set-up again: it may not accept what the stick answers, or the line drops in between (see Status).' : ''));
   }
   if (more.length) more.unshift('A MIB reset is how the OLT starts to set up the stick.');
   for (const x of a.loid) if (!LOID_BAD[x]) more.push(LOID_ELSE[x] || 'The OLT gave a result for the LOID that this page does not know.');

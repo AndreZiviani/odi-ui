@@ -14,7 +14,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - OMCI, Services has a card *What the OLT asked for*: the requests of the OLT the stick refused, with
   the name of the class and the reason, and how many it did not know. Most are harmless, and the card
   says so. With an omcid that reports them it also has the identity items the OLT read (names, never
-  values), the last request before the last MIB reset, and whether the OLT took the LOID. No card
+  values), the last request before the last MIB reset, and whether the OLT took the LOID; that part
+  opens by itself while a MIB reset loop goes on. No card
   when there is nothing to say. It uses the answer the service lanes read already. Test:
   `scripts/web-check.mjs`.
 
