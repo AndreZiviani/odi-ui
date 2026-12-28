@@ -2838,10 +2838,10 @@ Object.assign(OMCI, SAVED);
   OMCI[268] = 'GemPortCtp\n=================================\nEntityID: 0x0007\nPortID: 4094\n=================================\n';
   OMCI.conn = [0, 1].map((i) => `SERVID ${i}: Used: 1, (DIR=1, USFID=0, DSFID=0, SERVID=${i}, UNIMASK=1)\n    rule_gen 4  stagMode 1  ctagMode 24  tag_count 1  out_tag (pri 8, vid 1001)\n`).join('');
   await read([pass(1001, 700)]);
-  ok(OMCI_ASKED.join() === 'services,state,7,131,84,171,47,262,268', 'lanes: one plain service costs the list and the state');
+  ok(OMCI_ASKED.join() === 'services,state,268,7,131,84,171,47,262', 'lanes: one plain service costs the list and the state, and ME 268 is read once');
   ok(/Multicast/.test(await read([mc({ pon_inner: 1900, wan_inner: 1900 })])) && OMCI_ASKED.join() === 'services,state,281,268,7,131,84,171,47,262',
      'lanes: multicast is proven from ME 281 and 268, and 268 is read once');
-  ok(/priority of a frame picks/.test(await read(split)) && OMCI_ASKED.join().startsWith('services,state,dump,7'), 'lanes: a split is proven from the rule dump');
+  ok(/priority of a frame picks/.test(await read(split)) && OMCI_ASKED.join().startsWith('services,state,268,dump,7'), 'lanes: a split is proven from the rule dump');
   OMCI.conn = OMCI.conn.replace(/ctagMode 24/g, 'ctagMode 8');
   ok(/does not say how a frame picks/.test(await read(split)), 'lanes: and not claimed when the dump shows no priority compared');
 
@@ -2957,10 +2957,134 @@ Object.assign(OMCI, SAVED);
     performance.now = realNow;
     delete doc.hidden;
   }
+
+  /* The upload limit of the OLT. SYNTHETIC, in the shape omcid prints any class
+     without a stock one (cli_row() in odi-oss src/omci/respond/show.c). */
+  const hex = (n, w) => n.toString(16).padStart(w, '0');
+  const ctp = (id, gem, td, dir = 3) => `268 GemPortCtp ${id}\n    PortID                   ${hex(gem, 4)}\n    Direction                ${hex(dir, 2)}\n    UsTraffDescPtr           ${hex(td, 4)}\n`;
+  const td = (id, pir, cir = 0) => `280 TrafficDescriptor ${id}\n    CIR                      ${hex(cir, 8)}\n    PIR                      ${hex(pir, 8)}\n    MeterType                00\n`;
+  const limit = async (gems, tds, rows = [pass(1001, 700)], v = {}) => {
+    OMCI[268] = gems.join('') + gems.length + ' rows\n';
+    OMCI[280] = Array.isArray(tds) ? tds.join('') + tds.length + ' rows\n' : tds;
+    S.VALUES = { VLAN_CFG_TYPE: '0', ...v };
+    return read(rows);
+  };
+  const L = /Upload limit set by the OLT/;
+  const l1 = await limit([ctp(1, 700, 5)], [td(5, 25000000, 1000)]);
+  ok(/Upload limit set by the OLT: 200 Mbit\/s on GEM port 700\.[^]*The stick does not apply the upload limit, only the OLT can: OMCI_GEM_US_RATE is off/.test(l1) && !/kbit/.test(l1),
+     'limit: the peak rate of the descriptor in Mbit/s, not applied by the stick by default');
+  ok(OMCI_ASKED.join() === 'services,state,268,280,7,131,84,171,47,262', 'limit: ME 280 is one more read, ME 268 none');
+  ok(!L.test(await limit([ctp(1, 700, 0)], [td(5, 25000000)])) && !OMCI_ASKED.includes('280'), 'limit: a GEM port that names none costs no read');
+  ok(/The stick applies the upload limit too: OMCI_GEM_US_RATE is on/.test(await limit([ctp(1, 700, 5)], [td(5, 25000000)], undefined, { OMCI_GEM_US_RATE: '1' })), 'limit: applied by the stick with OMCI_GEM_US_RATE on');
+  const low = await limit([ctp(1, 700, 5)], [td(5, 1337500)]);
+  ok(/: 10\.7 Mbit\/s \(or 1338 Mbit\/s, if it wrote kbit\/s\) on GEM port 700\./.test(low) && /Some OLTs write kbit\/s .*the large one is probably meant\./.test(low) && !/turn it off/.test(low), 'limit: a very small one may be in kbit/s');
+  ok(/turn it off/.test(await limit([ctp(1, 700, 5)], [td(5, 1337500)], undefined, { OMCI_GEM_US_RATE: '1' })), 'limit: and one the stick applies then slows the upload');
+  ok(!/kbit/.test(await limit([ctp(1, 700, 5)], [td(5, 2500000)])) && /kbit/.test(await limit([ctp(1, 700, 5)], [td(5, 2499999)])), 'limit: small is under 20 Mbit/s');
+  ok(!/kbit/.test(await limit([ctp(1, 700, 5), ctp(2, 701, 6)], [td(5, 25000000), td(6, 125000)], [pass(1001, 700), pass(1002, 701)], { OMCI_GEM_US_RATE: '1' })),
+     'limit: a small one beside one that can only be bytes/s is small');
+  ok(/: 0\.064 Mbit\/s \(or/.test(await limit([ctp(1, 700, 5)], [td(5, 8000)])), 'limit: one under 1 Mbit/s is not rounded to nothing');
+  ok(!L.test(await limit([ctp(1, 700, 5)], [td(5, 0, 1000)])) && !L.test(await limit([ctp(1, 700, 5)], [td(5, 0xffffffff)])) && !L.test(await limit([ctp(1, 700, 5)], [td(6, 25000000)])),
+     'limit: none named, one past the fibre, and a descriptor that does not exist say nothing');
+  ok(/upload limit for this service, which could not be read/.test(await limit([ctp(1, 700, 5)], { raw: '', ok: false, error: 'omcicli timed out' }))
+     && /could not be read/.test(await limit([ctp(1, 700, 5)], { raw: td(6, 1), truncated: true })), 'limit: one that could not be read is said, not left out');
+  ok(!L.test(await limit([ctp(1, 700, 0), ctp(2, 700, 5, 2), ctp(3, 701, 5)], [td(5, 25000000)])), 'limit: the port of another service, or for the way down, is not this one');
+  ok(/: 200 Mbit\/s on GEM port 700; 400 Mbit\/s on GEM port 701\./.test(await limit([ctp(1, 700, 5), ctp(2, 701, 6)], [td(5, 25000000), td(6, 50000000)], split)), 'limit: two GEM ports with their own');
+  ok((await limit([ctp(1, 700, 5)], [td(5, 25000000)], [pass(1001, 700), pass(1002, 700)])).split('200 Mbit/s on GEM port 700.').length === 3
+     && /: 200 Mbit\/s on GEM port 700, 701\./.test(await limit([ctp(1, 700, 5), ctp(2, 701, 5)], [td(5, 25000000)], split)), 'limit: the GEM port is named, so one that two lanes share reads as one limit');
+  ok(!/OMCI_GEM_US_RATE/.test(await limit([ctp(1, 700, 5)], [td(5, 25000000)], undefined, { VLAN_CFG_TYPE: undefined })), 'limit: who applies it is not said while the settings are not read');
   for (const k of Object.keys(OMCI)) if (!(k in KEPT)) delete OMCI[k];
   Object.assign(OMCI, KEPT);
   S.VALUES = KEEP;
   S.FW = FWK;
+}
+
+/* What the OLT asked for. SYNTHETIC, in the shape of cli_state() in odi-oss
+   src/omci/respond/show.c; the serial number is made up. */
+{
+  const { askedCard } = await import(join(root, 'web', 'services.js'));
+  const old = (rejected, unknowns = 'me 0  msg 0  no instance 0') => `serial     : TEST0000002A
+onu state  : O5
+mib sync   : 184
+mib resets : olt 1  local 0  olt in last 600 s 0  loop no  (loops 0)
+unknowns   : ${unknowns}  (/var/log/omcid-unknown.txt)
+rejected   : ${rejected}
+reregister : none
+`;
+  const lines = (pre, read, loid) => `pre-reset  : ${pre}\nolt read   : ${read}\nloid status: ${loid}\n`;
+  const NONE = '0';
+  const now = (pre = 'none', read = 'get=none upload=none', loid = 'onu_g=none ctc=none', rej = NONE, unk) =>
+    old(rej, unk).replace('unknowns ', lines(pre, read, loid) + 'unknowns ');
+  const text = (raw) => { const c = askedCard(raw); return c ? textOf(c) : null; };
+  const fold = (raw) => { const f = (n) => (n.tagName === 'details' ? n : (n.children || []).map(f).find(Boolean)); return f(askedCard(raw)); };
+
+  ok(text('') === null && text(undefined) === null, 'asked: no answer draws no card');
+  ok(text(old(NONE)) === null, 'asked: an older firmware with nothing refused draws no card');
+  ok(text(now()) === null, 'asked: nor does a newer one with nothing to say');
+
+  const REJ = '3  not_supported 1  instance_exists 2\n  rejected class=45 op=create mt=4 result=instance_exists count=2\n'
+    + '  rejected class=256 op=set mt=8 result=attr_failed attrs=0xc000 count=1\n  rejected class=4242 op=17 mt=17 result=12 count=1';
+  const t = text(old(REJ, 'me 1  msg 1  no instance 5'));
+  ok(/refused 3 requests of the OLT.*sent 2 kinds of request the stick does not know/.test(t) && /Most of this is harmless/.test(t),
+     'asked: refusals and unknown requests are counted, and said to be mostly harmless; requests without an instance were answered');
+  ok(/Create MAC bridge service profile \(class 45\)it exists already2/.test(t) && /Change ONU-G \(class 256\)/.test(t)
+     && /Message type 17 on class 4242result code 12/.test(t), 'asked: a refusal has the class name, and one this page does not know its number');
+  ok(!/MIB reset|LOID|by name|not known|bad/.test(t) && !fold(old(REJ)), 'asked: an older firmware has no word on what it does not report');
+  ok(/refused 1 request of the OLT/.test(text(old('1  not_supported 1'))) && !/does not know/.test(text(old('1  not_supported 1'))), 'asked: one request');
+  ok(/4 more were refused\. The diagnostics bundle.*omcid-unknown\.txt/.test(text(old('20  not_supported 20\n  4 more in /var/log/omcid-unknown.txt'))), 'asked: the rest of a long list is said');
+
+  const READ = now('op=get class=256 inst=0 result=success gap_s=2', 'get=serial,equipment_id upload=vendor_id,hw_version', 'onu_g=none ctc=success');
+  const r = text(READ);
+  ok(/refused no request/.test(r) && !/harmless/.test(r) && fold(READ).open === false, 'asked: nothing refused is one quiet line, the rest folded');
+  ok(/by name since the last MIB reset: serial, equipment ID\. .*may still be checked/.test(r) && !/hw version|vendor/.test(r),
+     'asked: the identity the OLT read by name; the upload has the same items for every OLT');
+  ok(/\(2 s before\): Read ONU-G \(class 256\)\. The stick answered it\./.test(r) && /accepted the LOID/.test(r), 'asked: the last request before the reset, and the LOID');
+  ok(!/TEST|0000002A/.test(r), 'asked: the serial number in the same answer is not shown');
+
+  const q = text(now('?', 'get=serial,? upload=?'));
+  ok(/by name since the last MIB reset: serial, and maybe more \(omcid restarted since\)\./.test(q) && !/The last request|none|LOID/.test(q)
+     && text(now('?', 'get=? upload=?')) === null, 'asked: after a restart of omcid, what it does not know is left out, never told as none');
+  ok(text(now('none', 'get=none upload=serial,vendor_id')) === null, 'asked: an OLT that only took the upload gives nothing to say');
+  ok(/get counters/.test(text(now('none', 'get=get_counters upload=none'))) && !/restarted/.test(text(now('none', 'get=get_counters upload=none'))),
+     'asked: an item of a later firmware is named, not taken for a restart');
+
+  const pre = (res, op = 'set', gap = 2) => text(now(`op=${op} class=171 inst=1 result=${res} gap_s=${gap}`));
+  ok(/refused it: the stick does not do this/.test(pre('not_supported')) && /answered part of it/.test(pre('partial'))
+     && /asked for no answer/.test(pre('none')) && !/The stick answered/.test(pre('none')), 'asked: how the last request ended');
+  ok(/Read everything \(MIB upload\)\. /.test(pre('success', 'upload_next')) && /\(5 min before\)/.test(pre('success', 'get', 300)) && /\(24 h before\)/.test(pre('success', 'get', 86400)),
+     'asked: a request about everything names no class, and a long gap is in minutes or hours');
+
+  ok(/Restart the stickthe stick does not do this1/.test(text(old('1  not_supported 1\n  rejected class=256 op=25 mt=25 result=not_supported count=1')))
+     && /Install a new firmware \(software download\)\. /.test(pre('not_supported', 'mt19')), 'asked: a type omcid prints as a number has its words');
+
+  const LOOP = READ.replace('600 s 0  loop no', '600 s 3  loop yes');
+  ok(fold(LOOP).open === true && /keeps starting the set-up again: it may not accept what the stick answers, or the line drops/.test(text(LOOP)),
+     'asked: a reset loop opens the last request, and names both causes');
+  const WAS = LOOP.replace('600 s 3', '600 s 1');
+  ok(fold(WAS).open === false && !/keeps starting/.test(text(WAS)), 'asked: a loop that has stopped, its flag still up, is not told as going on');
+  const loid = (g, c) => text(now('none', 'get=none upload=none', `onu_g=${g} ctc=${c}`));
+  ok(/LOID is wrong\. Check it in Config, Line/.test(loid('none', 'loid_error')) && /LOID password is wrong/.test(loid('password_error', 'password_error'))
+     && loid('password_error', 'password_error').split('password is wrong').length === 2 && /another ONU has the same LOID/.test(loid('none', 'duplicate_loid')),
+     'asked: a LOID the OLT did not take, said once');
+  ok(/does not know/.test(loid('reserved:9', 'none')) && !/wrong|Check it/.test(loid('reserved:9', 'none')) && /not decided/.test(loid('undetermined', 'none')),
+     'asked: another LOID result is not a wrong LOID');
+
+  ok(!/not decided/.test(loid('undetermined', 'success')) && /accepted/.test(loid('undetermined', 'success'))
+     && /LOID is wrong/.test(loid('success', 'loid_error')) && !/accepted/.test(loid('success', 'loid_error')), 'asked: two LOID results that differ make one statement');
+
+  /* The whole page: under the lanes, from the state the lanes read anyway. */
+  const KEPT = { ...OMCI };
+  OMCI.services = 'summary live=0 pending=0 dry_run=0 rebuild_pending=0\n';
+  OMCI.state = READ;
+  OMCI_ASKED.length = 0;
+  await renderServices(true);
+  const host = doc.querySelector('#services-cards');
+  ok(/What the OLT asked for/.test(textOf(host.children[1])) && host.children.length === 9 && OMCI_ASKED.join() === 'services,state,7,131,84,171,47,262,268',
+     'asked: the card is under the lanes and costs no request of its own');
+  OMCI.state = { raw: old('12  instance_exists 12').replace(/reregister.*\n/, '') + '  rejected class=45 op=create mt=4 result=instance_exists count=1', truncated: true };
+  await renderServices(true);
+  ok(/refused 12 requests/.test(textOf(host)) && !/it exists already/.test(textOf(host)), 'asked: a cut answer drops the line it stopped in');
+  for (const k of Object.keys(OMCI)) if (!(k in KEPT)) delete OMCI[k];
+  Object.assign(OMCI, KEPT);
 }
 
 /* T-CONTs the OLT never assigned carry Alloc-ID 255 (G.988 9.2.2), and a

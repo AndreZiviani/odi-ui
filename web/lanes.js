@@ -70,13 +70,16 @@ const bare = (t) => t[0] === null && t[1] === null;
  * The lanes of a rule list. `ctx`:
  *   mcast   GEM ports the MIB calls multicast (a Set), or null when not read
  *   pri     ids of the rules that compare a priority (a Set), or null
+ *   limits  the upload limit the OLT set, bytes/s by GEM port (a Map, null for
+ *           one that could not be read), or null
  *   values  the stored settings
  * Several rules make one lane when both sides carry the same tags: the two
  * directions of a class 171 entry are two rules, and so is each GEM port a
  * priority mapper spreads a service over.
  *
  * A lane: { kind, wan, pon, mcast, up, down (Sets of GEM ports), hasUp,
- * hasDown, rows, outerOnly, vid0, eapol, byPri, split, noQueue }; kind 'unread'
+ * hasDown, rows, outerOnly, vid0, eapol, byPri, split, noQueue, limits,
+ * kbit (the limits may be in kbit/s) }; kind 'unread'
  * keeps the row.
  */
 function buildLanes(rows, ctx = {}) {
@@ -168,7 +171,13 @@ function buildLanes(rows, ctx = {}) {
   const clash = (a, b) => a !== b && a.kind !== 'unread' && b.kind !== 'unread' && !a.mcast && !b.mcast
     && ['tags', 'drop'].includes(a.kind) && ['tags', 'drop'].includes(b.kind)
     && ((a.hasUp && b.hasUp && same(a.wan, b.wan)) || (a.hasDown && b.hasDown && same(a.pon, b.pon)));
-  for (const l of lanes) l.split = lanes.some((o) => clash(l, o));
+  /* One limit too large to be in kbit/s shows that this OLT does not write them so. */
+  const kbit = !!ctx.limits && [...ctx.limits.values()].every((b) => b < KBIT_LIKE);
+  for (const l of lanes) {
+    l.kbit = kbit;
+    l.split = lanes.some((o) => clash(l, o));
+    l.limits = ctx.limits && l.up && l.kind !== 'drop' ? [...l.up].filter((g) => ctx.limits.has(g)).map((g) => [g, ctx.limits.get(g)]) : [];
+  }
 
   const rank = (l) => (l.kind === 'unread' ? 5 : l.kind === 'drop' ? 4 : l.mcast ? 3 : !l.hasUp ? 2 : l.kind === 'tags' ? 0 : 1);
   return lanes.map((l, i) => [l, i]).sort((a, b) => rank(a[0]) - rank(b[0]) || a[1] - b[1]).map((x) => x[0]);
@@ -204,6 +213,41 @@ function tagSource(l, v) {
   const own = l.rows.some((r) => r.rule_gen === '5' && r.dir === '3') && l.pon[1] === String(Number(v.VLAN_MANU_TAG_VID));
   if (v.VLAN_CFG_TYPE === '1') return own && v.VLAN_MANU_MODE === '1' ? 'The tag is your setting in Config, VLAN.' : '';
   return own ? '' : 'The tag comes from the OLT.';
+}
+
+/* Bytes/s in Mbit/s. */
+const mbit = (b) => {
+  const m = b / 125000;
+  return Number(m < 1 ? m.toPrecision(2) : m.toFixed(m < 100 ? 1 : 0)) + ' Mbit/s';
+};
+/* A limit under this may be in kbit/s: read that way it is one a GPON OLT
+   would set, up to 2.5 Gbit/s. */
+const KBIT_LIKE = 2500000;
+
+/* The upload limit the OLT set on the GEM ports of a lane. */
+function limitWords(l) {
+  const known = l.limits.filter((x) => x[1] !== null);
+  if (!known.length) return 'The OLT names an upload limit for this service, which could not be read.';
+  const say = (b) => mbit(b) + (l.kbit ? ' (or ' + mbit(b * 125) + ', if it wrote kbit/s)' : '');
+  const values = [...new Set(known.map((x) => x[1]))];
+  /* With the GEM port: another lane may use the same one, and then share its limit. */
+  return 'Upload limit set by the OLT: '
+    + values.map((b) => say(b) + ' on GEM port ' + known.filter((x) => x[1] === b).map((x) => x[0]).join(', ')).join('; ') + '.';
+}
+
+/*
+ * Who applies those limits, said once for all lanes; '' without one. omcid does
+ * only with OMCI_GEM_US_RATE on, and reads that key when the OLT sets up the
+ * queues, so after a restart.
+ */
+function limitNote(lanes, v) {
+  const all = lanes.flatMap((l) => l.limits).map((x) => x[1]).filter((b) => b !== null);
+  if (!all.length) return '';
+  const on = /^1/.test(v.OMCI_GEM_US_RATE || '');
+  return [v.VLAN_CFG_TYPE === undefined ? '' : (on ? 'The stick applies the upload limit too: OMCI_GEM_US_RATE is on'
+    : 'The stick does not apply the upload limit, only the OLT can: OMCI_GEM_US_RATE is off') + ' (a change counts from the next restart).',
+  lanes.some((l) => l.kbit) ? 'Some OLTs write kbit/s where bytes/s are expected: if your plan is faster than the small number, the large one is probably meant'
+    + (on ? ', and OMCI_GEM_US_RATE slows your upload: turn it off.' : '.') : ''].filter(Boolean).join(' ');
 }
 
 /*
@@ -290,6 +334,7 @@ function laneWords(l, all, values = {}) {
   if (l.up.size > 1) notes.push(l.byPri ? 'The priority of a frame picks its GEM port. Topology shows which.'
     : 'The rule list does not say how a frame picks one of the GEM ports.');
   if (l.noQueue.length) notes.push('omcid names no upload queue (T-CONT) for GEM port ' + l.noQueue.join(', ') + ', so what the router sends may not leave the stick. The OLT assigns the queue.');
+  if (l.limits.length) w.limit = limitWords(l);
   if (l.kind === 'tags' && !l.mcast) w.source = tagSource(l, values);
   return w;
 }
@@ -482,6 +527,7 @@ function drawLane(l, all, values) {
   li.append(row, ...[rateLine(l, all)].filter(Boolean), el('p', 'lane-say', w.router));
   const more = [w.source, ...w.notes].filter(Boolean).join(' ');
   if (more) li.append(el('p', 'lane-more', more));
+  if (w.limit) li.append(el('p', 'lane-more', w.limit));
   return li;
 }
 
@@ -504,6 +550,8 @@ function drawLanes(lanes, values, whole = true) {
     box.append(el('p', 'me-note', 'Download and upload are roughly what the GEM port of the lane carries now, an average over about ten seconds.'));
   const rest = whole ? restWords(lanes) : '';
   if (rest) box.append(el('p', 'me-note', rest));
+  const limit = limitNote(lanes, values);
+  if (limit) box.append(el('p', 'me-note', limit));
   /* The setting is read at boot, and the page has only the stored one. */
   if (lanes.some((l) => [l.wan, l.pon].some((t) => t && t[0])))
     box.append(el('p', 'me-note', values.SVLAN_TPID_8100 === '1'

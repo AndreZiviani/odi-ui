@@ -537,6 +537,15 @@ and `laneWords()` are pure.
   that split compares a priority in `omcicli dump conn`. Both are read only when
   a rule calls for them, after the list and `omcicli state`, when the tab opens
   or on *Read again*. None of this is polled.
+- **The upload limit** is the peak rate (PIR, bytes/s) of the traffic descriptor
+  (class 280) that the GEM port CTP of the lane names for the way up. ME 268 is
+  read before the lanes and not again for its card, so the cost is one request
+  for ME 280, and only when a GEM port names one. No limit is said for a peak of 0
+  or one past the fibre (1244 Mbit/s). Whether the stick applies it is the stored
+  `OMCI_GEM_US_RATE`, said once under the lanes. The lane names the GEM port, as
+  two lanes on one port share its limit. When every limit of the line is under 20 Mbit/s the lane adds the same number read as kbit/s: up to
+  2.5 Gbit/s, it is a rate a GPON OLT would set. A larger one shows that the OLT
+  writes bytes/s.
 - **The rates** (*Download*, *Upload*) are the bytes of `/proc/odi_gpon/flows`, which
   `/api/flows` passes on: a copy of the totals the driver keeps, so reading it takes no
   count away, and no fork. They are read once before the lanes are drawn, and then every
@@ -566,6 +575,30 @@ and `laneWords()` are pure.
   nor the fill carries it alone. Under 820 px a lane runs from top to bottom.
 - `.lane-router` is the last cell of a lane. A control that changes how a service
   is handed to the router goes at its end; today the view only shows.
+
+## What the OLT asked for
+
+The card under the lanes, from the `omcicli state` answer the lanes read anyway,
+so it costs no request. `askedCard()` in `web/services.js` draws it.
+
+- **Refusals are not faults.** A line that works can have some, so the card counts them,
+  gives each its class and reason in words, says most are harmless, and has no
+  red but for a LOID the OLT did not take. With nothing refused it is one line
+  and a fold; with nothing to say at all there is no card. The fold opens by
+  itself only in a MIB reset loop that goes on, by the rule of the link check (omcid
+  keeps its flag up for a while after). A line that drops out of O5 loops too, so
+  the card does not call the last request the cause.
+- **Absent is silent, and so is `?`.** `pre-reset`, `olt read` and `loid
+  status` are new in omcid: without them the card has no word on them. After a
+  respawn omcid prints `?` for what it no longer knows: the card says "and maybe
+  more" after the items it has, leaves a bare `?` out, and never says none.
+  `no instance` in `unknowns` is left out: those requests got a normal answer.
+- **Only what the OLT read by name.** The `upload=` items of `olt read` are
+  the same for every OLT that takes the MIB upload, whether it looks at them or
+  not, so they are left out.
+- **No values.** The same answer has the serial number, so the card has no *Raw*
+  and takes only the fields it names. An unknown class is told by count alone:
+  `state` does not name it, `omcid-unknown.txt` in the diagnostics bundle does.
 
 ## The MIB tabs
 

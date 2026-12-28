@@ -6,6 +6,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- OMCI, Services: a service lane shows the upload limit the OLT set for it (class 280), in Mbit/s, and
+  whether the stick applies it (`OMCI_GEM_US_RATE`) or only the OLT can. When all of them are under
+  20 Mbit/s it adds that some OLTs write kbit/s there, and what the limit would then be. One more read
+  when the tab opens, only on a line where the OLT names a limit. Test: `scripts/web-check.mjs`.
+
+- OMCI, Services has a card *What the OLT asked for*: the requests of the OLT the stick refused, with
+  the name of the class and the reason, and how many it did not know. Most are harmless, and the card
+  says so. With an omcid that reports them it also has the identity items the OLT read by name (never
+  their values), the last request before the last MIB reset, and whether the OLT took the LOID; that part
+  opens by itself while a MIB reset loop goes on. No card when there is nothing to say. It uses the answer the service lanes read already. Test:
+  `scripts/web-check.mjs`.
+
 - Every speed on the page is in Mbit/s (kbit/s when small), the unit of plans and speed tests; Status
   showed MB/s. Test: `scripts/web-check.mjs`.
 

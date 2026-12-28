@@ -19,8 +19,9 @@
 import { $, el, get } from './dom.js';
 import { fetchMe, fetchOmci, attr, unavailable } from './omci.js';
 import { S } from './state.js';
-import { omciState } from './linkcheck.js';
+import { omciState, LOOP_RESETS } from './linkcheck.js';
 import { buildLanes, drawLanes, takeFlows, forgetRates, ratesShown } from './lanes.js';
+import { CATALOG } from './mebrowser.js';
 
 /*
  * The seven tables worth a sentence, in the order someone diagnosing a dead link
@@ -498,6 +499,36 @@ function mcastGems(iw, gem) {
   return new Set(iw.instances.map((i) => port.get(Number(attr(i, 'GemCtpPtr')))).filter(Number.isFinite).map(String));
 }
 
+/* The traffic descriptor (ME 280) the OLT names for the way up of each GEM port
+   the rules send on, by port: attribute 5 of ME 268, 0 for none. Direction 2 is
+   down only. */
+function usDescriptors(rows, gem) {
+  const up = new Set(rows.filter((r) => r.dir !== '2' && r.kind !== 'drop').map((r) => r.us_gem));
+  const out = new Map();
+  for (const i of gem && !unavailable(gem) ? gem.instances : []) {
+    const port = String(Number(attr(i, 'PortID')));
+    if (up.has(port) && Number(attr(i, 'Direction')) !== 2 && Number(attr(i, 'UsTraffDescPtr')) > 0)
+      out.set(port, Number(attr(i, 'UsTraffDescPtr')));
+  }
+  return out;
+}
+
+/* What those descriptors allow at most (PIR, G.988 9.2.12), in bytes/s by GEM
+   port; null for one that could not be read. Left out: a descriptor the OLT
+   did not create, which omcid ignores too, a peak of 0, which names none, and
+   one no slower than the fibre itself (1244.16 Mbit/s up). */
+function usLimits(named, td) {
+  const out = new Map();
+  const bad = unavailable(td);
+  for (const [port, id] of named) {
+    const d = bad ? null : td.instances.find((i) => Number(i.id) === id);
+    const pir = d ? Number(attr(d, 'PIR')) : 0;
+    if (d ? attr(d, 'PIR') === null : bad || td.truncated) out.set(port, null);
+    else if (pir > 0 && pir < 155520000) out.set(port, pir);
+  }
+  return out;
+}
+
 /* The rules that compare a priority, from `omcicli dump conn`: bit 4 of the
    mode of either tag. The list of services does not print it. */
 function priRules(raw) {
@@ -510,22 +541,26 @@ function priRules(raw) {
 /*
  * What the lanes are drawn from. The rules first, and nothing more when they
  * cannot be read; then the ONU state, and only when a rule calls for it the
- * two tables that name the multicast GEM ports and the list that says which
- * rules compare a priority. One read after the other, on demand only. The first
+ * tables that name the multicast GEM ports and the upload limits and the list
+ * that says which rules compare a priority. One read after the other, on demand only. The first
  * read of the GEM port totals is last, before the lanes are drawn, so that the
  * line of the rates is there from the start or not at all.
  */
 async function readLanes() {
   const dump = await fetchOmci({ cmd: 'services' });
-  const out = { dump, state: null, mcast: null, pri: null, me268: null };
+  const out = { dump, state: null, asked: '', mcast: null, pri: null, limits: null, me268: null };
   const s = readRules(dump);
   if (!s) return out;
-  out.state = (omciState((await fetchOmci({ cmd: 'state' })).raw) || {}).state;
-  if (s.rows.some((r) => r.dir === '2')) {
-    const iw = await fetchMe('281');
-    out.me268 = await fetchMe('268');
-    out.mcast = mcastGems(iw, out.me268);
-  }
+  const st = await fetchOmci({ cmd: 'state' });
+  out.state = (omciState(st.raw) || {}).state;
+  /* A cut answer may stop inside a number. */
+  out.asked = st.truncated ? st.raw.slice(0, st.raw.lastIndexOf('\n') + 1) : st.raw;
+  const iw = s.rows.some((r) => r.dir === '2') ? await fetchMe('281') : null;
+  /* The GEM port card below shows this same answer. */
+  if (s.rows.length) out.me268 = await fetchMe('268');
+  if (iw) out.mcast = mcastGems(iw, out.me268);
+  const named = usDescriptors(s.rows, out.me268);
+  if (named.size) out.limits = usLimits(named, await fetchMe('280'));
   if (buildLanes(s.rows, { mcast: out.mcast, values: S.VALUES }).some((l) => l.up && l.up.size > 1))
     out.pri = priRules((await fetchOmci({ cmd: 'dump', what: 'conn' })).raw);
   if (s.rows.length) await readFlows();
@@ -612,7 +647,7 @@ function servicesCard(dump, ctx = {}) {
   } else {
     if (off) body.append(note('The stick is not registered now (' + off + '). These rules are from before, and carry nothing until it is back in O5.', 'bad'));
     if (s.cut) body.append(note('The list was longer than the web server can hold, so the services at its end are missing.', 'bad'));
-    body.append(drawLanes(buildLanes(s.rows, { mcast: ctx.mcast, pri: ctx.pri, values: S.VALUES }), S.VALUES, !s.cut));
+    body.append(drawLanes(buildLanes(s.rows, { mcast: ctx.mcast, pri: ctx.pri, limits: ctx.limits, values: S.VALUES }), S.VALUES, !s.cut));
     if (!ctx.mcast && s.rows.some((r) => r.dir === '2'))
       body.append(note('The table of multicast GEM ports could not be read, so a multicast lane is not named as one.'));
   }
@@ -663,6 +698,136 @@ function servicesCard(dump, ctx = {}) {
   return card;
 }
 
+/* --- what the OLT asked for ------------------------------------------------ */
+
+const OPS = { create: 'Create', delete: 'Delete', set: 'Change', get: 'Read', get_next: 'Read more of',
+  get_cur: 'Read the counters of', get_current_data: 'Read the counters of', test: 'Test' };
+/* Requests that name no class worth saying; a refused restart comes as its number. */
+const WHOLE = { upload: 'Read everything (MIB upload)', upload_next: 'Read everything (MIB upload)', alarms: 'List the alarms',
+  alarms_next: 'List the alarms', reboot: 'Restart the stick', 25: 'Restart the stick', sync_time: 'Set the clock' };
+const REFUSALS = { processing_error: 'could not be done', not_supported: 'the stick does not do this', parameter_error: 'a value is not valid',
+  unknown_me: 'the stick does not have this', unknown_instance: 'no such entry', device_busy: 'busy', instance_exists: 'it exists already',
+  attr_failed: 'some of the values are not supported' };
+const LOID_BAD = { loid_error: 'The OLT says the LOID is wrong.', password_error: 'The OLT says the LOID password is wrong.',
+  duplicate_loid: 'The OLT says another ONU has the same LOID.' };
+const LOID_ELSE = { undetermined: 'The OLT has not decided on the LOID yet.', success: 'The OLT accepted the LOID.' };
+
+function requestWords(op, cls) {
+  /* A type without a name is `25` in a refusal and `mt25` before a reset. */
+  const type = Number(op.replace(/\D/g, ''));
+  const whole = WHOLE[op] || (type >= 19 && type <= 23 && 'Install a new firmware (software download)');
+  if (whole) return whole;
+  const c = CATALOG.find((x) => x.classId === Number(cls));
+  return (OPS[op] || 'Message type ' + type + ' on') + ' ' + (c ? c.title + ' (class ' + cls + ')' : 'class ' + cls);
+}
+
+const refusalWords = (r) => REFUSALS[r] || 'result code ' + r.replace(/\D/g, '');
+
+/*
+ * The end of `omcli state` (odi-oss docs/TOOLS.md): what omcid refused or did
+ * not know since the stick started, and from a newer omcid the last request
+ * before the last MIB reset (`pre-reset`), the identity attributes the OLT was
+ * given (`olt read`) and the LOID result (`loid status`). A line that is not
+ * there, or holds only `?` (omcid restarted and does not know), gives nothing: it
+ * is never told as "no". The same answer holds the serial number, so nothing is kept but the fields named here.
+ */
+function parseAsked(raw) {
+  const text = String(raw || '');
+  const m = (re) => re.exec(text);
+  const n = m(/^rejected\s*: (\d+)/m);
+  const u = m(/^unknowns\s*: me (\d+)\s+msg (\d+)/m);
+  const more = m(/^ +(\d+) more in /m);
+  const pre = m(/^pre-reset\s*: op=(\w+) class=(\d+) inst=\d+ result=(\w+) gap_s=(\d+)\s*$/m);
+  const read = m(/^olt read\s*: get=(\S+)/m);
+  const loid = m(/^loid status\s*: onu_g=(\S+) ctc=(\S+)/m);
+  return {
+    refused: n ? Number(n[1]) : null,
+    /* The third count, `no instance`, is of requests that got a normal answer. */
+    unknown: u ? Number(u[1]) + Number(u[2]) : 0,
+    list: [...text.matchAll(/^ +rejected class=(\d+) op=(\w+) .*?\bresult=(\w+).*? count=(\d+)/gm)]
+      .map(([, cls, op, result, count]) => ({ cls, op, result, count: Number(count) })),
+    more: more ? Number(more[1]) : 0,
+    pre: pre && { op: pre[1], cls: pre[2], result: pre[3], gap: Number(pre[4]) },
+    /* The names omcid prints, as words. */
+    read: read && !/^(none|\?)$/.test(read[1]) ? read[1].replace(/_/g, ' ').replace(/loid|\bid\b|omcc/g, (x) => x.toUpperCase()).split(',') : [],
+    loid: loid ? [...new Set([loid[1], loid[2]])].filter((x) => x !== 'none') : [],
+  };
+}
+
+function gapWords(s) {
+  return s < 120 ? s + ' s' : s < 7200 ? Math.round(s / 60) + ' min' : Math.round(s / 3600) + ' h';
+}
+
+/*
+ * The card under the lanes, or null when there is nothing to say. One quiet
+ * line when nothing was refused, with the rest folded: a refusal is seldom a
+ * fault, so nothing here is red but a LOID the OLT did not take, and the fold
+ * opens by itself only while the OLT starts the set-up over and over.
+ */
+function askedCard(raw) {
+  const a = parseAsked(raw);
+  /* omcid keeps the flag for a while after a loop ends: the count says it goes on. */
+  const r = (omciState(raw) || {}).resets;
+  const loop = !!r && r.loop && r.recent >= LOOP_RESETS;
+  const more = [];
+  const bad = a.loid.filter((x) => LOID_BAD[x]);
+
+  if (a.read.length) {
+    more.push('Identity the OLT read by name since the last MIB reset: '
+      + a.read.join(', ').replace('?', 'and maybe more (omcid restarted since)')
+      + '. It gets the serial number and most of the others in other ways too, so one that is not here may still be checked.');
+  }
+  if (a.pre) {
+    const res = a.pre.result;
+    more.push('The last request before the last MIB reset of the OLT (' + gapWords(a.pre.gap) + ' before): ' + requestWords(a.pre.op, a.pre.cls) + '. '
+      + (res === 'success' ? 'The stick answered it.' : res === 'partial' ? 'The stick answered part of it, as not everything fits in one answer.'
+        : res === 'none' ? 'It asked for no answer.' : 'The stick refused it: ' + refusalWords(res) + '.')
+      + (loop ? ' The OLT keeps starting the set-up again: it may not accept what the stick answers, or the line drops in between (see Status).' : ''));
+  }
+  if (more.length) more.unshift('A MIB reset is how the OLT starts to set up the stick.');
+  const other = a.loid.includes('success') ? 'success' : a.loid[0];
+  if (other && !bad.length) more.push(LOID_ELSE[other] || 'The OLT gave a result for the LOID that this page does not know.');
+
+  if (!a.refused && !a.unknown && !bad.length && !more.length) return null;
+
+  const card = el('section', 'me-card me-wide');
+  const body = el('div', 'me-body');
+  card.append(el('h3', '', 'What the OLT asked for'), el('p', 'me-src', 'omcli state'), body);
+  for (const x of bad)
+    body.append(note(LOID_BAD[x] + ' Check it in Config, Line.', 'bad'));
+
+  if (a.refused || a.unknown) {
+    const n = (c, what) => c + ' ' + what + (c === 1 ? '' : 's');
+    body.append(el('p', 'me-lead', [a.refused && 'The stick refused ' + n(a.refused, 'request') + ' of the OLT since it started.',
+      a.unknown && 'The OLT sent ' + n(a.unknown, 'kind') + ' of request the stick does not know.'].filter(Boolean).join(' ')),
+    note('Most of this is harmless: an OLT asks every stick for things only some have, and goes on. It matters only when '
+      + 'the line does not come up or a service is missing.'));
+  } else if (a.refused === 0) {
+    body.append(note('The stick refused no request of the OLT since it started.'));
+  }
+  if (a.list.length) {
+    const t = el('table', 'data');
+    const head = el('tr');
+    for (const h of ['Request', 'Why it was refused', 'Times']) head.append(el('th', '', h));
+    t.append(head);
+    for (const r of a.list) {
+      const tr = el('tr');
+      tr.append(el('td', '', requestWords(r.op, r.cls)), el('td', '', refusalWords(r.result)), el('td', '', String(r.count)));
+      t.append(tr);
+    }
+    body.append(t);
+  }
+  if (a.more || a.unknown)
+    body.append(note((a.more ? a.more + ' more were refused. ' : '') + 'The diagnostics bundle (System, Logs & tools) names the rest, in omcid-unknown.txt.'));
+  if (more.length) {
+    const det = el('details', 'me-raw');
+    det.open = loop;
+    det.append(el('summary', '', 'What the OLT read, and its last request before a reset'), ...more.map((x) => note(x)));
+    body.append(det);
+  }
+  return card;
+}
+
 /* --- the page ------------------------------------------------------------ */
 
 let loaded = false;
@@ -693,6 +858,8 @@ async function renderServices(force) {
   const { dump: rules, me268, ...ctx } = await readLanes();
   if (run !== RUN) return;
   wait.replaceWith(servicesCard(rules, ctx));
+  const asked = askedCard(ctx.asked);
+  if (asked) host.append(asked);
 
   const slots = CARDS.map((c) => {
     const card = el('section', 'me-card reading');
@@ -756,4 +923,4 @@ function ruleWords(g) {
   return m.what + ' → ' + act.text + (act.pri ? ', ' + act.pri : '');
 }
 
-export { renderServices, laneTick, LANE_MS, ruleWords, filterVids, fields, parseServices, installedRules, refusedRules, servicesCard };
+export { renderServices, laneTick, LANE_MS, ruleWords, filterVids, fields, parseServices, installedRules, refusedRules, servicesCard, askedCard };

@@ -236,7 +236,9 @@ Refused regardless of schema: `LAN_SDS_MODE`, `LAN_SPEED_MODE`, `FIBER_MODE`.
                                           only, refused like `cmd=state`. The
                                           Services tab draws its service lanes
                                           from it, once when the tab opens and on
-                                          Read again, with `cmd=state`; `me=281`
+                                          Read again, with `cmd=state` (also the
+                                          card What the OLT asked for) and `me=268`;
+                                          `me=281`, `me=280`
                                           and `cmd=dump&what=conn` only when a rule
                                           needs them
                                           `cmd=vlan`: `omcicli vlan` (the VLAN
