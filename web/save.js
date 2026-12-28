@@ -67,9 +67,9 @@ async function intoSaveout(run) {
 function refreshSaveBar() {
   const bar = $('#savebar');
   const n = EDITS.size;
-  /* What a save answered stays until it is dismissed or the next save starts:
-     an Apply now or Reboot it offers is the rest of that save, and the edits
-     it wrote are gone from the count by then. */
+  /* What a save answered stays until it is dismissed or the next save starts,
+     and an Apply now or Reboot not used yet stays then too (clearAnswers): it
+     is the rest of that save, and the edits it wrote are gone from the count. */
   const out = $('#saveout');
   const answered = out.children.length > 0 || out.textContent.trim() !== '';
   $('#savebar-in').hidden = n === 0;
@@ -119,7 +119,7 @@ const form = (body) => ({
    what it put into #saveout is only seen once the bar shows it. */
 async function save() {
   const out = $('#saveout');
-  out.textContent = '';
+  clearAnswers();
   await intoSaveout(async () => {
     try { await writeEdits(out); } finally { $('#save').disabled = false; }
   });
@@ -250,6 +250,8 @@ async function writeEdits(out) {
     if (res.apply === 'restart:omci') {
       const b = el('button', 'apply', 'Apply now: restarts OMCI, about 6 s, no reboot');
       b.onclick = (ev) => doApply(ev, 'omci');
+      dropOffers('omci', out);
+      OFFERS.set(b, { what: 'omci', note: null });
       out.append(b);
     } else if (res.apply === 'reboot') {
       /* Two different statements, and the daemon distinguishes them: a key
@@ -285,7 +287,7 @@ async function followUp(res, written, out) {
     } else {
       out.append(el('div', 'warn', 'Saved, not applied: the address changes at the next '
         + 'reboot, or when you apply it.'));
-      out.append(applyButton('live', 'Apply the addresses now', () => applyNetwork(out, true)));
+      offer(out, 'network', 'live', 'Apply the addresses now', () => applyNetwork(out, true));
     }
   }
   /* First, so the services restarted below resolve with the new servers. The
@@ -320,7 +322,7 @@ async function followUp(res, written, out) {
     } else if (cost === 'internet') {
       out.append(el('div', 'warn', 'Saved. These keys take effect when omcid '
         + 're-registers the ONU and the OLT provisions it again.'));
-      out.append(applyButton('internet', 'Apply now', () => applyOmci(out, true)));
+      offer(out, 'omci', 'internet', 'Apply now', () => applyOmci(out, true));
     } else {
       /* Only VLAN keys: omcid rebuilds the connections in place, nothing
          drops. Sent as live, so an identity change saved earlier and not
@@ -330,7 +332,7 @@ async function followUp(res, written, out) {
   }
   if (needs.includes('reboot')) {
     out.append(el('div', 'warn', 'Saved. These keys are read only at boot.'));
-    out.append(applyButton('reboot', 'Reboot', () => reboot(out)));
+    offer(out, 'reboot', 'reboot', 'Reboot', () => reboot(out));
   }
 }
 
@@ -374,6 +376,44 @@ function omciCost(names, before = {}, after = {}) {
    along what was saved before, which the page cannot see. */
 const ALL_WAITING = 'It applies every OMCI change that is saved and not applied yet, an earlier one too.';
 
+/* The offers on the page that were not used: button -> { what, note }, `what`
+   the action of /api/apply (or reboot). Their values are stored, so no other
+   save brings them back. */
+const OFFERS = new Map();
+
+/* Takes the offers for `what` off: all of them once it is applied, or those
+   in `out` when a new one there takes their place. */
+function dropOffers(what, out) {
+  for (const [b, o] of [...OFFERS]) {
+    if (o.what !== what || (out && b.parentNode !== out)) continue;
+    OFFERS.delete(b);
+    if (o.note) o.note.remove();
+    b.remove();
+  }
+}
+
+/* Puts an applyButton into `out`, under `note`, a line of its own that goes with it. */
+function offer(out, what, cls, text, run, note = null) {
+  dropOffers(what, out);
+  const b = applyButton(cls, text, run);
+  OFFERS.set(b, { what, note });
+  if (note) out.append(note);
+  out.append(b);
+  return b;
+}
+
+/* Empties #saveout for the next save, or on Discard. What was offered there
+   and not used still waits, so its button stays, with a line saying so. */
+function clearAnswers() {
+  const out = $('#saveout');
+  const kept = [...OFFERS].filter(([b]) => b.parentNode === out);
+  out.textContent = '';
+  for (const [b, o] of kept) {
+    o.note = el('div', 'warn', 'Saved earlier and not applied from here yet:');
+    out.append(o.note, b);
+  }
+}
+
 /* A button that says its class and asks before REBOOT or INTERRUPTS INTERNET. */
 function applyButton(cls, text, run) {
   const b = el('button', 'apply cls-' + cls);
@@ -388,6 +428,9 @@ function applyButton(cls, text, run) {
     const host = b.parentNode;
     const held = document.activeElement === b;
     b.disabled = true;
+    const { note } = OFFERS.get(b) || {};
+    OFFERS.delete(b);
+    if (note) note.remove();
     await intoSaveout(async () => { try { await run(); } finally { b.remove(); if (held) focusAnswer(host); } });
   };
   return b;
@@ -438,7 +481,8 @@ async function applyNetwork(out, moves) {
     if (res.output) out.append(el('pre', null, String(res.output).trim()));
     out.append(el('div', res.ok ? 'good' : 'bad', res.ok
       ? 'Addresses applied.' : 'Not applied: ' + why(res)));
-    if (!res.ok) out.append(applyButton('live', 'Try again', () => applyNetwork(out, moves)));
+    if (res.ok) dropOffers('network');
+    else offer(out, 'network', 'live', 'Try again', () => applyNetwork(out, moves));
     if (res.ok && moves && S.VALUES.LAN_IP_ADDR && S.VALUES.LAN_IP_ADDR !== location.hostname) {
       const a = el('a', 'fwbtn', `Continue on ${originOf(S.VALUES.LAN_IP_ADDR)}`);
       a.href = originOf(S.VALUES.LAN_IP_ADDR);
@@ -453,7 +497,7 @@ async function applyNetwork(out, moves) {
     out.append(el('div', 'warn', 'No answer: if the address changed, the page '
       + `is now at ${originOf(S.VALUES.LAN_IP_ADDR)}.`));
     /* Another is a lost request: the address did not move then. */
-    out.append(applyButton('live', 'Try again', () => applyNetwork(out, moves)));
+    offer(out, 'network', 'live', 'Try again', () => applyNetwork(out, moves));
   }
 }
 
@@ -473,7 +517,8 @@ async function applyLive(out, what, done, failed = 'Saved, but it was not applie
   } catch (e) {
     out.append(el('div', 'bad', String(e.message || e)));
   }
-  if (!res || !res.ok) out.append(applyButton(cls, 'Try again', () => applyLive(out, what, done, failed, cls)));
+  if (res && res.ok) dropOffers(what);
+  else offer(out, what, cls, 'Try again', () => applyLive(out, what, done, failed, cls));
   return res;
 }
 
@@ -504,23 +549,22 @@ function dnsRestarted(output) {
    with true when the ONU re-registers: the full one, or a live retry that
    re-registered all the same. A failed apply offers itself again: the values
    are stored, so saving or restoring them again would not. `opts.hold` gets
-   every button offered, before it is shown. */
+   every button offered. */
 async function applyOmci(out, interrupts, live, opts = {}) {
   const raw = opts.raw !== false;
   /* The full apply behind its confirmation, or the live one again. */
   /* opts.then gets whether the ONU re-registers: the full apply, or a
      live one that re-registered all the same. */
-  const offer = (full) => {
+  const again = (full) => {
     const b = full
-      ? applyButton('internet', 'Apply now', async () => {
+      ? offer(out, 'omci', 'internet', 'Apply now', async () => {
         if (await applyOmci(out, true, false, opts) === 'ok' && opts.then) opts.then(true);
       })
-      : applyButton('live', 'Try again', async () => {
+      : offer(out, 'omci', 'live', 'Try again', async () => {
         const got = await applyOmci(out, false, true, opts);
         if ((got === 'ok' || got === 'reregistered') && opts.then) opts.then(got === 'reregistered');
       });
     if (opts.hold) opts.hold(b);
-    out.append(b);
   };
   /* Not "in place" while waiting: a live apply may also be held for an
      identity change, or re-register the ONU (reregistered). */
@@ -537,7 +581,7 @@ async function applyOmci(out, interrupts, live, opts = {}) {
           + 'it re-registers the ONU. Apply now applies everything that waits, together.'
         : 'Nothing was applied: this image cannot apply VLAN keys on their own. '
           + 'Apply now applies all pending OMCI changes and re-registers the ONU.'));
-      offer(true);
+      again(true);
       return res.deferred ? 'deferred' : 'unsupported';
     }
     const done = 'The Status tab shows O5 and the Services tab the '
@@ -553,11 +597,13 @@ async function applyOmci(out, interrupts, live, opts = {}) {
             + 'so this one registers it again. ' + done
           : 'Applied without a re-registration.')
       : 'Apply failed: ' + why(res, raw ? 'see above' : 'apply.sh reported an error')));
-    if (!res.ok) { offer(!live); return 'failed'; }
+    if (!res.ok) { again(!live); return 'failed'; }
+    /* A live one is refused while an identity change waits, so nothing does now. */
+    dropOffers('omci');
     return live && res.reregistered ? 'reregistered' : 'ok';
   } catch (e) {
     out.append(el('div', 'bad', String(e.message || e)));
-    offer(!live);
+    again(!live);
     return 'failed';
   }
 }
@@ -571,7 +617,7 @@ async function reboot(out) {
   } catch (e) {
     out.append(el('div', 'bad', String(e.message || e)));
   }
-  out.append(applyButton('reboot', 'Reboot', () => reboot(out)));
+  offer(out, 'reboot', 'reboot', 'Reboot', () => reboot(out));
 }
 
 /* The legacy apply, kept for a stock-based image. */
@@ -599,7 +645,7 @@ async function legacyApply(ev, what) {
   /* A failed one stays: the values are stored, so nothing else brings it back. */
   b.disabled = false;
   b.textContent = label;
-  if (applied) b.remove();
+  if (applied) { dropOffers('omci'); b.remove(); }
 }
 
 /*
@@ -643,8 +689,8 @@ function renderIdentitySwitch() {
       S.FW.switches = { ...(S.FW.switches || {}), [IDENTITY_SWITCH]: res.on };
       renderIdentitySwitch();
       renderAll();
-      out.append(el('div', 'warn', 'Switched. It takes effect when OMCI is applied.'),
-        applyButton('internet', 'Apply now', () => applyOmci(out, true)));
+      out.append(el('div', 'warn', 'Switched. It takes effect when OMCI is applied.'));
+      offer(out, 'omci', 'internet', 'Apply now', () => applyOmci(out, true));
     } catch (e) {
       out.append(el('div', 'bad', String(e.message || e)));
     } finally { b.disabled = false; }
@@ -654,4 +700,4 @@ function renderIdentitySwitch() {
   host.append(text, acts);
 }
 
-export { refreshSaveBar, saveoutIdle, save, doApply, withPairs, encode, applyOmci, renderIdentitySwitch, applyButton, rebootWarning, followUp, omciCost, ALL_WAITING, dnsRestarted };
+export { refreshSaveBar, saveoutIdle, save, doApply, withPairs, encode, applyOmci, renderIdentitySwitch, offer, clearAnswers, rebootWarning, followUp, omciCost, ALL_WAITING, dnsRestarted };

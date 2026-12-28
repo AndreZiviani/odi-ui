@@ -14,7 +14,7 @@ import { parsePorts } from './flow.js';
 import { linkCheck, trackLink, omciState, unanswered } from './linkcheck.js';
 import { parseOmci } from './omci.js';
 import { renderAll, renderDeviceNameFallback } from './config.js';
-import { save, refreshSaveBar, saveoutIdle, renderIdentitySwitch, applyButton, applyOmci, omciCost } from './save.js';
+import { save, refreshSaveBar, saveoutIdle, renderIdentitySwitch, offer, clearAnswers, applyOmci, omciCost } from './save.js';
 import { renderFirmware, wireFirmware, renderTrial } from './firmware.js';
 import { renderServices, parseServices, refusedRules } from './services.js';
 import { renderMeBrowser } from './mebrowser.js';
@@ -205,10 +205,11 @@ $('#safe-password').onclick = toPassword;
 window.addEventListener('beforeunload', (e) => {
   if (EDITS.size && !S.REBOOTING) { e.preventDefault(); e.returnValue = ''; }
 });
-/* Discard takes back the edits; the answer of a request still running stays. */
+/* Discard takes back the edits; the answer of a request still running stays,
+   and so does an apply that was offered and not used. */
 $('#discard').onclick = () => {
   EDITS.clear();
-  if (saveoutIdle()) $('#saveout').textContent = '';
+  if (saveoutIdle()) clearAnswers();
   renderAll(); refreshSaveBar();
 };
 /* Dismiss (#saveout-dismiss) is wired in save.js, which knows what still runs. */
@@ -522,7 +523,7 @@ async function resetConfig() {
     if (imageAware()) {
       const full = omciCost(Object.keys(S.VALUES).filter((k) => S.VALUES[k] !== before[k]),
         before, S.VALUES) === 'internet';
-      out.append(applyButton(full ? 'internet' : 'live', 'Apply now', () => applyOmci(out, full, !full)));
+      offer(out, 'omci', full ? 'internet' : 'live', 'Apply now', () => applyOmci(out, full, !full));
     }
   } catch (e) {
     out.append(el('div', 'bad', String(e.message || e)));

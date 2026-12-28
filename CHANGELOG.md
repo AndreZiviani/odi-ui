@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- Save bar: an Apply now, Reboot or Try again that was not used stays after a later save and after
+  Discard, with a line saying that it is from before. The change was stored, and nothing on the page
+  offered it any more. It goes once that is applied, by whichever button, or when the later save offers
+  the same. Dismiss still takes it off. Test: `scripts/web-check.mjs`.
+
 - An apply that ran out of time in the web server came back as *see above* with nothing above. The page
   now says that `apply.sh` gave no answer and that the change may still take effect.
   Test: `scripts/web-check.mjs`.

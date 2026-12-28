@@ -6785,6 +6785,78 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
 }
 
 
+/* --- an apply that was offered and not used outlives the next save --------- */
+{
+  const { save } = await import(join(root, 'web', 'save.js'));
+  const keep = [globalThis.confirm, globalThis.fetch, S.SETTINGS, S.VALUES, S.FW];
+  const out = doc.querySelector('#saveout');
+  const sent = [];
+  let answers = [];
+  S.SETTINGS = Object.fromEntries(SETT.map((x) => [x.name, x]));
+  S.VALUES = { ...S.VALUES, OMCI_UNKNOWN_ME_OK: '0', OMCI_PRIVATE_ME: '1', VLAN_MANU_TAG_VID: '10', VLAN_CFG_TYPE: '1', VLAN_MANU_MODE: '1', VLAN_MANU_TAG_PRI: '0', NTP_SERVER: '', GPON_DYING_GASP: '0' };
+  S.FW = { switches: {} };
+  let store = { ...S.VALUES };
+  globalThis.confirm = () => true;
+  globalThis.fetch = async (path, opts) => {
+    const ans = (j) => ({ ok: true, status: 200, json: async () => j });
+    if (path === '/api/config') {
+      const kv = [...new URLSearchParams(opts.body)].filter(([k]) => k !== '_confirm');
+      store = { ...store, ...Object.fromEntries(kv) };
+      const needs = [...new Set(kv.map(([k]) => S.SETTINGS[k].action))];
+      return ans({ results: kv.map(([name, value]) => ({ name, ok: true, value })), needs });
+    }
+    if (path === '/api/apply') { sent.push(String(opts.body)); return ans(answers.shift() || { ok: true, applied: true, output: '' }); }
+    if (String(path).startsWith('/api/values')) return ans({ ...store });
+    return keep[1](path, opts);
+  };
+  const put = async (k, v) => { EDITS.set(k, v); await save(); };
+  const btns = (re) => out.children.filter((n) => n.tagName === 'button' && re.test(textOf(n)));
+  const EARLIER = /Saved earlier and not applied from here yet/;
+  out.textContent = '';
+  EDITS.clear();
+
+  await put('OMCI_UNKNOWN_ME_OK', '1');
+  ok(btns(/^Apply now/).length === 1 && !EARLIER.test(out.textContent), 'offer: a save that re-registers the ONU offers Apply now');
+  await put('NTP_SERVER', '192.0.2.1');
+  ok(btns(/^Apply now/).length === 1 && EARLIER.test(out.textContent) && /ntpd restarted/.test(out.textContent),
+     'offer: it stays after a later save of something else, and says that it is from before');
+  EDITS.set('NTP_SERVER', '192.0.2.2');
+  doc.querySelector('#discard').onclick();
+  ok(btns(/^Apply now/).length === 1 && EARLIER.test(out.textContent) && !/ntpd restarted/.test(out.textContent) && EDITS.size === 0
+     && doc.querySelector('#saveout-wrap').hidden === false, 'offer: and after Discard, in view');
+  await put('OMCI_PRIVATE_ME', '0');
+  ok(btns(/^Apply now/).length === 1 && !EARLIER.test(out.textContent), 'offer: a later save with an Apply now of its own replaces it, which applies both');
+  answers = [{ ok: false, applied: false, deferred: true, output: '' }];
+  await put('VLAN_MANU_TAG_VID', '20');
+  ok(btns(/^Apply now/).length === 1 && !EARLIER.test(out.textContent) && /Apply now applies everything that waits/.test(out.textContent),
+     'offer: VLAN keys held back by it: one Apply now, for both');
+  answers = [{ ok: false, applied: false, error: 'busy' }];
+  await btns(/^Apply now/)[0].onclick();
+  await put('NTP_SERVER', '192.0.2.3');
+  ok(btns(/^Apply now/).length === 1 && EARLIER.test(out.textContent), 'offer: one that came back from a failed apply stays too');
+  await btns(/^Apply now/)[0].onclick();
+  ok(btns(/./).length === 0 && !EARLIER.test(out.textContent) && sent.at(-1) === 'what=omci', 'offer: it goes once it is applied');
+  await put('NTP_SERVER', '192.0.2.4');
+  ok(btns(/./).length === 0 && !EARLIER.test(out.textContent), 'offer: and the next save brings nothing back');
+  /* Applied by another button: nothing waits any more. */
+  await put('OMCI_UNKNOWN_ME_OK', '0');
+  await put('VLAN_MANU_TAG_VID', '30');
+  ok(sent.at(-1) === 'what=omci-live' && btns(/^Apply now/).length === 0 && !EARLIER.test(out.textContent),
+     'offer: gone when a live apply went through, which omcid refuses while an identity change waits');
+  /* Not only the OMCI ones. */
+  await put('GPON_DYING_GASP', '1');
+  answers = [{ ok: false, applied: false, error: 'no' }];
+  await put('NTP_SERVER', '192.0.2.5');
+  await put('OMCI_ACCEPT_REBOOT', store.OMCI_ACCEPT_REBOOT === '1' ? '0' : '1');
+  ok(btns(/^Reboot/).length === 1 && btns(/^Try again/).length === 1, 'offer: a Reboot and a failed service restart stay as well');
+  await put('NTP_SERVER', '192.0.2.6');
+  ok(btns(/^Reboot/).length === 1 && btns(/^Try again/).length === 0, 'offer: and the restart goes once a later save did it');
+  out.textContent = '';
+  EDITS.clear();
+  [globalThis.confirm, globalThis.fetch, S.SETTINGS, S.VALUES, S.FW] = keep;
+  renderAll();
+}
+
 /* --- Reset, through its button: the Apply now it points to comes with it --- */
 {
   const keep = [globalThis.confirm, globalThis.fetch, S.SETTINGS, S.VALUES, globalThis.URL.createObjectURL, doc.createElement];
