@@ -12,12 +12,13 @@
  * be left out.
  *
  * buildLanes() and laneWords() are pure, so scripts/web-check.mjs drives them.
+ * The rates are the one thing that moves: see takeFlows().
  * This view shows only. The router cell (.lane-router) is the last one of a
  * lane, a column of its own: a control that changes how a service is handed
  * over goes at its end.
  */
 
-import { el } from './dom.js';
+import { el, bytes } from './dom.js';
 
 const isVid = (v) => /^\d{1,4}$/.test(v || '') && Number(v) < 4096;
 
@@ -304,6 +305,114 @@ function restWords(lanes) {
     + (anyVid ? '' : 'What the router sends on a VLAN no lane names does not reach the operator.');
 }
 
+/* --- the rates ---------------------------------------------------------------- */
+
+/*
+ * What each GEM port carries now, from two reads of the totals of the driver
+ * (/api/flows). The subtraction is here and nothing older than the last read is
+ * kept. There is a figure only when the whole read follows from the one before:
+ *   - the uptime of the stick grew as much as the clock of this page, which a
+ *     restart, a computer that slept or an answer that came late breaks;
+ *   - the same flows are there and no total went back. A flow the OLT sets
+ *     up again starts from 0, and when one does the others may have too, so
+ *     one that went back or is new drops the figures of all;
+ *   - the reads are 7 to 30 s apart. The driver counts once a second, which
+ *     makes a short interval wrong by a lot, and a long one is not "now".
+ */
+const FLOW_MIN_S = 7;
+const FLOW_MAX_S = 30;
+const FLOW_CLOCK_S = 1.5;   /* the uptime is in whole seconds */
+let FLOWS = null;           /* the last read: { at, up, n: Map flow -> total } */
+let RATES = null;           /* Map 'ds 1805' -> bytes a second, null: none yet */
+let SLOTS = [];             /* the figures on screen: { box, dir, gems } */
+
+function readTotals(d, at) {
+  if (!d || !Array.isArray(d.flows) || !/^\d+$/.test(d.uptime || '')) return null;
+  const n = new Map();   /* 'ds 1805 2': the way, the GEM port, the flow */
+  try {
+    for (const [dir, idx, gem, total] of d.flows) n.set([dir, gem, idx].join(' '), BigInt(total));
+  } catch (e) { return null; }
+  return { at, up: Number(d.uptime), n };
+}
+
+/* One answer of /api/flows, or null for none, read at `at` ms. */
+function takeFlows(d, at) {
+  const now = readTotals(d, at);
+  const was = FLOWS;
+  if (!now) {
+    FLOWS = RATES = null;
+  } else {
+    const dt = was ? (at - was.at) / 1000 : 0;
+    const follows = !!was && Math.abs(now.up - was.up - dt) <= FLOW_CLOCK_S && now.n.size === was.n.size
+      && [...now.n].every(([k, v]) => was.n.has(k) && v >= was.n.get(k));
+    if (follows && dt < FLOW_MIN_S) return;
+    RATES = new Map();
+    for (const [k, v] of now.n) {
+      const port = k.slice(0, k.lastIndexOf(' '));
+      RATES.set(port, follows && dt <= FLOW_MAX_S ? (RATES.get(port) || 0) + Number(v - was.n.get(k)) / dt : null);
+    }
+    FLOWS = now;
+  }
+  paintRates();
+}
+
+/* Nobody looks: what is on screen would be old when somebody does again. */
+function forgetRates() {
+  if (RATES) for (const k of RATES.keys()) RATES.set(k, null);
+  paintRates();
+}
+
+const ratesShown = () => SLOTS.length > 0 && SLOTS[0].box.offsetParent !== null;
+
+function paintRates() {
+  for (const { box, dir, gems } of SLOTS) {
+    const r = gems.map((g) => (RATES ? RATES.get(dir + ' ' + g) : undefined));
+    const text = r.includes(undefined) ? '\u2014' : r.includes(null) ? 'measuring'
+      : bytes(Math.round(r.reduce((a, b) => a + b, 0))) + '/s';
+    if (box.textContent !== text) box.textContent = text;
+  }
+}
+
+/* The GEM ports a lane uses one way, [] when a rule does not name its own.
+   A drop toward the operator is made before a frame gets to a GEM port. */
+function gemsOf(l, dir) {
+  const [skip, name] = dir === 'us' ? ['2', 'us_gem'] : ['1', 'ds_gem'];
+  if (l.kind !== 'unread' && (l.state !== 'live' || (dir === 'us' && (l.kind === 'drop' || l.mcast)))) return [];
+  const g = l.rows.filter((r) => r.dir !== skip).map((r) => r[name]);
+  return g.every(isVid) ? [...new Set(g)] : [];
+}
+
+/* The line with the figures of a lane, null for a lane without one. The
+   totals are per GEM port, so lanes on one port have one number. */
+function rateLine(l, all) {
+  if (!FLOWS || l.kind === 'drop' || l.kind === 'unread') return null;
+  const p = el('p', 'lane-rate');
+  const others = new Set();
+  const shared = [];
+  let ports = 0;
+  let shown = 0;
+  for (const [dir, name] of [['ds', 'Download'], ['us', 'Upload']]) {
+    const gems = gemsOf(l, dir);
+    if (!gems.length) continue;
+    const span = el('span', '', name + ' ');
+    const box = el('b', '');
+    span.append(box);
+    if (shown++) p.append(document.createTextNode(' '));
+    p.append(span);
+    SLOTS.push({ box, dir, gems });
+    ports = Math.max(ports, gems.length);
+    const o = all.filter((x) => x !== l && gemsOf(x, dir).some((g) => gems.includes(g)));
+    if (o.length) shared.push(name.toLowerCase());
+    o.forEach((x) => others.add(x));
+  }
+  if (!shown) return null;
+  if (shared.length)
+    p.append(el('small', '', (shown === 1 ? 'This number is' : shared.length === 2 ? 'These numbers are' : 'The ' + shared[0] + ' number is')
+      + ' for all traffic on the GEM port' + (ports > 1 ? 's' : '') + ', shared with '
+      + (others.size === 1 ? 'another lane.' : others.size + ' other lanes.')));
+  return p;
+}
+
 /* --- drawing ---------------------------------------------------------------- */
 
 /* The tags as frames in frames: the outer tag is the box around the inner
@@ -370,7 +479,7 @@ function drawLane(l, all, values) {
   row.append(fibre);
   if (gem) row.append(el('span', 'lane-gem', gem));
   row.append(stick, router);
-  li.append(row, el('p', 'lane-say', w.router));
+  li.append(row, ...[rateLine(l, all)].filter(Boolean), el('p', 'lane-say', w.router));
   const more = [w.source, ...w.notes].filter(Boolean).join(' ');
   if (more) li.append(el('p', 'lane-more', more));
   return li;
@@ -383,12 +492,16 @@ function drawLanes(lanes, values, whole = true) {
   for (const h of HEADS) head.append(el('span', '', h));
   const ul = el('ul', '');
   ul.setAttribute('role', 'list');
+  SLOTS = [];
   for (const l of lanes) ul.append(drawLane(l, lanes, values));
   /* The lanes say different things to set, and only one is the internet. */
   if (lanes.filter((l) => l.hasUp && l.kind !== 'drop').length > 1)
     box.append(el('p', 'me-note', 'Each lane speaks for its own frames only, and the rules do not say which one carries the internet: '
       + 'follow the lane that takes the VLAN your provider gave you, or untagged frames if it gave none.'));
   box.append(head, ul);
+  paintRates();
+  if (SLOTS.length)
+    box.append(el('p', 'me-note', 'Download and upload are roughly what the GEM port of the lane carries now, an average over about ten seconds.'));
   const rest = whole ? restWords(lanes) : '';
   if (rest) box.append(el('p', 'me-note', rest));
   /* The setting is read at boot, and the page has only the stored one. */
@@ -399,4 +512,4 @@ function drawLanes(lanes, values, whole = true) {
   return box;
 }
 
-export { buildLanes, laneWords, restWords, drawLanes, tagBox };
+export { buildLanes, laneWords, restWords, drawLanes, tagBox, takeFlows, forgetRates, ratesShown };
