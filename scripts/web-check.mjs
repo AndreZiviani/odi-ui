@@ -53,6 +53,7 @@ class El {
     if (v !== '') this.append(doc.createTextNode(v));
   }
   get nodeType() { return 1; }
+  get parentNode() { return PARENT.get(this) || null; }
   get childNodes() { return this.children; }
   replaceWith(n) {
     const p = PARENT.get(this);
@@ -4894,6 +4895,29 @@ EDITS.clear();
          && (!daemon || new RegExp(daemon + ' restarted with').test(textOf(o))),
          `followUp: a failed ${needs[0]} apply is offered again, and the offer goes once it worked`);
       sent.length = from;
+    }
+    /* The button that ran goes, and the focus with it: it moves to the answer,
+       unless it was not on the button or something else has it by then. */
+    {
+      const keepFocus = El.prototype.focus;
+      El.prototype.focus = function focus() { doc.activeElement = this; };
+      for (const [what, press, taken] of [['by keyboard', true, false], ['without the focus', false, false], ['with a dialog open after it', true, true]]) {
+        const o = new El('div');
+        const other = new El('h2');
+        answer = { ok: false, applied: false, output: '' };
+        await followUp({ needs: ['mcast'], interrupts: false }, ['GPON_MCAST_DROP'], o);
+        const b = o.children.find((n) => n.tagName === 'button');
+        doc.activeElement = press ? b : doc.body;
+        const gone = b.remove;
+        b.remove = () => { gone.call(b); if (press) doc.activeElement = taken ? other : doc.body; };
+        await b.onclick();
+        const at = doc.activeElement;
+        ok(taken ? at === other : press ? /not applied/.test(textOf(at)) && at.tabIndex === -1 && o.children[o.children.indexOf(at) + 1].tagName === 'button' : at === doc.body,
+           `apply: a button pressed ${what}: the focus ${taken ? 'stays there' : press ? 'goes to the answer, before Try again' : 'is left alone'}`);
+        sent.length -= 2;
+      }
+      El.prototype.focus = keepFocus;
+      delete doc.activeElement;
     }
     /* No answer at all: the address may have moved, or the request got lost. */
     {

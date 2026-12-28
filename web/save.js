@@ -385,10 +385,24 @@ function applyButton(cls, text, run) {
         + 'waits for the OLT to provision it. About ten seconds, then however long '
         + 'the OLT takes (typically under a minute). ' + ALL_WAITING + ' Continue?', 'Apply now'))) return;
     if (cls === 'reboot' && !(await confirmClass(cls, rebootWarning(), 'Reboot'))) return;
+    const host = b.parentNode;
+    const held = document.activeElement === b;
     b.disabled = true;
-    await intoSaveout(async () => { try { await run(); } finally { b.remove(); } });
+    await intoSaveout(async () => { try { await run(); } finally { b.remove(); if (held) focusAnswer(host); } });
   };
   return b;
+}
+
+/* The button that ran is gone, and the keyboard focus with it: put it on the
+   answer, which a screen reader then reads, with a Try again as the next stop.
+   Not when something else took the focus meanwhile (the setup wizard, a dialog). */
+function focusAnswer(host) {
+  const at = document.activeElement;
+  if (!host || (at && at !== document.body)) return;
+  const said = [...host.children].reverse().find((n) => /^div$/i.test(n.tagName));
+  if (!said) return;
+  said.tabIndex = -1;
+  said.focus();
 }
 
 function confirmClass(cls, text, action) {

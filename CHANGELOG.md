@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- Keyboard and screen reader: Apply now, Try again and Reboot go away when they have run, and the focus
+  went with them, to the top of the page. It moves to the answer, with a new Try again as the next stop,
+  unless something else took it. Test: `scripts/web-check.mjs`.
+
 - Restore: a write that got no answer left the page at *Writing* for good. It now says that some
   settings may be written, and how to see which. Test: `scripts/web-check.mjs`.
 
