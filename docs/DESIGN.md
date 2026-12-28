@@ -1677,6 +1677,10 @@ and *Skip, I'll use Config* is on every step):
    7; *Let the OLT decide* is `VLAN_CFG_TYPE` 0 (any type but 1 leaves the OLT
    class 171 rule in charge), and writes nothing when the stick is not in manual
    mode already. A stored priority above 7 counts as 0, as the image reads it.
+   With two tags stored the step only keeps them (*Keep the two VLANs*, which
+   writes nothing): Config > VLAN changes them, and tells of the restart. An
+   outer VLAN left stored under the rules of the OLT is removed by the two
+   manual choices, which would bring it back to life.
 4. **Review**: every key that differs, old to new, secrets as dots, the cost
    badge of each, the internet-drop warning for the identity keys and `vlanRisk`
    for the VLAN ones. Apply writes through the Config path (`withPairs` for the

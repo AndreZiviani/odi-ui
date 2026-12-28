@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- The setup wizard keeps two VLANs set on Config, VLAN as they are, and its manual VLAN choices remove
+  an outer VLAN left stored under the rules of the OLT, which they would have brought back. Refs
+  AndreZiviani/odi-oss#520. Test: `scripts/web-check.mjs`.
+
 - Config, VLAN follows a saved VLAN change: waiting for the router to send, sent and answered, or sent
   and not answered for three minutes, from the frame counts the page already polls. A router that
   sends nothing is waited for, never called a failure. After a change that takes a restart it starts

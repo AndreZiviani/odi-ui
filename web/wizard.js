@@ -35,7 +35,7 @@
  */
 
 import { $, el, send } from './dom.js';
-import { S, imageAware, settingOf, vlanRisk, leavesOltRules, costBadge, pwGate, identityReported } from './state.js';
+import { S, imageAware, settingOf, vlanRisk, leavesOltRules, costBadge, pwGate, identityReported, vlanChoice, twoTags } from './state.js';
 import { valueProblem, sshKeyProblem, snFromHex } from './validate.js';
 import { withPairs, encode, applyOmci } from './save.js';
 import { renderAll } from './config.js';
@@ -114,23 +114,25 @@ const firstProblem = (p) => Object.values(p).find((x) => x) || null;
 
 /* ------------------------------------------------------ choices and keys */
 
-/* The VLAN question as the stored keys answer it (docs/SETTINGS.md, "VLAN
-   handling"): the manual tag exists only with VLAN_CFG_TYPE 1 and
-   VLAN_MANU_MODE 1; mode 0 under type 1 is transparent (the router tags);
-   any other type leaves the OLT's own rule in charge. */
+/* The VLAN question as the stored keys answer it, see vlanChoice(). A line with
+   two tags is set on Config > VLAN, which also knows the restart it takes: the
+   wizard only keeps it. */
 function choiceOf(V) {
-  if (V.VLAN_CFG_TYPE !== '1') return 'olt';
-  return V.VLAN_MANU_MODE === '1' ? 'stick' : 'router';
+  const id = vlanChoice(V);
+  return twoTags(id) ? 'keep' : id;
 }
 
 /* The keys a choice sets, only those that differ from what the stick holds.
    A stored priority above 7 (255 is the factory one) is read as 0 by the
-   image, so it counts as 0 here. */
+   image, so it counts as 0 here. An outer VLAN left stored under the rules of
+   the OLT would be read again with type 1, so it goes. */
 function vlanKeys(f, V) {
+  if (f.vlan === 'keep') return [];
   const effPri = V.VLAN_MANU_TAG_PRI !== undefined && Number(V.VLAN_MANU_TAG_PRI) > 7 ? '0' : V.VLAN_MANU_TAG_PRI;
   const want = f.vlan === 'olt' ? (V.VLAN_CFG_TYPE === '1' ? [['VLAN_CFG_TYPE', '0']] : [])
     : f.vlan === 'router' ? [['VLAN_CFG_TYPE', '1'], ['VLAN_MANU_MODE', '0']]
     : [['VLAN_CFG_TYPE', '1'], ['VLAN_MANU_MODE', '1'], ['VLAN_MANU_TAG_VID', f.vid], ['VLAN_MANU_TAG_PRI', f.pri]];
+  if (f.vlan !== 'olt' && V.VLAN_MANU_OUTER_VID) want.push(['VLAN_MANU_OUTER_VID', '']);
   return want.filter(([k, v]) => (k === 'VLAN_MANU_TAG_PRI' ? effPri : V[k]) !== v);
 }
 
@@ -421,6 +423,8 @@ function stepIsp(body) {
   body.append(sn.wrap, pl.wrap, showTick(pl.input), det);
 }
 
+const KEEP_TWO = ['keep', 'Keep the two VLANs',
+  'The stick adds an outer VLAN, set on the Config page under VLAN. Change it there: it takes a restart of the stick.'];
 const VLAN_CHOICES = [
   ['router', 'My router tags the VLAN',
     'The stick adds and removes no tag: the router sends its frames already tagged with the VLAN your ISP uses.'],
@@ -437,13 +441,15 @@ function stepVlan(body) {
   const set = el('fieldset', 'wiz-choices');
   set.append(el('legend', null, 'Who tags the VLAN'));
   const sub = el('div', 'wiz-stick');
-  for (const [id, label, help] of VLAN_CHOICES) {
+  const keep = f.vlan === 'keep';
+  for (const [id, label, help] of keep ? [KEEP_TWO, ...VLAN_CHOICES] : VLAN_CHOICES) {
     const row = el('label', 'wiz-choice');
     const r = el('input');
     r.type = 'radio';
     r.name = 'wiz-vlan';
     r.value = id;
     r.checked = f.vlan === id;
+    r.disabled = keep && id !== 'keep';
     r.onchange = () => { f.vlan = id; sub.hidden = id !== 'stick'; paint(); };
     row.append(r, el('strong', null, ' ' + label), el('span', 'help', help));
     set.append(row);

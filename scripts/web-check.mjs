@@ -5854,6 +5854,10 @@ ok(inputsOf('#sections') > 100,
   ok(wz.choiceOf({ VLAN_CFG_TYPE: '1', VLAN_MANU_MODE: '0' }) === 'router' && wz.choiceOf({ VLAN_CFG_TYPE: '1', VLAN_MANU_MODE: '1' }) === 'stick'
      && wz.choiceOf({ VLAN_CFG_TYPE: '0' }) === 'olt' && wz.choiceOf({}) === 'olt' && wz.choiceOf({ VLAN_CFG_TYPE: '7', VLAN_MANU_MODE: '1' }) === 'olt',
      'VLAN: the stored keys read back as the question the wizard asks');
+  const TWO = { ...HELD, VLAN_CFG_TYPE: '1', VLAN_MANU_OUTER_VID: '4001' };
+  ok(wz.choiceOf(TWO) === 'keep' && keys({ vlan: 'keep' }, TWO) === '{}', 'VLAN: two VLANs stored are kept, and nothing is written');
+  ok(keys({ vlan: 'router' }, { VLAN_CFG_TYPE: '0', VLAN_MANU_OUTER_VID: '4001' }).includes('"VLAN_MANU_OUTER_VID":""'),
+     'VLAN: an outer VLAN left stored under the rules of the OLT does not come back with a manual choice');
 
   /* pre-filled from the stick, untouched secrets are not rewritten */
   reset();
