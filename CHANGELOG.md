@@ -12,7 +12,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - Status, link check: more faults are told apart, each only where the stick reports the facts for it.
   - Light outside -27 to -8 dBm: named when there is no signal or no registration, and as a warning on
-    a line that works.
+    a line that works. A reading that cannot be true, such as -40 dBm on a line in O5, is not used.
   - The OLT has not begun to set the stick up, apart from an OLT that began and then set nothing up.
     Neither is said once the stick has emptied its MIB itself, as after new settings that register again.
   - The OLT set the service up on a port the stick does not have, for example a VEIP that is turned off.

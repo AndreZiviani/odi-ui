@@ -1126,6 +1126,9 @@ ok(!/^<\d>/.test(logbox.children[0].textContent), 'the priority prefix is not sh
     ok(/PLOAM password/.test(f({ state: 'O3', rx: -28, drops: { n: 5, ms: 150, loop: true } }).text), 'light: an OLT that cuts each O5 at once is still the password');
     ok(/too weak to use/.test(f({ los: true, state: 'O1', rx: -29 }).text) && /too strong to use/.test(f({ los: true, state: 'O1', rx: -6 }).text)
        && [null, -40, -18].every((rx) => /^No usable light/.test(f({ los: true, state: 'O1', rx }).text)), 'light: loss of signal says weak or strong only for a reading that shows it');
+    ok([-27.04, -7.96].every((rx) => f({ rx }).cls === 'good' && !/weak|strong/.test(run({ rx }).stages[0].evidence)), 'light: judged by the figure shown, so -27.0 is not called weak');
+    ok([-40, 8.164799].every((rx) => f({ rx }).cls === 'good') && f({ rx: -34 }).cls === 'warn' && f({ rx: 3 }).cls === 'warn'
+       && /does not know this serial/.test(f({ ...no3, rx: 8.164799 }).text) && /too weak/.test(f({ ...no3, rx: -40 }).text), 'light: a reading that cannot be true says nothing about a line');
     ok(f({ rx: null }).cls === 'good' && f({ rx: undefined }).cls === 'good', 'light: no reading, nothing said');
   }
 

@@ -161,8 +161,19 @@ function allocCount(v) {
 /* /api/status o7_hold, "keep K held H": a kept Emergency Stop in force. */
 const o7Held = (v) => /\bheld 1\b/.test(String(v || ''));
 
-/* Receive power outside what the stick is made for: '' inside it, or not read. */
-const lightOff = (rx) => (typeof rx !== 'number' ? '' : rx < OPTICS.rx.winLo ? 'weak' : rx > OPTICS.rx.winHi ? 'strong' : '');
+/*
+ * Receive power outside what the stick is made for: '' inside it, or not read.
+ * Compared as shown, with one decimal. A reading that cannot be true is none:
+ * all ones is 8.2 dBm, more than an OLT sends, and below RX_O5_MIN it is three
+ * steps of 0.1 uW or less, on which no line stays in O5.
+ */
+const RX_MAX = 8;
+const RX_O5_MIN = -35;
+function lightOff(rx, state) {
+  if (typeof rx !== 'number' || rx > RX_MAX || (state === 'O5' && rx < RX_O5_MIN)) return '';
+  const v = Number(rx.toFixed(1));
+  return v < OPTICS.rx.winLo ? 'weak' : v > OPTICS.rx.winHi ? 'strong' : '';
+}
 
 /*
  * Why nothing of the router goes out, for the two causes the MIB names. Asked
@@ -261,7 +272,7 @@ function linkCheck(f) {
 
   /* 1. Light. */
   const rxText = f.rx === null || f.rx === undefined ? 'no receive reading' : `receive ${f.rx.toFixed(1)} dBm`;
-  const off = lightOff(f.rx);
+  const off = lightOff(f.rx, f.state);
   const range = `The stick is made for ${OPTICS.rx.winLo} to ${OPTICS.rx.winHi} dBm.`;
   const lightTodo = off === 'weak' ? 'Clean the connectors and check the fibre for a tight bend. If it stays weak, ask your ISP to check the line.'
     : 'Ask your ISP to check the power: the line may need an attenuator.';
