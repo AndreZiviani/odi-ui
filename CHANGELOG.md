@@ -6,6 +6,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- Config: a save that omcid applies at once (`OMCI_MCAST_VID`, `RTK_DEVINFO_SPECVER`, a VLAN key) also
+  applies a VLAN change saved earlier and not applied yet. The page now says so, and what that VLAN does, before it writes.
+  Nothing is asked when none waits. It says *If a VLAN change waits too* when the stick cannot
+  tell. The same warning beside *Apply now* and *Apply what is stored* also names the outer VLAN, and reads a
+  stored 01 as 1. Test: `scripts/web-check.mjs`.
+
+- When the stored values cannot be read back after a write, the page says to use the Apply now, Try again
+  or Reboot shown there before the reload it asks for, which takes these buttons away. Test: `scripts/web-check.mjs`.
+
 - OMCI, Services: a service lane shows the upload limit the OLT set for it (class 280), in Mbit/s, and
   whether the stick applies it (`OMCI_GEM_US_RATE`) or only the OLT can. When all of them are under
   20 Mbit/s it adds that some OLTs write kbit/s there, and what the limit would then be. One more read

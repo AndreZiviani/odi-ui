@@ -341,15 +341,21 @@ function tagRisk(before, after, services) {
 }
 
 /*
- * The same for a live apply that takes along what was stored before: whether a
- * VLAN change is in that, and from what, the page cannot see, so this says only
- * what the stored keys do.
+ * The same for a live apply that takes along what was stored before: from what
+ * the change goes the page cannot see, so this says only what the stored keys do.
+ * `sure` when the stick said that one waits (waitingVlan() in delivery.js).
  */
-function waitingVlanRisk(stored) {
+function waitingVlanRisk(stored, sure = false) {
   const tag = vlanTag(stored);
-  return 'If a VLAN change waits too, it is applied at once: ' + (tag !== null
+  const id = vlanChoice(stored);
+  const outer = stored.VLAN_MANU_OUTER_VID;
+  return (sure ? 'A VLAN change saved earlier is not applied yet, and this save applies it at once: '
+    : 'If a VLAN change waits too, it is applied at once: ') + (twoTags(id)
+    ? `the stick then adds VLAN ${outer} around ${id === 'both' ? `VLAN ${stored.VLAN_MANU_TAG_VID}` : 'the tag of the router'}, if it has started `
+      + `with SVLAN_TPID_8100. If the OLT does not carry VLAN ${outer} the service stops, even with the ONU in O5.`
+    : tag !== null
     ? `the stick then tags with VLAN ${tag}. If the OLT does not carry VLAN ${tag} the service stops, even with the ONU in O5.`
-    : stored.VLAN_CFG_TYPE === '1'
+    : id !== 'olt'
       ? 'the stick then changes no tag. If the line needs a VLAN the service stops until the router tags it, even with the ONU in O5.'
       : 'the VLAN rules of the OLT then apply. If they do not fit what the router sends the service stops, even with the ONU in O5.');
 }

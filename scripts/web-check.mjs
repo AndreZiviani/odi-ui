@@ -8046,7 +8046,7 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
     if (String(path).startsWith('/api/values')) throw new TypeError('Failed to fetch');
     return stub(path, opts);
   };
-  const UNREAD = /could not be read back: reload the page/;
+  const UNREAD = /could not be read back\. Reload the page to see them, but first use any Apply now, Try again or Reboot/;
   await put('OMCI_UNKNOWN_ME_OK', '1');
   ok(btns(/^Apply now/).length === 1 && UNREAD.test(out.textContent), 'read-back: a save whose values cannot be read back still offers Apply now, and says it');
   await put('GPON_DYING_GASP', '0');
@@ -8064,6 +8064,104 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
   globalThis.fetch.stub = async () => { throw new TypeError('Failed to fetch'); };
   await put('LOID', 'x');
   ok(btns(/^Apply now: restarts OMCI/).length === 1, 'read-back: and on a stock-based image');
+  out.textContent = '';
+  EDITS.clear();
+  [globalThis.confirm, globalThis.fetch, S.SETTINGS, S.VALUES, S.FW] = keep;
+  renderAll();
+}
+
+/* --- a save that would take a waiting VLAN change along says so first ------- */
+{
+  const { save } = await import(join(root, 'web', 'save.js'));
+  const keep = [globalThis.confirm, globalThis.fetch, S.SETTINGS, S.VALUES, S.FW];
+  const out = doc.querySelector('#saveout');
+  const TAG = { VLAN_CFG_TYPE: '1', VLAN_MANU_MODE: '1', VLAN_MANU_TAG_VID: '20', VLAN_MANU_TAG_PRI: '0', VLAN_MANU_OUTER_VID: '', SVLAN_TPID_8100: '0' };
+  /* omcicli vlan: the last line names what is stored and does not run. */
+  const says = (names) => ({ ok: true, raw: 'vlan mode   1 (manual tagging on)\nvlan type   1\n' + (names ? `not applied ${names} (apply.sh omci)\n` : '') });
+  let asked, sent, reads, yes, vlan, store;
+  S.SETTINGS = Object.fromEntries(SETT.map((x) => [x.name, x]));
+  globalThis.confirm = (t) => { asked.push(t); return yes; };
+  globalThis.fetch = async (path, opts) => {
+    const ans = (j) => ({ ok: true, status: 200, json: async () => j });
+    if (opts && opts.method === 'POST') {
+      sent.push(path === '/api/config' ? 'write' : String(opts.body));
+      if (path !== '/api/config') return ans({ ok: true, applied: true, output: '' });
+      const kv = [...new URLSearchParams(opts.body)];
+      store = { ...store, ...Object.fromEntries(kv) };
+      return ans({ results: kv.map(([name, value]) => ({ name, ok: true, value })), needs: [...new Set(kv.map(([k]) => S.SETTINGS[k].action))] });
+    }
+    /* The card of Config, VLAN reads it again after the apply. */
+    if (path === '/api/omci?cmd=vlan') { if (!sent.length) reads++; if (vlan instanceof Error) throw vlan; return ans(vlan); }
+    if (path === '/api/values') return ans({ ...store });
+    return keep[1](path, opts);
+  };
+  const run = async (edits, answer, { held = {}, fw = { outer_vid: true }, accept = true } = {}) => {
+    asked = []; sent = []; reads = 0; yes = accept; vlan = answer;
+    store = { ...keep[3], ...TAG, OMCI_MCAST_VID: '', RTK_DEVINFO_SPECVER: '', OMCI_UNKNOWN_ME_OK: '0', NTP_SERVER: '', ...held };
+    S.VALUES = { ...store };
+    S.FW = { switches: {}, ...fw };
+    out.textContent = '';
+    EDITS.clear();
+    S.VLAN_PICK = null;
+    for (const [k, v] of Object.entries(edits)) EDITS.set(k, v);
+    await save();
+  };
+  const MC = { OMCI_MCAST_VID: '2104' };
+  const SURE = /A VLAN change saved earlier is not applied yet, and this save applies it at once: /;
+  const MAYBE = /If a VLAN change waits too, it is applied at once: /;
+  const WENT = 'write,what=omci-live';
+
+  for (const edits of [MC, { RTK_DEVINFO_SPECVER: '0x1102:0x10' }]) {
+    const k = Object.keys(edits)[0];
+    await run(edits, says('VLAN_MANU_TAG_VID'), { accept: false });
+    ok(asked.length === 1 && SURE.test(asked[0]) && /then tags with VLAN 20\. If the OLT does not carry VLAN 20/.test(asked[0])
+       && !sent.length && EDITS.has(k), `waiting VLAN: a save of ${k} says it before it writes, and Cancel writes nothing`);
+    await run(edits, says('VLAN_MANU_TAG_VID'));
+    ok(asked.length === 1 && sent.join() === WENT, `waiting VLAN: ${k}: accepted, it is saved and applied`);
+    await run(edits, says(''));
+    ok(!asked.length && sent.join() === WENT, `waiting VLAN: ${k}: no question with nothing waiting`);
+  }
+  /* A change that waits and is not of the VLAN, or that the stored choice does not read. */
+  await run(MC, says('OMCI_MCAST_VID,RTK_DEVINFO_SPECVER'));
+  ok(!asked.length && sent.join() === WENT, 'waiting VLAN: another key that waits brings no question');
+  for (const [what, held, names, re] of [
+    ['the rules of the OLT stay, a VLAN ID waits', { VLAN_CFG_TYPE: '0' }, 'VLAN_MANU_MODE,VLAN_MANU_TAG_VID,VLAN_MANU_OUTER_VID', null],
+    ['the router tags, a VLAN ID waits', { VLAN_MANU_MODE: '0' }, 'VLAN_MANU_TAG_VID,VLAN_MANU_TAG_PRI', null],
+    ['back to the rules of the OLT', { VLAN_CFG_TYPE: '0' }, 'VLAN_CFG_TYPE', /the VLAN rules of the OLT then apply/],
+    ['the router tags, from now on', { VLAN_MANU_MODE: '0' }, 'VLAN_MANU_MODE', /the stick then changes no tag/],
+    ['the same, stored with a leading zero', { VLAN_CFG_TYPE: '01', VLAN_MANU_MODE: '00' }, 'VLAN_MANU_MODE', /the stick then changes no tag/],
+    ['both VLANs', { VLAN_MANU_OUTER_VID: '4001', SVLAN_TPID_8100: '1' }, 'VLAN_MANU_OUTER_VID',
+      /then adds VLAN 4001 around VLAN 20, if it has started with SVLAN_TPID_8100\. If the OLT does not carry VLAN 4001/],
+    ['the outer VLAN', { VLAN_MANU_MODE: '0', VLAN_MANU_OUTER_VID: '4001', SVLAN_TPID_8100: '1' }, 'VLAN_MANU_TAG_PRI', /then adds VLAN 4001 around the tag of the router/],
+  ]) {
+    await run(MC, says(names), { held });
+    ok(re ? asked.length === 1 && SURE.test(asked[0]) && re.test(asked[0]) : !asked.length, `waiting VLAN: ${what}: ${re ? 'said' : 'no question'}`);
+  }
+  /* The save itself writes VLAN keys. */
+  await run({ VLAN_MANU_TAG_PRI: '3' }, says('VLAN_MANU_TAG_VID'));
+  ok(asked.length === 1 && SURE.test(asked[0]), 'waiting VLAN: a save of the priority says that the VLAN ID goes with it');
+  await run({ VLAN_MANU_TAG_VID: '30' }, says('VLAN_MANU_TAG_VID'));
+  ok(asked.length === 1 && /tags with VLAN 30 instead of 20/.test(asked[0]) && !SURE.test(asked[0]), 'waiting VLAN: a new VLAN ID in place of the one that waits is asked once, as before');
+  /* Only a save that applies OMCI at once. */
+  await run({ NTP_SERVER: '192.0.2.1' }, says('VLAN_MANU_TAG_VID'));
+  ok(!asked.length && !reads, 'waiting VLAN: a save that omcid does not read asks neither the stick nor the user');
+  await run({ OMCI_UNKNOWN_ME_OK: '1' }, says('VLAN_MANU_TAG_VID'));
+  ok(!asked.length && !reads && sent.join() === 'write', 'waiting VLAN: nor one that only offers its Apply now, which asks');
+  /* Not certain: said as such. */
+  for (const [what, answer, opts] of [
+    ['the stick does not answer', new TypeError('Failed to fetch')],
+    ['omcicli fails', { ok: false, error: 'timed out', raw: '' }],
+    ['an omcid that does not know the verb', { ok: true, raw: 'unknown command\n' }],
+    ['a cut answer', { ...says(''), truncated: true }],
+    ['a firmware from before the outer VLAN', says(''), { fw: { outer_vid: false } }],
+  ]) {
+    await run(MC, answer, opts);
+    ok(asked.length === 1 && MAYBE.test(asked[0]) && sent.join() === WENT, `waiting VLAN: ${what}: the page says "if"`);
+    ok(reads === (opts ? 0 : 1), `waiting VLAN: ${what}: the stick is ${opts ? 'not asked, an old omcid would load the store' : 'asked once'}`);
+  }
+  await run({ VLAN_MANU_TAG_VID: '30' }, new TypeError('Failed to fetch'));
+  ok(asked.length === 1 && !MAYBE.test(asked[0]), 'waiting VLAN: not added to a question that is asked anyway');
+
   out.textContent = '';
   EDITS.clear();
   [globalThis.confirm, globalThis.fetch, S.SETTINGS, S.VALUES, S.FW] = keep;
@@ -8113,7 +8211,8 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
   };
   globalThis.fetch = failing('/api/values');
   await doc.querySelector('#reset-go').onclick();
-  ok(/^Written/m.test(out.children.map(textOf).join('\n')) && !/Nothing was reset/.test(out.textContent) && applies() === 1,
+  ok(/^Written/m.test(out.children.map(textOf).join('\n')) && !/Nothing was reset/.test(out.textContent) && applies() === 1
+     && /first use any Apply now/.test(out.textContent),
      'reset: done, but the values cannot be read back: still Apply now, and not "Nothing was reset"');
   globalThis.fetch = failing('/api/reset');
   await doc.querySelector('#reset-go').onclick();

@@ -20,13 +20,14 @@
 import { $, el, get, createHelpToggle, ask, send } from './dom.js';
 import {
   S, EDITS, CLASS_LABEL, CLASS_RANK, costBadge, imageAware, settingOf,
-  IDENTITY_SWITCH, identitySwitchOn, vlanRisk, leavesOltRules,
+  IDENTITY_SWITCH, identitySwitchOn, vlanRisk, waitingVlanRisk, leavesOltRules,
 } from './state.js';
 import { invalidEdits, onMgmtVlan, VLAN_KEYS } from './validate.js';
 import { renderAll, markPending } from './config.js';
 import { isNetKey, netaddrActive, startTrial, originOf, followAddresses } from './netaddr.js';
 import { followReboot } from './firmware.js';
 import { installedRules } from './services.js';
+import { waitingVlan } from './delivery.js';
 
 /* config.js raises this whenever a field changes; it does not import this
    module, so the dependency runs one way only. */
@@ -149,13 +150,18 @@ async function writeEdits(out) {
   if ($('#confirm').checked) pairs.push(['_confirm', 'identity']);
 
   /* The VLAN keys apply the moment they are saved, so this is the last
-     point to say that a value can stop the traffic. */
+     point to say that a value can stop the traffic. So does a VLAN change
+     saved earlier and not applied, with any key omcid takes live. */
   if (imageAware()) {
     const after = { ...S.VALUES, ...Object.fromEntries(pairs) };
     const leaves = leavesOltRules(S.VALUES, after);
-    /* One save at a time while that is read; save() turns it on again. */
-    if (leaves) $('#save').disabled = true;
-    const risk = vlanRisk(S.VALUES, after, leaves ? await installedRules() : null);
+    const live = omciCost(pairs.map(([k]) => k)) === 'live';
+    /* One save at a time while the stick is asked; save() turns it on again. */
+    if (leaves || live) $('#save').disabled = true;
+    const own = vlanRisk(S.VALUES, after, leaves ? await installedRules() : null);
+    const waits = live ? await waitingVlan() : false;
+    /* Not certain: said only when nothing else is asked. */
+    const risk = [own, waits || (waits === null && !own) ? waitingVlanRisk(after, waits) : null].filter(Boolean).join(' ');
     if (risk && !(await confirmClass(pairs.some(([k]) => k === 'SVLAN_TPID_8100') ? 'reboot' : 'live', risk + ' Continue?', 'Save'))) {
       out.append(el('div', 'warn', 'Not saved.'));
       return;
@@ -267,6 +273,10 @@ async function writeEdits(out) {
   }
 }
 
+/* The buttons of OFFERS live in this page only, so a reload drops them. */
+const UNREAD = 'The stored values could not be read back. Reload the page to see them, but first use any Apply now, '
+  + 'Try again or Reboot shown here: a reload takes these buttons away.';
+
 /* The stored values after a write, and the page drawn from them. When they
    cannot be read, what the write answered counts: it is stored and may still
    need its apply, so the caller goes on. */
@@ -276,7 +286,7 @@ async function readBack(res, out) {
   } catch (e) {
     const stored = (res.results || []).filter((x) => x.ok).map((x) => [x.name, x.value]);
     S.VALUES = { ...S.VALUES, ...Object.fromEntries(stored) };
-    out.append(el('div', 'warn', 'The stored values could not be read back: reload the page to see them.'));
+    out.append(el('div', 'warn', UNREAD));
   }
   renderAll();
 }
@@ -747,4 +757,4 @@ function renderIdentitySwitch() {
   host.append(text, acts);
 }
 
-export { refreshSaveBar, saveoutIdle, save, doApply, withPairs, encode, applyOmci, renderIdentitySwitch, offer, clearAnswers, offerLater, readBack, rebootWarning, followUp, omciCost, ALL_WAITING, dnsRestarted };
+export { refreshSaveBar, saveoutIdle, save, doApply, withPairs, encode, applyOmci, renderIdentitySwitch, offer, clearAnswers, offerLater, readBack, UNREAD, rebootWarning, followUp, omciCost, ALL_WAITING, dnsRestarted };

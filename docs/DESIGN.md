@@ -415,6 +415,19 @@ light green. So the page says it three ways:
   (`vlanRisk()` in `web/state.js`, from the same gating omcid applies: config
   mode 1, manual mode 1, a VLAN ID and a priority). Declining writes nothing.
 
+A save that goes as `omci-live` also applies a VLAN change stored before and not
+applied (a failed apply, a restore without its *Apply now*, `flash set`), so the
+page asks omcid first (`waitingVlan()` in `web/delivery.js`) and says it in the
+same confirmation, only when one waits. omcid compares the store with what it runs, as
+numbers, and names the keys on the `not applied` line of `omcicli vlan`. The keys
+the save itself writes are left out, and those the stored choice does not read (a VLAN ID under the rules of
+the OLT). `SVLAN_TPID_8100` is never on that line: only a restart applies it. The
+answer counts when it is whole and the firmware has the outer VLAN: an omcid
+before odi-oss v1.19.0 has no such line, and the question itself made it load the
+store. Without a certain answer the page says *If a VLAN change waits too*.
+Restore and Reset always say it that way: their text stands beside a button that
+may be pressed much later.
+
 An identity key omcid reports only while the identity switch is on changes
 nothing on the line while the switch is off: omcid finds no difference and
 does not re-register. The page does not charge for it then: no badge count in
