@@ -6,6 +6,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- Advice that was wrong or stayed too long:
+  - Services: on a stick that runs from partition 1 the software version card named
+    `OMCI_SW_VER2`. The OLT reads `OMCI_SW_VER1` there too, so the card follows the image the OLT
+    sees running.
+  - The red error box of a failed poll goes away with the next good one. An error of another
+    request stays, also one with the same words.
+  - Status: O6 and O7 no longer show the five steps as done.
+  - Restore and Reset point to an Apply now button and now bring it with them. Restore only when
+    an OMCI key or the identity switch was written; a key the stick reports only with that switch
+    on has nothing to apply while it is off, as after a save, and the page says so.
+  - Config: the question before the stick starts to tag says to remove the VLAN from the WAN of a
+    router that tags.
+  Test: `scripts/web-check.mjs`.
+
 - Status and VLAN: the page gave the wrong advice, or none, in several cases. The first four were
   reported on #193.
   - A router that asks and gets a stray frame now and then is told that nothing comes back; the

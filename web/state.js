@@ -244,7 +244,8 @@ function vlanRisk(before, after, services) {
   }
   if (was === null) {
     return `The stick starts tagging untagged frames with VLAN ${now}. If the OLT does not `
-      + 'carry that VLAN the service stops at once, even with the ONU in O5.';
+      + 'carry that VLAN the service stops at once, even with the ONU in O5. Frames the router '
+      + 'tags itself no longer pass: remove the VLAN from its WAN.';
   }
   return `The stick tags with VLAN ${now} instead of ${was}. If the OLT does not carry `
     + `VLAN ${now} the service stops at once, even with the ONU in O5.`;

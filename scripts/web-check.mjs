@@ -336,6 +336,33 @@ ok(valueProblem(ip, '1.2.3.999') !== null, 'a bad octet is rejected');
 
 renderStatus(API['/api/status'].raw);
 ok(true, 'renderStatus runs against a diag capture');
+{
+  const done = () => doc.querySelector('#ladder').children.map((li) => (li.classList.contains('done') ? 1 : 0)).join('');
+  const at = (n) => { renderStatus(`RTK.0> gpon get onu-state\n  Operation State(O${n})\n`); return done(); };
+  ok(at(5) === '11110' && at(7) === '00000' && at(6) === '00000', 'ladder: O6 and O7 do not show the steps as done');
+  renderStatus(API['/api/status'].raw);
+}
+{
+  const { fail, clearFail } = await import(join(root, 'web', 'dom.js'));
+  const box = doc.querySelector('#err');
+  const e = new Error('/api/status: no answer');
+  fail(e);
+  ok(!box.hidden, 'error box: a failed poll shows it');
+  clearFail(null);
+  ok(!box.hidden, 'error box: no poll failed, nothing to take off');
+  clearFail(e);
+  ok(box.hidden === true, 'error box: the next good poll takes it off');
+  fail(e);
+  fail(new Error('another'));
+  clearFail(e);
+  ok(!box.hidden && box.textContent === 'another', 'error box: an error that came after it stays');
+  fail(e);
+  fail(new Error('/api/status: no answer'));
+  clearFail(e);
+  ok(!box.hidden, 'error box: also one with the same words, from another request');
+  box.hidden = true;
+  box.textContent = '';
+}
 
 /* The near-edge band scales with the window. A fixed 3 dB was more than half
    the 4.5 dB launch window and flagged a healthy +2.15 dBm transmitter. */
@@ -1739,6 +1766,8 @@ ok(wide.invalid.length === 0, 'an address is judged under the mask the backup ca
     const keepValues = S.VALUES;
     const asked = [];
     const sent = [];
+    const keepSettings = S.SETTINGS;
+    S.SETTINGS = { VLAN_MANU_TAG_VID: { name: 'VLAN_MANU_TAG_VID', action: 'omci', apply: 'live', reader: 'omcid' } };
     S.FW = { switches: { 'omci-identity.on': false } };
     S.VALUES = { ...S.VALUES, GPON_SN: 'OLD', MAC_KEY: 'a'.repeat(32) };
     globalThis.confirm = (t) => { asked.push(t); return true; };
@@ -1776,10 +1805,69 @@ ok(wide.invalid.length === 0, 'an address is judged under the mask the backup ca
     ok(asked.length === 1 && /GPON_SN/.test(asked[0]) && !/MAC_KEY/.test(asked[0]) && /omci-identity\.on/.test(asked[0]),
        'restore: the confirmation names exactly the ticked items');
     ok(/left alone: MAC_KEY/.test(out.textContent), 'restore: the unticked key is reported as left alone');
+    const buttons = (n) => (n.tagName === 'button' ? [textOf(n)] : (n.children || []).flatMap(buttons));
+    ok(buttons(out).filter((t) => /^Apply now/.test(t)).length === 1, 'restore: a restored OMCI setting or switch brings the button that applies it');
+    S.SETTINGS = keepSettings;
     globalThis.confirm = keepConfirm;
     globalThis.fetch = keepFetch;
     S.FW = keepFW2;
     S.VALUES = keepValues;
+  }
+
+  /* What a restore leaves to apply. cfg: the names /api/config answers as
+     written; sw: whether /api/switch takes the switch; on: the identity
+     switch before. The identity rows are all ticked. */
+  {
+    const restored = async (text, { cfg = [], sw = true, on = false } = {}) => {
+      const keep = [globalThis.confirm, globalThis.fetch, S.FW, S.VALUES, S.SETTINGS];
+      S.SETTINGS = {
+        VLAN_MANU_TAG_VID: { name: 'VLAN_MANU_TAG_VID', action: 'omci', apply: 'live', reader: 'omcid, on SIGHUP' },
+        OMCI_SW_VER1: { name: 'OMCI_SW_VER1', action: 'omci', apply: 'internet', reader: 'omcid, on SIGHUP, with omci-identity.on' },
+        NTP_SERVER: { name: 'NTP_SERVER', action: 'ntp', apply: 'restart', reader: 'svc-ntpd.sh' },
+      };
+      S.FW = { switches: { 'omci-identity.on': on } };
+      S.VALUES = { ...S.VALUES, VLAN_MANU_TAG_VID: '10', OMCI_SW_VER1: 'OLD', NTP_SERVER: '' };
+      globalThis.confirm = () => true;
+      globalThis.fetch = async (path, opts) => {
+        if (opts && opts.method === 'POST') {
+          const body = path === '/api/switch' ? (sw ? { ok: true, on: true } : { ok: false, error: 'refused' })
+            : { results: [...new URLSearchParams(opts.body).keys()].filter((k) => k !== '_confirm')
+              .map((name) => (cfg.includes(name) ? { name, ok: true } : { name, ok: false, error: 'refused' })) };
+          return { ok: true, status: 200, json: async () => body };
+        }
+        if (String(path).startsWith('/api/values')) return { ok: true, status: 200, json: async () => ({ ...S.VALUES }) };
+        return keep[1](path, opts);
+      };
+      const bytes = new TextEncoder().encode(text);
+      wireRestore();
+      const fileEl = doc.querySelector('#restore-file');
+      fileEl.files = [{ size: bytes.length, arrayBuffer: async () => bytes.buffer }];
+      await fileEl.onchange();
+      const out = doc.querySelector('#restore-out');
+      const tick = (n) => { if (n && n.tagName === 'input' && n.type === 'checkbox') n.checked = true; for (const c of (n && n.children) || []) tick(c); };
+      tick(out);
+      await doc.querySelector('#restore-go').onclick();
+      const buttons = (n) => (n.tagName === 'button' ? [textOf(n)] : (n.children || []).flatMap(buttons));
+      const got = { apply: buttons(out).filter((t) => /^Apply now/.test(t)).length, text: out.textContent };
+      [globalThis.confirm, globalThis.fetch, S.FW, S.VALUES, S.SETTINGS] = keep;
+      return got;
+    };
+    const VID = '<Value Name="VLAN_MANU_TAG_VID" Value="20"/>';
+    const SWITCH = '<Value Name="VLAN_MANU_TAG_VID" Value="10"/><!-- odi-switch omci-identity.on=on -->';
+    ok((await restored(VID, { cfg: ['VLAN_MANU_TAG_VID'] })).apply === 1, 'restore: a restored OMCI key brings the Apply now button');
+    ok((await restored(VID)).apply === 0, 'restore: not when the key was refused');
+    ok((await restored('<Value Name="NTP_SERVER" Value="192.0.2.1"/>', { cfg: ['NTP_SERVER'] })).apply === 0, 'restore: nor a key that OMCI does not read');
+    const refused = await restored(SWITCH, { sw: false });
+    ok(/omci-identity\.on: refused/.test(refused.text) && refused.apply === 0, 'restore: nor a switch that the stick refused');
+    ok((await restored(SWITCH)).apply === 1, 'restore: a switch that was set does');
+    /* A key that omcid reports only with the identity switch on. */
+    const VER = '<Value Name="OMCI_SW_VER1" Value="V1.0-220923"/>';
+    const off = await restored(VER, { cfg: ['OMCI_SW_VER1'] });
+    ok(off.apply === 0 && /nothing to apply/.test(off.text), 'restore: an identity key with the switch off has nothing to apply, and says so');
+    ok((await restored(VER, { cfg: ['OMCI_SW_VER1'], on: true })).apply === 1, 'restore: with the switch on it has');
+    ok((await restored(VER + '<!-- odi-switch omci-identity.on=on -->', { cfg: ['OMCI_SW_VER1'] })).apply === 1,
+       'restore: and with the switch restored beside it');
+    ok((await restored(VER + VID, { cfg: ['OMCI_SW_VER1', 'VLAN_MANU_TAG_VID'] })).apply === 1, 'restore: or with a key that is reported whatever the switch');
   }
 
   /* The plain download button hands the browser a download link to /api/backup
@@ -2115,6 +2203,28 @@ Object.assign(OMCI, SAVED);
      'services: each line and the summary are read as printed');
   ok(parseServices('') === null && parseServices('unknown command: services\n') === null,
      'services: an answer without a summary line is no answer');
+
+  /* odi-oss in partition 1: image 0 is the running one for the OLT there too. */
+  {
+    const keepEnv = API['/api/firmware'].env;
+    const keep7 = OMCI[7];
+    const card = async (active, me7) => {
+      API['/api/firmware'].env = { ...keepEnv, sw_active: active };
+      OMCI[7] = me7;
+      await renderServices(true);
+      return textOf(doc.querySelector('#services-cards'));
+    };
+    const row = (id, on, ver) => `EntityID: 0x0${id}\nActive: ${on}\nCommitted: ${on}\nValid: 1\nVersion: ${ver}\n`
+      + '=================================\n';
+    const me7 = (a, va, vb) => 'SWImage\n=================================\n' + row(0, a === 0 ? 1 : 0, va) + row(1, a === 1 ? 1 : 0, vb);
+    const p1 = await card('1', me7(0, '0.0.0', 'V1.0-220923'));
+    ok(/and then OMCI_SW_VER1 for this image/.test(p1) && !/Matches what partition/.test(p1),
+       'software version: in partition 1 the key is the one of the image the OLT sees running');
+    ok(/OMCI_SW_VER2 for this image/.test(await card('1', me7(1, 'X', '0.0.0'))), 'software version: and image 1 has its own key');
+    ok(/Matches what partition 1 holds/.test(await card('1', me7(0, 'V1.0-220923', '0.0.0'))), 'software version: the running image decides the match');
+    API['/api/firmware'].env = keepEnv;
+    OMCI[7] = keep7;
+  }
 
   OMCI.services = SVC;
   await renderServices(true);
@@ -3292,10 +3402,11 @@ ok(/Sequence number/.test(attr(tod, 'ToDInfo') || ''),
 /* The active partition (sw_active=0 in the stub env) holds ODI-260910-...,
    while the captured ME 7 reports V1.0-220923 -- which is exactly the real
    situation on these sticks today: the versioned image has not been flashed.
-   The card must say so and name the nv variable that fixes it. */
+   The card must say so and name the key that fixes it: that of image 1, which
+   the capture has as the running one. */
 ok(/is not what the OLT was told/.test(text),
    'a version the active partition does not hold is reported as such');
-ok(/OMCI_SW_VER1/.test(text) && /identity switch/.test(text),
+ok(/OMCI_SW_VER2/.test(text) && /identity switch/.test(text),
    'and the fix names the key and the switch that report it on this image');
 ok(!/sw_custom_version/.test(text), 'not the stock-only nv variable');
 
@@ -3967,9 +4078,9 @@ EDITS.clear();
      'vlanRisk: config mode 0 does the same');
   ok(/VLAN 12 instead of 11/.test(vlanRisk(base, { ...base, VLAN_MANU_TAG_VID: '12' }) || ''),
      'vlanRisk: another VLAN ID says which one replaces which');
-  ok(/starts tagging untagged frames with VLAN 11/.test(
+  ok(/starts tagging untagged frames with VLAN 11.*remove the VLAN from its WAN/.test(
        vlanRisk({ ...base, VLAN_MANU_MODE: '0' }, base) || ''),
-     'vlanRisk: turning tagging on names the VLAN');
+     'vlanRisk: turning tagging on names the VLAN, and what to do on a router that tags');
   ok(vlanRisk(base, { ...base, VLAN_MANU_TAG_PRI: '3' }) === null && vlanRisk(base, base) === null,
      'vlanRisk: a priority change, or no change, asks nothing');
 
@@ -6349,6 +6460,33 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
 }
 
 
+/* --- Reset, through its button: the Apply now it points to comes with it --- */
+{
+  const keep = [globalThis.confirm, globalThis.fetch, S.SETTINGS, S.VALUES, globalThis.URL.createObjectURL, doc.createElement];
+  const out = doc.querySelector('#reset-out');
+  const posts = [];
+  globalThis.confirm = () => true;
+  if (!globalThis.URL.createObjectURL) globalThis.URL.createObjectURL = () => 'blob:x';
+  doc.createElement = (t) => { const e = keep[5](t); if (t === 'a') e.click = () => {}; return e; };
+  globalThis.fetch = async (path, opts) => {
+    if (path === '/api/backup') return { ok: true, status: 200, arrayBuffer: async () => new TextEncoder().encode('<Value Name="LOID" Value="x"/>').buffer };
+    if (opts && opts.method === 'POST') { posts.push([path, String(opts.body)]); return { ok: true, status: 200, json: async () => ({ ok: true }) }; }
+    if (String(path).startsWith('/api/values')) return { ok: true, status: 200, json: async () => ({ ...keep[3] }) };
+    return keep[1](path, opts);
+  };
+  const buttons = (n) => (n.tagName === 'button' ? [textOf(n)] : (n.children || []).flatMap(buttons));
+  const applies = () => buttons(out).filter((t) => /^Apply now/.test(t)).length;
+  await doc.querySelector('#reset-go').onclick();
+  ok(posts.length === 1 && posts[0][0] === '/api/reset' && /take effect when OMCI is applied/.test(out.textContent) && applies() === 1,
+     'reset: on an image that says what reads each key, the Apply now button comes with the answer');
+  S.SETTINGS = {};
+  posts.length = 0;
+  await doc.querySelector('#reset-go').onclick();
+  ok(posts.length === 1 && applies() === 0, 'reset: not on an image that does not (the stock firmware)');
+  [globalThis.confirm, globalThis.fetch, S.SETTINGS, S.VALUES, globalThis.URL.createObjectURL, doc.createElement] = keep;
+  out.textContent = '';
+}
+
 /* --- the diagnostics bundle: a counter, paused polls, a clear failure ------ */
 {
   const { downloadBundle, renderTools, BUNDLE_WAIT_MS, BUNDLE_SSH, BUNDLE_DOC, BUNDLE_FILE, BUNDLE_CLOSE_MS } = await import(join(root, 'web', 'tools.js'));
@@ -6550,6 +6688,10 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
   await refresh();
   ok(asked === 1 && err.hidden === false && rootData.stale === '1',
      'live: the same poll without a build asks, fails loudly and marks the outage');
+  /* The real path: the poll that works again takes its own error off. */
+  globalThis.fetch = keepFetch;
+  await refresh();
+  ok(err.hidden === true && !rootData.stale, 'live: and the next good poll takes the red box off again');
   markFresh(performance.now());
   err.hidden = true;
   let fall;

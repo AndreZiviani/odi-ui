@@ -302,7 +302,8 @@ function ladder(state) {
     const li = el('li', null, 'O' + i);
     li.title = STATES['O' + i];
     if (i === n) li.setAttribute('aria-current', 'step');
-    if (i < n) li.classList.add('done');
+    /* O6 and O7 are outside the ladder: the line left O5. */
+    if (i < n && n <= 5) li.classList.add('done');
     if (i === n) li.classList.add('here');
     host.append(li);
   }

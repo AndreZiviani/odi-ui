@@ -6,15 +6,15 @@
  * any of this.
  */
 
-import { $, el, fail, get, oneAtATime, ask, once, wireTheme, wireHelp, send } from './dom.js';
-import { S, EDITS, pwGate, identityReported } from './state.js';
+import { $, el, fail, clearFail, get, oneAtATime, ask, once, wireTheme, wireHelp, send } from './dom.js';
+import { S, EDITS, pwGate, identityReported, imageAware } from './state.js';
 import { liveFibreRates } from './overview.js';
 import { markFresh, markFailed, checkStale, renderStatus, renderLinkCheck, renderPon, renderErrors, sections, lineFacts } from './status.js';
 import { parsePorts } from './flow.js';
 import { linkCheck, trackLink, omciState, unanswered } from './linkcheck.js';
 import { parseOmci } from './omci.js';
 import { renderAll, renderDeviceNameFallback } from './config.js';
-import { save, refreshSaveBar, saveoutIdle, renderIdentitySwitch } from './save.js';
+import { save, refreshSaveBar, saveoutIdle, renderIdentitySwitch, applyButton, applyOmci } from './save.js';
 import { renderFirmware, wireFirmware, renderTrial } from './firmware.js';
 import { renderServices, parseServices, refusedRules } from './services.js';
 import { renderMeBrowser } from './mebrowser.js';
@@ -508,8 +508,9 @@ async function resetConfig() {
        they apply the way every omcid key does; the rest of the reset keys
        are read only by the stock firmware. */
     out.append(el('div', 'warn', 'Written. The LOID keys and OMCI_CUSTOM_ME take '
-      + 'effect when OMCI is applied (Apply now, on the Config tab save bar) or at the '
+      + 'effect when OMCI is applied or at the '
       + 'next reboot; the other reset keys are read only by the stock firmware.'));
+    if (imageAware()) out.append(applyButton('internet', 'Apply now', () => applyOmci(out, true)));
   } catch (e) {
     out.append(el('div', 'bad', String(e.message || e)));
     out.append(el('div', null, 'Nothing was reset.'));
@@ -579,6 +580,7 @@ async function linkStatus(st) {
  * The setup wizard's marker write
  * is not waited for: it has its own guard (wizard.js) and is advisory.
  */
+let pollError = null;
 export const refresh = oneAtATime(async () => {
   if (S.REBOOTING || S.BUNDLING) return;
   try {
@@ -594,12 +596,14 @@ export const refresh = oneAtATime(async () => {
     renderStatus(st.raw, st.chip_temp, st);
     markFresh(performance.now());
     await linkStatus(st);
+    clearFail(pollError);
+    pollError = null;
     /* The setup wizard decides from the same read: open, mark, or leave alone. */
     wizardSeen(lineFacts(st.raw)).catch(fail);
   } catch (e) {
     /* A poll that failed while the diagnostics bundle was being built is the
        stick being busy, not an error to put in the red box (tools.js). */
-    if (!S.BUNDLING) fail(e);
+    if (!S.BUNDLING) { fail(e); pollError = e; }
   }
 });
 

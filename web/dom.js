@@ -43,10 +43,18 @@ function reconcile(host, ...nodes) {
   while (a.length > nodes.length) a[a.length - 1].remove();
 }
 
+let shown = null;
 function fail(e) {
   const box = $('#err');
   box.textContent = String(e && e.message ? e.message : e);
   box.hidden = false;
+  shown = e;
+}
+
+/* Takes an error off again, unless another one replaced it: one with the
+   same words from another request is another error, and stays. */
+function clearFail(e) {
+  if (e && shown === e) $('#err').hidden = true;
 }
 
 /* How long any request waits. confd answers one request at a time and lets a
@@ -257,4 +265,4 @@ async function once(btn, fn) {
   return true;
 }
 
-export { $, el, reconcile, fail, get, send, oneAtATime, bytes, ask, once, currentTheme, setTheme, wireTheme, createHelpToggle, setFullHelp, wireHelp, THEME_KEY, HELP_KEY };
+export { $, el, reconcile, fail, clearFail, get, send, oneAtATime, bytes, ask, once, currentTheme, setTheme, wireTheme, createHelpToggle, setFullHelp, wireHelp, THEME_KEY, HELP_KEY };

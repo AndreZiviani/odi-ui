@@ -197,7 +197,10 @@ function renderSwImage(box, dump) {
    * The comparison that makes this card worth having. ME 7 is what the OLT was
    * told; sw_version<n> is what U-Boot records for the partition. On this
    * image omcid answers "0.0.0" unless the ONU identity switch is on, and then
-   * OMCI_SW_VER1 for image 0 and OMCI_SW_VER2 for image 1 -- so a difference
+   * OMCI_SW_VER1 for image 0 and OMCI_SW_VER2 for image 1. It reports image 0
+   * as the running one whichever partition it runs from, until a download of
+   * the OLT moves that, so the key follows the image and not the partition.
+   * A difference
    * is usually that switch being off, and saying which key sets it is the
    * point. On the stock firmware the same question ("my OMCI software version
    * resets at every boot", Anime4000/RTL960x#30) has another answer, because
@@ -205,14 +208,15 @@ function renderSwImage(box, dump) {
    */
   const active = ENV.sw_active;
   const held = ENV['sw_version' + active];
-  const told = dump.instances.map((i) => attr(i, 'Version')).filter(Boolean);
+  const run = dump.instances.find((i) => Number(attr(i, 'Active')) === 1);
+  const told = run && attr(run, 'Version');
 
-  if (!held || !told.length) return;
-  if (told.some((v) => v === held)) {
+  if (!held || !told) return;
+  if (told === held) {
     box.append(note('Matches what partition ' + active + ' holds.'));
     return;
   }
-  const key = active === '1' ? 'OMCI_SW_VER2' : 'OMCI_SW_VER1';
+  const key = Number(run.id) === 1 ? 'OMCI_SW_VER2' : 'OMCI_SW_VER1';
   box.append(note('Partition ' + active + ' holds “' + held + '”, which is not '
     + 'what the OLT was told. That is expected here: omcid reports 0.0.0 '
     + 'unless the ONU identity switch is on (Config), and then ' + key
