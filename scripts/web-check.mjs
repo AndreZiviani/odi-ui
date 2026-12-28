@@ -4425,6 +4425,16 @@ EDITS.clear();
   nodes(0, (x) => x.tagName === 'button' && textOf(x) === 'Turn it on')[0].onclick();
   ok(EDITS.get('SVLAN_TPID_8100') === '1' && EDITS.size === 1, 'VLAN choice: and the missing key is one press away');
 
+  /* The factory store holds VLAN 65535, which is no edit when the choice is made. */
+  draw({ VLAN_CFG_TYPE: '0', VLAN_MANU_MODE: '0', VLAN_MANU_TAG_VID: '65535', VLAN_MANU_TAG_PRI: '255' });
+  radio('stick').onchange();
+  ok(invalidEdits().some(([k, w]) => k === 'VLAN_MANU_TAG_VID' && /1 to 4094/.test(w)), 'VLAN choice: the factory VLAN 65535 is not saved as the VLAN of the line');
+  EDITS.set('VLAN_MANU_TAG_VID', '35');
+  ok(!invalidEdits().length, 'VLAN choice: and a VLAN typed over it is');
+  draw({ ...LINE.outer, VLAN_MANU_OUTER_VID: '4095' });
+  EDITS.set('VLAN_MANU_TAG_PRI', '3');
+  ok(invalidEdits().some(([k]) => k === 'VLAN_MANU_OUTER_VID'), 'VLAN choice: an outer VLAN stored by hand that the firmware ignores is asked for');
+
   /* Two tags with the router adding the inner one: the priority is editable,
      and the VLANs of the OLT are offered for the outer number. */
   {

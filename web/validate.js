@@ -984,8 +984,13 @@ function vlanPickProblems() {
   const v = vlanNow();
   const out = [];
   const adds = id === 'stick' || id === 'both';
-  if (adds && !v.VLAN_MANU_TAG_VID && !EDITS.has('VLAN_MANU_TAG_VID')) out.push(['VLAN_MANU_TAG_VID', 'type the VLAN the stick adds']);
-  if (twoTags(id) && !v.VLAN_MANU_OUTER_VID) out.push(['VLAN_MANU_OUTER_VID', 'type the outer VLAN']);
+  /* A stored number is no edit, so nothing else judges it: the factory store
+     holds 65535, which the stick would put on every frame. */
+  const vid = (k, low) => /^\d+$/.test(v[k] || '') && Number(v[k]) >= low && Number(v[k]) <= 4094;
+  if (adds && !EDITS.has('VLAN_MANU_TAG_VID') && !vid('VLAN_MANU_TAG_VID', 1)) out.push(['VLAN_MANU_TAG_VID', 'type the VLAN the stick adds, 1 to 4094']);
+  if (twoTags(id) && !vid('VLAN_MANU_OUTER_VID', 2)) {
+    if (!EDITS.get('VLAN_MANU_OUTER_VID')) out.push(['VLAN_MANU_OUTER_VID', 'type the outer VLAN, 2 to 4094']);
+  }
   else if (id === 'both' && Number(v.VLAN_MANU_OUTER_VID) === Number(v.VLAN_MANU_TAG_VID)) {
     out.push(['VLAN_MANU_OUTER_VID', 'the outer VLAN has to differ from the inner one']);
   }

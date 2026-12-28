@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- Config, VLAN does not save a choice where the stick adds a VLAN while the stored number is none: the
+  factory store holds VLAN 65535, and picking *Untagged, the stick adds the VLAN* and Save put it on
+  the line. Refs AndreZiviani/odi-oss#520. Test: `scripts/web-check.mjs`.
+
 - The setup wizard keeps two VLANs set on Config, VLAN as they are, and its manual VLAN choices remove
   an outer VLAN left stored under the rules of the OLT, which they would have brought back. Refs
   AndreZiviani/odi-oss#520. Test: `scripts/web-check.mjs`.
