@@ -12,7 +12,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   router: the VLAN of the provider too where the rule takes any and the stick adds a tag around it. A tag of VLAN 0 is never given as a VLAN to set. Multicast has a lane of its own. On a line with two tags the
   way back, which compares the outer tag alone, is drawn in the lane it belongs to. It is read from the rules omcid installed, and a rule
   that cannot be read with certainty is shown as printed; the way back alone on a GEM port that takes no
-  priority of its VLAN is one it reads. The table of rules the card had is folded
+  priority of its VLAN is one it reads. A rule that may be for some priorities only
+  says so. The table of rules the card had is folded
   inside it. Config, VLAN links to it. The TPID of an outer tag is told with
   the restart `SVLAN_TPID_8100` needs. With several lanes to choose from it says that the rules do
   not name the one with the internet. The card also says when the stick is not registered, when the

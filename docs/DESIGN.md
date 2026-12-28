@@ -475,7 +475,8 @@ and `laneWords()` are pure.
   below the lanes already say what the OLT asked for.
 - **Nothing is guessed.** A rule whose fields do not settle what it does is a
   lane of its own that shows the line as printed. The list has no priority and no
-  frame type, so two lanes for the same frames say that this is what may tell them
+  frame type: a rule known to be for one priority, and a discard, which may be, say so,
+  and two lanes for the same frames say that this is what may tell them
   apart. A lane is titled by its VLAN, never "Internet" or "TV".
 - **Two tags**: coming down the switch compares the outer tag alone, so the rule
   back says `tagged` for the inner one. It joins every lane whose way up it

@@ -2317,10 +2317,13 @@ Object.assign(OMCI, SAVED);
      [/^VLAN 1001 .*Frames tagged VLAN 0 .* go the same way.*toward the operator only/], 'untagged and priority-tagged frames with one result are one lane');
   is(say([pass(1001, 700), { kind: 'drop', rule_gen: 8, dir: 1, wan_inner: 50, pon_inner: '?', inner_action: '?', outer_action: '?' },
           { kind: 'drop', rule_gen: 8, dir: 2, wan_inner: '?', pon_inner: 60, inner_action: '?', outer_action: '?' }]),
-     [/^VLAN 1001/, /^VLAN 50, dropped \| drops it from the router \| Do not use VLAN 50/, /^VLAN 60, dropped \| drops it from the fibre \| Nothing to set/],
+     [/^VLAN 1001/, /^VLAN 50, dropped \| drops it from the router \| Do not use VLAN 50 .*does not say whether this is for one priority only/, /^VLAN 60, dropped \| drops it from the fibre \| Nothing to set/],
      'discards come last, each with its side');
   is(say([{ rule_gen: 0, us_gem: 700, ds_gem: 700, wan_outer: '?', wan_inner: '?', pon_outer: '?', pon_inner: '?' }]), [/^Everything, on any VLAN .*do not name the VLAN/], 'a rule that passes everything names no VLAN');
   is(say([{ rule_gen: 2, us_gem: 700, ds_gem: 700, wan_outer: '?', wan_inner: 'tagged', pon_outer: '?', pon_inner: 'tagged' }]), [/^Any VLAN /], 'nor does one for every tagged frame');
+  const p3 = (gem) => ({ rule_gen: 3, us_gem: gem, ds_gem: gem, wan_outer: '?', wan_inner: 'tagged', pon_outer: '?', pon_inner: 'tagged' });
+  is(say([p3(700)]), [/^Any VLAN .*Only frames of some priorities/], 'a rule for one priority does not pass as one for all');
+  is(say([0, 1, 2, 3, 4, 5, 6, 7].map((p) => p3(700 + p)), { pri: new Set('01234567') }), [/^Any VLAN (?!.*some priorities).*priority of a frame picks/], 'and eight of them do');
   is(say([{ rule_gen: 1, us_gem: 700, ds_gem: 700 }]), [/^Untagged on the fibre \| passes as is both ways \| Set no VLAN on the router/], 'untagged as is');
 
   const split = [pass(1001, 700), pass(1001, 701, { dir: 1, ds_gem: '?' })];

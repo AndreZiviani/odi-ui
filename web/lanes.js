@@ -229,6 +229,7 @@ function laneWords(l, all, values = {}) {
     w.does = [['drops it', l.hasUp ? 'from the router' : 'from the fibre']];
     w.router = l.hasUp ? (l.split ? 'The OLT asks the stick to drop some of what the router sends on ' + v + '.' : 'Do not use ' + v + ' on the router: the OLT asks the stick to drop it.')
       : 'Nothing to set on the router: ' + v + ' belongs to a service that is not for it, so the stick keeps it out.';
+    if (l.hasUp && !l.split) notes.push('The rule list does not say whether this is for one priority only: see VLAN translation below.');
     if (l.split) notes.push('Another lane passes some frames of this VLAN. The rule list does not say which: see VLAN translation below.');
     return w;
   }
@@ -259,6 +260,9 @@ function laneWords(l, all, values = {}) {
   } else if (l.kind === 'any') {
     w.title = others ? 'Any other VLAN' : 'Any VLAN';
     w.router = 'Set on the router the VLAN your provider expects: tagged frames pass unchanged, and the rules do not name the VLAN.';
+    /* rule_gen 3 is one rule a priority, eight of them for all. */
+    const up = l.rows.filter((r) => r.dir !== '2');
+    if (up.length && up.length < 8 && up.every((r) => r.rule_gen === '3')) notes.push('Only frames of some priorities (802.1p) take this lane, and the rule list does not name them: frames of another priority may not pass.');
   } else {
     w.title = bare(l.pon) ? 'Untagged on the fibre' : words(l.pon) + ' on the fibre';
     if (!l.hasUp) {
