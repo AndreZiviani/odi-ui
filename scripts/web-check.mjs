@@ -1161,12 +1161,161 @@ ok(!/^<\d>/.test(logbox.children[0].textContent), 'the priority prefix is not sh
     ok(w.way === 'in' && w.cls === 'good' && /normal while the router is off/.test(w.text),
        'traffic: only multicast and broadcast coming in is not a fault, and not "carrying traffic"');
     w = walk(20, PADI);
-    w = walk(20, [0, 40, 3, 0, 0, 0], w.T, 20);
+    w = walk(28, [0, 40, 3, 0, 0, 0], w.T, 20);
     ok(w.way === 'in' && w.cls === 'good', 'traffic: a router switched off after that is not blamed any more');
     w = walk(240, (i) => [0, 0, 0, 0, 2, i % 4 ? 0 : 1]);
     ok(w.way === 'quiet' && w.cls === 'good', 'traffic: an idle router that announces itself for an hour is not a fault');
     w = walk(240, (i) => (i % 8 ? [0, 20, 2, 0, 0, 0] : [1, 20, 2, 1, 0, 0]));
     ok(w.way === 'both', 'traffic: a line with only a keepalive every two minutes is a working one');
+    /* The same stray frame against a router that asks slowly: few frames a
+       poll, many since the last answer. */
+    w = walk(240, (i) => [i % 4 ? 0 : 1, 0, 0, 0, 0, 5]);
+    ok(w.way === 'unanswered' && w.cls === 'warn', 'traffic: a stray unicast frame a minute is no answer to a router that asks slowly either');
+    w = walk(20, [1, 0, 0, 0, 0, 1], w.T, 240);
+    ok(w.way !== 'unanswered', 'traffic: and answers to its requests end it');
+    w = walk(60, (i) => [i % 4 ? 0 : 3, 0, 0, 0, 0, 5]);
+    ok(w.way === 'unanswered', 'traffic: nor are three a minute for twenty requests');
+    w = walk(40, (i) => [0, 0, 0, 0, 0, i % 4 ? 0 : 3]);
+    ok(w.way === 'unanswered', 'traffic: a router that asks three times a minute is told too');
+    /* A poll whose answer has no counters does not start the time over. */
+    w = walk(20, PADI);
+    let miss = LC.trackLink(w.T.T, { facts: O5, st: { onu_id: '1' }, ports: {}, at: 20 * 15000, gem: 6 });
+    ok(LC.linkCheck(miss.f).finding.cls === 'warn', 'traffic: a poll without counters keeps the warning');
+    ok(walk(1, PADI, { T: miss.T, c: w.T.c }, 21).way === 'unanswered', 'traffic: and so does the one after it');
+    w = walk(240, (i) => [i % 4 === 1 ? 1 : 0, 0, 0, i % 4 ? 0 : 1, 0, 30]);
+    ok(w.way === 'both', 'traffic: an answer that falls in the poll after its request is one');
+    /* A DHCP client that asks in a burst and then waits five minutes. */
+    let warned = 0;
+    for (let i = 0, x = { T: null }; i < 120; i++) {
+      x = walk(1, i % 24 < 5 ? [0, 0, 0, 0, 0, 1] : [0, 0, 0, 0, 0, 0], x.T, i);
+      if (x.way === 'unanswered') warned++;
+    }
+    ok(warned > 60, 'traffic: bursts with minutes between them are told from the second one on, and between them');
+    /* Wrong VLAN for the internet while TV multicast passes: nothing at the
+       fibre port tells the discarded unicast from the rest, what leaves the
+       host port does. The stick answers its own web page beside it. */
+    const tv = (gone, own = 40, skew = () => 0, polls = 40) => {
+      let T = null, f = null;
+      for (let i = 0; i < polls; i++) {
+        const mine = 9000 + own * i;
+        f = LC.trackLink(T, { facts: O5, st: { onu_id: '1' }, at: i * 15000, gem: 6, ports: {
+          0: { ifOutUcastPkts: String(mine + (gone ? 0 : 30 * i)) },
+          2: { ifInOctets: String(9e4 * i), ifOutOctets: String(2e3 * i), ifInUcastPkts: String(30 * i), ifInMulticastPkts: String(750 * i),
+               dot1dTpPortInDiscards: String(gone ? 30 * i : 0), ifOutUcastPkts: String(30 * i), ifOutBroadcastPkts: String(5 * i) },
+          3: { ifInUcastPkts: String(mine + skew(i)) } } });
+        T = f.T;
+      }
+      return f.f.way;
+    };
+    ok(tv(true) === 'unanswered', 'traffic: unicast thrown away while multicast passes is no answer');
+    /* The reads of two ports with the stick answering in between: the dips
+       measured under heavy management load, 60 polls in a row. */
+    const DIPS = [2, 0, 0, 0, 0, 0, 0, 0, 6, 0, 0, 0, 0, 15, 5, 0, 0, 0, 0, 11, 0, 16, 4, 3, 4, 0, 5, 0, 1, 0,
+      0, 0, 0, 0, 0, 0, 6, 0, 8, 1, 0, 0, 6, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 7, 0, 4, 0, 5, 4];
+    ok([20, 30, 40, 50, 60].every((n) => tv(true, 40, (i) => DIPS[i], n) === 'unanswered'), 'traffic: nor with frames of the stick between the reads of two ports');
+    ok(tv(false) === 'both' && tv(false, 40, (i) => DIPS[i], 60) === 'both', 'traffic: and unicast that reaches the router is');
+    /* An idle line that works: one unicast frame out and one back every two
+       minutes, broadcasts of the router beside. A dip hides the frame from
+       the host port count of its poll, and the next poll has it there and
+       not at the fibre port: what was not discarded counts all the same. */
+    const idleLine = (off) => {
+      let T = null, said = false, u = 0;
+      for (let i = 0; i < 60; i++) {
+        if ((i + off) % 8 === 0) u++;
+        const mine = 9000 + 40 * i;
+        const f = LC.trackLink(T, { facts: O5, st: { onu_id: '1' }, at: i * 15000, gem: 6, omci: { state: 'O5', mibSync: 9, resets: null }, ports: {
+          0: { ifOutUcastPkts: String(mine + u) }, 3: { ifInUcastPkts: String(mine + DIPS[i]) },
+          2: { ifInOctets: String(100 * u), ifOutOctets: String(100 * u + 64 * i), ifInUcastPkts: String(u), ifOutUcastPkts: String(u),
+               ifOutBroadcastPkts: String(i) } } });
+        T = f.T;
+        said = said || f.f.way === 'unanswered';
+      }
+      return said;
+    };
+    ok([0, 1, 2, 3, 4, 5, 6, 7].every((off) => !idleLine(off)), 'traffic: an idle working line is not blamed for those frames');
+    /* Port counters by the poll, with the ones of the host and the CPU port. */
+    const line = (polls, at) => {
+      let T = null;
+      const c = { own: 9000, u: 0, disc: 0, mc: 0, ou: 0, ob: 0 }, ways = [];
+      for (let i = 0; i < polls; i++) {
+        const a = at(i);
+        for (const k of Object.keys(c)) c[k] += a[k] || 0;
+        const f = LC.trackLink(T, { facts: O5, st: { onu_id: '1' }, at: i * 15000, gem: 6, omci: { state: 'O5', mibSync: 9, resets: null }, ports: {
+          0: { ifOutUcastPkts: String((c.own + c.u - c.disc) % (a.wrap || 1e12)) }, 3: { ifInUcastPkts: String(c.own + (a.dip || 0)) },
+          2: { ifInOctets: String(100 * (c.u + c.mc)), ifOutOctets: String(100 * (c.ou + c.ob)), ifInUcastPkts: String(c.u), ifInMulticastPkts: String(c.mc),
+               dot1dTpPortInDiscards: String(c.disc + (a.tv || 0) * i - (a.behind || 0)), ifOutUcastPkts: String(c.ou % (a.wrapOut || 1e12)), ifOutBroadcastPkts: String(c.ob) } } });
+        T = f.T;
+        ways.push(f.f.way);
+      }
+      return ways;
+    };
+    /* A router that worked, was silent for a while and asks again. */
+    const back = (gap, late = 0) => line(120, (i) => (i < 40 ? { own: 9, u: 2, ou: 2, ob: 1 } : i < 40 + late ? { own: 9, ob: 2 }
+      : i < 40 + late + gap ? { own: 9 } : { own: 9, ob: 3 }));
+    ok([5, 8, 11, 13].every((gap) => [0, 1, 3].every((late) => !back(gap, late).slice(0, 40 + late + gap + 11).includes('unanswered')
+      && back(gap, late)[40 + late + gap + 14] === 'unanswered')), 'traffic: a router that restarts gets three minutes for its first answer');
+    const hourOff = line(320, (i) => (i < 40 ? { own: 9, u: 2, ou: 2, ob: 1 } : i < 53 ? { own: 9 } : i < 55 ? { own: 9, ob: 3 } : i < 295 ? { own: 9 } : { own: 9, ob: 3 }));
+    ok(!hourOff.slice(0, 295 + 11).includes('unanswered') && hourOff[295 + 14] === 'unanswered', 'traffic: and so does one that sent some frames an hour ago');
+    /* One keepalive every two minutes, other frames of the provider thrown away, one dip at the poll of an answer. */
+    ok([1, 2, 3].every((dips) => !line(120, (i) => ({ own: 40, tv: 9, mc: 9, ob: 1, u: i % 8 === 0 ? 1 : 0, ou: i % 8 === 0 ? 1 : 0,
+      dip: i >= 48 && i < 48 + dips ? 6 : 0 })).includes('unanswered')), 'traffic: an answer that the host port shows some polls late is one');
+    ok(line(120, (i) => ({ own: 40, tv: 9, mc: 9, ob: 2, dip: i % 8 ? 0 : 6 }))[119] === 'unanswered', 'traffic: and a dip alone is none');
+    /* The answers stop, and the router asks for a minute every six: one burst more than before, not never. */
+    ok([4, 6].every((n) => line(120, (i) => (i < 40 ? { own: 9, u: 2, ou: 2, ob: 1 } : { own: 9, ob: (i - 40) % 24 < n ? 1 : 0 }))
+      .slice(0, 40 + 2 * 24 + n + 1).includes('unanswered')), 'traffic: a line that breaks is told by the third burst of the router');
+    /* A stray frame thrown away every 30 s, the router sends unicast, and the stick talks between the reads. */
+    const strays = line(60, (i) => ({ own: 40, u: i % 2, disc: i % 2, mc: 700, ou: 20, ob: 3, dip: DIPS[i] }));
+    ok(strays.slice(14).filter((x) => x === 'unanswered').length >= 40, 'traffic: rare stray frames and those dips together are no answers');
+    const wrong = { own: 40, u: 5, disc: 5, mc: 700, ou: 2, ob: 3 };
+    const steady = (w) => w[39] === 'unanswered' && w.slice(39).every((x) => x === 'unanswered');
+    ok(steady(line(80, (i) => ({ ...wrong, wrap: i < 50 ? 1e12 : 5000 }))), 'traffic: a host port count that starts over keeps the warning');
+    ok(steady(line(80, (i) => ({ ...wrong, wrapOut: i < 50 ? 1e12 : 90 }))), 'traffic: and so does another frame count that wraps');
+    ok(steady(line(80, (i) => ({ ...wrong, behind: i === 50 ? 1 : 0 }))) && steady(line(80, (i) => ({ ...wrong, behind: i % 5 ? 0 : 2 }))),
+       'traffic: a frame between the reads of the unicast and of the discards is no answer');
+    /* Nothing out on the fibre, with and without broadcasts from the router side:
+       rate is how many a poll, a number or by the poll; sent, the polls at
+       which a frame goes out on the fibre. */
+    const held = (rate, inn, polls = 20, sent = []) => {
+      let T = null, f = null, asks = 0, bytes = 700;
+      for (let i = 0; i < polls; i++) {
+        asks += typeof rate === 'function' ? rate(i) : rate;
+        if (sent.includes(i)) bytes += 64;
+        f = LC.trackLink(T, { facts: O5, st: { onu_id: '1' }, at: i * 15000, gem: 6, omci: { state: 'O5', mibSync: 9, resets: null }, ports: {
+          0: { ifOutUcastPkts: '0', ifInBroadcastPkts: String(Math.floor(asks)) }, 3: { ifInUcastPkts: '0' },
+          2: { ifInOctets: String(inn * i), ifOutOctets: String(bytes), ifInMulticastPkts: String(inn ? 3 * i : 0) } } });
+        T = f.T;
+      }
+      return LC.linkCheck(f.f).finding;
+    };
+    ok(/router side sends/.test(held(1, 200).text) && /router side sends/.test(held(1, 0).text) && held(1, 0).cls === 'good',
+       'traffic: broadcasts of the router side that the stick keeps back are said');
+    ok(/normal while the router/.test(held(0, 200).text) && /normal while the router/.test(held(0.2, 0).text),
+       'traffic: and without them, or with one a minute, the router may be off');
+    /* Judged by the last three minutes, not by all the time the page was open. */
+    ok([200, 0].every((inn) => /router side sends/.test(held((i) => (i < 240 ? 1 : 0), inn, 246).text)
+      && /normal while the router/.test(held((i) => (i < 240 ? 1 : 0), inn, 256).text)),
+       'traffic: broadcasts that stopped after an hour are not said for long');
+    ok([200, 0].every((inn) => /normal while the router/.test(held((i) => (i < 240 ? 0 : 1), inn, 240).text)
+      && /router side sends/.test(held((i) => (i < 240 ? 0 : 1), inn, 254).text)),
+       'traffic: and ones that start after an hour of silence are said within minutes');
+    ok(/router side sends/.test(held(1, 200, 40).text) && !/router side sends/.test(held(1, 200, 40, [34]).text)
+      && !/router side sends/.test(held(1, 0, 40, [34]).text),
+       'traffic: a frame that went out on the fibre in that time ends it');
+    /* An hour with the router off, then 20 broadcasts a minute. */
+    const off = walk(240, [0, 40, 3, 0, 0, 0]);
+    const copy = () => ({ T: off.T.T, c: [...off.T.c] });
+    w = walk(8, PADI, copy(), 240);
+    ok(w.cls === 'good', 'traffic: a router just switched on is not blamed at once');
+    w = walk(14, PADI, copy(), 240);
+    ok(w.way === 'unanswered', 'traffic: and is told after three minutes, however long it was off');
+    /* One sample over an hour, a computer that slept: a rate, not a total. */
+    w = walk(20, (i) => [0, 0, 0, 0, 0, i % 4 ? 0 : 1]);
+    w = walk(1, [0, 0, 0, 0, 0, 60], w.T, 260);
+    ok(w.way === 'quiet', 'traffic: an hour of rare broadcasts in one sample is not a router that asks');
+    /* A router that asks all along, on a computer that sleeps for an hour. */
+    w = walk(20, PADI);
+    w = walk(1, [0, 0, 0, 0, 0, 1200], w.T, 259);
+    ok(w.way === 'unanswered' && w.cls === 'warn', 'traffic: a sleep of the computer is no silence of the router, so the warning stays');
   }
 
   const st = `onu state  : O5
@@ -1250,6 +1399,110 @@ mib resets : olt 4  local 1  olt in last 600 s 3  loop yes  (loops 1)
   ok(q.r.finding.cls !== 'bad', 'drops: not before, a boot can need a few tries');
   q = seq([['O5', 101000, 5, 100]], q.T);
   ok(q.r.finding.cls !== 'bad' && q.f.drops === null, 'drops: a minute in O5 clears it');
+  /* The password is corrected: the line stays in O5, for longer than the refused tries. */
+  const refusedPw = seq(rep(10, ['O3', 500, 5, 0]));
+  ok(/less than a second/.test(seq([['O5', 600, 5, 0]], refusedPw.T).text), 'drops: a poll that lands in one of the short O5 changes nothing');
+  ok(seq([['O5', 10500, 5, 10]], refusedPw.T).r.finding.cls === 'bad', 'drops: ten seconds are not enough, some are refused after 17');
+  q = seq([['O5', 25500, 5, 25]], refusedPw.T);
+  ok(q.r.finding.cls !== 'bad' && !/drops it again/.test(q.text), 'drops: an O5 that outlasts them is not called refused any more');
+  ok(seq([['O3', 25700, 6, 1]], q.T).r.finding.cls === 'bad', 'drops: and is again when it drops');
+  /* Then the serial number is changed to one the OLT does not know: no try at all any more. */
+  ok(/less than a second/.test(seq(rep(12, ['O3', 500, 5, 180]), refusedPw.T).text), 'drops: a time without a try keeps what the tries said');
+  ok(/does not know this serial/.test(seq(rep(30, ['O3', 500, 5, 450]), refusedPw.T).text), 'drops: minutes without a try, and it is the serial number');
+  ok(/does not know this serial/.test(seq(rep(30, ['O3', 1e6, 6, 450]), seq([['O5', 1e6, 5, 300]], refusedPw.T).T).text),
+     'drops: the same after a time that it worked');
+  /* A page opened on a line that is refused, the poll in one of the short O5. */
+  q = seq([['O5', 6000 * 50 + 2000, 50, 2]]);
+  ok(/Registering/.test(q.text) && !/Operational/.test(q.text), 'drops: an O5 like the ones that were cut is not "Operational" yet');
+  ok(!/Registering/.test(seq([['O5', 6000 * 50 + 30000, 50, 30]]).text), 'drops: past them it is');
+  q = seq(flap);
+  ok(seq([['O5', 12000 * 8 + 20000, 8, 20]], q.T).r.finding.cls === 'bad' && seq([['O5', 12000 * 8 + 30000, 8, 30]], q.T).r.finding.cls !== 'bad',
+     'drops: with drops after 12 s it takes twice that');
+  /* An outage: no try is possible without light, so nothing is blamed when it is back. */
+  {
+    const go = (T, facts, i, st = {}) => LC.trackLink(T, { facts: { ...o3, ...facts }, ports: {}, at: i * 15000,
+      st: { onu_id: facts.state === 'O5' ? '2' : '-1', o5_ms: '9000000', in_state_s: '9000', ...st } });
+    let x = { T: null }, i = 0;
+    for (; i < 4; i++) x = go(x.T, { state: 'O5' }, i);
+    for (; i < 64; i++) x = go(x.T, { state: 'O1', los: true }, i, { o5_o2: '1' });
+    x = go(x.T, { state: 'O2' }, i++, { o5_o2: '1' });
+    ok(/^Registering/.test(LC.linkCheck(x.f).finding.text), 'outage: with light back after 15 minutes the line is registering');
+    for (let k = 0; k < 40; k++) x = go(x.T, { state: 'O2' }, i++, { o5_o2: '1' });
+    const t = LC.linkCheck(x.f).finding.text;
+    ok(/serial number/.test(t) && /was registered before/.test(t), 'outage: and ten minutes on, the serial number comes with the word that it was registered before');
+  }
+  /* The time that no try was possible is not time without a try: the line got as
+     far as O5, so it is the password that is named, not the serial number. */
+  for (const [what, dark] of [['no light', { state: 'O1', los: true }], ['O7', { state: 'O7' }]]) {
+    let x = { T: null }, i = 0;
+    const go = (facts, st) => { x = LC.trackLink(x.T, { facts: { ...o3, ...facts }, ports: {}, at: i++ * 15000, st: { onu_id: '-1', o5_ms: '9000000', in_state_s: '9000', ...st } }); };
+    go({ state: 'O5' }, { onu_id: '2' });
+    go({ state: 'O5' }, { onu_id: '2' });
+    while (i < 40) go(dark, { o5_o2: '1' });
+    go({ state: 'O2' }, { o5_o2: '1' });
+    ok(/^Registering/.test(LC.linkCheck(x.f).finding.text), `outage: ${what} for ten minutes, then the line is registering`);
+    for (let k = 0; k < 5; k++) go({ state: 'O2' }, { o5_o2: '1' });
+    ok(/PLOAM password/.test(LC.linkCheck(x.f).finding.text) && !/serial/.test(LC.linkCheck(x.f).finding.text), `outage: ${what} does not make it a line that was never ranged`);
+  }
+  /* Light that fades out drops the line twice before it goes. */
+  {
+    let x = { T: null }, i = 0;
+    const go = (facts, st) => { x = LC.trackLink(x.T, { facts: { ...o3, ...facts }, ports: {}, at: i++ * 15000, st: { onu_id: '-1', in_state_s: '9', ...st } }); };
+    for (let k = 0; k < 4; k++) go({ state: 'O5' }, { onu_id: '2', o5_ms: '9000000', in_state_s: '9000' });
+    go({ state: 'O2' }, { o5_ms: '9000000', o5_o2: '1' });
+    go({ state: 'O2' }, { o5_ms: '9000400', o5_o2: '3' });
+    for (let k = 0; k < 12; k++) go({ state: 'O1', los: true }, { o5_ms: '9000400', o5_o2: '3' });
+    go({ state: 'O2' }, { o5_ms: '9000400', o5_o2: '3' });
+    ok(/^Registering/.test(LC.linkCheck(x.f).finding.text), 'outage: drops just before it blame nothing when the light is back');
+    for (let k = 0; k < 8; k++) go({ state: 'O2' }, { o5_ms: '9000400', o5_o2: '3' });
+    ok(/less than a second/.test(LC.linkCheck(x.f).finding.text) && /was registered before/.test(LC.linkCheck(x.f).finding.text), 'outage: and are named when the line stays down');
+  }
+  /* A restart of the stick between two good polls: the OLT gets its two minutes again. */
+  {
+    let x = { T: null };
+    const go = (i, s) => LC.trackLink(x.T, { facts: { ...o3, state: 'O5' }, ports: {}, at: i * 15000, gem: 0,
+      omci: { state: 'O5', mibSync: 0, resets: null }, st: { onu_id: '2', o5_ms: String(s * 1000), in_state_s: String(s) } });
+    for (let i = 0; i < 20; i++) x = go(i, 900 + 15 * i);
+    ok(x.f.stalled === true, 'restart: a line without OMCI for minutes is stalled');
+    x = go(25, 5);
+    ok(x.f.stalled === false, 'restart: and one that is back in O5 for five seconds is not');
+  }
+  /* O5 without upstream grants: the driver leaves it after 30 s, then 60 s and more. */
+  {
+    const poll = (T, state, grants, i, gap = 15000, inS = 20) => LC.trackLink(T, { facts: { ...o3, state }, ports: {}, at: i * gap,
+      st: { onu_id: state === 'O5' ? '2' : '-1', in_state_s: String(inS), o5_ms: '10000', ...(grants === null ? {} : { ds_grants: String(grants) }) } });
+    const say = (x) => LC.linkCheck(x.f).finding.text;
+    let x = { T: null };
+    for (let i = 0; i < 2; i++) x = poll(x.T, 'O5', 500, i);
+    ok(!/no time to send/.test(say(x)), 'grants: one poll without any is not enough');
+    x = poll(x.T, 'O5', 500, 2);
+    ok(/gives it no time to send/.test(say(x)) && !/vendor ID/.test(say(x)), 'grants: a line in O5 that gets none is told so');
+    x = poll(x.T, 'O2', 500, 3);
+    ok(/gives it no time to send/.test(say(x)), 'grants: and the drop that follows is not blamed on the identity');
+    x = poll(x.T, 'O5', 900, 4, 15000, 3);
+    x = poll(x.T, 'O5', 1400, 5, 15000, 9);
+    ok(/gives it no time to send/.test(say(x)), 'grants: an O5 left and entered again between two polls does not end it');
+    { let y = x; for (let i = 6; i < 30; i++) y = LC.trackLink(y.T, { facts: { ...o3, state: 'O2' }, ports: {}, at: i * 15000,
+      st: { onu_id: '-1', in_state_s: '2', o5_ms: '10000', o5_o2: String(i), o3_o4: String(i) } });
+    ok(!/no time to send/.test(say(y)), 'grants: a line that then fails for another reason is not told so for long'); }
+    ok(!/no time to send/.test(say(poll(x.T, 'O5', 90000, 6))), 'grants: a line that is served again does');
+    x = { T: null };
+    let kept = true;
+    for (let i = 0; i < 64; i++) { x = poll(x.T, 'O5', 500, i, 15000, 15 * i + 5); if (i > 2 && !/no time to send/.test(say(x))) kept = false; }
+    ok(kept, 'grants: it is said for as long as an O5 of 16 minutes lasts');
+    const cut = (T, i, n, g) => LC.trackLink(T, { facts: { ...o3, state: 'O5' }, ports: {}, at: i * 15000,
+      st: { onu_id: '2', in_state_s: '20', o5_ms: '90000', o5_o2: String(n), ds_grants: String(g) } });
+    x = { T: null };
+    for (let i = 0; i < 3; i++) x = cut(x.T, i, 1, 500);
+    x = cut(x.T, 3, 2, 900);
+    ok(/no time to send/.test(say(x)), 'grants: a drop counted between two polls makes them two O5');
+    x = { T: null };
+    for (let i = 0; i < 9; i++) x = poll(x.T, 'O5', 500, i, 500);
+    ok(!/no time to send/.test(say(x)), 'grants: polls within a second of each other say nothing');
+    x = { T: null };
+    for (let i = 0; i < 9; i++) x = poll(x.T, 'O5', null, i);
+    ok(!/no time to send/.test(say(x)), 'grants: a driver without the counter says nothing');
+  }
   /* Days in O5, then the OLT cuts it and starts to refuse it. */
   q = seq([['O5', 9e8, 0, 9e5], ['O3', 9.0001e8, 1, 2]]);
   ok(q.f.drops === null, 'drops: the end of a long session is not counted as a short one');
@@ -3740,12 +3993,32 @@ EDITS.clear();
   ok(change(rule({ wan_inner: 10, pon_inner: 10 }), rule({ dir: 2, wan_inner: 'none', pon_inner: 300, inner_action: 'pop' }),
             rule({ state: 'pending', pon_inner: '?' }), rule({ kind: 'drop', pon_inner: 400 })) === null,
      'vlanRisk: only live upstream forward rules say what the router must tag');
+  {
+    const POP = rule({ wan_inner: 10, inner_action: 'pop' });
+    ok(/take VLAN 10 off/.test(change(POP)) && /stops? tagging/.test(change(POP)) && !/on the fibre, so/.test(change(POP)),
+       'vlanRisk: a rule that takes the tag off names the VLAN the router must stop tagging');
+    const both = change(POP, PUSH);
+    ok(/take VLAN 10 off/.test(both) && /put VLAN 100 on the fibre/.test(both), 'vlanRisk: a line with both kinds of rule names both');
+    ok(/take a VLAN tag off/.test(change(rule({ wan_inner: 'tagged', inner_action: 'pop' }))),
+       'vlanRisk: a tag taken off without its VLAN in the row is told without a number');
+    const blind = { wan_outer: '?', pon_outer: '?' };
+    const t = change(rule({ ...blind, wan_inner: 10, inner_action: 'pop' }));
+    ok(/take VLAN 10 off/.test(t) && /stop tagging/.test(t) && !/added or changed/.test(t),
+       'vlanRisk: also when the row does not know the outer tag');
+    ok(/put VLAN 100 on the fibre/.test(change(rule({ ...blind, wan_inner: 10, pon_inner: 100, inner_action: 'change' }))),
+       'vlanRisk: and so is a tag that is rewritten');
+    ok(/added or changed/.test(change(rule({ ...blind, outer_action: 'push', wan_inner: 10, inner_action: 'pop' }))),
+       'vlanRisk: an unknown outer tag that the rule adds is not left out');
+  }
   for (const [what, t] of [['no answer', vlanRisk(olt, router, null)], ['no rule', change()],
                            ['a VLAN the row does not say', change(rule({ inner_action: 'push', pon_inner: '?' }))]]) {
     ok(/If they added or changed the VLAN/.test(t) && !/put VLAN/.test(t), 'vlanRisk: ' + what + ' warns without naming a VLAN');
   }
-  ok(vlanRisk(router, olt) === null && vlanRisk(router, { ...router, VLAN_MANU_TAG_PRI: '1' }) === null,
-     'vlanRisk: nothing on the way back, or while the router already tags');
+  ok(/rules of the OLT apply again/.test(vlanRisk(router, olt)) && !/stops tagging VLAN/.test(vlanRisk(router, olt))
+     && /stops tagging VLAN 11\. The VLAN rules of the OLT apply again/.test(vlanRisk(base, olt)) && !/as the router sends them/.test(vlanRisk(base, olt)),
+     'vlanRisk: back to the rules of the OLT says that they decide');
+  ok(vlanRisk(router, { ...router, VLAN_MANU_TAG_PRI: '1' }) === null && vlanRisk(olt, { ...olt, VLAN_MANU_TAG_PRI: '1' }) === null,
+     'vlanRisk: nothing while the router, or the OLT, already decides');
 
   const { save, refreshSaveBar, followUp } = await import(join(root, 'web', 'save.js'));
   const realFetch = globalThis.fetch;

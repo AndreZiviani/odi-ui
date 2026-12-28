@@ -179,30 +179,46 @@ function leavesOltRules(before, after) {
 /*
  * What the router must tag once the rules of the OLT are gone: read from the
  * upstream rules omcid has live (parseServices), each a pair of tags on the
- * router side and on the fibre side. Null when they change no tag. A lone tag
- * is the inner one.
+ * router side and on the fibre side, or must no longer tag, where they take a
+ * tag off. Null when they change no tag. A lone tag is the inner one.
  */
 function oltRulesRisk(services) {
   const lead = 'The VLAN rules of the OLT stop: the stick changes no tag any more. ';
   const ask = 'the router may now need the VLAN used on the fibre';
   const up = ((services || {}).rows || []).filter((r) => r.state === 'live' && r.kind === 'forward' && (r.dir === '1' || r.dir === '3'));
   if (!up.length) return `${lead}If they added or changed the VLAN, ${ask}, and the service stops until it tags it.`;
-  const side = (r, s) => [r[s + '_outer'], r[s + '_inner']].filter((v) => v !== 'none');
+  /* An outer tag that the row does not know on either side, and does not
+     change, takes nothing from what the inner one says. */
+  const same = (r) => r.wan_outer === '?' && r.pon_outer === '?' && (r.outer_action === 'pass' || r.outer_action === '?')
+    && r.wan_inner !== r.pon_inner;
+  const side = (r, s) => [same(r) ? 'none' : r[s + '_outer'], r[s + '_inner']].filter((v) => v !== 'none');
   const vlans = new Set();
+  const off = new Set();
   let unread = false;
   for (const r of up) {
     const wan = side(r, 'wan');
     const pon = side(r, 'pon');
     if (r.wan_inner === r.pon_inner && r.pon_inner !== '?' && r.outer_action === 'pass' && r.inner_action === 'pass') continue;
-    if (pon.every((v) => /^\d+$/.test(v))) {
+    const read = (tags) => tags.every((v) => /^\d+$/.test(v));
+    if (!pon.length && wan.length) {
+      off.add(read(wan) ? 'VLAN ' + wan.join(' outside VLAN ') : 'a VLAN tag');
+    } else if (read(pon)) {
       if (pon.length && pon.join() !== wan.join()) vlans.add(pon.join(' outside VLAN '));
     } else if (pon.join() !== wan.join() || pon.includes('?')) unread = true;
   }
-  if (!vlans.size) {
+  if (!vlans.size && !off.size) {
     return unread ? `${lead}If they added or changed the VLAN, ${ask}, and the service stops until it tags it.` : null;
   }
-  return `${lead}They put VLAN ${[...vlans].join(' or VLAN ')} on the fibre, so ${ask}: tag it on the WAN of the `
-    + 'router, or the service stops, even with the ONU in O5.';
+  const said = [];
+  if (vlans.size) {
+    said.push(`They put VLAN ${[...vlans].join(' or VLAN ')} on the fibre, so ${ask}: tag it on the WAN of the `
+      + 'router, or the service stops, even with the ONU in O5.');
+  }
+  if (off.size) {
+    said.push(`They take ${[...off].join(' or ')} off the frames of the router, and that tag would now go out on the fibre: `
+      + 'if the router tags it, stop tagging there, or the service may stop, even with the ONU in O5.');
+  }
+  return lead + said.join(' ');
 }
 
 /*
@@ -215,6 +231,11 @@ function oltRulesRisk(services) {
 function vlanRisk(before, after, services) {
   const was = vlanTag(before);
   const now = vlanTag(after);
+  if (before.VLAN_CFG_TYPE === '1' && after.VLAN_CFG_TYPE !== '1') {
+    return (was === null ? '' : `The stick stops tagging VLAN ${was}. `) + 'The VLAN rules of the OLT apply again: frames of the '
+      + 'router that no rule names may be dropped, so the router may have to tag another VLAN, or none. If the rules do not fit '
+      + 'what the router sends, the service stops, even with the ONU in O5.';
+  }
   if (was === now) return leavesOltRules(before, after) ? oltRulesRisk(services) : null;
   if (now === null) {
     return `The stick stops tagging VLAN ${was}: upstream frames reach the OLT as the `

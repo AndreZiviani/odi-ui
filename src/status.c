@@ -217,6 +217,11 @@ static int emit_pon_load(int fd, int errors)
 			}
 		}
 	}
+	/* The upstream grants the ONU took: a total that stands still in O5
+	 * is an OLT that gives this line no time to send. */
+	v = find_line(ct, "ctr ds_bwmap_accepted ", &n);
+	if (v)
+		emit_member(fd, "ds_grants", v, n);
 	sf = find_line(ct, "ctr_ds_superframe ", &nsf);
 	idle = find_line(ct, "ctr ds_gem_idle ", &nidle);
 	if (!sf || !idle)
