@@ -91,6 +91,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Setup: the live view no longer shows the five steps as done in O6 and O7, as the Status tab
   since #200. Test: `scripts/web-check.mjs`.
 
+- OMCI, Services: the first card now draws what the stick does with each service the OLT set up, one
+  lane a service: the VLAN tags and the GEM port on the fibre, what the stick adds, removes or
+  replaces, and what the router sends and gets, with a sentence that says what to set on the router:
+  the VLAN of the provider too where the rule takes any and the stick adds a tag around it. A tag of
+  VLAN 0 is never given as a VLAN to set. Multicast has a lane of its own. On a line with two tags
+  the way back, which compares the outer tag alone, is drawn in the lane it belongs to. It is read
+  from the rules omcid installed, and a rule that cannot be read with certainty is shown as printed;
+  the way back alone on a GEM port that takes no priority of its VLAN is one it reads. A rule that
+  may be for some priorities only says so. The table of rules the card had is folded inside it.
+  Config, VLAN links to it. The TPID of an outer tag is told with the restart `SVLAN_TPID_8100`
+  needs. With several lanes to choose from it says that the rules do not name the one with the
+  internet. The card also says when the stick is not registered, when the OLT set up nothing, and
+  when omcid does not answer or the firmware is too old to list its rules, where it was left out. An
+  omcid from before the list is told by its own answer, not taken for one that does not answer. Refs
+  AndreZiviani/odi-oss#520. Test: `scripts/web-check.mjs`.
+
 - Config, Network, Host port: a fourth link mode, SGMII (1G, no negotiation), for a router port set
   to SGMII at 1 Gbit/s. It is tried and kept like the others; Fiber 1G stays the default. The safe
   mode keeps it, and the help says how to drop it. A firmware without the mode changes nothing, and

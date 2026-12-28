@@ -18,6 +18,9 @@
 
 import { $, el, get } from './dom.js';
 import { fetchMe, fetchOmci, attr, unavailable } from './omci.js';
+import { S } from './state.js';
+import { omciState } from './linkcheck.js';
+import { buildLanes, drawLanes } from './lanes.js';
 
 /*
  * The seven tables worth a sentence, in the order someone diagnosing a dead link
@@ -488,26 +491,126 @@ function refusedRules(s) {
 const DIRS = { 1: 'upstream', 2: 'downstream', 3: 'both' };
 const tagPair = (outer, inner) => (outer || '?') + ' / ' + (inner || '?');
 
-/*
- * The card at the top of the tab: the rules omcid installed, one row per
- * service, as the daemon prints them. Nothing is mapped or guessed here: a
- * `?` the daemon could not establish stays a `?`. Returns null, and the tab
- * shows no card, when the answer is not one an omcid with the verb gives.
- */
-function servicesCard(dump) {
-  const s = dump.ok ? parseServices(dump.raw) : null;
-  if (!s) return null;
+/* The GEM ports the MIB calls multicast: the ones a multicast interworking TP
+   (ME 281) points at. null when either table could not be read. */
+function mcastGems(iw, gem) {
+  if (unavailable(iw) || unavailable(gem) || iw.truncated || gem.truncated) return null;
+  const port = new Map(gem.instances.map((i) => [Number(i.id), Number(attr(i, 'PortID'))]));
+  return new Set(iw.instances.map((i) => port.get(Number(attr(i, 'GemCtpPtr')))).filter(Number.isFinite).map(String));
+}
 
+/* The rules that compare a priority, from `omcicli dump conn`: bit 4 of the
+   mode of either tag. The list of services does not print it. */
+function priRules(raw) {
+  const out = new Set();
+  for (const m of String(raw || '').matchAll(/^SERVID (\d+):.*\n.*\bstagMode (\d+)\s+ctagMode (\d+)/gm))
+    if ((Number(m[2]) | Number(m[3])) & 16) out.add(m[1]);
+  return out;
+}
+
+/*
+ * What the lanes are drawn from. The rules first, and nothing more when they
+ * cannot be read; then the ONU state, and only when a rule calls for it the
+ * two tables that name the multicast GEM ports and the list that says which
+ * rules compare a priority. One read after the other, on demand only.
+ */
+async function readLanes() {
+  const dump = await fetchOmci({ cmd: 'services' });
+  const out = { dump, state: null, mcast: null, pri: null, me268: null };
+  const s = readRules(dump);
+  if (!s) return out;
+  out.state = (omciState((await fetchOmci({ cmd: 'state' })).raw) || {}).state;
+  if (s.rows.some((r) => r.dir === '2')) {
+    const iw = await fetchMe('281');
+    out.me268 = await fetchMe('268');
+    out.mcast = mcastGems(iw, out.me268);
+  }
+  if (buildLanes(s.rows, { mcast: out.mcast, values: S.VALUES }).some((l) => l.up && l.up.size > 1))
+    out.pri = priRules((await fetchOmci({ cmd: 'dump', what: 'conn' })).raw);
+  return out;
+}
+
+/* The rules of an answer, `cut` when it stops before the summary line: then
+   the last line may have stopped inside a number, and is left out. null when
+   it holds no rule list at all. */
+function readRules(dump) {
+  const s = parseServices(dump.raw);
+  if (s) return dump.ok ? s : null;
+  const raw = String(dump.raw || '');
+  if (!dump.truncated || !/^service\s/m.test(raw)) return null;
+  const rows = parseServices(raw.slice(0, raw.lastIndexOf('\n') + 1) + 'summary cut=1').rows;
+  return { rows, summary: {}, cut: true };
+}
+
+/*
+ * The card at the top of the tab: a lane for each service (lanes.js), then
+ * what omcid says of the list as a whole, then the list itself, one row a
+ * rule as the daemon prints it. In that table nothing is mapped or guessed: a
+ * `?` the daemon could not establish stays a `?`. `ctx` is what readLanes()
+ * read, less the dump.
+ */
+function servicesCard(dump, ctx = {}) {
+  const s = readRules(dump);
   const card = el('section', 'me-card me-wide');
-  card.append(el('h3', '', 'VLAN rules omcid installed'));
+  card.append(el('h3', '', 'What the stick does with each service'));
   card.append(el('p', 'me-src', 'omcli services'));
   const body = el('div', 'me-body');
   card.append(body);
 
+  const raw = () => {
+    const det = el('details', 'me-raw');
+    det.append(el('summary', '', 'Raw'));
+    det.append(el('pre', '', dump.raw || '(no output)'));
+    return det;
+  };
+
+  if (!s) {
+    card.classList.add('unread');
+    /* No answer is one thing, an omcid or a firmware without the list another. */
+    const old = /needs the odi-oss omcid/.test(dump.error) || /^no such command: services/m.test(dump.raw)
+      || (dump.ok && String(dump.raw || '').trim());
+    body.append(el('p', 'me-state', old ? 'Not reported by this firmware' : 'Could not read'),
+      note(old ? 'This firmware does not list the VLAN rules it applies. A current odi-oss image does. Until then, the cards below show what the OLT asked for, which is not always what the stick does.'
+        : String(unavailable(dump)).replace(/[^.]$/, '$&.') + ' This says nothing about the line. Wait a minute, then press Read again.'));
+    if (dump.raw) body.append(raw());
+    return card;
+  }
+
+  const off = ctx.state && ctx.state !== 'O5' ? ctx.state : null;
   if (!s.rows.length) {
     card.classList.add('empty');
-    body.append(el('p', 'me-state', 'None'), note('omcid has no VLAN rule installed for any service.'));
+    body.append(el('p', 'me-state', off ? 'Not registered (' + off + ')' : s.cut ? 'Could not read' : 'None'),
+      note(off ? 'The OLT sets up the services after the stick registers (O5). Status shows which step it is at.'
+        : s.cut ? 'The answer stopped before the first complete rule. Press Read again.'
+          : 'omcid has no VLAN rule installed for any service'
+          + (ctx.state === 'O5' ? ': the stick is registered, and the OLT has set up nothing it can carry to the router. '
+            + 'Just after registration this takes some seconds: press Read again. If it stays, compare the identity in Config with the ONU of your provider, or ask the provider whether the service is active.' : '.')));
   } else {
+    if (off) body.append(note('The stick is not registered now (' + off + '). These rules are from before, and carry nothing until it is back in O5.', 'bad'));
+    if (s.cut) body.append(note('The list was longer than the web server can hold, so the services at its end are missing.', 'bad'));
+    body.append(drawLanes(buildLanes(s.rows, { mcast: ctx.mcast, pri: ctx.pri, values: S.VALUES }), S.VALUES, !s.cut));
+    if (!ctx.mcast && s.rows.some((r) => r.dir === '2'))
+      body.append(note('The table of multicast GEM ports could not be read, so a multicast lane is not named as one.'));
+  }
+
+  const sm = s.summary;
+  const mgmt = S.VALUES.MGMT_VLAN;
+  if (s.rows.length && /^\d+$/.test(mgmt || '') && Number(mgmt) > 0 && S.FW.mgmt_vlan)
+    body.append(note('VLAN ' + Number(mgmt) + ' is set as the management VLAN of the stick (Config, Network). '
+      + (Number(S.FW.mgmt_vlan_clash) === Number(mgmt) ? 'It is suspended, because the OLT uses the same VLAN for a service.'
+        : 'What the router sends on it is for the stick and does not go to the operator.')));
+  if (Number(sm.pending) > 0)
+    body.append(note(sm.pending + ' pending: omcid could not remove the rule, so it may still be installed.', 'bad'));
+  if (Number(sm.dry_run) > 0)
+    body.append(note(sm.dry_run + ' dry-run: omcid did not send the rule to the switch.'));
+  if (refusedRules(s) > 0)
+    body.append(note(sm.refused + (refusedRules(s) === 1 ? ' VLAN table' : ' VLAN tables') + ' of your provider could not be '
+      + 'applied, so the frames pass unchanged. If the internet does not work, choose the VLAN by hand (Config, '
+      + 'VLAN). The log says which rule and why.'));
+  if (sm.rebuild_pending === '1')
+    body.append(note('A rebuild is pending: this may lag what the OLT provisioned. Press Read again in a few seconds.'));
+
+  if (s.rows.length) {
     const t = el('table', 'data');
     const head = el('tr');
     for (const h of ['Service', 'State', 'Direction', 'Router side VLAN', 'Fibre side VLAN', 'GEM port'])
@@ -525,27 +628,14 @@ function servicesCard(dump) {
     }
     const wrap = el('div', 'me-scroll');
     wrap.append(t);
-    body.append(wrap);
-    body.append(note('VLANs read outer / inner tag, GEM ports upstream / downstream. A number is a VLAN id, none means no tag, tagged means a tag with a VLAN '
+    const det = el('details', 'me-raw');
+    det.append(el('summary', '', 'Every rule omcid installed (' + s.rows.length + ')'), wrap,
+      note('VLANs read outer / inner tag, GEM ports upstream / downstream. A number is a VLAN id, none means no tag, tagged means a tag with a VLAN '
       + 'the rule does not name, and ? means the stored rule does not say. live means omcid '
       + 'installed the rule, not that traffic passes.'));
+    body.append(det);
   }
-  const sm = s.summary;
-  if (Number(sm.pending) > 0)
-    body.append(note(sm.pending + ' pending: omcid could not remove the rule, so it may still be installed.', 'bad'));
-  if (Number(sm.dry_run) > 0)
-    body.append(note(sm.dry_run + ' dry-run: omcid did not send the rule to the switch.'));
-  if (refusedRules(s) > 0)
-    body.append(note(sm.refused + (refusedRules(s) === 1 ? ' VLAN table' : ' VLAN tables') + ' of your provider could not be '
-      + 'applied, so the frames pass unchanged. If the internet does not work, choose the VLAN by hand (Config, '
-      + 'VLAN). The log says which rule and why.'));
-  if (sm.rebuild_pending === '1')
-    body.append(note('A rebuild is pending: this may lag what the OLT provisioned.'));
-
-  const det = el('details', 'me-raw');
-  det.append(el('summary', '', 'Raw'));
-  det.append(el('pre', '', dump.raw));
-  body.append(det);
+  body.append(raw());
   return card;
 }
 
@@ -570,11 +660,15 @@ async function renderServices(force) {
   const run = ++RUN;
   host.textContent = '';
 
-  /* The installed rules first, when the image has them: they answer the
-     question most people open this tab with, which VLAN the router sends. */
-  const svc = servicesCard(await fetchOmci({ cmd: 'services' }));
+  /* The installed rules first: they answer the question most people open this
+     tab with, which VLAN the router sends. */
+  const wait = el('section', 'me-card me-wide reading');
+  wait.append(el('h3', '', 'What the stick does with each service'), el('p', 'me-state', 'Reading\u2026'));
+  wait.setAttribute('aria-busy', 'true');
+  host.append(wait);
+  const { dump: rules, me268, ...ctx } = await readLanes();
   if (run !== RUN) return;
-  if (svc) host.append(svc);
+  wait.replaceWith(servicesCard(rules, ctx));
 
   const slots = CARDS.map((c) => {
     const card = el('section', 'me-card reading');
@@ -593,7 +687,7 @@ async function renderServices(force) {
   try { ENV = (await get('/api/firmware')).env || {}; } catch (e) { ENV = {}; }
 
   for (const { c, card, src, body } of slots) {
-    const dump = await fetchMe(c.me);
+    const dump = c.me === '268' && me268 ? me268 : await fetchMe(c.me);
     if (run !== RUN) return;
     card.classList.remove('reading');
     card.removeAttribute('aria-busy');
