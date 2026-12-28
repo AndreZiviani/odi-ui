@@ -345,6 +345,8 @@ async function applyAndRefresh(pairs, confirmed) {
 
 let PLAN = null;
 let BYTES = null;
+/* The Apply what is stored of this plan and its text. */
+let STORED = [];
 
 /* The Backup block: both fields must agree, and an empty one is not a password. */
 function wireBackup() {
@@ -428,12 +430,16 @@ function wireRestore() {
     /* What the file and the stick agree on was stored, not necessarily
        applied: an apply that failed, or a page that was closed first. The
        page cannot tell; omcid can, and what=omci-live only acts on what waits:
-       it asks for the full apply when that re-registers the ONU. */
+       it asks for the full apply when that re-registers the ONU. Not where
+       writing the file ends in an Apply now of its own, which does the same. */
     const omci = (name) => (settingOf(name) || {}).action === 'omci' || /^OMCI_CUSTOM_(ME|MCAST)$/.test(name);
-    if (imageAware() && PLAN.same.some(omci) && !PLAN.change.some(([k]) => omci(k))) {
-      out.append(line('help', 'If an OMCI key of this backup was stored before and never applied, apply it here. '
+    const next = omciCost(PLAN.change.map(([k]) => k), S.VALUES, { ...S.VALUES, ...Object.fromEntries(PLAN.change) });
+    STORED = [];
+    if (imageAware() && PLAN.same.some(omci) && next !== 'live' && next !== 'internet') {
+      STORED = [line('help', 'If an OMCI key of this backup was stored before and never applied, apply it here. '
         + 'Nothing happens when none waits, and a change that re-registers the ONU asks first.'),
-      applyButton('live', 'Apply what is stored', () => applyOmci(out, false, true)));
+      applyButton('live', 'Apply what is stored', () => applyOmci(out, false, true))];
+      out.append(...STORED);
     }
   };
 
@@ -540,12 +546,14 @@ function wireRestore() {
     if (!imageAware() || !cost) return;
     if (cost === 'unreported') {
       out.append(line(null, 'The restored OMCI keys are not reported to the OLT while the identity switch is '
-        + 'off (Config, ONU identity), so nothing changes on the line and there is nothing to apply.'));
+        + 'off (Config, ONU identity), so restoring them changes nothing on the line.'));
       return;
     }
     /* A save asks this before it writes, because it applies at once. */
     const risk = vlanRisk(before, after, leavesOltRules(before, after) ? await installedRules() : null);
     if (risk) out.append(line('warn', 'Once OMCI is applied: ' + risk));
+    /* This one takes along what waited before, too. */
+    for (const n of STORED.splice(0)) n.remove();
     out.append(cost === 'internet' ? applyButton('internet', 'Apply now', () => applyOmci(out, true))
       : applyButton('live', 'Apply now', () => applyOmci(out, false, true)));
   };

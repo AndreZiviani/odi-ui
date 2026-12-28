@@ -316,7 +316,7 @@ async function followUp(res, written, out) {
     const cost = omciCost(written);
     if (cost === 'unreported') {
       out.append(el('div', 'hint', 'Saved. Not reported to the OLT while the identity switch '
-        + 'is off, so nothing changes on the line and there is nothing to apply.'));
+        + 'is off, so this save changes nothing on the line and offers no apply.'));
     } else if (cost === 'internet') {
       out.append(el('div', 'warn', 'Saved. These keys take effect when omcid '
         + 're-registers the ONU and the OLT provisions it again.'));
@@ -357,7 +357,7 @@ function maskCost(name, before, after) {
 /* What applying the written keys `names` through omcid costs: 'internet' when
    one re-registers the ONU, 'live' when all are rebuilt in place, 'unreported'
    when the identity switch keeps every one from the OLT (omcid finds no
-   difference: nothing to apply, nothing drops), null when omcid reads none.
+   difference in them: nothing drops), null when omcid reads none.
    `before` and `after` are the stored values around the write, for the masks;
    a save cannot change those. */
 function omciCost(names, before = {}, after = {}) {

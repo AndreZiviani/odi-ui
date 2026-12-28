@@ -1865,7 +1865,7 @@ ok(wide.invalid.length === 0, 'an address is judged under the mask the backup ca
     /* A key that omcid reports only with the identity switch on. */
     const VER = '<Value Name="OMCI_SW_VER1" Value="V1.0-220923"/>';
     const off = await restored(VER, { cfg: ['OMCI_SW_VER1'] });
-    ok(off.apply === 0 && /nothing to apply/.test(off.text), 'restore: an identity key with the switch off has nothing to apply, and says so');
+    ok(off.apply === 0 && /changes nothing on the line/.test(off.text), 'restore: an identity key with the switch off gets no Apply now, and the page says why');
     ok((await restored(VER, { cfg: ['OMCI_SW_VER1'], on: true })).apply === 1, 'restore: with the switch on it has');
     ok((await restored(VER + '<!-- odi-switch omci-identity.on=on -->', { cfg: ['OMCI_SW_VER1'] })).apply === 1,
        'restore: and with the switch restored beside it');
@@ -1943,7 +1943,7 @@ ok(wide.invalid.length === 0, 'an address is judged under the mask the backup ca
       ok(applied.join() === (cost === 'live' ? 'what=omci-live' : cost ? 'what=omci' : ''), `restore: ${what}: ${applied.join() || 'nothing to apply'}`);
       ok(cost === 'internet' ? asked.length === 1 && /takes the fibre service down/.test(asked[0]) && /an earlier one too/.test(asked[0]) : !asked.length,
          `restore: ${what}: the outage is ${cost === 'internet' ? '' : 'not '}asked about`);
-      ok(/nothing to apply/.test(out.textContent) === (cost === null), `restore: ${what}: ${cost ? 'does not say' : 'says'} that nothing is to apply`);
+      ok(/changes nothing on the line/.test(out.textContent) === (cost === null), `restore: ${what}: ${cost ? 'does not say' : 'says'} that it changes nothing on the line`);
       ok(/Once OMCI is applied: The stick tags with VLAN 20 instead of 10/.test(out.textContent) === ('VLAN_MANU_TAG_VID' in kv),
          `restore: ${what}: the VLAN warning a save gives`);
     }
@@ -1963,7 +1963,7 @@ ok(wide.invalid.length === 0, 'an address is judged under the mask the backup ca
       await restore({ ...MASKS, ...held }, kv);
       const b = button(APPLY);
       if (b) await b.onclick();
-      ok(applied.join() === (cost ? 'what=' + cost : '') && !/nothing to apply/.test(out.textContent), `restore: ${what}: ${applied.join() || 'no Apply now'}`);
+      ok(applied.join() === (cost ? 'what=' + cost : '') && !/changes nothing on the line/.test(out.textContent), `restore: ${what}: ${applied.join() || 'no Apply now'}`);
     }
     /* A serial number saved before and never applied: VLAN keys leave it alone. */
     await restore({ ...TAG, ...OLDSN }, VID);
@@ -1999,6 +1999,18 @@ ok(wide.invalid.length === 0, 'an address is judged under the mask the backup ca
     await button(/^Apply what is stored/).onclick();
     ok(applied.join() === 'what=omci-live' && /identity change saved earlier is waiting/.test(out.textContent) && button(APPLY),
        'restore: live first; a change that re-registers the ONU gets the Apply now that asks');
+    /* A VLAN change of an earlier restore whose apply failed still waits, and
+       the file also differs in a key that offers no apply: the way on stays,
+       before and after the write, and nothing says that nothing waits. */
+    for (const kv of [VER, { OMCI_CUSTOM_ME: '65540' }]) {
+      await restore(MASKS, { ...TAG, ...kv });
+      ok(!button(APPLY) && button(/^Apply what is stored/) && !/nothing to apply/.test(out.textContent),
+         `restore: ${Object.keys(kv)[0]} without an apply of its own keeps the way to apply what waits`);
+    }
+    /* One Apply now, not two buttons for the same thing. */
+    await restore({ ...TAG, ...OLDSN }, { VLAN_MANU_TAG_VID: '10', ...SN });
+    ok(button(APPLY) && !button(/^Apply what is stored/) && !/apply it here/.test(out.textContent),
+       'restore: the Apply now of a ticked serial number replaces Apply what is stored');
     await pick({ NTP_SERVER: store.NTP_SERVER || '' });
     ok(!button(/^Apply what is stored/), 'restore: not for a file without an OMCI key');
     [globalThis.confirm, globalThis.fetch, S.FW, S.VALUES, S.SETTINGS] = keep;

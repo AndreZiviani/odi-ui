@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- Identity keys written with the identity switch off: the page no longer says that there is nothing to
+  apply, since a change stored earlier may wait. Restore keeps *Apply what is stored* where writing the
+  rest of the file offers no apply (such a key, or a mask bit omcid does not read), and drops it once
+  there is an Apply now. Test: `scripts/web-check.mjs`.
+
 - An address apply that gets no answer is offered again, as one that fails is: the address need not
   have moved, and it is stored by then. Test: `scripts/web-check.mjs`.
 
