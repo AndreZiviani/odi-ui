@@ -3167,7 +3167,7 @@ void serve(int conn)
 	 *
 	 * The SerDes mode rides on the same route: GET adds the state file of
 	 * host-serdes.sh, and POST has the verbs serdes-try (mode fiber1g,
-	 * 2500basex or hisgmii), serdes-confirm, serdes-revert and
+	 * 2500basex, hisgmii or sgmii), serdes-confirm, serdes-revert and
 	 * serdes-status, which also answers the script's key=value lines as
 	 * `status`.
 	 */
@@ -3196,7 +3196,7 @@ void serve(int conn)
 				argv[2] = mode;
 			} else if (seq(action, "serdes-try") &&
 				   (seq(mode, "fiber1g") || seq(mode, "2500basex") ||
-				    seq(mode, "hisgmii"))) {
+				    seq(mode, "hisgmii") || seq(mode, "sgmii"))) {
 				script = SERDES_SCRIPT;
 				argv[0] = "host-serdes.sh";
 				argv[1] = "try";
@@ -3224,7 +3224,7 @@ void serve(int conn)
 				argv[1] = "ack";
 			} else {
 				respond(conn, "400 Bad Request", "application/json", 0);
-				put_fd(conn, "{\"ok\":false,\"error\":\"action must be try (mode on or off), confirm, revert, ack, reseed-ack, serdes-try (mode fiber1g, 2500basex or hisgmii), serdes-confirm, serdes-revert or serdes-status\"}");
+				put_fd(conn, "{\"ok\":false,\"error\":\"action must be try (mode on or off), confirm, revert, ack, reseed-ack, serdes-try (mode fiber1g, 2500basex, hisgmii or sgmii), serdes-confirm, serdes-revert or serdes-status\"}");
 				return;
 			}
 			if (!file_exists(script)) {

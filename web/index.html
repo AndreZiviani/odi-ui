@@ -290,7 +290,7 @@
                 auto-negotiation off. A change is a trial: it reverts by itself after two minutes unless you
                 keep it, and keeping it only works if this page still answers in the new mode.</p>
               <p class="s-help" id="hostlink-an-fb" hidden></p>
-              <p class="s-help" id="hostlink-an-na" hidden>Not changeable while the host port runs 2.5G or HiSGMII:
+              <p class="s-help" id="hostlink-an-na" hidden>Not changeable while the host port runs 2.5G, HiSGMII or SGMII:
                 the link mode sets it and the port is forced. Go back to Fiber 1G below to change it.</p>
               <details class="s-more">
                 <summary>If the stick becomes unreachable</summary>
@@ -313,16 +313,19 @@
             <div class="s-label">
               <div class="s-title"><label class="s-name" for="hostlink-sd-mode">Link mode</label></div>
               <p class="s-help">How the host port talks to the router. Leave it on Fiber 1G (the default and
-                the most compatible) unless the router port runs 2.5G: 2.5G runs with auto-negotiation off.
-                A wrong mode makes the stick unreachable until the trial reverts by itself, after 120
-                seconds; keeping it only works if this page still answers in the new mode.</p>
+                the most compatible) unless the router port needs another mode. 2.5G is for a router port
+                that runs 2.5G, with auto-negotiation off. SGMII (1G, no negotiation) is only for a router
+                port set to SGMII at 1 Gbit/s. A wrong mode makes the stick unreachable until the trial
+                reverts by itself, after 120 seconds; keeping it only works if this page still answers in
+                the new mode.</p>
               <details class="s-more">
                 <summary>If the stick becomes unreachable</summary>
-                <p>A boot in 2.5G or HiSGMII that sees no link falls back to Fiber 1G for that boot, and the banner says
-                   so; the setting is kept. If it still cannot be reached: plug it in, wait about 80 seconds,
-                   pull it, wait a few seconds; three times in a row; then plug it in and leave it in. That
-                   boot is the safe mode: it clears this setting and runs Fiber 1G (System, Access has the
-                   details).</p>
+                <p>A boot in 2.5G, HiSGMII or SGMII that sees no link falls back to Fiber 1G for that boot, and
+                   the banner says so; the setting is kept. In SGMII a router port in another mode can go
+                   unnoticed, so there may be no fallback. If it still cannot be reached: plug it in, wait about
+                   80 seconds, pull it, wait a few seconds; three times in a row; then plug it in and leave it
+                   in. That boot is the safe mode: it runs Fiber 1G and clears this setting, except SGMII,
+                   which comes back at the next boot (System, Access has the details).</p>
               </details>
             </div>
             <div class="s-control">
@@ -580,7 +583,9 @@
           <summary>Locked out? The safe mode</summary>
           <p><strong>What it is.</strong> A recovery boot. For that one boot the fibre (PON) is off, so there is
              no internet through this stick and it does not disturb the line; the host port runs
-             auto-negotiation, and a setting that forced it off is cleared. When you entered it with the
+             Fiber 1G with auto-negotiation. Entered after short power cycles, it also clears a setting that
+             forced auto-negotiation off or picked 2.5G or HiSGMII. SGMII is kept for the next boot; to drop it,
+             run <code>flash set HOST_SERDES fiber1g</code> over SSH in the safe mode, then reboot. When you entered it with the
              power (below), this page accepts <code>admin</code> / <code>admin</code> and root over SSH
              accepts the password <code>admin</code>. The saved password and SSH keys are unchanged: they
              come back at the next boot.</p>
@@ -604,8 +609,8 @@
              nobody is looking at. The reboot waits for a firmware write that is running. Acknowledge keeps
              the safe mode up until you reboot.</p>
           <p><strong>How to enter it.</strong> Plug the stick in, wait about 80 seconds, pull it, wait a few
-             seconds. Do that five times in a row (three times when the host port is set to 2500BASE-X or
-             HiSGMII, or to auto-negotiation off), then plug it in and leave it in: that boot is the safe
+             seconds. Do that five times in a row (three times when the host port is set to 2500BASE-X,
+             HiSGMII or SGMII, or to auto-negotiation off), then plug it in and leave it in: that boot is the safe
              mode. Do not pull it again. Not sure which count applies: do it three times first, and if
              <code>admin</code> / <code>admin</code> is still refused a few minutes later, five times. Each
              power-up has to end roughly 60 to 110 seconds after power-on (the stick spends about

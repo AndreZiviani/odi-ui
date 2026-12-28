@@ -2778,7 +2778,7 @@ ok(slotKind({ slots: { 1: {} } }, '1').kind === 'unknown', 'an unreadable slot i
   API['/api/hostlink'] = { supported: true, state: st({ setting: 'off', running: 'on', fallback: '1' }),
                            safemode_now: null, safemode: { short_boots: '3' }, link: '1', uptime: '40' };
   await renderHostlink();
-  ok(/three times when the host port is set to 2500BASE-X or\s+HiSGMII, or to auto-negotiation off/.test(html),
+  ok(/three times when the host port is set to 2500BASE-X,\s+HiSGMII or SGMII, or to auto-negotiation off/.test(html),
      'safe mode: the help names every setting that lowers the count to three');
   {
     const login = readFileSync(join(root, 'web', 'login.html'), 'utf8');
@@ -2787,7 +2787,8 @@ ok(slotKind({ slots: { 1: {} } }, '1').kind === 'unknown', 'an unreadable slot i
        'sign-in: the page has a Forgot your password? section');
     ok(forgot && !/<(script|form|button|a|input)\b/.test(forgot),
        'sign-in: and it is static: nothing in it sends or writes anything');
-    ok(/five/.test(forgot) && /three/.test(forgot) && /2500BASE-X/.test(forgot) && /HiSGMII/.test(forgot)
+    ok(/five/.test(forgot) && /three/.test(forgot) && /2500BASE-X/.test(forgot) && /HiSGMII or SGMII/.test(forgot)
+       && /SGMII link mode is kept/.test(forgot.replace(/\s+/g, ' '))
        && /auto-negotiation is off/.test(forgot) && /three times first/.test(forgot),
        'sign-in: it gives both counts, what lowers it to three, and what to do when unsure');
     ok(/within 30 minutes/.test(forgot) && /The power is what opens/.test(forgot) && !/normal boot/.test(forgot),
@@ -2943,13 +2944,14 @@ ok(slotKind({ slots: { 1: {} } }, '1').kind === 'unknown', 'an unreadable slot i
   await renderHostlink();
   ok(doc.querySelector('#hostlink-sd').hidden === false, 'host mode: the SerDes control shows on an image that has host-serdes.sh');
   const modes = doc.querySelector('#hostlink-sd-mode').children;
-  ok(modes.map((o) => o.value).join() === 'fiber1g,2500basex,hisgmii'
+  ok(modes.map((o) => o.value).join() === 'fiber1g,2500basex,hisgmii,sgmii'
      && modes[0].textContent === 'Fiber 1G (1000BASE-X, default, most compatible)'
-     && modes[1].textContent === '2.5G (2500BASE-X)' && modes[2].textContent === 'HiSGMII',
-     'host mode: the three modes, in plain words');
+     && modes[1].textContent === '2.5G (2500BASE-X)' && modes[2].textContent === 'HiSGMII'
+     && modes[3].textContent === 'SGMII (1G, no negotiation)',
+     'host mode: the four modes, in plain words');
   const sdHtml = readFileSync(join(root, 'web', 'index.html'), 'utf8').replace(/\s+/g, ' ');
   ok(/unreachable until the trial reverts by itself, after 120 seconds/.test(sdHtml)
-     && /2\.5G runs with auto-negotiation off/.test(sdHtml),
+     && /2\.5G is for a router port that runs 2\.5G, with auto-negotiation off/.test(sdHtml),
      'host mode: it says what a wrong mode costs and that 2.5G runs with auto-negotiation off');
   ok(doc.querySelector('#hostlink-try').disabled === true && doc.querySelector('#hostlink-an-na').hidden === false
      && /not applicable in 2\.5G/.test(textOf(doc.querySelector('#hostlink-now'))),
@@ -2978,6 +2980,46 @@ ok(slotKind({ slots: { 1: {} } }, '1').kind === 'unknown', 'an unreadable slot i
   await renderHostlink();
   ok(doc.querySelector('#hostlink-try').disabled === false && doc.querySelector('#hostlink-an-na').hidden === true,
      'host mode: back in Fiber 1G the auto-negotiation control works again');
+  ok(/only for a router port set to SGMII at 1 Gbit\/s/.test(sdHtml)
+     && /clears this setting, except SGMII/.test(sdHtml) && /flash set HOST_SERDES fiber1g/.test(sdHtml),
+     'host mode: it says when to pick SGMII, that the safe mode keeps it, and how to drop it');
+  /* SGMII: forced like the other two, and the bit the image sets there is not negotiation. */
+  API['/api/hostlink'] = { supported: true, state: st({}), serdes: sd({ setting: 'sgmii', running: 'sgmii' }), ok: true,
+                           status: { autoneg: 'on', link: '1', link_source: 'serdes_sync' },
+                           safemode_now: null, safemode: null, link: '1', uptime: '40' };
+  await renderHostlink();
+  await new Promise((r) => setImmediate(r));
+  ok(doc.querySelector('#hostlink-try').disabled === true && doc.querySelector('#hostlink-an-na').hidden === false
+     && /Auto-negotiation now.*not applicable in SGMII/.test(textOf(doc.querySelector('#hostlink-now')))
+     && /Link mode now.*SGMII/.test(textOf(doc.querySelector('#hostlink-now'))),
+     'host mode: in SGMII the auto-negotiation control and row say not applicable');
+  b = bannerText({ supported: true, state: st({}), serdes: sd({ setting: 'sgmii', running: 'fiber1g', fallback: '1' }), safemode: null });
+  ok(/set to SGMII, but this boot saw no link/.test(b.fallback), 'host mode: the boot fallback of SGMII raises the bar');
+  /* A firmware without the mode answers its usage line: say so, and open no dialog. */
+  {
+    const keepFetch = globalThis.fetch, keepConfirm = globalThis.confirm;
+    globalThis.confirm = () => true;
+    const answer = async (mode, output) => {
+      const sent = [];
+      globalThis.fetch = async (path, opts) => {
+        if (!opts || opts.method !== 'POST') return keepFetch(path, opts);
+        sent.push(opts.body);
+        return { ok: true, status: 200, json: async () => ({ ok: false, output }) };
+      };
+      doc.querySelector('#hostlink-sd-mode').value = mode;
+      await doc.querySelector('#hostlink-sd-try').onclick();
+      return { sent, text: textOf(doc.querySelector('#hostlink-sd-out')) };
+    };
+    const old = 'host-serdes: usage: host-serdes.sh try fiber1g|2500basex|hisgmii [SECONDS]\n';
+    let r = await answer('sgmii', old);
+    ok(r.sent.join() === 'action=serdes-try&mode=sgmii'
+       && /does not support SGMII\. Nothing was changed\. Update the firmware/.test(r.text) && !/usage/.test(r.text),
+       'host mode: an older firmware is named as such, not shown as a usage line');
+    r = await answer('sgmii', 'host-serdes: a trial of hisgmii is already running');
+    ok(/already running/.test(r.text) && !/firmware/.test(r.text), 'host mode: another refusal is shown as the image said it');
+    globalThis.fetch = keepFetch;
+    globalThis.confirm = keepConfirm;
+  }
   API['/api/hostlink'] = { supported: false, state: {}, serdes: sd({}), safemode: null, link: '', uptime: '1' };
   await renderHostlink();
   ok(doc.querySelector('#hostlink').hidden === false && doc.querySelector('#hostlink-an').hidden === true,
