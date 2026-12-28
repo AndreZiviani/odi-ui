@@ -20,7 +20,7 @@
 import { $, el, get, createHelpToggle, ask, send } from './dom.js';
 import {
   S, EDITS, CLASS_LABEL, CLASS_RANK, costBadge, imageAware, settingOf,
-  IDENTITY_SWITCH, identitySwitchOn, vlanRisk, waitingVlanRisk, leavesOltRules,
+  IDENTITY_SWITCH, identitySwitchOn, vlanRisk, waitingVlanRisk, leavesOltRules, dropIgnoredEdits,
 } from './state.js';
 import { invalidEdits, onMgmtVlan, VLAN_KEYS } from './validate.js';
 import { renderAll, markPending } from './config.js';
@@ -246,6 +246,9 @@ async function writeEdits(out) {
       res = await r.json();
     }
     const written = [];
+    /* Put back to the old value while the save ran, by hand or with Undo: no
+       change against what was stored, but one against what is stored now. */
+    const undone = [];
 
     for (const item of res.results || []) {
       const line = el('div', item.ok ? 'good' : 'bad');
@@ -253,10 +256,20 @@ async function writeEdits(out) {
         ? `${item.name} = ${item.value}`
         : `${item.name}: ${item.error}`;
       out.append(line);
-      if (item.ok) { saved(item.name); written.push(item.name); }
+      if (!item.ok) continue;
+      if (typed.has(item.name) && !EDITS.has(item.name)) {
+        undone.push([item.name, S.VALUES[item.name] || (settingOf(item.name) || {}).unset || '']);
+      }
+      saved(item.name);
+      written.push(item.name);
     }
 
     await readBack(res, out);
+    if (undone.length) {
+      for (const [k, v] of undone) if (!EDITS.has(k)) EDITS.set(k, v);
+      dropIgnoredEdits();
+      renderAll();
+    }
 
     if (imageAware()) {
       await followUp(res, written, out, live);

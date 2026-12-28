@@ -6,6 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- Config: a field put back to its old value while a save of it runs, by hand or with *Undo*, stays as a change to
+  save. The page took the value just saved instead. Test: `scripts/web-check.mjs`.
+
 - Config, Network: after *Try the address* the page opens the new address by itself also when its first question to
   the stick is lost. It stayed, and the trial went back after 90 seconds unless the address was opened by hand. The
   dialog also named 192.168.1.1 then. The host port trial of the SerDes mode keeps the right trial in that case.

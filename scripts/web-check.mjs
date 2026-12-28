@@ -8153,6 +8153,55 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
   renderAll();
 }
 
+/* --- a field put back to its old value while the save runs ----------------- */
+{
+  const { save } = await import(join(root, 'web', 'save.js'));
+  const keep = [globalThis.fetch, S.SETTINGS, S.VALUES, S.FW, globalThis.confirm];
+  let store, during;
+  globalThis.confirm = () => true;
+  S.SETTINGS = Object.fromEntries(SETT.map((x) => [x.name, x]));
+  S.FW = { switches: {} };
+  globalThis.fetch = async (path, opts) => {
+    const ans = (j) => ({ ok: true, status: 200, json: async () => j });
+    if (path === '/api/config') {
+      during();
+      const kv = [...new URLSearchParams(opts.body)];
+      Object.assign(store, Object.fromEntries(kv));
+      return ans({ results: kv.map(([name, value]) => ({ name, ok: true, value })), needs: [] });
+    }
+    if (path === '/api/values') return ans({ ...store });
+    return keep[0](path, opts);
+  };
+  const run = async (held, edits, act) => {
+    store = { ...keep[2], ...held };
+    S.VALUES = { ...store };
+    EDITS.clear();
+    for (const [k, v] of Object.entries(edits)) EDITS.set(k, v);
+    renderAll();
+    during = act;
+    await save();
+    return JSON.stringify([...EDITS]);
+  };
+  const all = (n) => [n, ...(n.children || []).flatMap(all)];
+  const field = (k) => ['#set-expert', '#set-services'].flatMap((h) => all(doc.querySelector(h)))
+    .find((n) => ['input', 'select'].includes(n.tagName) && n.dataset.name === k);
+  const type = (k, v) => () => { const f = field(k); f.value = v; f.oninput(); };
+  let left = await run({ OMCI_UNKNOWN_ME_OK: '0' }, { OMCI_UNKNOWN_ME_OK: '1' }, type('OMCI_UNKNOWN_ME_OK', '0'));
+  ok(store.OMCI_UNKNOWN_ME_OK === '1' && left === '[["OMCI_UNKNOWN_ME_OK","0"]]', 'undone during a save: the old value is a change to save now: ' + left);
+  left = await run({ NTP_SERVER: '' }, { NTP_SERVER: '192.0.2.1' }, type('NTP_SERVER', ''));
+  ok(left === '[["NTP_SERVER",""]]', 'undone during a save: also an empty one: ' + left);
+  left = await run({ OMCI_UNKNOWN_ME_OK: '0' }, { OMCI_UNKNOWN_ME_OK: '1' }, () => {});
+  ok(left === '[]', 'undone during a save: nothing is left when nothing was touched: ' + left);
+  /* The field that goes away with the choice another one makes is not undone. */
+  left = await run({ VLAN_CFG_TYPE: '1', VLAN_MANU_MODE: '1', VLAN_MANU_TAG_PRI: '0' }, { VLAN_MANU_TAG_PRI: '3' },
+    () => { EDITS.set('VLAN_CFG_TYPE', '0'); EDITS.delete('VLAN_MANU_TAG_PRI'); });
+  ok(left === '[["VLAN_CFG_TYPE","0"]]', 'undone during a save: a key the new choice does not use stays out: ' + left);
+  EDITS.clear();
+  doc.querySelector('#saveout').textContent = '';
+  [globalThis.fetch, S.SETTINGS, S.VALUES, S.FW, globalThis.confirm] = keep;
+  renderAll();
+}
+
 /* --- a page opened by name over the management VLAN ------------------------- */
 {
   const { save } = await import(join(root, 'web', 'save.js'));
