@@ -14,7 +14,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `scripts/smoke.sh`.
 
 - Restoring a backup made with one VLAN tag, onto a stick set for two, takes the outer VLAN and
-  `SVLAN_TPID_8100` off; both stayed on before. On a firmware that cannot add an outer VLAN a backup
+  `SVLAN_TPID_8100` off, the TPID first; both stayed on before. On a firmware that cannot add an outer VLAN a backup
   with one skips both keys: the TPID alone stops the downstream traffic. Where the OLT sets the VLAN rules, before
   and after, `SVLAN_TPID_8100` stays as it is, with a note: a line whose OLT sends rules with two tags needs it,
   and a backup from an older or the stock firmware cannot say so. Refs

@@ -104,9 +104,11 @@ function classify(backup, switches) {
   /* A backup leaves out the keys that were unset when it was made. One that holds
      the VLAN choice had no outer VLAN then, so what the stick has of it goes.
      The TPID stays when the OLT sets the rules before and after: a file from a
-     firmware without that key leaves it out too, and the line may need it. */
+     firmware without that key leaves it out too, and the line may need it.
+     The TPID goes first: a write that fails between the two then leaves one
+     tag, not a line with no downstream. */
   if (backup.has('VLAN_CFG_TYPE') && backup.has('VLAN_MANU_MODE')) {
-    for (const [name, off] of [['VLAN_MANU_OUTER_VID', ''], ['SVLAN_TPID_8100', '0']]) {
+    for (const [name, off] of [['SVLAN_TPID_8100', '0'], ['VLAN_MANU_OUTER_VID', '']]) {
       const row = rows.get(name);
       const now = S.VALUES[name];
 
