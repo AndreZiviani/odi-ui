@@ -8770,6 +8770,11 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
   await btn('keep').onclick();
   ok(sent.at(-1) === '/api/identity-trial action=keep' && /Not kept: not now: the ONU/.test(textOf(btn('out'))) && shown() === 'keep,back',
      'login trial: a keep the stick refuses says why, and can be pressed again');
+  now = run('reverting', { reason: 'line_down' });
+  await it.renderIdentityTrial();
+  ok(/^Going back/.test(band()) && !textOf(btn('out')), 'login trial: and that answer goes with the words it was about: ' + textOf(btn('out')));
+  now = run('watching', { seconds_left: '421' });
+  await it.renderIdentityTrial();
   answer = { ok: true, output: '' };
   await btn('keep').onclick();
   ok(textOf(btn('out')) === '' && /^Storing/.test(band()) && shown() === '', 'login trial: one it takes says so until the stick gets there');

@@ -134,6 +134,8 @@ function render() {
   const said = [v.head, start, end].join('|');
   if (words.dataset.said !== said) {
     words.dataset.said = said;
+    /* Why a press was refused goes with the words it was about. */
+    $('#idtrial-out').textContent = '';
     words.textContent = '';
     words.append(el('strong', null, v.head), ' ' + start, el('span'), end);
     words.childNodes[2].setAttribute('aria-live', 'off');
@@ -298,7 +300,6 @@ function wireIdentityTrial() {
   $('#idtrial-back').onclick = () => finish('revert');
   $('#idtrial-dismiss').onclick = () => {
     try { globalThis.localStorage.setItem(SEEN, resultId(T)); } catch (e) { /* it shows again on the next load */ }
-    $('#idtrial-out').textContent = '';
     $('#idtrial').hidden = true;
   };
   document.addEventListener('visibilitychange', () => { if (!document.hidden && T && running(T)) refresh(); });
