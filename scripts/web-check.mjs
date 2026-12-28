@@ -195,8 +195,9 @@ globalThis.fetch = async (path) => {
   if (key === '/api/omci') {
     const p = new URLSearchParams(qs || '');
     const v = p.get('cmd') === 'me' ? (OMCI[p.get('me')] ?? '')
-      : p.get('cmd') === 'services' ? (OMCI.services ?? '') : '';
-    OMCI_ASKED.push(p.get('me'));
+      : p.get('cmd') === 'services' ? (OMCI.services ?? '')
+        : p.get('cmd') === 'state' ? (OMCI.state ?? '') : p.get('what') === 'conn' ? (OMCI.conn ?? '') : '';
+    OMCI_ASKED.push(p.get('me') || p.get('cmd'));
     /* A string is the dump; an object stands for the other answers of the
        route (a cut dump, an omcicli that timed out). */
     if (v && typeof v === 'object')
@@ -231,7 +232,7 @@ const ok = (cond, what) => {
 };
 
 const mods = ['dom', 'state', 'status', 'flow', 'overview', 'validate', 'expert', 'config', 'save', 'firmware',
-              'omci', 'services', 'topology', 'mebrowser', 'phone', 'restore', 'crypto', 'l2', 'tools', 'hostlink', 'netaddr', 'updates', 'wizard'];
+              'omci', 'services', 'lanes', 'topology', 'mebrowser', 'phone', 'restore', 'crypto', 'l2', 'tools', 'hostlink', 'netaddr', 'updates', 'wizard'];
 for (const m of mods) {
   const mod = await import(join(root, 'web', `${m}.js`));
   ok(Object.keys(mod).length > 0, `${m}.js loads and exports something`);
@@ -1944,7 +1945,7 @@ const ruleLines = (n, out = []) => {
 };
 await renderServices(true);
 const cards = doc.querySelector('#services-cards');
-ok(cards.children.length === 7, 'the Services tab renders a card per table');
+ok(cards.children.length === 8, 'the Services tab renders the lanes and a card per table');
 const text = JSON.stringify(cards, (k, v) => (k === 'classList' ? undefined : v));
 ok(/VLAN 1600/.test(text), 'the translation card names the VLAN on the fibre');
 ok(ruleLines(cards).includes('VLAN 35 → VLAN 1600') && /expects VLAN 1600 on the fibre and calls it VLAN 35/.test(text),
@@ -2230,7 +2231,8 @@ Object.assign(OMCI, SAVED);
   await renderServices(true);
   const host = doc.querySelector('#services-cards');
   const st = textOf(host.children[0]);
-  ok(host.children.length === 8 && /VLAN rules omcid installed/.test(st), 'services: the card comes first');
+  ok(host.children.length === 8 && /What the stick does with each service/.test(st) && /Every rule omcid installed \(3\)/.test(st),
+     'services: the card comes first, with the rule list folded in it');
   ok(/\? \/ 37/.test(st) && /none \/ tagged/.test(st) && /81 \/ tagged/.test(st) && /20 \/ 20/.test(st),
      'services: the tags and GEM ports are shown as omcid printed them, ? included');
   ok(/both/.test(st) && /downstream/.test(st), 'services: the direction is named');
@@ -2243,9 +2245,139 @@ Object.assign(OMCI, SAVED);
 
   OMCI.services = { raw: '', ok: false, error: 'services needs the odi-oss omcid' };
   await renderServices(true);
-  ok(host.children.length === 7 && !/VLAN rules omcid installed/.test(textOf(host)),
-     'services: on an image without the verb the card is not shown');
+  ok(host.children.length === 8 && /Not reported by this firmware/.test(textOf(host.children[0])) && !/omcid has no VLAN rule/.test(textOf(host)),
+     'services: an image without the verb is said to be one, not to have no service');
   delete OMCI.services;
+}
+
+/* The service lanes. SYNTHETIC rows in the shape `omcicli services` prints,
+   each with the fields odi-oss fills for that kind of rule; the VLAN ids and
+   the GEM ports are made up. */
+{
+  const { parseServices, servicesCard } = await import(join(root, 'web', 'services.js'));
+  const { buildLanes, laneWords } = await import(join(root, 'web', 'lanes.js'));
+  const row = (id, o) => 'service ' + Object.entries({
+    id, state: 'live', dir: 3, kind: 'forward', uni_mask: 1, rule_gen: 7, us_gem: '?', ds_gem: '?',
+    tcont_me: o.dir !== 2 && o.us_gem ? 32769 : '?', outer_action: 'pass', inner_action: 'pass',
+    wan_outer: 'none', wan_inner: 'none', pon_outer: 'none', pon_inner: 'none', vlan_me: '?', gem_ctp_me: '?', ...o,
+  }).map(([k, v]) => k + '=' + v).join(' ');
+  const answer = (rows, sum = '') => rows.map((o, i) => row(i, o)).join('\n')
+    + `\nsummary live=${rows.length} pending=0 dry_run=0 rebuild_pending=0 refused=0${sum}\n`;
+  const lanes = (rows, ctx) => buildLanes(parseServices(answer(rows)).rows, ctx);
+  const say = (rows, ctx = {}) => {
+    const l = lanes(rows, ctx);
+    return l.map((x) => {
+      const w = laneWords(x, l, ctx.values);
+      return [w.title, w.does.map((d) => d.join(' ')).join('; '), w.router, [w.source, ...w.notes].filter(Boolean).join(' ')].join(' | ');
+    });
+  };
+  const is = (got, re, what) => {
+    const good = got.length === re.length && re.every((x, i) => x.test(got[i]));
+    ok(good, 'lanes: ' + what);
+    if (!good) console.log(got);
+  };
+  const both = (up, down) => [{ dir: 1, us_gem: 700, ...up }, { dir: 2, ds_gem: 700, ...up, us_gem: '?', ...down }];
+  const pass = (vid, gem, o) => ({ rule_gen: 4, us_gem: gem, ds_gem: gem, wan_outer: '?', pon_outer: '?', wan_inner: vid, pon_inner: vid, ...o });
+  const add = { rule_gen: 5, us_gem: 700, ds_gem: 700, inner_action: 'push', pon_inner: 1001 };
+  const manual = { VLAN_CFG_TYPE: '1', VLAN_MANU_MODE: '1', VLAN_MANU_TAG_VID: '1001' };
+
+  is(say([add], { values: manual }),
+     [/^VLAN 1001 on the fibre \| adds VLAN 1001 toward the operator; removes VLAN 1001 toward the router \| Set no VLAN on the router: .*adds VLAN 1001\. \| The tag is your setting/],
+     'a manual tag is added up, removed down, and called the setting of the user');
+  is(say([add], { values: { VLAN_CFG_TYPE: '0', VLAN_MANU_TAG_VID: '0' } }), [/The tag comes from the OLT/], 'the same rule without that setting is from the OLT');
+  is(say([add], { values: { ...manual, VLAN_CFG_TYPE: '0' } }), [/adds VLAN 1001\. \| $/], 'and when the settings do not settle it, neither is said');
+  is(say([pass(1001, 700), pass(1002, 701), pass(1003, 702)]),
+     [1001, 1002, 1003].map((v) => new RegExp(`^VLAN ${v} on the fibre \\| passes as is both ways \\| Set VLAN ${v} on the router; the stick passes it unchanged`)),
+     'router tags: a lane a VLAN, passed as is');
+  is(say(both({ inner_action: 'rewrite', wan_inner: 35, pon_inner: 1001 })),
+     [/replaces VLAN 35 with VLAN 1001 toward the operator; replaces VLAN 1001 with VLAN 35 toward the router \| Set VLAN 35 on the router/],
+     'class 171 retag: the two directions are one lane');
+  is(say(both({ outer_action: 'push', wan_inner: 100, pon_outer: 1001, pon_inner: 100 })),
+     [/^VLAN 1001 outside VLAN 100 .*Set VLAN 100 on the router; the stick adds VLAN 1001 around it\./], 'class 171 S+C: a tag around the one of the router');
+  is(say(both({ wan_outer: 1001, wan_inner: 100, pon_outer: 1001, pon_inner: 100 })), [/Set two tags on the router \(QinQ\), VLAN 1001 outside VLAN 100/], 'two tags the router has to send');
+  is(say([{ dir: 1, us_gem: 700, inner_action: 'push', pon_inner: 1001 }, { dir: 1, us_gem: 700, inner_action: 'rewrite', wan_inner: 0, pon_inner: 1001 }]),
+     [/^VLAN 1001 .*Frames tagged VLAN 0 .* go the same way.*toward the operator only/], 'untagged and priority-tagged frames with one result are one lane');
+  is(say([pass(1001, 700), { kind: 'drop', rule_gen: 8, dir: 1, wan_inner: 50, pon_inner: '?', inner_action: '?', outer_action: '?' },
+          { kind: 'drop', rule_gen: 8, dir: 2, wan_inner: '?', pon_inner: 60, inner_action: '?', outer_action: '?' }]),
+     [/^VLAN 1001/, /^VLAN 50, dropped \| drops it from the router \| Do not use VLAN 50/, /^VLAN 60, dropped \| drops it from the fibre \| Nothing to set/],
+     'discards come last, each with its side');
+  is(say([{ rule_gen: 0, us_gem: 700, ds_gem: 700, wan_outer: '?', wan_inner: '?', pon_outer: '?', pon_inner: '?' }]), [/^Everything, on any VLAN .*do not name the VLAN/], 'a rule that passes everything names no VLAN');
+  is(say([{ rule_gen: 2, us_gem: 700, ds_gem: 700, wan_outer: '?', wan_inner: 'tagged', pon_outer: '?', pon_inner: 'tagged' }]), [/^Any VLAN /], 'nor does one for every tagged frame');
+  is(say([{ rule_gen: 1, us_gem: 700, ds_gem: 700 }]), [/^Untagged on the fibre \| passes as is both ways \| Set no VLAN on the router/], 'untagged as is');
+
+  const split = [pass(1001, 700), pass(1001, 701, { dir: 1, ds_gem: '?' })];
+  is(say(split, { pri: new Set(['0', '1']) }), [/The priority of a frame picks its GEM port/], 'several GEM ports of one VLAN are one lane, split by priority');
+  is(say(split, { pri: new Set(['1']) }), [/does not say how a frame picks/], 'the split is not called one by priority when a rule compares none');
+  is(say([pass(1001, 700, { tcont_me: '?' })]), [/no upload queue \(T-CONT\) for GEM port 700/], 'a service with no upload queue is called out');
+
+  const mc = (o) => ({ dir: 2, ds_gem: 4094, ...o });
+  const ctx = { mcast: new Set(['4094']) };
+  is(say([mc({ pon_inner: 1900, wan_inner: 1900 }), pass(1001, 700)], ctx), [/^VLAN 1001/, /^Multicast \| passes as is toward the router \| Receive multicast on VLAN 1900/], 'multicast has a lane of its own, downstream only');
+  is(say([mc({ pon_inner: 1900, inner_action: 'pop' })], ctx), [/^Multicast \| removes VLAN 1900 toward the router \| .*reaches the router untagged/], 'multicast whose tag comes off');
+  is(say([mc({ pon_inner: 1900, wan_inner: 1900 })]), [/^VLAN 1900 on the fibre .*Only what comes down/], 'a GEM port the MIB was not read for is not called multicast');
+
+  const eapol = [...both({ inner_action: 'push', pon_inner: 1001 }, { inner_action: 'pop' }), ...both({}), { dir: 2, ds_gem: 700, pon_inner: 0, inner_action: 'pop' }];
+  is(say(eapol, { values: { VLAN_EAPOL_UNTAGGED: '1' } }), [/^VLAN 1001 .*802\.1X sign-in frames keep no tag/], 'the rules of VLAN_EAPOL_UNTAGGED are a note on the service');
+  is(say(eapol), [/^VLAN 1001 .*Another lane takes some of the same frames/, /^Untagged .*Another lane takes/, /^VLAN 0 /], 'without the setting they stay lanes, and the overlap is said');
+
+  for (const [o, what] of [[{ wan_inner: '?' }, 'a VLAN omcid does not know'], [{ state: 'pending' }, 'a pending rule'], [{ rule_gen: 0, inner_action: '?' }, 'an unknown action'],
+                           [{ wan_inner: '4096' }, 'a VLAN out of range'], [{ dir: 9 }, 'an unknown direction'], [{ kind: 'mirror' }, 'an unknown kind']])
+    is(say([{ ...pass(1001, 700), ...o }]), [/^A rule this page cannot read/], what + ' is not given a meaning');
+
+  /* The card, and what it reads. */
+  const KEEP = { ...S.VALUES }, FWK = S.FW;
+  S.VALUES = { VLAN_CFG_TYPE: '0' };
+  S.FW = { mgmt_vlan: true };
+  const card = (rows, c = {}, sum = '') => textOf(servicesCard({ ok: true, raw: answer(rows, sum) }, { state: 'O5', ...c }));
+  const evil = card([{ ...pass(1001, 700), wan_inner: '<b>x</b>' }]);
+  ok(/cannot read/.test(evil) && /wan_inner=<b>x<\/b>/.test(evil), 'lanes: what cannot be read is shown as omcid printed it, as text');
+  ok(/router has to tag what it sends/.test(card([pass(1001, 700)])) && !/router has to tag/.test(card([add]))
+     && !/router has to tag/.test(card([pass(1001, 700), { ...pass(1002, 701), wan_inner: '?' }])),
+     'lanes: untagged frames are said to go nowhere only when every rule was read and none takes them');
+  const q = both({ outer_action: 'push', wan_inner: 100, pon_outer: 1001, pon_inner: 100 });
+  ok(/TPID 0x88a8/.test(card(q)) && !/TPID/.test(card([add])), 'lanes: an outer tag says its TPID');
+  S.VALUES.SVLAN_TPID_8100 = '1';
+  ok(/TPID 0x8100, because/.test(card(q)), 'lanes: and SVLAN_TPID_8100 changes it');
+  S.VALUES.MGMT_VLAN = '1001';
+  ok(/VLAN 1001 is set as the management VLAN.*does not go to the operator/.test(card([add])), 'lanes: the management VLAN is named');
+  S.FW.mgmt_vlan_clash = 1001;
+  ok(/suspended, because the OLT uses/.test(card([add])), 'lanes: and said to be suspended when a service has it');
+  delete S.VALUES.MGMT_VLAN;
+
+  ok(/Not registered \(O3\)/.test(card([], { state: 'O3' })) && /not registered now \(O3\).*from before/.test(card([add], { state: 'O3' })),
+     'lanes: not in O5, with and without rules left');
+  ok(/registered, and the OLT has set up nothing/.test(card([])) && !/is registered/.test(card([], { state: null })), 'lanes: O5 and no service, claimed only when the state was read');
+  const busy = textOf(servicesCard({ ok: false, raw: '', error: 'omcicli timed out' }));
+  ok(/Could not read.*timed out\. This says nothing about the line/.test(busy) && /press Read again/.test(busy) && !/firmware does not/.test(busy), 'lanes: an omcid that does not answer is not an old firmware');
+  ok(/Not reported by this firmware/.test(textOf(servicesCard({ ok: true, raw: 'unknown command: services\n' }))), 'lanes: nor the other way round');
+  const cutRaw = answer([pass(1001, 700), pass(1002, 701)]);
+  const cut = textOf(servicesCard({ ok: true, truncated: true, raw: cutRaw.slice(0, cutRaw.lastIndexOf('pon_inner=1002') + 13) }, { state: 'O5' }));
+  ok(/VLAN 1001 on the fibre/.test(cut) && !/VLAN 100\b|VLAN 1002/.test(cut) && /at its end are missing/.test(cut) && !/router has to tag/.test(cut),
+     'lanes: a cut answer draws its whole rules, drops the cut one and says so');
+
+  /* What is asked for: the rules, the state, and more only when a rule needs it. */
+  const KEPT = { ...OMCI };
+  const read = async (rows) => {
+    OMCI.services = answer(rows);
+    OMCI_ASKED.length = 0;
+    await renderServices(true);
+    return textOf(doc.querySelector('#services-cards').children[0]);
+  };
+  OMCI.state = 'onu state  : O5\n';
+  OMCI[281] = 'McastGemIwTp\n=================================\nEntityID: 0x0005\nGemCtpPtr: 0x0007\n=================================\n';
+  OMCI[268] = 'GemPortCtp\n=================================\nEntityID: 0x0007\nPortID: 4094\n=================================\n';
+  OMCI.conn = [0, 1].map((i) => `SERVID ${i}: Used: 1, (DIR=1, USFID=0, DSFID=0, SERVID=${i}, UNIMASK=1)\n    rule_gen 4  stagMode 1  ctagMode 24  tag_count 1  out_tag (pri 8, vid 1001)\n`).join('');
+  await read([pass(1001, 700)]);
+  ok(OMCI_ASKED.join() === 'services,state,7,131,84,171,47,262,268', 'lanes: one plain service costs the list and the state');
+  ok(/Multicast/.test(await read([mc({ pon_inner: 1900, wan_inner: 1900 })])) && OMCI_ASKED.join() === 'services,state,281,268,7,131,84,171,47,262',
+     'lanes: multicast is proven from ME 281 and 268, and 268 is read once');
+  ok(/priority of a frame picks/.test(await read(split)) && OMCI_ASKED.join().startsWith('services,state,dump,7'), 'lanes: a split is proven from the rule dump');
+  OMCI.conn = OMCI.conn.replace(/ctagMode 24/g, 'ctagMode 8');
+  ok(/does not say how a frame picks/.test(await read(split)), 'lanes: and not claimed when the dump shows no priority compared');
+  for (const k of Object.keys(OMCI)) if (!(k in KEPT)) delete OMCI[k];
+  Object.assign(OMCI, KEPT);
+  S.VALUES = KEEP;
+  S.FW = FWK;
 }
 
 /* T-CONTs the OLT never assigned carry Alloc-ID 255 (G.988 9.2.2), and a

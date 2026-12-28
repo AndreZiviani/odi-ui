@@ -6,6 +6,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- OMCI, Services: the first card now draws what the stick does with each service the OLT set up, one
+  lane a service: the VLAN tags and the GEM port on the fibre, what the stick adds, removes or
+  replaces, and what the router sends and gets, with a sentence that says what to set on the
+  router. Multicast has a lane of its own. It is read from the rules omcid installed, and a rule
+  that cannot be read with certainty is shown as printed. The table of rules the card had is folded
+  inside it. Config, VLAN links to it. The card also says when the stick is not registered, when the
+  OLT set up nothing, and when omcid does not answer or the firmware is too old to list its rules,
+  where it was left out. Refs AndreZiviani/odi-oss#520. Test: `scripts/web-check.mjs`.
+
 - Advice that was wrong or stayed too long:
   - Services: on a stick that runs from partition 1 the software version card named
     `OMCI_SW_VER2`. The OLT reads `OMCI_SW_VER1` there too, so the card follows the image the OLT
