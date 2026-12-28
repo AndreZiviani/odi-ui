@@ -113,6 +113,12 @@ function dismissed(st) {
   try { return globalThis.localStorage.getItem(SEEN) === resultId(st); } catch (e) { return false; }
 }
 
+/* To the words of the bar: a control that goes away takes the focus with it. */
+function focusBar() {
+  $('#idtrial-text').tabIndex = -1;
+  $('#idtrial-text').focus();
+}
+
 function render() {
   let v = T && trialView(T, asked && asked.what);
   if (v && v.dismiss && dismissed(T)) v = null;
@@ -126,9 +132,11 @@ function render() {
     $('#idtrial-text').textContent = '';
     $('#idtrial-text').append(el('strong', null, v.head), document.createTextNode(' ' + v.text));
   }
-  $('#idtrial-keep').hidden = !v.keep;
-  $('#idtrial-back').hidden = !v.back;
-  $('#idtrial-dismiss').hidden = !v.dismiss;
+  const at = document.activeElement;
+  for (const [id, on] of [['#idtrial-keep', v.keep], ['#idtrial-back', v.back], ['#idtrial-dismiss', v.dismiss]]) {
+    $(id).hidden = !on;
+    if (!on && at === $(id)) focusBar();
+  }
 }
 
 /* The status from the stick: into T, null on an image without the trial.
@@ -248,6 +256,8 @@ async function trySaved(pairs, out, saved) {
   /* Shown at once; the read that follows says the rest. */
   if (res.ok) T = { phase: 'applying', watcher: '', keys, light: T.light, seconds_left: '620' };
   render();
+  /* The save bar goes, and the Save that had the focus with it. */
+  if (!document.activeElement || [document.body, $('#save')].includes(document.activeElement)) focusBar();
   await refresh();
   return [];
 }
@@ -258,12 +268,16 @@ async function finish(what) {
   out.textContent = '';
   for (const b of ['#idtrial-keep', '#idtrial-back']) $(b).disabled = true;
   const phase = T && T.phase;
+  const pressed = $(what === 'keep' ? '#idtrial-keep' : '#idtrial-back');
   try {
     const res = await post([['action', what]]);
     if (res.ok) asked = { what, phase };
     else out.append(el('div', 'bad', (what === 'keep' ? 'Not kept: ' : 'Not going back: ') + res.why));
   } catch (e) { out.append(el('div', 'bad', String(e.message || e))); }
   for (const b of ['#idtrial-keep', '#idtrial-back']) $(b).disabled = false;
+  /* A button that is off loses the focus. It gets it back, and render() moves
+     it on when the button goes. */
+  if (!document.activeElement || document.activeElement === document.body) pressed.focus();
   await refresh();
 }
 

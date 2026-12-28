@@ -8886,6 +8886,31 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
     El.prototype.focus = keepFocus; doc.querySelector = qs;
     delete doc.activeElement; }
 
+  /* What was pressed goes away: the focus goes to the words of the bar. */
+  { const keepFocus = El.prototype.focus;
+    El.prototype.focus = function focus() { doc.activeElement = this; };
+    const words = doc.querySelector('#idtrial-text'), f = globalThis.fetch;
+    /* As a browser does with the focus of a button that is turned off. */
+    globalThis.fetch = async (p, o = {}) => { if (o.method === 'POST' && doc.activeElement && doc.activeElement.disabled) doc.activeElement = doc.body; return f(p, o); };
+    reset(); now = st({}); after = run('applying', { seconds_left: '610' });
+    doc.activeElement = doc.querySelector('#save');
+    await put({ GPON_SN: 'ABCD00000002' });
+    ok(doc.activeElement === words && words.tabIndex === -1, 'login trial: after the Save the focus is on the bar');
+    after = null; now = run('watching', { seconds_left: '300' });
+    await it.renderIdentityTrial();
+    answer = { ok: false, output: 'identity-trial: not now\n' }; doc.activeElement = btn('keep');
+    await btn('keep').onclick();
+    ok(doc.activeElement === btn('keep'), 'login trial: a keep that is refused keeps the focus on its button');
+    answer = { ok: true, output: '' };
+    await btn('keep').onclick();
+    ok(doc.activeElement === words, 'login trial: one that is taken gives it to the bar');
+    doc.activeElement = doc.body;
+    now = run('reverting', { reason: 'line_down' });
+    await it.renderIdentityTrial();
+    ok(doc.activeElement === doc.body, 'login trial: and a change of phase takes it from nowhere else');
+    globalThis.fetch = f; El.prototype.focus = keepFocus;
+    delete doc.activeElement; }
+
   /* The other ends, from the status alone. */
   const text = (o, w) => { const v = it.trialView(st(o), w); return v ? `${v.head} ${v.text}|${['bad', 'keep', 'back', 'dismiss'].filter((k) => v[k])}` : null; };
   ok(text({}) === null, 'login trial: no trial since the boot, no bar');
