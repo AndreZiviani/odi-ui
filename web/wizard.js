@@ -39,7 +39,7 @@ import { S, imageAware, settingOf, vlanRisk, leavesOltRules, costBadge, pwGate, 
 import { valueProblem, sshKeyProblem, snFromHex } from './validate.js';
 import { withPairs, encode, applyOmci } from './save.js';
 import { renderAll } from './config.js';
-import { OPTICS, STATES, lineFacts } from './status.js';
+import { OPTICS, STATES, drawLadder, lineFacts } from './status.js';
 import { parseOmci } from './omci.js';
 import { installedRules } from './services.js';
 import { linkCheck, onuIdOf } from './linkcheck.js';
@@ -683,15 +683,7 @@ function liveHint(facts, polls, more) {
 function paintLive() {
   const L = W.live;
   if (!L) return;
-  const n = L.facts && L.facts.state ? Number(L.facts.state.slice(1)) : 0;
-  L.ol.textContent = '';
-  for (let i = 1; i <= 5; i++) {
-    const li = el('li', null, 'O' + i);
-    li.title = STATES['O' + i];
-    if (i === n) { li.setAttribute('aria-current', 'step'); li.classList.add('here'); }
-    if (i < n) li.classList.add('done');
-    L.ol.append(li);
-  }
+  drawLadder(L.ol, L.facts && L.facts.state);
   const h = liveHint(L.facts, W.polls, { onuId: L.onuId, gem: L.gem === null ? undefined : L.gem, o5Polls: L.o5Polls || 0 });
   L.hint.className = 'state-note ' + h.cls;
   L.hint.textContent = h.text;

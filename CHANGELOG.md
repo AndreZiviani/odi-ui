@@ -6,6 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- Setup: the live view no longer shows the five steps as done in O6 and O7, as the Status tab
+  since #200. Test: `scripts/web-check.mjs`.
+
 - Advice that was wrong or stayed too long:
   - Services: on a stick that runs from partition 1 the software version card named
     `OMCI_SW_VER2`. The OLT reads `OMCI_SW_VER1` there too, so the card follows the image the OLT

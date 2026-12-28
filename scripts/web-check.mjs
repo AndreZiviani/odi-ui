@@ -5231,6 +5231,7 @@ ok(inputsOf('#sections') > 100,
      no key, as confd does). */
   let DEFAULT = false;
   let SERVICES = '';
+  let STATE = 'O5';
   globalThis.fetch = async (path, init = {}) => {
     const [key] = String(path).split('?');
     const method = init.method || 'GET';
@@ -5272,7 +5273,7 @@ ok(inputsOf('#sections') > 100,
       INSTALLED.push(line);
       return ans({ ok: true });
     }
-    if (key === '/api/status') return ans({ raw: diag('O5', '-18.42', false) });
+    if (key === '/api/status') return ans({ raw: diag(STATE, '-18.42', false) });
     if (key === '/api/omci') return ans({ ok: true, raw: /cmd=services/.test(path) ? SERVICES : '' });
     return keepFetch(path, init);
   };
@@ -5630,6 +5631,18 @@ ok(inputsOf('#sections') > 100,
   ok(W.phase === 'live' && title() === 'Registering with the OLT',
      'reregistered: and so does a Try again that re-registered: ' + title());
   await wz.exitWizard();
+  /* O6 and O7 are outside the ladder: the line left O5, no step is done. */
+  for (const [state, steps] of [['O3', '11000'], ['O5', '11110'], ['O6', '00000'], ['O7', '00000']]) {
+    reset();
+    STATE = state;
+    await vlanToReview();
+    for (let i = 0; i < 5; i++) await tick();
+    const ol = all(doc.querySelector('#wizard-body'), (n) => n.classList && n.classList.contains('ladder'))[0];
+    const got = ol.children.map((li) => (li.classList.contains('done') ? 1 : 0)).join('');
+    ok(got === steps, `live view: ${state} shows the steps done as ${steps}: ${got}`);
+    await wz.exitWizard();
+  }
+  STATE = 'O5';
   /* A confd older than the page refuses omci-live: the wizard offers the full apply. */
   reset();
   APPLY.live = { ok: false, error: 'what must be network, omci, syslog, ntp, igmp or sfp', status: 400 };
