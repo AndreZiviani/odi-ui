@@ -22,7 +22,7 @@ const SEEN = 'odi-idtrial-seen';   /* the last result dismissed in this browser 
 let T = null;          /* the last status, null on an image without the trial */
 let timer = 0;
 let asked = null;      /* { what, phase }: a keep or revert the stick took, until the phase moves */
-let tried = [];        /* what this page tried: back in the fields when the stick did not try it */
+let tried = [];        /* what this page tried: back in the fields when it was not stored */
 
 /* Whether a Save in Config, Line is a trial: not in a safe-mode boot (trySaved). */
 const identityTrialActive = () => !!T && T.safe_mode_boot !== '1';
@@ -168,7 +168,11 @@ async function read() {
 
 /* The trial this page followed is over: the fields show what is stored now. */
 async function ended() {
-  if (T.outcome === 'held') for (const [k, v] of tried) if (!EDITS.has(k)) EDITS.set(k, v);
+  /* To correct or save again, not to type again. Not after Go back now, nor
+     when a login saved elsewhere counts. */
+  if (T.outcome !== 'kept' && !['asked', 'store_changed'].includes(T.reason)) {
+    for (const [k, v] of tried) if (!EDITS.has(k)) EDITS.set(k, v);
+  }
   tried = [];
   try { S.VALUES = await get('/api/values'); } catch (e) { /* the page reads them again when it is reloaded */ }
   /* It comes by itself, maybe while someone types: the focus and the caret go

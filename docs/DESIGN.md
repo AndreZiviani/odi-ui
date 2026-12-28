@@ -1740,8 +1740,9 @@ line for ten minutes, and then stores them itself, or goes back to the stored on
 - **A band, not a dialog.** The address trial counts 90 seconds down in a dialog. This one can
   take a quarter of an hour, and the Status page is what one wants to see meanwhile. The band
   is in the header on every view, says what the stick does and for how long, and has *Keep now*
-  (only when the line is up) and *Go back now*. Once it is over the band says how it ended until
-  *Dismiss*.
+  (once the line came up) and *Go back now*. Once it is over the band says how it ended until
+  *Dismiss*, and the page that started it puts a login that was not stored back in the fields,
+  unless it was taken back with *Go back now* or another one was saved meanwhile.
 - **The stick knows, the page asks.** All of it comes from the status of the script, so a reload
   or another browser shows the same. The page reads it once when it opens and before a save, and
   every 5 s only while a trial runs and the page is in view.

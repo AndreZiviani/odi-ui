@@ -8838,6 +8838,14 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
   await save();
   ok(sent.at(-1) === '/api/identity-trial action=try&confirm=1&GPON_SN=ABCD00000002' && /refused the last changes/.test(asked.at(-1)),
      'login trial: and saving it again confirms it');
+  for (const [what, o, back] of [['refused by the OLT', { outcome: 'reverted', reason: 'refused' }, true], ['the store would not take', { outcome: 'store_failed' }, true],
+                                 ['the owner took back', { outcome: 'reverted', reason: 'asked' }, false], ['that lost to one saved elsewhere', { outcome: 'reverted', reason: 'store_changed' }, false]]) {
+    reset(); now = st({}); after = run('applying', { seconds_left: '610' });
+    await put({ LOID: 'user@isp' });
+    now = st({ keys: 'LOID', ...o });
+    await tick();
+    ok(EDITS.has('LOID') === back, `login trial: one ${what} is ${back ? 'in the field again' : 'not put back'}`);
+  }
 
   /* Something typed while the stick is asked or tries: one save at a time. */
   { const f = globalThis.fetch;

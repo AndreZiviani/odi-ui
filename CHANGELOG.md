@@ -9,9 +9,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Config, Line: a new serial number, PLOAM password, LOID or LOID password is tried first. The stick
   registers with it, stores it when the line held for ten minutes, and goes back by itself when it did
   not. A bar on every view says what it does and how it ended, with *Keep now* and *Go back now*, also
-  after a reload or from another browser. It needs an odi-oss with the new `identity-trial.sh`; on others
-  the login is saved as before, and so it is while there is no light from the OLT. Saved together with other changes, those are stored first and the login
-  waits for the next Save. While a trial runs `/api/config` refuses these keys. New route
+  after a reload or from another browser. One that was not stored is back in the fields, to correct it.
+  It needs an odi-oss with the new `identity-trial.sh`; on others the login is saved as before, and so it
+  is while there is no light from the OLT. Saved together with other changes, those are stored first and
+  the login waits for the next Save. While a trial runs `/api/config` refuses these keys. New route
   `/api/identity-trial`. Tests: `scripts/web-check.mjs`, `scripts/smoke.sh`.
 
 - Config: a save that omcid applies at once (`OMCI_MCAST_VID`, `RTK_DEVINFO_SPECVER`, a VLAN key) also
