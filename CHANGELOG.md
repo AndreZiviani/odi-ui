@@ -11,7 +11,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   replaces, and what the router sends and gets, with a sentence that says what to set on the
   router. Multicast has a lane of its own. On a line with two tags the
   way back, which compares the outer tag alone, is drawn in the lane it belongs to. It is read from the rules omcid installed, and a rule
-  that cannot be read with certainty is shown as printed. The table of rules the card had is folded
+  that cannot be read with certainty is shown as printed; the way back alone on a GEM port that takes no
+  priority of its VLAN is one it reads. The table of rules the card had is folded
   inside it. Config, VLAN links to it. The card also says when the stick is not registered, when the
   OLT set up nothing, and when omcid does not answer or the firmware is too old to list its rules,
   where it was left out. An omcid from before the list is told by its own answer, not taken for one

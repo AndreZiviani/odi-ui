@@ -2322,6 +2322,9 @@ Object.assign(OMCI, SAVED);
   is(say(split, { pri: new Set(['1']) }), [/does not say how a frame picks/], 'the split is not called one by priority when a rule compares none');
   is(say([pass(1001, 700, { tcont_me: '?' })]), [/no upload queue \(T-CONT\) for GEM port 700/], 'a service with no upload queue is called out');
 
+  is(say([...split, pass(1001, 702, { rule_gen: 7, dir: 2, us_gem: '?' })], { pri: new Set(['0', '1']) }), [/^VLAN 1001 on the fibre \| passes as is both ways/],
+     'the way back alone, on a GEM port that takes no priority of the VLAN, is of the same lane');
+
   const mc = (o) => ({ dir: 2, ds_gem: 4094, ...o });
   const ctx = { mcast: new Set(['4094']) };
   is(say([mc({ pon_inner: 1900, wan_inner: 1900 }), pass(1001, 700)], ctx), [/^VLAN 1001/, /^Multicast \| passes as is toward the router \| Receive multicast on VLAN 1900/], 'multicast has a lane of its own, downstream only');

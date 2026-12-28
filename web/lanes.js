@@ -35,7 +35,10 @@ const tagOf = (v) => (v === 'none' ? null : v === 'tagged' ? '*' : isVid(v) ? St
  *   tags   the tags of the two sides
  *   drop   frames of one VLAN, discarded
  * rule_gen 4 compares the VLAN id and not whether there is a tag outside it,
- * so its outer `?` is a field it does not look at, not one that is missing.
+ * so its outer `?` is a field it does not look at, not one that is missing. So
+ * does the way back of such a rule on a GEM port that takes none of its
+ * priorities, a rule_gen 7 one (odi-oss evtocd_fallback_ds()): the other rules
+ * of rule_gen 7 always say whether there is an outer tag.
  */
 function readRule(r) {
   if (!['1', '2', '3'].includes(r.dir) || r.state === 'pending') return null;
@@ -51,7 +54,10 @@ function readRule(r) {
   if (r.rule_gen === '0' && pass) return { kind: 'every', wan: [], pon: [] };
   if ((r.rule_gen === '2' || r.rule_gen === '3') && pass && wan[1] === '*' && pon[1] === '*')
     return { kind: 'any', wan: [null, '*'], pon: [null, '*'] };
-  if (r.rule_gen === '4' && pass && r.wan_outer === '?' && r.pon_outer === '?') wan[0] = pon[0] = null;
+  if ((r.rule_gen === '4' || (r.rule_gen === '7' && r.dir === '2')) && pass && r.wan_outer === '?' && r.pon_outer === '?') {
+    if (wan[1] === '*' && pon[1] === '*') return { kind: 'any', wan: [null, '*'], pon: [null, '*'] };
+    wan[0] = pon[0] = null;
+  }
   if ([...wan, ...pon].includes(undefined)) return null;
   return { kind: 'tags', wan, pon };
 }
