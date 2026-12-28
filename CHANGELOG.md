@@ -6,6 +6,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- Status, link check: more faults are told apart, each only where the stick reports the facts for it.
+  - Light outside -27 to -8 dBm: named when there is no signal or no registration, and as a warning on
+    a line that works.
+  - The OLT has not begun to set the stick up, apart from an OLT that began and then set nothing up.
+  - The OLT set the service up on a port the stick does not have, for example a VEIP that is turned off.
+  - The stick tags with a priority that no GEM port of the OLT carries.
+  - Requests of the OLT that the stick did not know or refused are shown beside a fault of the OMCI
+    setup, never as a fault: lines that work have some too.
+  While the router sends and nothing goes out, the check reads up to five MIB tables, once until the
+  OLT changes its MIB. Test: `scripts/web-check.mjs`.
+
 - Status, link check: the finding now says what it means, what was seen and the one thing to do, with
   a link to the page for it. The wording is shorter. Two findings sent the reader to the log for lines
   the page's log does not have (what the OLT asked before a MIB reset, which VLAN rule was not

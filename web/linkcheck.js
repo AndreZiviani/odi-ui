@@ -24,6 +24,9 @@
  * says "unknown" rather than guessing.
  */
 
+import { attr } from './omci.js';
+import { OPTICS } from './status.js';
+
 /* Polls of the Status tab (15 s apart): see trackLink(). */
 const POLL_S = 15;
 const STALL_NOT_O5 = 4;
@@ -114,8 +117,10 @@ const STAGES = [
 ];
 
 /*
- * `omcicli state` as { state, mibSync, resets }; resets is null on an omcid
- * without the line (before AndreZiviani/odi-oss#393). Null for no answer.
+ * `omcicli state` as { state, mibSync, resets, asks }; resets is null on an
+ * omcid without the line (before AndreZiviani/odi-oss#393). asks: how many
+ * kinds of request of the OLT omcid did not know (unknown) and answered with
+ * a failure (refused), 0 without the lines. Null for no answer.
  */
 function omciState(raw) {
   if (!raw || !/^onu state\s*:/m.test(raw)) return null;
@@ -123,6 +128,9 @@ function omciState(raw) {
   const st = m(/^onu state\s*:\s*(O\d)/m);
   const sync = m(/^mib sync\s*:\s*(\d+)/m);
   const r = m(/^mib resets\s*:\s*olt (\d+)\s+local (\d+)\s+olt in last (\d+) s (\d+)\s+loop (yes|no)/m);
+  const unk = m(/^unknowns\s*:\s*me (\d+)\s+msg (\d+)/m);
+  /* One line for each kind, and past 16 of them their number. */
+  const more = m(/^ +(\d+) more in /m);
   return {
     state: st ? st[1] : null,
     mibSync: sync ? Number(sync[1]) : null,
@@ -130,6 +138,8 @@ function omciState(raw) {
       olt: Number(r[1]), local: Number(r[2]), windowS: Number(r[3]),
       recent: Number(r[4]), loop: r[5] === 'yes',
     } : null,
+    asks: { unknown: unk ? Number(unk[1]) + Number(unk[2]) : 0,
+      refused: (raw.match(/^ +rejected /gm) || []).length + (more ? Number(more[1]) : 0) },
   };
 }
 
@@ -150,6 +160,51 @@ function allocCount(v) {
 
 /* /api/status o7_hold, "keep K held H": a kept Emergency Stop in force. */
 const o7Held = (v) => /\bheld 1\b/.test(String(v || ''));
+
+/* Receive power outside what the stick is made for: '' inside it, or not read. */
+const lightOff = (rx) => (typeof rx !== 'number' ? '' : rx < OPTICS.rx.winLo ? 'weak' : rx > OPTICS.rx.winHi ? 'strong' : '');
+
+/*
+ * Why nothing of the router goes out, for the two causes the MIB names. Asked
+ * only when heldBack() says so. omcid builds a service from each Ethernet port
+ * (class 11) or VEIP (329) a bridge port (47) points to, by its id alone, and
+ * sends the tag of the stick (`pri`, null when it adds none) to the GEM port
+ * its 802.1p mapper (130) names for that priority. A mapper that names one
+ * GEM port for all it names carries every priority. Only what is certain is
+ * said: null when a table was not read whole, or a bridge port is of another
+ * kind. An IW TP (266) of option 6 is the broadcast GEM and no service.
+ *   services  parseServices(); a rule that is live upstream ends the first,
+ *             one that adds a tag the second
+ *   mib       { class: dump }, as fetchMe() returns them
+ */
+function deadEnd(services, mib, pri) {
+  const rows = (c) => (mib[c].instances || []).map((x) => ({ id: Number(x.id), v: (k) => Number(attr(x, k)) }));
+  const whole = (...cs) => cs.every((c) => mib[c] && mib[c].ok && !mib[c].truncated && mib[c].rows === mib[c].instances.length
+    && !mib[c].instances.some((x) => x.truncated));
+  const y = services && services.summary;
+  if (!y || y.rebuild_pending !== '0' || y.pending !== '0' || y.dry_run !== '0' || !whole('47')) return null;
+  const up = services.rows.filter((x) => x.state === 'live' && x.kind === 'forward' && x.dir !== '2');
+  const ports = rows('47').map((x) => ({ type: x.v('TPType'), to: x.v('TPPointer') }));
+  const uni = ports.filter((x) => x.type === 1 || x.type === 11);
+  if (!up.length && uni.length && whole('11', '329')) {
+    const have = [...rows('11'), ...rows('329')].map((x) => x.id);
+    if (!uni.some((x) => have.includes(x.to))) {
+      return { why: 'port', veip: uni.some((x) => x.type === 11) && !rows('329').length, to: uni.map((x) => x.to), have };
+    }
+  }
+  if (pri === null || up.some((x) => x.inner_action === 'push' || x.outer_action === 'push') || !whole('130', '266')) return null;
+  const iw = new Map(rows('266').map((x) => [x.id, x.v('IwOpt')]));
+  const maps = new Map(rows('130').map((x) => [x.id, x.v]));
+  const to = ports.filter((x) => !uni.includes(x) && x.type !== 6 && !(x.type === 5 && iw.get(x.to) === 6));
+  const split = to.every((x) => {
+    const m = x.type === 3 && maps.get(x.to);
+    if (!m) return false;
+    const names = [0, 1, 2, 3, 4, 5, 6, 7].map((p) => m('IwTpPtrPbit' + p));
+    const used = (n) => n !== 0 && n !== 0xffff && iw.has(n);
+    return new Set(names.filter(used)).size > 1 && !used(names[pri]);
+  });
+  return to.length && split ? { why: 'priority', pri } : null;
+}
 
 /*
  * The checks, in order. f:
@@ -178,6 +233,7 @@ const o7Held = (v) => /\bheld 1\b/.test(String(v || ''));
  *              does not measure it (the setup wizard)
  *   idle       how many samples in a row moved no byte on the fibre port
  *   way        which way frames went lately, trafficWay()
+ *   dead       deadEnd(), or null
  *   refused    how many VLAN tables of the OLT omcid could not apply, when it says so
  *   identity   whether the stored identity is reported (the switch of Config, ONU
  *              identity); undefined when the page does not know
@@ -189,6 +245,15 @@ function linkCheck(f) {
   const verdict = (k, cls, what, todo = '', ...links) => ({ stages: out, finding: {
     stage: k, cls, what, todo, links, seen: todo && cls !== 'good' ? at(k).evidence : '', text: todo ? what + ' ' + todo : what } });
 
+  /* Requests of the OLT the stick did not know or refused. A line that works has
+     some too, so they are shown beside a fault of the OMCI, never as one. */
+  const withAsks = (v) => {
+    const a = (f.omci && f.omci.asks) || { unknown: 0, refused: 0 };
+    const said = [a.unknown && `${a.unknown} not known`, a.refused && `${a.refused} refused`].filter(Boolean).join(' and ');
+    if (said) v.finding.seen += `. Kinds of request of the OLT: ${said} (working lines have some too; the diagnostics bundle lists them in omcid-unknown.txt)`;
+    return v;
+  };
+
   if (!f) {
     for (const s of out) s.status = 'unknown';
     return verdict(null, 'warn', 'No answer from the stick yet.');
@@ -196,12 +261,18 @@ function linkCheck(f) {
 
   /* 1. Light. */
   const rxText = f.rx === null || f.rx === undefined ? 'no receive reading' : `receive ${f.rx.toFixed(1)} dBm`;
+  const off = lightOff(f.rx);
+  const range = `The stick is made for ${OPTICS.rx.winLo} to ${OPTICS.rx.winHi} dBm.`;
+  const lightTodo = off === 'weak' ? 'Clean the connectors and check the fibre for a tight bend. If it stays weak, ask your ISP to check the line.'
+    : 'Ask your ISP to check the power: the line may need an attenuator.';
   if (f.los) {
     done('light', 'fail', 'LOS or LOF asserted, ' + rxText);
+    /* Below the scale there is no light to speak of: that is the finding after this. */
+    if (off && f.rx >= OPTICS.rx.lo) return verdict('light', 'bad', `The light on the fibre is too ${off} to use (loss of signal or framing). ${range}`, lightTodo);
     return verdict('light', 'bad', 'No usable light on the fibre (loss of signal or framing). The stick cannot register '
       + 'without it.', 'Check that the fibre is in the right port, that the connector is all the way in, and that it is clean.');
   }
-  done('light', 'ok', rxText);
+  done('light', 'ok', rxText + (off ? ', ' + off : ''));
 
   /* 2. Registered with the OLT. */
   /* null: the image says there is none; undefined: it does not say. */
@@ -229,6 +300,13 @@ function linkCheck(f) {
     return verdict('registered', 'bad', 'The OLT registered this stick but gives it no time to send, so nothing goes out '
       + 'and the connection starts over from time to time.', 'No setting here is known to cause that: ask your ISP to check '
       + 'the line on the OLT.');
+  }
+  /* Before the credentials: a poor receive can end the registration as well.
+     Not when the OLT is seen to cut each O5, which light does not do so evenly. */
+  if (off && f.state !== 'O5' && f.stalled && held === undefined) {
+    done('registered', 'fail', f.state || 'no state');
+    done('light', 'fail', at('light').evidence);
+    return verdict('light', 'bad', `The light on the fibre is too ${off}, which can keep the line from registering. ${range}`, lightTodo);
   }
   if (f.state !== 'O5' || loop || trying) {
     const where = (f.state || 'no state')
@@ -290,10 +368,10 @@ function linkCheck(f) {
   const looping = r && r.loop && r.recent >= LOOP_RESETS;
   if (looping) {
     done('omci', 'fail', `${r.recent} MIB resets from the OLT in ${Math.round(r.windowS / 60)} min`);
-    return verdict('omci', 'bad', 'MIB reset loop: the OLT keeps throwing away what it provisioned and '
+    return withAsks(verdict('omci', 'bad', 'MIB reset loop: the OLT keeps throwing away what it provisioned and '
       + 'starting again. It usually does not accept something it reads.', 'Check the equipment ID, the vendor and product '
       + 'codes and the software versions (Config, ONU identity). What the OLT asked for just before each reset is in the '
-      + 'diagnostics bundle, in syslog.txt.' + idOff, 'config/identity');
+      + 'diagnostics bundle, in syslog.txt.' + idOff, 'config/identity'));
   }
   if (!o) {
     done('omci', 'unknown', 'omcid state not available');
@@ -301,9 +379,16 @@ function linkCheck(f) {
     done('omci', f.stalled ? 'fail' : 'wait', 'MIB data sync 0, nothing provisioned'
       + (r ? `, ${r.olt} MIB reset${r.olt === 1 ? '' : 's'} from the OLT` : ''));
     if (!f.stalled) return verdict('omci', 'warn', 'Operational. Waiting for the OLT to provision over OMCI…');
-    return verdict('omci', 'bad', 'Registered, but the OLT has not provisioned anything over OMCI. '
+    /* omcid counts the MIB resets of the OLT, its first step: with none the OLT
+       has not begun, and with one it began and stopped. */
+    if (r && r.olt === 0) {
+      return withAsks(verdict('omci', 'bad', 'Registered, but the OLT has not begun to provision this stick over OMCI.',
+        'Ask your ISP if the service is active for this serial number.'));
+    }
+    return withAsks(verdict('omci', 'bad', 'Registered, but the OLT has not provisioned anything over OMCI. '
+      + (r ? 'It began, and then set nothing up. ' : '')
       + 'Some OLTs do that only for an ONU whose identity they expect.', 'Check the equipment ID and '
-      + 'the vendor and product codes (Config, ONU identity) against what your ISP supports.' + idOff, 'config/identity');
+      + 'the vendor and product codes (Config, ONU identity) against what your ISP supports.' + idOff, 'config/identity'));
   } else {
     done('omci', r && r.loop ? 'wait' : 'ok', `MIB data sync ${o.mibSync === null ? '?' : o.mibSync}`
       + (r ? `, ${r.recent} OLT reset${r.recent === 1 ? '' : 's'} in ${Math.round(r.windowS / 60)} min` : '')
@@ -317,21 +402,38 @@ function linkCheck(f) {
     done('services', f.stalled ? 'fail' : 'wait', 'no GEM port in the MIB'
       + (f.alloc === null || f.alloc === undefined ? '' : `, ${f.alloc} Alloc-IDs`));
     if (!f.stalled) return verdict('services', 'warn', 'Operational. Waiting for the OLT to set up the services…');
-    return verdict('services', 'bad', 'The OLT has not set up any service (no GEM port). Without one '
-      + 'nothing can pass.', 'Ask your ISP: the order may not be active yet on their side.');
+    return withAsks(verdict('services', 'bad', 'The OLT has not set up any service (no GEM port). Without one '
+      + 'nothing can pass.', 'Ask your ISP: the order may not be active yet on their side.'));
   } else {
     done('services', 'ok', `${f.gem} GEM port${f.gem === 1 ? '' : 's'}`);
   }
+
+  /* The line works: only then is the light worth a word of its own. */
+  const works = (text) => (off ? verdict('light', 'warn', `${text} But the light on the fibre is ${off}, so it may drop out or lose frames. ${range}`, lightTodo)
+    : verdict(null, 'good', text));
 
   /* 5. Traffic. */
   const t = f.traffic;
   if (t === undefined) {
     done('traffic', 'unknown', 'not measured here');
-    return verdict(null, 'good', 'Operational. The line is registered.');
+    return works('Operational. The line is registered.');
   }
   if (!t && f.way !== 'unanswered') {
     done('traffic', 'wait', 'measuring');
     return verdict('traffic', 'good', 'Operational. Measuring traffic…');
+  }
+  const d = f.dead;
+  if (d && d.why === 'port') {
+    const ids = (a) => (a.length ? a.map((x) => '0x' + x.toString(16).padStart(4, '0')).join(', ') : 'none');
+    done('traffic', 'fail', `nothing goes out; the OLT uses port ${ids(d.to)}, the stick has ${ids(d.have)}`);
+    return verdict('traffic', 'bad', 'The OLT set the service up on a port this stick does not have, so nothing from the router goes out.',
+      d.veip ? 'The OLT expects a virtual port (VEIP) and it is turned off here: turn "Create a VEIP" on (Config, ONU identity, Expert settings).'
+        : 'Ask your ISP which ONU model the line is set up for.', ...(d.veip ? ['config/identity'] : []));
+  }
+  if (d) {
+    done('traffic', 'fail', `nothing goes out; no GEM port for priority ${d.pri}`);
+    return verdict('traffic', 'bad', `The stick is set to tag with priority ${d.pri}, and the OLT set up nothing that carries that priority, `
+      + 'so nothing from the router goes out.', 'Set the VLAN priority your ISP uses (Config, VLAN).', 'config/vlan');
   }
   /* Said only when the router gets no answer: a table can be refused in a
      part that this line does not need, and an idle line is not a fault. */
@@ -351,7 +453,7 @@ function linkCheck(f) {
   if (moved > 0) {
     if (f.way === 'both') {
       done('traffic', 'ok', 'frames in and out on the fibre port');
-      return verdict(null, 'good', 'Operational. The line is registered, provisioned and carrying traffic.');
+      return works('Operational. The line is registered, provisioned and carrying traffic.');
     }
     if (f.way === 'in') {
       done('traffic', 'wait', 'frames come in from the fibre, none goes out');
@@ -535,6 +637,12 @@ function unanswered(T) {
   return !!(T && T.way && T.way.way === 'unanswered');
 }
 
+/* Whether it saw a router that sends while nothing goes out: only then is
+   there something for deadEnd() to explain. */
+function heldNow(T) {
+  return !!(T && T.held && T.held.held);
+}
+
 function trackLink(T, p) {
   const prev = T || { inO5: 0, notO5: 0, ports: null, idle: 0, ranged: false, o3o4: null, way: null, host: null, held: null, drops: null, cuts: null, still: 0, grants: null, noGrants: 0, granted: 0, rooms: [], thrown: 0 };
   const o5 = p.facts && p.facts.state === 'O5';
@@ -657,10 +765,11 @@ function trackLink(T, p) {
       idle: n.idle,
       identity: p.identity,
       refused: p.refused || 0,
+      dead: heldNow(n) && p.dead ? p.dead : null,
       way: n.way ? n.way.way : 'measuring',
-      held: !!(n.held && n.held.held),
+      held: heldNow(n),
     },
   };
 }
 
-export { linkCheck, trackLink, unanswered, omciState, onuIdOf, allocCount, o7Held, STAGES, IDLE_FAIL };
+export { linkCheck, trackLink, unanswered, heldNow, deadEnd, omciState, onuIdOf, allocCount, o7Held, STAGES, IDLE_FAIL };

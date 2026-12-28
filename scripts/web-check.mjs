@@ -1108,6 +1108,116 @@ ok(!/^<\d>/.test(logbox.children[0].textContent), 'the priority prefix is not sh
        && LC.unanswered({ way: { way: 'unanswered' } }), 'refused rules: a line that passes traffic, or is idle, costs no extra read');
   }
 
+  /* Light outside what the receiver is made for. */
+  {
+    const said = /light on the fibre is (too )?(weak|strong)/;
+    const f = (over) => run(over).finding;
+    ok([-27, -26.9, -23, -18.2, -8].every((rx) => !said.test(f({ rx }).text) && f({ rx }).cls === 'good' && !/weak|strong/.test(run({ rx }).stages[0].evidence)),
+       'light: nothing from -27 to -8 dBm');
+    ok(f({ rx: -27.1 }).cls === 'warn' && /is weak/.test(f({ rx: -27.1 }).text) && f({ rx: -27.1 }).seen === 'receive -27.1 dBm, weak'
+       && /carrying traffic/.test(f({ rx: -27.1 }).text) && /is strong/.test(f({ rx: -7.9 }).text) && /attenuator/.test(f({ rx: -7.9 }).todo),
+       'light: outside it a working line gets a warning, with the figure');
+    ok(f({ rx: -28, gem: 0 }).stage === 'services' && f({ rx: -28, way: 'unanswered' }).stage === 'traffic', 'light: on a line with another fault, that one is told');
+    const no3 = { state: 'O3', onuId: null, ranged: false };
+    ok(f({ ...no3, rx: -28 }).stage === 'light' && /too weak, which can keep/.test(f({ ...no3, rx: -28 }).text) && !/serial/.test(f({ ...no3, rx: -28 }).text)
+       && /too strong, which can keep/.test(f({ ...no3, rx: -5 }).text), 'light: a line that does not register is told the light before the serial number');
+    ok(/does not know this serial/.test(f({ ...no3, rx: -23 }).text) && /does not know this serial/.test(f({ ...no3, rx: null }).text)
+       && /^Registering/.test(f({ ...no3, rx: -28, stalled: false }).text), 'light: not with good light, with none read, or while it is still registering');
+    ok(/PLOAM password/.test(f({ state: 'O3', rx: -28, drops: { n: 5, ms: 150, loop: true } }).text), 'light: an OLT that cuts each O5 at once is still the password');
+    ok(/too weak to use/.test(f({ los: true, state: 'O1', rx: -29 }).text) && /too strong to use/.test(f({ los: true, state: 'O1', rx: -6 }).text)
+       && [null, -40, -18].every((rx) => /^No usable light/.test(f({ los: true, state: 'O1', rx }).text)), 'light: loss of signal says weak or strong only for a reading that shows it');
+    ok(f({ rx: null }).cls === 'good' && f({ rx: undefined }).cls === 'good', 'light: no reading, nothing said');
+  }
+
+  /* What the OLT asked and did over OMCI. */
+  {
+    const st = (lines) => LC.omciState('onu state  : O5\nmib sync   : 0\n' + lines);
+    ok(JSON.stringify(st('').asks) === '{"unknown":0,"refused":0}' && st('').resets === null, 'omci requests: an omcid without the lines reports none');
+    const o = st('mib resets : olt 2  local 0  olt in last 600 s 0  loop no  (loops 0)\n'
+      + 'unknowns   : me 3  msg 1  no instance 5  (/var/log/omcid-unknown.txt)\nrejected   : 9  not_supported 9\n'
+      + '  rejected class=256 op=25 mt=25 result=not_supported count=1\n  rejected class=350 op=8 mt=8 result=not_supported count=8\n  4 more in /var/log/omcid-unknown.txt\n');
+    ok(o.asks.unknown === 4 && o.asks.refused === 6, 'omci requests: kinds not known and kinds refused are counted, not the requests for a missing instance');
+    const shown = /Kinds of request of the OLT: 4 not known and 6 refused/;
+    const f = (over) => run({ gem: 0, omci: o, ...over }).finding;
+    ok(shown.test(f({}).seen) && /working lines have some too/.test(f({}).seen) && shown.test(f({ omci: { ...o, mibSync: 9 } }).seen)
+       && shown.test(f({ omci: { ...o, resets: { ...o.resets, loop: true, recent: 4 } } }).seen) && !shown.test(f({}).text),
+       'omci requests: shown as evidence beside a fault of the OMCI setup');
+    ok(run({ omci: { ...o, mibSync: 9 } }).finding.seen === '' && run({ omci: { ...o, mibSync: 9 } }).finding.cls === 'good'
+       && !shown.test(run({ omci: { ...o, mibSync: 9 }, way: 'unanswered' }).finding.seen), 'omci requests: nothing on a working line, nor beside a traffic fault');
+    ok(!/Kinds of request/.test(run({ gem: 0, omci: { ...o, asks: { unknown: 0, refused: 0 } } }).finding.seen) && !/Kinds of request/.test(run({ gem: 0 }).finding.seen),
+       'omci requests: nothing without any, or not reported');
+    const none = f({ omci: { ...o, resets: { ...o.resets, olt: 0 } } });
+    ok(/has not begun to provision/.test(none.text) && /Ask your ISP/.test(none.todo) && !none.links.length, 'omci setup: an OLT that never reset the MIB has not begun');
+    ok(/It began, and then set nothing up/.test(f({}).text) && f({}).links[0] === 'config/identity', 'omci setup: one that did began and stopped, and the identity is the suspect');
+    ok(!/began|begun/.test(f({ omci: { ...o, resets: null } }).text) && /ONU identity/.test(f({ omci: { ...o, resets: null } }).text), 'omci setup: without the count neither is claimed');
+  }
+
+  /* Nothing goes out: a port that is not there, a priority nobody carries. */
+  {
+    const { parseOmci: parseOmciT } = await import(join(root, 'web', 'omci.js'));
+    const me = (cls, ...rows) => {
+      const src = rows.map(([id, at]) => `${cls} Name ${id}\n` + Object.entries(at).map(([k, v]) => `    ${k}   ${v}\n`).join('')).join('')
+        + `${rows.length} row${rows.length === 1 ? '' : 's'}\n`;
+      return { ok: true, ...parseOmciT(src) };
+    };
+    const none = { rows: [], summary: { live: '0', pending: '0', dry_run: '0', rebuild_pending: '0', refused: '0' } };
+    const svc = (...rows) => ({ ...none, rows: rows.map((x) => ({ state: 'live', kind: 'forward', dir: '1', inner_action: 'pass', outer_action: 'pass', ...x })) });
+    const bp = (id, TPType, TPPointer) => [id, { TPType, TPPointer }];
+    const mapper = (id, to) => [id, Object.fromEntries(to.map((v, p) => ['IwTpPtrPbit' + p, v]))];
+    const iw = (id, IwOpt = '05') => [id, { IwOpt }];
+    const X = 'ffff';
+    const eth = me(11, [257, { AdminState: '00' }]);
+    const base2 = { 47: me(47, bp(1, '01', '0101'), bp(2, '03', '1102')), 11: eth, 329: me(329),
+      130: me(130, mapper(0x1102, ['8001', X, X, '8002', X, X, X, X])), 266: me(266, iw(0x8001), iw(0x8002)) };
+    const D = (over, s = none, pri = null) => LC.deadEnd(s, { ...base2, ...over }, pri);
+
+    ok(D({}) === null && D({}, svc({})) === null, 'wrong port: nothing when the port exists, also without a VEIP');
+    const veip = me(47, bp(1, '0b', '0601'), bp(2, '03', '1102'));
+    let d = D({ 47: veip });
+    ok(d && d.why === 'port' && d.veip === true && d.to[0] === 0x601 && d.have[0] === 0x101, 'wrong port: the OLT uses a VEIP and the stick has none');
+    d = D({ 47: veip, 329: me(329, [0x0e01, { AdminState: '00' }]) });
+    ok(d && d.why === 'port' && d.veip === false, 'wrong port: a VEIP under another number is not one that is turned off');
+    ok(D({ 47: me(47, bp(1, '01', '0101'), bp(2, '01', '0102'), bp(3, '01', '0103')) }) === null, 'wrong port: ports that do not exist beside one that does are normal');
+    ok(D({ 47: veip }, svc({})) === null && D({ 47: veip }, svc({ dir: '3' })) === null && D({ 47: veip }, svc({ dir: '2' })) !== null, 'wrong port: not with a live upstream rule');
+    ok([{ rebuild_pending: '1' }, { pending: '2' }, { dry_run: '1' }].every((x) => D({ 47: veip }, { ...none, summary: { ...none.summary, ...x } }) === null)
+       && D({ 47: veip }, null) === null, 'wrong port: not while the rules are being built, switched off or not read');
+    ok([{ 47: { ...veip, ok: false } }, { 47: veip, 11: undefined }, { 47: veip, 329: { ...me(329), rows: 1 } }, { 47: veip, 11: { ...eth, truncated: true } },
+        { 47: veip, 329: { ok: true, ...parseOmciT('') } }, { 47: me(47, bp(2, '03', '1102')) }].every((x) => D(x) === null),
+       'wrong port: not when a table was not read whole, or no port of the router is set up');
+
+    ok(JSON.stringify(D({}, none, 5)) === '{"why":"priority","pri":5}', 'priority: the tag has one that no GEM port carries');
+    ok(D({}, none, 3) === null && D({}, none, 0) === null, 'priority: not one that is carried');
+    ok(D({}, none, null) === null, 'priority: not when the stick adds no tag');
+    ok(D({}, svc({ inner_action: 'push' }), 5) === null && D({}, svc({}), 5) !== null, 'priority: not when the rule that adds the tag is in');
+    ok(D({ 130: me(130, mapper(0x1102, ['8001', X, X, X, X, X, X, X])) }, none, 5) === null
+       && D({ 130: me(130, mapper(0x1102, ['8001', '7777', X, X, X, X, X, X])) }, none, 5) === null, 'priority: a mapper with one GEM port carries them all');
+    ok(D({ 47: me(47, bp(1, '01', '0101'), bp(2, '03', '1102'), bp(3, '05', '8001')) }, none, 5) === null
+       && D({ 47: me(47, bp(1, '01', '0101'), bp(2, '03', '1102'), bp(3, '05', '07fe'), bp(4, '06', '0001')), 266: me(266, iw(0x8001), iw(0x8002), iw(0x7fe, '06')) }, none, 5) !== null,
+       'priority: a GEM port without a mapper carries them all, the broadcast and multicast ones carry none');
+    ok([{ 130: undefined }, { 266: { ...base2[266], ok: false } }, { 130: me(130) }, { 47: me(47, bp(1, '01', '0101')) }, { 47: me(47, bp(1, '01', '0101'), bp(2, '04', '1102')) }]
+      .every((x) => D(x, none, 5) === null), 'priority: not when a table is missing or a port is of a kind the page does not know');
+
+    const f = (dead, over) => run({ way: 'in', held: true, dead, ...over }).finding;
+    const p = f({ why: 'port', veip: true, to: [0x601], have: [0x101] });
+    ok(p.cls === 'bad' && /port this stick does not have/.test(p.what) && /0x0601.*0x0101/.test(p.seen) && /"Create a VEIP"/.test(p.todo) && p.links[0] === 'config/identity',
+       'wrong port: said with both ports and the setting');
+    ok(!/VEIP/.test(f({ why: 'port', veip: false, to: [0x601], have: [0x101, 0xe01] }).todo), 'wrong port: no advice to turn on what is on');
+    const q = f({ why: 'priority', pri: 5 });
+    ok(q.cls === 'bad' && /priority 5/.test(q.what) && q.links[0] === 'config/vlan', 'priority: said with the setting');
+    ok(!/does not have|carries that/.test(f(null).text) && !/does not have|carries that/.test(run({}).finding.text), 'nothing goes out: without either cause the old advice stays');
+
+    let T = null, x = null;
+    const dead = { why: 'port', veip: true, to: [0x601], have: [0x101] };
+    for (let i = 0; i < 20; i++) {
+      x = LC.trackLink(T, { facts: { state: 'O5', los: false, rx: -20 }, st: { onu_id: '1' }, at: i * 15000, gem: 6, dead,
+        ports: { 0: { ifInBroadcastPkts: String(3 * i) }, 2: { ifInOctets: String(100 * i), ifOutOctets: i < 19 ? '700' : '900' } } });
+      T = x.T;
+      if (i === 5) ok(x.f.dead === null, 'nothing goes out: not before three minutes of it');
+      if (i === 18) ok(x.f.dead === dead, 'nothing goes out: then it is passed on');
+    }
+    ok(x.f.dead === null, 'nothing goes out: and a frame that leaves ends it at once');
+  }
+
   /* Each finding on its own: what it means, what was seen, one thing to do and
      the page for it. */
   {
@@ -6850,6 +6960,46 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
      'identity snapshot: keep posts only the fixed body');
   ok(/async function keepIdentitySnapshot[\s\S]*await renderIdentitySnapshot\(\)/.test(app),
      'identity snapshot: keep re-renders the rows afterwards');
+}
+
+/* --- the link check: what it reads while nothing goes out ------------------ */
+{
+  /* Only while nothing goes out, and the tables once for each MIB. */
+  const app = await import(join(root, 'web', 'app.js'));
+  const { S } = await import(join(root, 'web', 'state.js'));
+  const keep = [globalThis.fetch, S.VALUES, Date.now, { ...app.LINK }];
+  let asked = [], sync = 7, fail = '', clock = 1e9;
+  const table = {
+    47: '47 P 1\n    TPType   0b\n    TPPointer   0601\n47 P 2\n    TPType   03\n    TPPointer   1102\n2 rows\n',
+    11: '11 E 257\n    AdminState   00\n1 row\n', 329: '0 rows\n', 130: '0 rows\n', 266: '0 rows\n' };
+  Date.now = () => clock;
+  globalThis.fetch = async (path) => {
+    const q2 = /me=(\d+)/.exec(path);
+    asked.push(q2 ? q2[1] : /cmd=(\w+)/.exec(path)[1]);
+    const raw = q2 ? (q2[1] === '268' ? '268 GemPortCtp 1\n    PortID   0001\n1 row\n' : table[q2[1]])
+      : /state/.test(path) ? `onu state  : O5\nmib sync   : ${sync}\n` : 'summary live=0 pending=0 dry_run=0 rebuild_pending=0 refused=0\n';
+    return { ok: true, status: 200, json: async () => ({ ok: !(q2 && q2[1] === fail), raw }) };
+  };
+  const poll = async (T) => { asked = []; clock += 61000; app.LINK.T = T; await app.linkOmci({ onu_id: '1' }, { state: 'O5' }); return asked.join(' '); };
+  const out = { held: { held: false }, way: { way: 'both' } }, stuck = { held: { held: true }, way: { way: 'in' } };
+  S.VALUES = {};
+  ok(await poll({ held: { held: false }, way: { way: 'unanswered' } }) === 'state 268 services', 'nothing goes out: a router that gets no answer costs the rules and no table');
+  ok(await poll(out) === 'state 268' && app.LINK.dead === null, 'nothing goes out: a working line costs no extra read');
+  fail = '11';
+  ok(await poll(stuck) === 'state 268 services 47 11' && app.LINK.dead === null, 'nothing goes out: a table that does not answer stops the reads, and nothing is said');
+  fail = '';
+  ok(await poll(stuck) === 'state 268 services 11 329' && app.LINK.dead.why === 'port', 'nothing goes out: the next minute goes on from there');
+  ok(await poll(stuck) === 'state 268 services' && app.LINK.dead.why === 'port', 'nothing goes out: the tables are read once');
+  sync = 8;
+  ok(await poll(stuck) === 'state 268 services 47 11 329', 'nothing goes out: and again when the OLT changed the MIB');
+  S.VALUES = { VLAN_CFG_TYPE: '1', VLAN_MANU_MODE: '1', VLAN_MANU_TAG_VID: '10', VLAN_MANU_TAG_PRI: '5' };
+  ok(await poll(stuck) === 'state 268 services 130 266', 'nothing goes out: the priority tables only when the stick tags');
+  ok(await poll(out) === 'state 268' && app.LINK.dead === null, 'nothing goes out: and it ends with the fault');
+  asked = []; await app.linkOmci({ onu_id: '1' }, { state: 'O3' });
+  ok(!asked.length && app.LINK.mib === null, 'nothing goes out: outside O5 nothing is read and the tables are dropped');
+  [globalThis.fetch, S.VALUES, Date.now] = keep;
+  Object.assign(app.LINK, keep[3]);
+  ok(/dead: LINK\.dead/.test(readFileSync(join(root, 'web', 'app.js'), 'utf8')), 'nothing goes out: the status poll passes it on');
 }
 
 console.log(failed ? `\n${failed} failed` : '\nweb modules ok');

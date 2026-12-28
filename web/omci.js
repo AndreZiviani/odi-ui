@@ -206,7 +206,7 @@ function unavailable(dump) {
 }
 
 /* One ME, by class id or table name. */
-const fetchMe = (me, entity) =>
-  fetchOmci(entity ? { cmd: 'me', me, entity } : { cmd: 'me', me });
+const fetchMe = (me, entity, opts) =>
+  fetchOmci(entity ? { cmd: 'me', me, entity } : { cmd: 'me', me }, opts);
 
 export { parseOmci, attr, fetchOmci, fetchMe, unavailable };
