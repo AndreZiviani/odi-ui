@@ -1854,6 +1854,8 @@ ok(!plan.change.some(([n]) => n === 'GPON_SN'),
   const said = (text) => { const host = doc.createElement('div'); return [renderPlan(classify(parseBackup(text)), host), host.textContent]; };
   const [go, text] = said('<Value Name="HOST_SERDES" Value="hisgmii"/>');
   ok(go === false && /Not restorable, and skipped: HOST_SERDES/.test(text) && !/matches/.test(text), 'restore: a backup that differs in HOST_SERDES alone is not a match: ' + text);
+  ok(/Host port tries one before it is stored/.test(text) && !/Host port tries/.test(said('<Value Name="LAN_SDS_MODE" Value="99"/>')[1]),
+     'restore: and it says where the page does set that key');
   ok(/matches what the stick already holds/.test(said('<Value Name="HOST_SERDES" Value="fiber1g"/>')[1]), 'restore: and one that does not differ is');
   S.VALUES = keep;
 }
