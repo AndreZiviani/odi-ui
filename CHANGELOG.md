@@ -12,15 +12,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
     page took the stray frame for an answer. A router that asks only two or three times a
     minute is told too, and a poll without counters no longer starts the three minutes over.
   - The same warning comes three minutes after the router starts to send, however long it was
-    off before. After an hour off it took about twelve.
+    off before. After an hour off it took about twelve. A router that restarts has the three
+    minutes too, from the first frame that gets no answer.
+  - On a quiet line that works, a keepalive whose answer shows a poll late in the host port
+    count is an answer, and a frame count that wraps does not start the check over.
   - Once a line stays in O5 for longer than the tries the OLT cut, 20 seconds at least, the page
     no longer says that the OLT refuses it. It said so for the first minute.
   - VLAN: changing from the rules of the OLT to router tags also warns when those rules take the
-    tag of the router off, and names the VLAN. Changing back to the rules of the OLT warns too.
+    tag of the router off, and names the VLAN, also when the rule does not say the outer tag. Changing back to the rules of the OLT warns too.
   - Six minutes after the last try to register, the page no longer blames the password for a
     line that is stuck before O5 for another reason, a wrong serial number for example.
   - After an outage without light the page says "Registering" when the light is back. It named the
-    password or the serial number until the line was up. A line that worked before gets the
+    password or the serial number until the line was up, also after drops as the light went. A line that worked before gets the
     advice to wait first with the serial number too.
   - After a restart of the stick with the page open, the OLT gets two minutes to provision again
     before the page says that it did not.

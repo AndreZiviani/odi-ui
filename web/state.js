@@ -187,7 +187,11 @@ function oltRulesRisk(services) {
   const ask = 'the router may now need the VLAN used on the fibre';
   const up = ((services || {}).rows || []).filter((r) => r.state === 'live' && r.kind === 'forward' && (r.dir === '1' || r.dir === '3'));
   if (!up.length) return `${lead}If they added or changed the VLAN, ${ask}, and the service stops until it tags it.`;
-  const side = (r, s) => [r[s + '_outer'], r[s + '_inner']].filter((v) => v !== 'none');
+  /* An outer tag that the row does not know on either side, and does not
+     change, takes nothing from what the inner one says. */
+  const same = (r) => r.wan_outer === '?' && r.pon_outer === '?' && (r.outer_action === 'pass' || r.outer_action === '?')
+    && r.wan_inner !== r.pon_inner;
+  const side = (r, s) => [same(r) ? 'none' : r[s + '_outer'], r[s + '_inner']].filter((v) => v !== 'none');
   const vlans = new Set();
   const off = new Set();
   let unread = false;

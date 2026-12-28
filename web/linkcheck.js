@@ -87,6 +87,12 @@ const GRANTS_MIN = 0.5;
 const NO_GRANTS_KEPT = 8;
 /* Frames without an answer after which a silence does not start the time over. */
 const ASKS_KEPT = 4;
+/* A pause of a router that got its answers until then: a restart, for
+   example. It has the whole time for an answer again. */
+const PAUSE_MS = 60000;
+/* What was sent before a silence this long says nothing about what is sent
+   after it: past twice the pause of a DHCP client between two bursts. */
+const ASKS_OLD_MS = 660000;
 const HELD_BACK = 'Operational. Something on the router side sends, but the stick lets none of it out on the fibre. '
   + 'If the router is on, check the VLAN setting (the stick or the router tags) and that its WAN is the port the '
   + 'stick is in.';
@@ -380,13 +386,14 @@ function linkCheck(f) {
  *   quiet       none of these after WAY_MS: too little to judge
  *   measuring   not WAY_MS yet
  * `in` is unicast only: broadcast and multicast reach every line of a VLAN,
- * so they say nothing about an answer to this router.
+ * so they say nothing about an answer to this router. `late` is an answer that
+ * came in some polls ago and is counted only now.
  *
  * The frames are summed over the samples of the last WAY_MS (n.win), so neither
- * one sample nor the hours before decide. n.begin is when the router started to
- * send after samples that saw WAY_MS of silence: it gets that long for an
- * answer, unless what it sent before the silence (n.asks) got none either: a
- * DHCP client can ask in short bursts with minutes between them. The time
+ * one sample nor the hours before decide. n.begin is the first frame of the
+ * router that got no answer: it gets WAY_MS for one. The time starts again after
+ * a silence, unless what it sent before (n.asks) got no answer either: a DHCP
+ * client can ask in short bursts with minutes between them. The time
  * between two samples is not silence, the computer may have slept while the
  * router went on sending.
  */
@@ -397,13 +404,18 @@ function trafficWay(w, d, now) {
   if (d.outAny > 0) n.out = now;
   if (d.outUcast > 0) n.outUcast = now;
   if (d.sent > 0) {
-    if (w.last - n.asked >= WAY_MS && n.asks < ASKS_KEPT) { n.begin = now; n.asks = 0; }
+    const quiet = w.last - n.asked;
+    const worked = n.sawIn && n.asked - n.in < WAY_MS;
+    if (!n.asks || quiet >= ASKS_OLD_MS || (quiet >= PAUSE_MS && worked) || (quiet >= WAY_MS && n.asks < ASKS_KEPT)) {
+      n.begin = now;
+      n.asks = 0;
+    }
     n.asked = now;
     n.asks += d.sent;
   }
   /* Unicast out in the sample before counts too: the poll can fall between a
      request and its answer. */
-  if (d.inUcast > 0 && (d.outUcast > 0 || w.outUcast === w.last || sum('got') * ASK_PER_ANSWER >= sum('sent'))) {
+  if (d.inUcast > 0 && (d.outUcast > 0 || w.outUcast === w.last || d.late || sum('got') * ASK_PER_ANSWER >= sum('sent'))) {
     n.in = now; n.sawIn = true; n.asks = 0;
   }
   const oldIn = now - n.in >= WAY_MS;
@@ -411,7 +423,9 @@ function trafficWay(w, d, now) {
   /* A rate, not a total: a sample can span hours, when the computer slept. */
   const sends = now - n.begin >= WAY_MS
     && sum('sent') * WAY_MS >= SENT_MIN * Math.max(WAY_MS, now - n.win[0].from);
-  if (oldIn && sends) n.warned = now;
+  /* By the last frame sent, not by the time: a silence soon after an answer
+     can be a router that restarts. */
+  if (n.asked - n.in >= WAY_MS && sends) n.warned = now;
   /* Kept for WAY_MS more, over the silence between two bursts, until an answer comes. */
   const warned = oldIn && n.warned !== null && now - n.warned < WAY_MS && n.warned > n.in;
   n.way = warned ? 'unanswered'
@@ -473,7 +487,8 @@ function heldBack(w, ports, now) {
  * totals when the line was last settled (a minute in O5). A line that works
  * for days and then starts to drop is judged by the drops, not by the days.
  * At the start the base is the boot. w.polls counts the polls without a
- * settled line. Null without the totals (an older confd or driver).
+ * settled line, from the last one at which the stick could not try (cannot).
+ * Null without the totals (an older confd or driver).
  *
  * The totals do not say how the time is shared out: one long session and many
  * short ones have the average of a line that is cut after some seconds. So a
@@ -482,7 +497,7 @@ function heldBack(w, ports, now) {
  * less than one settled session. ms is null otherwise. kept: the O5 under way
  * has outlasted those.
  */
-function o5Drops(w, st, o5) {
+function o5Drops(w, st, o5, cannot) {
   if (!/^\s*\d+\s*$/.test(String(st.o5_ms ?? ''))) return null;
   const inState = Number(st.in_state_s);
   /* An O5 of unknown length is taken as a settled one. */
@@ -504,7 +519,7 @@ function o5Drops(w, st, o5) {
   const avg = mean(from);
   const known = n - from.n >= 2 && (from === first || avg < O5_ATONCE_MS || ms - base.ms < SETTLED_MS);
   const kept = now >= Math.max(KEPT_MS, known ? 2 * avg : 0);
-  return { base, first, polls: (w ? w.polls : 0) + 1, n: k, ms: known ? avg : null, settled, kept };
+  return { base, first, polls: cannot ? 0 : (w ? w.polls : 0) + 1, n: k, ms: known ? avg : null, settled, kept };
 }
 
 /* Whether the last poll saw a router that gets no answer: only then is there
@@ -514,7 +529,7 @@ function unanswered(T) {
 }
 
 function trackLink(T, p) {
-  const prev = T || { inO5: 0, notO5: 0, ports: null, idle: 0, ranged: false, o3o4: null, way: null, host: null, held: null, drops: null, cuts: null, still: 0, grants: null, noGrants: 0, granted: 0 };
+  const prev = T || { inO5: 0, notO5: 0, ports: null, idle: 0, ranged: false, o3o4: null, way: null, host: null, held: null, drops: null, cuts: null, still: 0, grants: null, noGrants: 0, granted: 0, rooms: [], thrown: 0 };
   const o5 = p.facts && p.facts.state === 'O5';
   const st0 = p.st || {};
   /* The driver counts every O3 to O4 (onu_transitions): a count that moved
@@ -555,7 +570,9 @@ function trackLink(T, p) {
     ranged: got || (!o5 && !old && prev.ranged),
     o3o4,
     way: o5 && !now ? prev.way : null,
-    drops: o5Drops(prev.drops, st0, o5),
+    drops: o5Drops(prev.drops, st0, o5, cannot),
+    rooms: o5 ? prev.rooms : [],
+    thrown: prev.thrown,
   };
   /* Judged between two polls of one O5 only, and kept outside it: the drop
      that follows comes from it. The driver can leave O5 and be back between
@@ -584,16 +601,30 @@ function trackLink(T, p) {
          the router. What did reach it is what left the host port and did not
          come from the stick itself (delivered()). The discards bound it: they
          are one count for all kinds, so what exceeds all of them did reach the
-         router, and what they exceed all multicast and broadcast by did not. */
+         router (but for some frames between the reads of the two, on a line
+         that has discards), and what they exceed all multicast and broadcast
+         by did not (room). An answer that the host port count hides in one
+         poll shows in a later one, so the room of the last polls in which the
+         router sent unicast counts until it is used. */
       const discards = d('dot1dTpPortInDiscards');
       const lost = discards - d('ifInMulticastPkts') - d('ifInBroadcastPkts');
-      const got = n.host && prev.host ? n.host.got : Infinity;
-      const inUcast = d('ifInUcastPkts') < 0 || got < 0 ? -1
-        : Math.max(0, d('ifInUcastPkts') - Math.max(0, discards), Math.min(got, d('ifInUcastPkts') - Math.max(0, lost)));
+      const got = n.host && prev.host ? Math.max(0, n.host.got) : Infinity;
+      const ucast = d('ifInUcastPkts');
       const out = [d('ifOutUcastPkts'), d('ifOutBroadcastPkts'), d('ifOutMulticastPkts')];
-      if (inUcast >= 0 && out.every((x) => x >= 0)) {
+      if (ucast < 0 || out.some((x) => x < 0)) {
+        /* The frame counts have 32 bits, the bytes 64: one that wrapped is
+           a sample less, not a restart. */
+        n.way = prev.way;
+      } else {
+        const room = Math.max(0, ucast - Math.max(0, lost));
+        const rooms = [...prev.rooms, room];
+        n.thrown = discards > 0 ? DIFF_POLLS + 1 : Math.max(0, prev.thrown - 1);
+        const inUcast = Math.max(0, ucast - Math.max(0, discards) - (n.thrown ? SKEW : 0), Math.min(got, rooms.reduce((a, x) => a + x, 0)));
+        let used = inUcast;
+        const asked = out[0] > 0 || (prev.way && prev.way.outUcast === prev.way.last);
+        n.rooms = [...prev.rooms, asked ? room : 0].map((x) => { const take = Math.min(x, used); used -= take; return x - take; }).slice(-DIFF_POLLS);
         n.way = trafficWay(prev.way || { start: at, last: at, in: at, out: at, asked: at, begin: at, asks: 0, outUcast: null, sawIn: false, warned: null, win: [] },
-          { inUcast, outUcast: out[0], sent: out[0] + out[1], outAny: out[0] + out[1] + out[2] }, at);
+          { inUcast, late: inUcast > room, outUcast: out[0], sent: out[0] + out[1], outAny: out[0] + out[1] + out[2] }, at);
       }
     }
   }

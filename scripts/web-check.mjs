@@ -1233,6 +1233,39 @@ ok(!/^<\d>/.test(logbox.children[0].textContent), 'the priority prefix is not sh
       return said;
     };
     ok([0, 1, 2, 3, 4, 5, 6, 7].every((off) => !idleLine(off)), 'traffic: an idle working line is not blamed for those frames');
+    /* Port counters by the poll, with the ones of the host and the CPU port. */
+    const line = (polls, at) => {
+      let T = null;
+      const c = { own: 9000, u: 0, disc: 0, mc: 0, ou: 0, ob: 0 }, ways = [];
+      for (let i = 0; i < polls; i++) {
+        const a = at(i);
+        for (const k of Object.keys(c)) c[k] += a[k] || 0;
+        const f = LC.trackLink(T, { facts: O5, st: { onu_id: '1' }, at: i * 15000, gem: 6, omci: { state: 'O5', mibSync: 9, resets: null }, ports: {
+          0: { ifOutUcastPkts: String((c.own + c.u - c.disc) % (a.wrap || 1e12)) }, 3: { ifInUcastPkts: String(c.own + (a.dip || 0)) },
+          2: { ifInOctets: String(100 * (c.u + c.mc)), ifOutOctets: String(100 * (c.ou + c.ob)), ifInUcastPkts: String(c.u), ifInMulticastPkts: String(c.mc),
+               dot1dTpPortInDiscards: String(c.disc + (a.tv || 0) * i - (a.behind || 0)), ifOutUcastPkts: String(c.ou % (a.wrapOut || 1e12)), ifOutBroadcastPkts: String(c.ob) } } });
+        T = f.T;
+        ways.push(f.f.way);
+      }
+      return ways;
+    };
+    /* A router that worked, was silent for a while and asks again. */
+    const back = (gap, late = 0) => line(120, (i) => (i < 40 ? { own: 9, u: 2, ou: 2, ob: 1 } : i < 40 + late ? { own: 9, ob: 2 }
+      : i < 40 + late + gap ? { own: 9 } : { own: 9, ob: 3 }));
+    ok([5, 8, 11, 13].every((gap) => [0, 1, 3].every((late) => !back(gap, late).slice(0, 40 + late + gap + 11).includes('unanswered')
+      && back(gap, late)[40 + late + gap + 14] === 'unanswered')), 'traffic: a router that restarts gets three minutes for its first answer');
+    const hourOff = line(320, (i) => (i < 40 ? { own: 9, u: 2, ou: 2, ob: 1 } : i < 53 ? { own: 9 } : i < 55 ? { own: 9, ob: 3 } : i < 295 ? { own: 9 } : { own: 9, ob: 3 }));
+    ok(!hourOff.slice(0, 295 + 11).includes('unanswered') && hourOff[295 + 14] === 'unanswered', 'traffic: and so does one that sent some frames an hour ago');
+    /* One keepalive every two minutes, other frames of the provider thrown away, one dip at the poll of an answer. */
+    ok([1, 2, 3].every((dips) => !line(120, (i) => ({ own: 40, tv: 9, mc: 9, ob: 1, u: i % 8 === 0 ? 1 : 0, ou: i % 8 === 0 ? 1 : 0,
+      dip: i >= 48 && i < 48 + dips ? 6 : 0 })).includes('unanswered')), 'traffic: an answer that the host port shows some polls late is one');
+    ok(line(120, (i) => ({ own: 40, tv: 9, mc: 9, ob: 2, dip: i % 8 ? 0 : 6 }))[119] === 'unanswered', 'traffic: and a dip alone is none');
+    const wrong = { own: 40, u: 5, disc: 5, mc: 700, ou: 2, ob: 3 };
+    const steady = (w) => w[39] === 'unanswered' && w.slice(39).every((x) => x === 'unanswered');
+    ok(steady(line(80, (i) => ({ ...wrong, wrap: i < 50 ? 1e12 : 5000 }))), 'traffic: a host port count that starts over keeps the warning');
+    ok(steady(line(80, (i) => ({ ...wrong, wrapOut: i < 50 ? 1e12 : 90 }))), 'traffic: and so does another frame count that wraps');
+    ok(steady(line(80, (i) => ({ ...wrong, behind: i === 50 ? 1 : 0 }))) && steady(line(80, (i) => ({ ...wrong, behind: i % 5 ? 0 : 2 }))),
+       'traffic: a frame between the reads of the unicast and of the discards is no answer');
     /* Nothing out on the fibre, with and without broadcasts from the router side:
        rate is how many a poll, a number or by the poll; sent, the polls at
        which a frame goes out on the fibre. */
@@ -1404,6 +1437,19 @@ mib resets : olt 4  local 1  olt in last 600 s 3  loop yes  (loops 1)
     ok(/^Registering/.test(LC.linkCheck(x.f).finding.text), `outage: ${what} for ten minutes, then the line is registering`);
     for (let k = 0; k < 5; k++) go({ state: 'O2' }, { o5_o2: '1' });
     ok(/PLOAM password/.test(LC.linkCheck(x.f).finding.text) && !/serial/.test(LC.linkCheck(x.f).finding.text), `outage: ${what} does not make it a line that was never ranged`);
+  }
+  /* Light that fades out drops the line twice before it goes. */
+  {
+    let x = { T: null }, i = 0;
+    const go = (facts, st) => { x = LC.trackLink(x.T, { facts: { ...o3, ...facts }, ports: {}, at: i++ * 15000, st: { onu_id: '-1', in_state_s: '9', ...st } }); };
+    for (let k = 0; k < 4; k++) go({ state: 'O5' }, { onu_id: '2', o5_ms: '9000000', in_state_s: '9000' });
+    go({ state: 'O2' }, { o5_ms: '9000000', o5_o2: '1' });
+    go({ state: 'O2' }, { o5_ms: '9000400', o5_o2: '3' });
+    for (let k = 0; k < 12; k++) go({ state: 'O1', los: true }, { o5_ms: '9000400', o5_o2: '3' });
+    go({ state: 'O2' }, { o5_ms: '9000400', o5_o2: '3' });
+    ok(/^Registering/.test(LC.linkCheck(x.f).finding.text), 'outage: drops just before it blame nothing when the light is back');
+    for (let k = 0; k < 8; k++) go({ state: 'O2' }, { o5_ms: '9000400', o5_o2: '3' });
+    ok(/less than a second/.test(LC.linkCheck(x.f).finding.text) && /was registered before/.test(LC.linkCheck(x.f).finding.text), 'outage: and are named when the line stays down');
   }
   /* A restart of the stick between two good polls: the OLT gets its two minutes again. */
   {
@@ -3949,6 +3995,14 @@ EDITS.clear();
     ok(/take VLAN 10 off/.test(both) && /put VLAN 100 on the fibre/.test(both), 'vlanRisk: a line with both kinds of rule names both');
     ok(/take a VLAN tag off/.test(change(rule({ wan_inner: 'tagged', inner_action: 'pop' }))),
        'vlanRisk: a tag taken off without its VLAN in the row is told without a number');
+    const blind = { wan_outer: '?', pon_outer: '?' };
+    const t = change(rule({ ...blind, wan_inner: 10, inner_action: 'pop' }));
+    ok(/take VLAN 10 off/.test(t) && /stop tagging/.test(t) && !/added or changed/.test(t),
+       'vlanRisk: also when the row does not know the outer tag');
+    ok(/put VLAN 100 on the fibre/.test(change(rule({ ...blind, wan_inner: 10, pon_inner: 100, inner_action: 'change' }))),
+       'vlanRisk: and so is a tag that is rewritten');
+    ok(/added or changed/.test(change(rule({ ...blind, outer_action: 'push', wan_inner: 10, inner_action: 'pop' }))),
+       'vlanRisk: an unknown outer tag that the rule adds is not left out');
   }
   for (const [what, t] of [['no answer', vlanRisk(olt, router, null)], ['no rule', change()],
                            ['a VLAN the row does not say', change(rule({ inner_action: 'push', pon_inner: '?' }))]]) {
