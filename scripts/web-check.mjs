@@ -1260,6 +1260,12 @@ ok(!/^<\d>/.test(logbox.children[0].textContent), 'the priority prefix is not sh
     ok([1, 2, 3].every((dips) => !line(120, (i) => ({ own: 40, tv: 9, mc: 9, ob: 1, u: i % 8 === 0 ? 1 : 0, ou: i % 8 === 0 ? 1 : 0,
       dip: i >= 48 && i < 48 + dips ? 6 : 0 })).includes('unanswered')), 'traffic: an answer that the host port shows some polls late is one');
     ok(line(120, (i) => ({ own: 40, tv: 9, mc: 9, ob: 2, dip: i % 8 ? 0 : 6 }))[119] === 'unanswered', 'traffic: and a dip alone is none');
+    /* The answers stop, and the router asks for a minute every six: one burst more than before, not never. */
+    ok([4, 6].every((n) => line(120, (i) => (i < 40 ? { own: 9, u: 2, ou: 2, ob: 1 } : { own: 9, ob: (i - 40) % 24 < n ? 1 : 0 }))
+      .slice(0, 40 + 2 * 24 + n + 1).includes('unanswered')), 'traffic: a line that breaks is told by the third burst of the router');
+    /* A stray frame thrown away every 30 s, the router sends unicast, and the stick talks between the reads. */
+    const strays = line(60, (i) => ({ own: 40, u: i % 2, disc: i % 2, mc: 700, ou: 20, ob: 3, dip: DIPS[i] }));
+    ok(strays.slice(14).filter((x) => x === 'unanswered').length >= 40, 'traffic: rare stray frames and those dips together are no answers');
     const wrong = { own: 40, u: 5, disc: 5, mc: 700, ou: 2, ob: 3 };
     const steady = (w) => w[39] === 'unanswered' && w.slice(39).every((x) => x === 'unanswered');
     ok(steady(line(80, (i) => ({ ...wrong, wrap: i < 50 ? 1e12 : 5000 }))), 'traffic: a host port count that starts over keeps the warning');
