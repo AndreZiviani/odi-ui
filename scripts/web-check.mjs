@@ -2452,13 +2452,13 @@ Object.assign(OMCI, SAVED);
   };
   const L = /Upload limit set by the OLT/;
   const l1 = await limit([ctp(1, 700, 5)], [td(5, 25000000, 1000)]);
-  ok(/Upload limit set by the OLT: 200 Mbit\/s\.[^]*The stick does not apply the upload limit, only the OLT can: OMCI_GEM_US_RATE is off/.test(l1) && !/kbit/.test(l1),
+  ok(/Upload limit set by the OLT: 200 Mbit\/s on GEM port 700\.[^]*The stick does not apply the upload limit, only the OLT can: OMCI_GEM_US_RATE is off/.test(l1) && !/kbit/.test(l1),
      'limit: the peak rate of the descriptor in Mbit/s, not applied by the stick by default');
   ok(OMCI_ASKED.join() === 'services,state,268,280,7,131,84,171,47,262', 'limit: ME 280 is one more read, ME 268 none');
   ok(!L.test(await limit([ctp(1, 700, 0)], [td(5, 25000000)])) && !OMCI_ASKED.includes('280'), 'limit: a GEM port that names none costs no read');
   ok(/The stick applies the upload limit too: OMCI_GEM_US_RATE is on/.test(await limit([ctp(1, 700, 5)], [td(5, 25000000)], undefined, { OMCI_GEM_US_RATE: '1' })), 'limit: applied by the stick with OMCI_GEM_US_RATE on');
   const low = await limit([ctp(1, 700, 5)], [td(5, 1337500)]);
-  ok(/: 10\.7 Mbit\/s \(or 1338 Mbit\/s, if it wrote kbit\/s\)\./.test(low) && /Some OLTs write kbit\/s .*the large one is probably meant\./.test(low) && !/turn it off/.test(low), 'limit: a very small one may be in kbit/s');
+  ok(/: 10\.7 Mbit\/s \(or 1338 Mbit\/s, if it wrote kbit\/s\) on GEM port 700\./.test(low) && /Some OLTs write kbit\/s .*the large one is probably meant\./.test(low) && !/turn it off/.test(low), 'limit: a very small one may be in kbit/s');
   ok(/turn it off/.test(await limit([ctp(1, 700, 5)], [td(5, 1337500)], undefined, { OMCI_GEM_US_RATE: '1' })), 'limit: and one the stick applies then slows the upload');
   ok(!/kbit/.test(await limit([ctp(1, 700, 5)], [td(5, 2500000)])) && /kbit/.test(await limit([ctp(1, 700, 5)], [td(5, 2499999)])), 'limit: small is under 20 Mbit/s');
   ok(!/kbit/.test(await limit([ctp(1, 700, 5), ctp(2, 701, 6)], [td(5, 25000000), td(6, 125000)], [pass(1001, 700), pass(1002, 701)], { OMCI_GEM_US_RATE: '1' })),
@@ -2470,6 +2470,8 @@ Object.assign(OMCI, SAVED);
      && /could not be read/.test(await limit([ctp(1, 700, 5)], { raw: td(6, 1), truncated: true })), 'limit: one that could not be read is said, not left out');
   ok(!L.test(await limit([ctp(1, 700, 0), ctp(2, 700, 5, 2), ctp(3, 701, 5)], [td(5, 25000000)])), 'limit: the port of another service, or for the way down, is not this one');
   ok(/: 200 Mbit\/s on GEM port 700; 400 Mbit\/s on GEM port 701\./.test(await limit([ctp(1, 700, 5), ctp(2, 701, 6)], [td(5, 25000000), td(6, 50000000)], split)), 'limit: two GEM ports with their own');
+  ok((await limit([ctp(1, 700, 5)], [td(5, 25000000)], [pass(1001, 700), pass(1002, 700)])).split('200 Mbit/s on GEM port 700.').length === 3
+     && /: 200 Mbit\/s on GEM port 700, 701\./.test(await limit([ctp(1, 700, 5), ctp(2, 701, 5)], [td(5, 25000000)], split)), 'limit: the GEM port is named, so one that two lanes share reads as one limit');
   ok(!/OMCI_GEM_US_RATE/.test(await limit([ctp(1, 700, 5)], [td(5, 25000000)], undefined, { VLAN_CFG_TYPE: undefined })), 'limit: who applies it is not said while the settings are not read');
   for (const k of Object.keys(OMCI)) if (!(k in KEPT)) delete OMCI[k];
   Object.assign(OMCI, KEPT);

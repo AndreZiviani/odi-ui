@@ -538,7 +538,8 @@ and `laneWords()` are pure.
   read before the lanes and not again for its card, so the cost is one request
   for ME 280, and only when a GEM port names one. No limit is said for a peak of 0
   or one past the fibre (1244 Mbit/s). Whether the stick applies it is the stored
-  `OMCI_GEM_US_RATE`, said once under the lanes. When every limit of the
+  `OMCI_GEM_US_RATE`, said once under the lanes. The lane
+  names the GEM port, as two lanes on one port share its limit. When every limit of the
   line is under 20 Mbit/s the lane adds the same number read as kbit/s: up to
   2.5 Gbit/s, it is a rate a GPON OLT would set. A larger one shows that the OLT
   writes bytes/s.

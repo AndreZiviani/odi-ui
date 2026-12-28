@@ -229,8 +229,9 @@ function limitWords(l) {
   if (!known.length) return 'The OLT names an upload limit for this service, which could not be read.';
   const say = (b) => mbit(b) + (l.kbit ? ' (or ' + mbit(b * 125) + ', if it wrote kbit/s)' : '');
   const values = [...new Set(known.map((x) => x[1]))];
-  return 'Upload limit set by the OLT: ' + (values.length === 1 && known.length === l.up.size ? say(values[0])
-    : values.map((b) => say(b) + ' on GEM port ' + known.filter((x) => x[1] === b).map((x) => x[0]).join(', ')).join('; ')) + '.';
+  /* With the GEM port: another lane may use the same one, and then share its limit. */
+  return 'Upload limit set by the OLT: '
+    + values.map((b) => say(b) + ' on GEM port ' + known.filter((x) => x[1] === b).map((x) => x[0]).join(', ')).join('; ') + '.';
 }
 
 /*
