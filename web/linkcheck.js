@@ -242,7 +242,7 @@ function linkCheck(f) {
   const out = STAGES.map(([key, name]) => ({ key, name, status: 'wait', evidence: '' }));
   const at = (k) => out.find((s) => s.key === k);
   const done = (k, status, evidence) => { Object.assign(at(k), { status, evidence }); };
-  const verdict = (k, cls, what, todo = '', ...links) => ({ stages: out, finding: {
+  const verdict = (k, cls, what, todo = '', ...links) => ({ state: (f && f.state) || null, stages: out, finding: {
     stage: k, cls, what, todo, links, seen: todo && cls !== 'good' ? at(k).evidence : '', text: todo ? what + ' ' + todo : what } });
 
   /* Requests of the OLT the stick did not know or refused. A line that works has

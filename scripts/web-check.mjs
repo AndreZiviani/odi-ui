@@ -6696,7 +6696,7 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
 
 /* --- the diagnostics bundle: a counter, paused polls, a clear failure ------ */
 {
-  const { downloadBundle, renderTools, BUNDLE_WAIT_MS, BUNDLE_SSH, BUNDLE_DOC, BUNDLE_FILE, BUNDLE_CLOSE_MS } = await import(join(root, 'web', 'tools.js'));
+  const { downloadBundle, renderTools, reportUrl, BUNDLE_WAIT_MS, BUNDLE_SSH, BUNDLE_DOC, BUNDLE_FILE, BUNDLE_CLOSE_MS } = await import(join(root, 'web', 'tools.js'));
   const { markFresh, markFailed, checkStale, holdLive, STALE_MS } = await import(join(root, 'web', 'status.js'));
   const { refresh } = await import(join(root, 'web', 'app.js'));
   const btn = doc.querySelector('#diag-go');
@@ -6792,6 +6792,62 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
      && dClose.hidden === false && dActs.hidden === false && focused.at(-1) === 'close',
      'bundle: on success the dialog names the file, stops the bar and offers Close, with the focus on it');
   ok(laters.at(-1)[1] === BUNDLE_CLOSE_MS && BUNDLE_CLOSE_MS >= 5000, 'bundle: a good bundle closes the dialog by itself after a moment');
+  /* The bug report: offered in both places, only after a good bundle. */
+  {
+    const aOf = (n) => (n.tagName === 'a' ? [n] : (n.children || []).flatMap(aOf));
+    const a = aOf(out)[0];
+    ok(aOf(out).length === 1 && aOf(dBody).length === 1 && aOf(dBody)[0].href === a.href
+       && a.target === '_blank' && a.rel === 'noreferrer noopener' && textOf(a) === 'Open a bug report on GitHub',
+       'report: a good bundle offers the form, in a new tab that learns nothing of this page');
+    ok(/Nothing is posted until you send it there/.test(text()) && /Drag odi-diag\.tar\.gz into it yourself/.test(text()), 'report: it says that nothing is sent and that the bundle is attached by hand');
+    const LC = await import(join(root, 'web', 'linkcheck.js'));
+    const { renderLinkCheck } = await import(join(root, 'web', 'status.js'));
+    const facts = { state: 'O5', los: false, rx: -23.4, onuId: 77, alloc: 3, stalled: true, gem: 6, traffic: { in: 1, out: 1 }, idle: 0, way: 'both',
+      omci: { state: 'O5', mibSync: 184, resets: null } };
+    const q = (u) => Object.fromEntries(new URL(u).searchParams);
+    const u = reportUrl({ image: 'v1.24.0', confd: 'v1.28.0' }, LC.linkCheck({ ...facts, way: 'unanswered' }));
+    ok(new URL(u).origin + new URL(u).pathname === 'https://github.com/AndreZiviani/odi-oss/issues/new'
+       && Object.keys(q(u)).join() === 'template,version,what' && q(u).template === 'bug.yml' && q(u).version === 'v1.24.0',
+       'report: only the fields of the form this page can fill');
+    ok(q(u).what === '\n\nFrom the web page of the stick:\n- Web UI: v1.28.0\n- ONU state: O5\n- Link check: Light ok, Registered ok, '
+       + 'OMCI with the OLT ok, Services set up ok, Traffic failed\n- Finding: Your router sends, but for some minutes next to nothing has come back to it from the fibre.',
+       'report: the versions, the state and the finding, and room above them for what happened');
+    const v = (image) => q(reportUrl({ image }, null)).version;
+    ok(v('v1.21.0-beta.7') === 'v1.21.0-beta.7' && v('odi-oss-261227') === 'odi-oss-261227' && v('odi-oss-261227-nogit') === 'odi-oss-261227 (own build)'
+       && v('v1.24.0-somebody') === 'v1.24.0 (own build)' && v('somebody') === 'own build' && v(undefined) === undefined,
+       'report: the name given to a local build stays out');
+    ok(Object.keys(q(reportUrl({}, null))).join() === 'template', 'report: with nothing known the form opens empty');
+    /* Every finding, with telling values in each fact. */
+    const keep = [S.VALUES, S.FW];
+    const secret = { onuId: 77, alloc: 91, rx: -20.7 };
+    const cases = [{}, { rx: -28.7 }, { los: true }, { state: 'O7', o7Held: true }, { noGrants: true }, { state: 'O4' }, { state: 'O3', ranged: true }, { state: 'O3', ranged: false },
+      { state: 'O3', settled: true, identity: false, drops: { n: 3, ms: 150, loop: true } }, { state: 'O3', settled: true, drops: { n: 3, ms: 9000, loop: true } }, { gem: 0 },
+      { gem: 0, omci: { mibSync: 0, resets: { olt: 91, recent: 0, windowS: 600 }, asks: { unknown: 91, refused: 77 } } },
+      { omci: { mibSync: 0, resets: { olt: 91, recent: 91, windowS: 600, loop: true } } }, { way: 'unanswered' }, { way: 'unanswered', refused: 91 },
+      { dead: { why: 'port', veip: true, to: [0x601], have: [0x101] } }, { dead: { why: 'priority', pri: 5 } }];
+    const urls = cases.map((c) => reportUrl({ image: 'v1.24.0-beta.10', confd: 'v1.28.0-beta.10' }, LC.linkCheck({ ...facts, ...secret, ...c })));
+    ok(urls.every((x) => x.length < 1500) && new Set(urls).size === cases.length, 'report: each finding makes its own address, and none is long');
+    ok(urls.every((x) => !/77|91|\.7|0x0/.test(q(x).what)), 'report: the ids and figures of the evidence stay out');
+    S.VALUES = { GPON_SN: 'TEST01234567', LOID: 'loid-secret', GPON_PLOAM_PASSWD: 'pw-secret', ELAN_MAC_ADDR: '020304050607', LAN_IP_ADDR: '192.0.2.77' };
+    S.FW = { build: { image: 'v1.24.0', confd: 'v1.28.0' }, env: { sw_version0: 'x-secret' } };
+    renderLinkCheck(LC.linkCheck({ ...facts, gem: 0 }));
+    const b = build();
+    b.end({ ok: true, status: 200, blob: async () => ({ size: 1024 }) });
+    await b.run;
+    const got = decodeURIComponent(aOf(out)[0].href);
+    ok(/version=v1\.24\.0&/.test(got) && /has\+not\+set\+up\+any\+service/.test(got) && !/TEST0|secret|0203|192\.0/.test(got), 'report: the page passes its versions and last link check, and no setting');
+    const n = unlaters.length;
+    aOf(dBody)[0].onfocus();
+    ok(unlaters.length === n + 1, 'report: at the link, the dialog does not close by itself');
+    dClose.onclick();
+    [S.VALUES, S.FW] = keep;
+    renderLinkCheck(null);
+    /* The state the checks after this one expect: a good bundle just made. */
+    dlg.open = false;
+    const again = build();
+    again.end({ ok: true, status: 200, blob: async () => ({ size: 2048 }) });
+    await again.run;
+  }
   const focusN = focused.length;
   laters.at(-1)[0]();
   ok(dlg.open === false && focused.length === focusN + 1 && focused.at(-1) === 'button' && dlg.oncancel === null && dlg.onclose === null,

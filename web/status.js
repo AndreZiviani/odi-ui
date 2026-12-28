@@ -921,6 +921,10 @@ const PAGES = {
   'system/logs': 'System, Logs & tools',
 };
 
+/* The last answer, for the bug report the bundle offers (tools.js). */
+let checked = null;
+const lastCheck = () => checked;
+
 /*
  * The link check under the ladder (linkcheck.js): one row per stage with its
  * evidence, and the finding of the first stage that failed: what it means, what
@@ -929,6 +933,7 @@ const PAGES = {
  */
 const MARKS = { ok: '\u2713', fail: '\u2717', wait: '\u2026', unknown: '?' };
 function renderLinkCheck(r) {
+  checked = r;
   const box = $('#linkcheck');
   if (!box) return;
   box.hidden = !r;
@@ -967,4 +972,4 @@ function renderLinkCheck(r) {
   reconcile(note, ...parts);
 }
 
-export { PAGES, markFresh, markFailed, checkStale, holdLive, setTitle, STALE_MS, renderStatus, renderLinkCheck, renderPon, sections, upFor, prevBoot, lineFacts, ponLoad, pathLoss, eqd, renderErrors, errForget, errCountFromNow, errShowRate, errShowAll, OPTICS, STATES, tight };
+export { PAGES, lastCheck, markFresh, markFailed, checkStale, holdLive, setTitle, STALE_MS, renderStatus, renderLinkCheck, renderPon, sections, upFor, prevBoot, lineFacts, ponLoad, pathLoss, eqd, renderErrors, errForget, errCountFromNow, errShowRate, errShowAll, OPTICS, STATES, tight };

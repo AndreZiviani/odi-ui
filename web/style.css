@@ -333,7 +333,7 @@ main { padding: 24px 24px 120px; }
 .hint { color: var(--ink-3); font-size: 14px; }
 .state-note { font-size: 14px; color: var(--ink-2); }
 .state-note.bad { color: var(--red-ink); }
-#lc-finding p { margin: 6px 0 0; }
+#lc-finding p, #lc-help { margin: 6px 0 0; }
 #lc-finding .todo { color: var(--ink); }
 #lc-finding a { overflow-wrap: anywhere; margin-right: 6px; }
 /* The link check: one row per stage, a mark, the name and its evidence. */

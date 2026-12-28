@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- Diagnostics bundle: once it is downloaded, a link opens the bug form of odi-oss on GitHub with the
+  versions, the ONU state and the link check filled in, and nothing that names the line or its owner.
+  Nothing is posted until the user sends the form there, and the bundle is attached by hand. Test: `scripts/web-check.mjs`.
+
 - Status, link check: more faults are told apart, each only where the stick reports the facts for it.
   - Light outside -27 to -8 dBm: named when there is no signal or no registration, and as a warning on
     a line that works.
