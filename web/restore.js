@@ -395,6 +395,8 @@ function wireRestore() {
 
   go.disabled = true;
 
+  /* A browser says nothing when the file chosen again is the one it holds. */
+  file.onclick = () => { file.value = ''; };
   file.onchange = async () => {
     PLAN = null;
     BYTES = null;
@@ -450,10 +452,11 @@ function wireRestore() {
   };
 
   go.onclick = async () => {
-    if (!PLAN) return;
-    const ids = ticked(PLAN.identity);
-    const sws = ticked(PLAN.switches);
-    const pairs = [...PLAN.change, ...ids];
+    const plan = PLAN;
+    if (!plan) return;
+    const ids = ticked(plan.identity);
+    const sws = ticked(plan.switches);
+    const pairs = [...plan.change, ...ids];
 
     if (!pairs.length && !sws.length) {
       /* Said once, however often the button is pressed. */
@@ -495,7 +498,7 @@ function wireRestore() {
         `${results.length - bad.length} written, ${bad.length} refused.`));
     for (const r of bad) out.append(line('bad', `${r.name}: ${r.error}`));
 
-    let switched = 0;
+    const set = [];
     for (const [name, want] of sws) {
       try {
         const r = await send('/api/switch', {
@@ -506,7 +509,7 @@ function wireRestore() {
         const j = await r.json();
 
         if (!j.ok) throw new Error(j.error || 'refused');
-        switched++;
+        set.push(name);
         S.FW.switches = { ...(S.FW.switches || {}), [name]: j.on };
         renderIdentitySwitch();
         renderAll();
@@ -516,8 +519,23 @@ function wireRestore() {
       }
     }
 
-    const left = [...PLAN.identity.filter(([k]) => !ids.some(([i]) => i === k)).map(([k]) => k),
-      ...PLAN.switches.filter(([k]) => !sws.some(([i]) => i === k)).map(([k]) => k)];
+    /* What is still to write, for a second press: the rows not ticked and what
+       the stick refused. The addresses are being tried, not refused. */
+    const isWritten = ([k]) => written.some(([w]) => w === k);
+    const next = {
+      ...plan,
+      change: plan.change.filter((p) => !isWritten(p) && !net.includes(p)),
+      identity: plan.identity.filter((p) => !isWritten(p)),
+      switches: plan.switches.filter(([k]) => !set.includes(k)),
+    };
+    /* Unless another file was chosen meanwhile. */
+    if (PLAN === plan) {
+      PLAN = next;
+      for (const k of [...written.map(([w]) => w), ...set]) if (PICK.has(k)) PICK.get(k).disabled = true;
+      go.disabled = !(next.change.length || next.identity.length || next.switches.length);
+    }
+    const left = [...plan.identity.filter(([k]) => !ids.some(([i]) => i === k)).map(([k]) => k),
+      ...plan.switches.filter(([k]) => !sws.some(([i]) => i === k)).map(([k]) => k)];
 
     if (left.length)
       out.append(line('warn', left.length + ' identity item(s) were left alone: ' + left.join(', ')
@@ -545,7 +563,7 @@ function wireRestore() {
        live, so nothing drops and an identity change saved earlier is not taken
        along unsaid. The switch re-registers the ONU. */
     const after = { ...before, ...Object.fromEntries(written) };
-    const cost = switched ? 'internet' : omciCost(written.map(([k]) => k), before, after);
+    const cost = set.length ? 'internet' : omciCost(written.map(([k]) => k), before, after);
     if (!imageAware() || !cost) return;
     if (cost === 'unreported') {
       out.append(line(null, 'The restored OMCI keys are not reported to the OLT while the identity switch is '

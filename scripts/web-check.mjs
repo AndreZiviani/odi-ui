@@ -2008,6 +2008,36 @@ ok(wide.invalid.length === 0, 'an address is judged under the mask the backup ca
       ok(!button(APPLY) && button(/^Apply what is stored/) && !/nothing to apply/.test(out.textContent),
          `restore: ${Object.keys(kv)[0]} without an apply of its own keeps the way to apply what waits`);
     }
+    /* A second press writes the rows ticked since, and only those. */
+    {
+      const go = doc.querySelector('#restore-go');
+      store = { ...keep[3], ...TAG, ...OLDSN, MAC_KEY: 'a'.repeat(32) };
+      S.VALUES = { ...store };
+      S.FW = { switches: { 'omci-identity.on': false } };
+      const stub = globalThis.fetch;
+      const bodies = [];
+      globalThis.fetch = async (path, opts) => {
+        if (path === '/api/config') bodies.push([...new URLSearchParams(opts.body).keys()].join());
+        return stub(path, opts);
+      };
+      await pick({ ...VID, ...SN, MAC_KEY: 'b'.repeat(32) });
+      const box = (name) => all(out, 'label').find((l) => textOf(l).startsWith(name)).children[0];
+      await go.onclick();
+      ok(go.disabled === false && /write again to include them/.test(out.textContent), 'restore: with identity rows left, the button that writes them stays on');
+      box('GPON_SN').checked = true;
+      await go.onclick();
+      ok(bodies.join(' | ') === 'VLAN_MANU_TAG_VID | GPON_SN,_confirm' && store.GPON_SN === SN.GPON_SN, 'restore: and a second press writes the row ticked since: ' + bodies.join(' | '));
+      ok(all(out, 'button').filter((b) => APPLY.test(textOf(b))).length === 1 && box('GPON_SN').disabled === true && !box('MAC_KEY').disabled,
+         'restore: with one Apply now for both, and the written row closed');
+      box('MAC_KEY').checked = true;
+      await go.onclick();
+      ok(go.disabled === true && bodies.length === 3, 'restore: once nothing is left, the button is off');
+      globalThis.fetch = stub;
+      const fileEl = doc.querySelector('#restore-file');
+      fileEl.value = 'backup.xml';
+      if (fileEl.onclick) fileEl.onclick();
+      ok(fileEl.value === '', 'restore: opening the file dialog forgets the file, so the same one can be chosen again');
+    }
     /* The write gets no answer: said, not left at "Writing". */
     {
       const stub = globalThis.fetch;
