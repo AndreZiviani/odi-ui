@@ -15,7 +15,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - Restoring a backup made with one VLAN tag, onto a stick set for two, takes the outer VLAN and
   `SVLAN_TPID_8100` off; both stayed on before. On a firmware that cannot add an outer VLAN a backup
-  with one skips both keys: the TPID alone stops the downstream traffic. Refs
+  with one skips both keys: the TPID alone stops the downstream traffic. Where the OLT sets the VLAN rules, before
+  and after, `SVLAN_TPID_8100` stays as it is, with a note: a line whose OLT sends rules with two tags needs it,
+  and a backup from an older or the stock firmware cannot say so. Refs
   AndreZiviani/odi-oss#520. Test: `scripts/web-check.mjs`.
 
 - Config, VLAN and the VLAN warnings read a stored number with a leading zero as the firmware does: a

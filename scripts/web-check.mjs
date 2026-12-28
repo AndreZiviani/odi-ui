@@ -1706,7 +1706,19 @@ ok(inv.change.some(([n]) => n === 'VLAN_MANU_TAG_VID') && !inv.change.some(([n])
   const old = classify(parseBackup(one + two));
   ok(vlan(old) === '' && old.invalid.map(([k]) => k).join() === 'VLAN_MANU_OUTER_VID,SVLAN_TPID_8100', 'restore: no TPID without the outer VLAN on an older firmware');
   ok(vlan(classify(parseBackup(one + '<Value Name="SVLAN_TPID_8100" Value="1"/>'))) === 'SVLAN_TPID_8100,1', 'restore: a TPID with no outer VLAN in the file is still restored');
+  /* The OLT rules with two tags need the TPID alone, and no outer VLAN. */
+  const byOlt = '<Value Name="VLAN_CFG_TYPE" Value="0"/><Value Name="VLAN_MANU_MODE" Value="0"/>';
+  ok(vlan(classify(parseBackup(byOlt + two))) === 'SVLAN_TPID_8100,1', 'restore: with the rules of the OLT the TPID is restored without the outer VLAN');
   S.FW = fw;
+  Object.assign(S.VALUES, { VLAN_CFG_TYPE: '0', VLAN_MANU_OUTER_VID: '', SVLAN_TPID_8100: '1' });
+  const kept = classify(parseBackup(byOlt));
+  ok(vlan(kept) === '' && /SVLAN_TPID_8100 is on and not in the file/.test(kept.notes.join()), 'restore: a file without the TPID does not take it off a line with the rules of the OLT, and says so');
+  const said = doc.createElement('div');
+  ok(renderPlan(kept, said) === (kept.change.length > 0) && /so it stays on/.test(textOf(said)), 'restore: the page shows that note');
+  ok(vlan(classify(parseBackup(one))) === 'SVLAN_TPID_8100,0', 'restore: it goes when the file has the stick add one tag');
+  Object.assign(S.VALUES, { VLAN_CFG_TYPE: '1', VLAN_MANU_OUTER_VID: '4001' });
+  ok(vlan(classify(parseBackup(byOlt))) === 'VLAN_MANU_OUTER_VID, SVLAN_TPID_8100,0', 'restore: and with the two tags of the stick');
+  if (keep.VLAN_CFG_TYPE === undefined) delete S.VALUES.VLAN_CFG_TYPE; else S.VALUES.VLAN_CFG_TYPE = keep.VLAN_CFG_TYPE;
   for (const k of ['VLAN_MANU_OUTER_VID', 'SVLAN_TPID_8100']) if (k in keep) S.VALUES[k] = keep[k]; else delete S.VALUES[k];
 }
 const wide = classify(parseBackup('<Value Name="LAN_IP_ADDR" Value="192.168.1.0"/><Value Name="LAN_SUBNET" Value="255.255.0.0"/>'));

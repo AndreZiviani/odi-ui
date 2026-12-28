@@ -15,7 +15,7 @@
  */
 
 import { $, el, ask, get, send } from './dom.js';
-import { S, IDENTITY_SWITCH, imageAware, settingOf } from './state.js';
+import { S, IDENTITY_SWITCH, imageAware, settingOf, vlanChoice } from './state.js';
 import { renderAll } from './config.js';
 import { renderIdentitySwitch, applyButton, applyOmci, reportedNow } from './save.js';
 import { valueProblem, restoreSizeProblem } from './validate.js';
@@ -67,12 +67,15 @@ function parseSwitches(text) {
    plan.switches as [name, wanted], and only when the image reports its state. */
 function classify(backup, switches) {
   const rows = new Map(S.SCHEMA.map((r) => [r.name, r]));
-  const plan = { same: [], change: [], identity: [], refused: [], unknown: [], invalid: [], switches: [] };
+  const plan = { same: [], change: [], identity: [], refused: [], unknown: [], invalid: [], switches: [], notes: [] };
   /* A backup is judged as a whole: the address and its mask, the second
      address and whether it is on are each read from the file first, as the
      daemon reads them from the same request. */
   const ctx = { get: (k) => (backup.has(k) ? backup.get(k) : S.VALUES[k]) };
 
+  /* With the rules of the OLT the TPID is a setting of its own: a line whose OLT sends
+     the rules for two tags needs it, and the outer VLAN is not read. */
+  const olt = vlanChoice(Object.fromEntries(['VLAN_CFG_TYPE', 'VLAN_MANU_MODE'].map((k) => [k, ctx.get(k)]))) === 'olt';
   const noOuter = !!backup.get('VLAN_MANU_OUTER_VID') && S.FW && S.FW.outer_vid === false;
 
   for (const [name, value] of backup) {
@@ -88,7 +91,7 @@ function classify(backup, switches) {
       continue;
     }
     /* Two tags need both keys: with the TPID alone a line loses its downstream. */
-    if (noOuter && (name === 'VLAN_MANU_OUTER_VID' || name === 'SVLAN_TPID_8100')) {
+    if (noOuter && (name === 'VLAN_MANU_OUTER_VID' || (name === 'SVLAN_TPID_8100' && !olt))) {
       plan.invalid.push([name, value, 'this firmware cannot add an outer VLAN']);
       continue;
     }
@@ -99,13 +102,20 @@ function classify(backup, switches) {
     (row.writable === 'identity' ? plan.identity : plan.change).push([name, value]);
   }
   /* A backup leaves out the keys that were unset when it was made. One that holds
-     the VLAN choice had no outer VLAN then, so what the stick has of it goes. */
+     the VLAN choice had no outer VLAN then, so what the stick has of it goes.
+     The TPID stays when the OLT sets the rules before and after: a file from a
+     firmware without that key leaves it out too, and the line may need it. */
   if (backup.has('VLAN_CFG_TYPE') && backup.has('VLAN_MANU_MODE')) {
     for (const [name, off] of [['VLAN_MANU_OUTER_VID', ''], ['SVLAN_TPID_8100', '0']]) {
       const row = rows.get(name);
       const now = S.VALUES[name];
 
-      if (row && row.writable !== 'never' && !backup.has(name) && now && Number(now)) plan.change.push([name, off]);
+      if (row && row.writable !== 'never' && !backup.has(name) && now && Number(now)) {
+        if (name === 'SVLAN_TPID_8100' && olt && vlanChoice(S.VALUES) === 'olt')
+          plan.notes.push('SVLAN_TPID_8100 is on and not in the file, so it stays on. Only a line whose OLT sends rules with two tags needs it: '
+            + 'on any other, turn it off in Config, VLAN.');
+        else plan.change.push([name, off]);
+      }
     }
   }
   /* The stick says which switches it has: an image that does not report one
@@ -220,6 +230,7 @@ function renderPlan(plan, host) {
       : line('good', 'This backup matches what the stick already holds. Nothing to restore.'));
     for (const [name, value, why] of plan.invalid)
       host.append(line('warn', `${name} = ${value === '' ? '(empty)' : value} is skipped: ${why}.`));
+    for (const t of plan.notes) host.append(line('warn', t));
     return false;
   }
 
@@ -279,6 +290,7 @@ function renderPlan(plan, host) {
 
   for (const [name, value, why] of plan.invalid)
     host.append(line('warn', `${name} = ${value === '' ? '(empty)' : value} is skipped: ${why}.`));
+  for (const t of plan.notes) host.append(line('warn', t));
   if (plan.refused.length)
     host.append(line('warn', 'Not restorable, and skipped: ' + plan.refused.join(', ')
       + '. A wrong SerDes mode costs every management path at once, so this '
