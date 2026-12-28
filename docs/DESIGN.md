@@ -545,6 +545,24 @@ and `laneWords()` are pure.
 - `.lane-router` is the last cell of a lane. A control that changes how a service
   is handed to the router goes at its end; today the view only shows.
 
+## What the OLT asked for
+
+The card under the lanes, from the `omcicli state` answer the lanes read anyway,
+so it costs no request. `askedCard()` in `web/services.js` draws it.
+
+- **Refusals are not faults.** A line that works can have some, so the card counts them,
+  gives each its class and reason in words, says most are harmless, and has no
+  red but for a LOID the OLT did not take. With nothing refused it is one line
+  and a fold; with nothing to say at all there is no card. The fold opens by
+  itself only while omcid reports a MIB reset loop.
+- **Absent is silent, `?` is not known.** `pre-reset`, `olt read` and `loid
+  status` are new in omcid: without them the card has no word on them. After a
+  respawn omcid prints `?`, which the card says as not known, never as none.
+  `no instance` in `unknowns` is left out: those requests got a normal answer.
+- **No values.** The same answer has the serial number, so the card has no *Raw*
+  and takes only the fields it names. An unknown class is told by count alone:
+  `state` does not name it, `omcid-unknown.txt` in the diagnostics bundle does.
+
 ## The MIB tabs
 
 The config keys are what this stick **asked for**. The OMCI MIB is what the line

@@ -2444,6 +2444,89 @@ Object.assign(OMCI, SAVED);
   S.FW = FWK;
 }
 
+/* What the OLT asked for. SYNTHETIC, in the shape of cli_state() in odi-oss
+   src/omci/respond/show.c; the serial number is made up. */
+{
+  const { askedCard } = await import(join(root, 'web', 'services.js'));
+  const old = (rejected, unknowns = 'me 0  msg 0  no instance 0') => `serial     : TEST0000002A
+onu state  : O5
+mib sync   : 184
+mib resets : olt 1  local 0  olt in last 600 s 0  loop no  (loops 0)
+unknowns   : ${unknowns}  (/var/log/omcid-unknown.txt)
+rejected   : ${rejected}
+reregister : none
+`;
+  const lines = (pre, read, loid) => `pre-reset  : ${pre}\nolt read   : ${read}\nloid status: ${loid}\n`;
+  const NONE = '0';
+  const now = (pre = 'none', read = 'get=none upload=none', loid = 'onu_g=none ctc=none', rej = NONE, unk) =>
+    old(rej, unk).replace('unknowns ', lines(pre, read, loid) + 'unknowns ');
+  const text = (raw) => { const c = askedCard(raw); return c ? textOf(c) : null; };
+  const fold = (raw) => { const f = (n) => (n.tagName === 'details' ? n : (n.children || []).map(f).find(Boolean)); return f(askedCard(raw)); };
+
+  ok(text('') === null && text(undefined) === null, 'asked: no answer draws no card');
+  ok(text(old(NONE)) === null, 'asked: an older firmware with nothing refused draws no card');
+  ok(text(now()) === null, 'asked: nor does a newer one with nothing to say');
+
+  const REJ = '3  not_supported 1  instance_exists 2\n  rejected class=45 op=create mt=4 result=instance_exists count=2\n'
+    + '  rejected class=256 op=set mt=8 result=attr_failed attrs=0xc000 count=1\n  rejected class=4242 op=17 mt=17 result=12 count=1';
+  const t = text(old(REJ, 'me 1  msg 1  no instance 5'));
+  ok(/refused 3 requests of the OLT.*sent 2 kinds of request the stick does not know/.test(t) && /Most of this is harmless/.test(t),
+     'asked: refusals and unknown requests are counted, and said to be mostly harmless; requests without an instance were answered');
+  ok(/Create MAC bridge service profile \(class 45\)it exists already2/.test(t) && /Change ONU-G \(class 256\)/.test(t)
+     && /Message type 17 on class 4242result code 12/.test(t), 'asked: a refusal has the class name, and one this page does not know its number');
+  ok(!/MIB reset|LOID|by name|not known|bad/.test(t) && !fold(old(REJ)), 'asked: an older firmware has no word on what it does not report');
+  ok(/refused 1 request of the OLT/.test(text(old('1  not_supported 1'))) && !/does not know/.test(text(old('1  not_supported 1'))), 'asked: one request');
+  ok(/4 more were refused\. The diagnostics bundle.*omcid-unknown\.txt/.test(text(old('20  not_supported 20\n  4 more in /var/log/omcid-unknown.txt'))), 'asked: the rest of a long list is said');
+
+  const READ = now('op=get class=256 inst=0 result=success gap_s=2', 'get=serial,equipment_id upload=vendor_id,hw_version', 'onu_g=none ctc=success');
+  const r = text(READ);
+  ok(/refused no request/.test(r) && !/harmless/.test(r) && fold(READ).open === false, 'asked: nothing refused is one quiet line, the rest folded');
+  ok(/by name since the last MIB reset: serial number, equipment ID\./.test(r) && /\(MIB upload\): vendor ID, hardware version\./.test(r),
+     'asked: the identity the OLT read, by name and in the upload');
+  ok(/\(2 s before\): Read ONU-G \(class 256\)\. The stick answered it\./.test(r) && /accepted the LOID/.test(r), 'asked: the last request before the reset, and the LOID');
+  ok(!/TEST|0000002A/.test(r), 'asked: the serial number in the same answer is not shown');
+
+  const q = text(now('?', 'get=serial,? upload=?', 'onu_g=none ctc=none'));
+  ok(/by name since the last MIB reset: serial number, and maybe more/.test(q) && /\(MIB upload\): not known/.test(q)
+     && /last request before the last MIB reset of the OLT is not known/.test(q) && !/none|LOID/.test(q), 'asked: ? is not known, never none');
+  ok(/by name since the last MIB reset: none\./.test(text(now('none', 'get=none upload=serial'))), 'asked: none is said as none');
+  ok(/get counters/.test(text(now('none', 'get=get_counters upload=none'))) && !/restarted/.test(text(now('none', 'get=get_counters upload=none'))),
+     'asked: an item of a later firmware is named, not taken for a restart');
+
+  const pre = (res, op = 'set', gap = 2) => text(now(`op=${op} class=171 inst=1 result=${res} gap_s=${gap}`));
+  ok(/refused it: the stick does not do this/.test(pre('not_supported')) && /answered part of it/.test(pre('partial'))
+     && /asked for no answer/.test(pre('none')) && !/The stick answered/.test(pre('none')), 'asked: how the last request ended');
+  ok(/Read everything \(MIB upload\)\. /.test(pre('success', 'upload_next')) && /\(5 min before\)/.test(pre('success', 'get', 300)) && /\(24 h before\)/.test(pre('success', 'get', 86400)),
+     'asked: a request about everything names no class, and a long gap is in minutes or hours');
+
+  ok(/Restart the stickthe stick does not do this1/.test(text(old('1  not_supported 1\n  rejected class=256 op=25 mt=25 result=not_supported count=1')))
+     && /Install a new firmware \(software download\)\. /.test(pre('not_supported', 'mt19')), 'asked: a type omcid prints as a number has its words');
+
+  const LOOP = READ.replace('loop no', 'loop yes');
+  ok(fold(LOOP).open === true && /look here first/.test(text(LOOP)), 'asked: a reset loop opens the last request');
+  const loid = (g, c) => text(now('none', 'get=none upload=none', `onu_g=${g} ctc=${c}`));
+  ok(/LOID is wrong\. Check it in Config, Line/.test(loid('none', 'loid_error')) && /LOID password is wrong/.test(loid('password_error', 'password_error'))
+     && loid('password_error', 'password_error').split('password is wrong').length === 2 && /another ONU has the same LOID/.test(loid('none', 'duplicate_loid')),
+     'asked: a LOID the OLT did not take, said once');
+  ok(/does not know/.test(loid('reserved:9', 'none')) && !/wrong|Check it/.test(loid('reserved:9', 'none')) && /not decided/.test(loid('undetermined', 'none')),
+     'asked: another LOID result is not a wrong LOID');
+
+  /* The whole page: under the lanes, from the state the lanes read anyway. */
+  const KEPT = { ...OMCI };
+  OMCI.services = 'summary live=0 pending=0 dry_run=0 rebuild_pending=0\n';
+  OMCI.state = READ;
+  OMCI_ASKED.length = 0;
+  await renderServices(true);
+  const host = doc.querySelector('#services-cards');
+  ok(/What the OLT asked for/.test(textOf(host.children[1])) && host.children.length === 9 && OMCI_ASKED.join() === 'services,state,7,131,84,171,47,262,268',
+     'asked: the card is under the lanes and costs no request of its own');
+  OMCI.state = { raw: old('12  instance_exists 12').replace(/reregister.*\n/, '') + '  rejected class=45 op=create mt=4 result=instance_exists count=1', truncated: true };
+  await renderServices(true);
+  ok(/refused 12 requests/.test(textOf(host)) && !/it exists already/.test(textOf(host)), 'asked: a cut answer drops the line it stopped in');
+  for (const k of Object.keys(OMCI)) if (!(k in KEPT)) delete OMCI[k];
+  Object.assign(OMCI, KEPT);
+}
+
 /* T-CONTs the OLT never assigned carry Alloc-ID 255 (G.988 9.2.2), and a
    live ISP1 stick has eleven of them beside five in use. SYNTHETIC, in the
    odi-oss dump shape, with that stick's five Alloc-IDs. */
