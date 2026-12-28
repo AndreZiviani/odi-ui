@@ -544,7 +544,7 @@ function dnsRestarted(output) {
    failed activation) re-registers it all the same, and the answer says so
    (reregistered): the re-registration has started, it may still run.
    Answers 'ok', 'reregistered' (a live apply that re-registers), 'deferred',
-   'unsupported' or 'failed', for the wizard. `opts.raw` false leaves the script output out (the wizard shows
+   'unsupported', 'running' (a live one not done in time) or 'failed', for the wizard. `opts.raw` false leaves the script output out (the wizard shows
    the status lines only); `opts.then` runs once an offered apply worked,
    with true when the ONU re-registers: the full one, or a live retry that
    re-registered all the same. A failed apply offers itself again: the values
@@ -589,8 +589,18 @@ async function applyOmci(out, interrupts, live, opts = {}) {
     /* What apply.sh prints when omcid found no difference: ok, yet nothing
        ran. Also the answer of an omcid that does not read the key. */
     const none = /^apply: nothing changed in the store/m.test(String(res.output || ''));
+    /* And what it prints, exit 0 too, when omcid is not done at its limit: a
+       re-registration (normal, the OLT takes its time) or a rebuild in place. */
+    const running = res.ok && /^apply: .*: still working after \d+ s/m.test(String(res.output || ''));
+    if (running && !interrupts && !res.reregistered) {
+      out.append(el('div', 'warn', 'Not finished yet: the OMCI daemon still works on it and carries on by itself. '
+        + 'Try again in a moment says whether it is done.'));
+      again(false);
+      return 'running';
+    }
     out.append(el('div', res.ok ? 'good' : 'bad', res.ok
-      ? (none ? 'Nothing was waiting: the OMCI daemon finds no difference from what it runs.'
+      ? (running ? 'Started, and the ONU still registers. ' + done
+        : none ? 'Nothing was waiting: the OMCI daemon finds no difference from what it runs.'
         : interrupts ? 'Applied. ' + done
         : res.reregistered
           ? 'Applied, and the ONU re-registers: the last apply left it off the line, '

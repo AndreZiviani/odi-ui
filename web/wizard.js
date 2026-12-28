@@ -567,7 +567,7 @@ async function next() {
  */
 async function apply(pairs) {
   const out = W.out;
-  let pending = false;
+  let pending = '';
   out.textContent = '';
   W.phase = 'applying';
   W.held = [];
@@ -617,7 +617,7 @@ async function apply(pairs) {
           hold: (b) => { if (W.phase !== 'pending') { b.disabled = true; W.held.push(b); } },
           then: (full) => { if (W.open && W.phase === 'pending') { W.rereg = full; startLive(); } },
         });
-        pending = done !== 'ok' && done !== 'reregistered';
+        pending = done === 'ok' || done === 'reregistered' ? '' : done === 'running' ? 'Not finished yet' : 'Saved, not applied';
         /* The live view's title: the ONU registers again after a full
            apply, and after a live one that re-registered all the same. */
         W.rereg = res.interrupts !== false || done === 'reregistered';
@@ -632,7 +632,7 @@ async function apply(pairs) {
   }
   if (pending) {
     W.phase = 'pending';
-    $('#wizard-count').textContent = 'Saved, not applied';
+    $('#wizard-count').textContent = pending;
     paint();
     for (const b of W.held.splice(0)) b.disabled = false;
     return;

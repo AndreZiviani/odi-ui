@@ -4926,6 +4926,29 @@ EDITS.clear();
          `followUp: a failed ${needs[0]} apply is offered again, and the offer goes once it worked`);
       sent.length = from;
     }
+    /* omcid not done when apply.sh stops waiting: exit 0, and only the output says so. */
+    {
+      const still = (what, extra = {}) => ({ ok: true, applied: true, ...extra,
+        output: `apply: omcid 412 told to reload its configuration\napply: ${what}: still working after 20 s (x); omcid carries on and logs event=reload_done when it ends` });
+      const o = new El('div');
+      answer = still('vlan');
+      await followUp({ needs: ['omci'], interrupts: false }, ['VLAN_MANU_TAG_VID'], o);
+      ok(/Not finished yet/.test(textOf(o)) && !/Applied/.test(textOf(o)), 'apply: a live one still running at the limit is not shown as applied');
+      answer = { ok: true, applied: true, output: 'apply: nothing changed in the store; nothing done' };
+      const b = o.children.find((n) => n.tagName === 'button' && /^Try again/.test(textOf(n)));
+      if (b) await b.onclick();
+      ok(b && /Nothing was waiting/.test(textOf(o)) && !o.children.some((n) => n.tagName === 'button'), 'apply: and its Try again finds out that it is done');
+      if (b) sent.pop();
+      for (const [full, extra] of [[true, {}], [false, { reregistered: true }]]) {
+        const o2 = new El('div');
+        answer = still('identity', extra);
+        await applyOmci(o2, full, !full);
+        ok(/Started, and the ONU still registers/.test(textOf(o2)) && !/Applied/.test(textOf(o2)),
+           `apply: ${full ? 'a full one' : 'a live one that re-registers'} still running says so`);
+        sent.pop();
+      }
+      sent.pop();
+    }
     /* confd cuts apply.sh off at its time limit and answers with no output. */
     for (const [needs, key] of [['mcast', 'GPON_MCAST_DROP'], ['network', 'LAN_ENABLE_IP2'], ['omci', 'VLAN_MANU_TAG_VID']]) {
       for (const [output, re] of [['', /apply\.sh gave no answer, and it may still take effect/], ['apply: no omcid is running', /see above/]]) {
@@ -5985,6 +6008,13 @@ ok(inputsOf('#sections') > 100,
     await wz.exitWizard();
   }
   STATE = 'O5';
+  /* Still running at the limit of apply.sh: not "Applied", and not "not applied". */
+  reset();
+  APPLY.live = { ok: true, applied: true, output: 'apply: vlan: still working after 20 s (running); omcid carries on' };
+  await vlanToReview();
+  ok(W.phase === 'pending' && doc.querySelector('#wizard-count').textContent === 'Not finished yet' && wizButton(/Try again/),
+     'wizard: a live apply still running: ' + doc.querySelector('#wizard-count').textContent);
+  await wz.exitWizard();
   /* A confd older than the page refuses omci-live: the wizard offers the full apply. */
   reset();
   APPLY.live = { ok: false, error: 'what must be network, omci, syslog, ntp, igmp or sfp', status: 400 };

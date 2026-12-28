@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- An OMCI apply that `omcid` had not finished after 20 s was shown as *Applied*, since `apply.sh` then
+  exits 0 and says so only in its text. A live one now says *Not finished yet*, in Setup too, with a
+  Try again that finds out; one that re-registers says that it started. Test: `scripts/web-check.mjs`.
+
 - Restore: the button that writes stays on while rows are left, so the identity rows can be ticked and
   written afterwards, as the page says; only what is not written yet is sent. The same file can be
   chosen again, which a browser reported as no change. Test: `scripts/web-check.mjs`.
