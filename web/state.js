@@ -262,7 +262,11 @@ function vlanRisk(before, after, services) {
   const to = vlanChoice(after);
   if (twoTags(to)) return outerRisk(before, after, services);
   const rest = tagRisk(before, after, services);
-  if (!twoTags(from)) return rest;
+  if (!twoTags(from)) {
+    if (before.SVLAN_TPID_8100 !== '1' || after.SVLAN_TPID_8100 === '1') return rest;
+    return `${rest ? rest + ' ' : ''}SVLAN_TPID_8100 goes off with it. Restart the stick right after the save: until then it still works for `
+      + 'two tags, and drops what comes down with one.';
+  }
   /* The key goes at once, the TPID of the switch only with a restart. */
   return `The stick stops adding the outer VLAN ${before.VLAN_MANU_OUTER_VID} at once. Restart it right after the save: until then it `
     + `still works for two tags, and drops what comes down with one.${rest ? ' ' + rest : ''}`;

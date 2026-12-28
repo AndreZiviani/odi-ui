@@ -125,7 +125,8 @@ function choiceOf(V) {
 /* The keys a choice sets, only those that differ from what the stick holds.
    A stored priority above 7 (255 is the factory one) is read as 0 by the
    image, so it counts as 0 here. An outer VLAN left stored under the rules of
-   the OLT would be read again with type 1, so it goes. */
+   the OLT would be read again with type 1, so it goes, and so does the TPID
+   for two tags, with which nothing comes down on a line with one. */
 function vlanKeys(f, V) {
   if (f.vlan === 'keep') return [];
   const effPri = V.VLAN_MANU_TAG_PRI !== undefined && Number(V.VLAN_MANU_TAG_PRI) > 7 ? '0' : V.VLAN_MANU_TAG_PRI;
@@ -133,6 +134,7 @@ function vlanKeys(f, V) {
     : f.vlan === 'router' ? [['VLAN_CFG_TYPE', '1'], ['VLAN_MANU_MODE', '0']]
     : [['VLAN_CFG_TYPE', '1'], ['VLAN_MANU_MODE', '1'], ['VLAN_MANU_TAG_VID', f.vid], ['VLAN_MANU_TAG_PRI', f.pri]];
   if (f.vlan !== 'olt' && V.VLAN_MANU_OUTER_VID) want.push(['VLAN_MANU_OUTER_VID', '']);
+  if (f.vlan !== 'olt' && V.SVLAN_TPID_8100 === '1') want.push(['SVLAN_TPID_8100', '0']);
   return want.filter(([k, v]) => (k === 'VLAN_MANU_TAG_PRI' ? effPri : V[k]) !== v);
 }
 

@@ -4323,8 +4323,11 @@ EDITS.clear();
      && vlanChoice({ VLAN_CFG_TYPE: '1', VLAN_MANU_OUTER_VID: 'x' }) === 'outer', 'VLAN choice: any other stored value reads as the firmware reads it');
   ok(d.choiceKeys('stick', { VLAN_CFG_TYPE: '0', VLAN_MANU_TAG_PRI: '255' }, (k) => ({ VLAN_MANU_TAG_VID: '35', VLAN_MANU_TAG_PRI: '255' })[k]).get('VLAN_MANU_TAG_PRI') === '0',
      'VLAN choice: the factory priority 255 is stored as 0');
-  ok(d.choiceKeys('olt', { VLAN_CFG_TYPE: '7' }).size === 0 && d.choiceKeys('router', { VLAN_CFG_TYPE: '0', SVLAN_TPID_8100: '1' }).has('SVLAN_TPID_8100') === false,
+  ok(d.choiceKeys('olt', { VLAN_CFG_TYPE: '7' }).size === 0 && d.choiceKeys('olt', { ...LINE.router, SVLAN_TPID_8100: '1' }).has('SVLAN_TPID_8100') === false,
      'VLAN choice: a TPID set for the rules of the OLT is left alone');
+  ok(['stick', 'router'].every((id) => d.choiceKeys(id, { VLAN_CFG_TYPE: '0', SVLAN_TPID_8100: '1' }, (k) => typed[k]).get('SVLAN_TPID_8100') === '0')
+     && /Restart the stick right after the save/.test(vlanRisk({ VLAN_CFG_TYPE: '0', SVLAN_TPID_8100: '1' }, { ...LINE.router, SVLAN_TPID_8100: '0' }, null)),
+     'VLAN choice: the choices without an outer VLAN turn it off, and the warning asks for the restart');
   ok(d.missingKey({ ...LINE.outer, SVLAN_TPID_8100: '0' })[0] === 'SVLAN_TPID_8100' && d.missingKey(LINE.outer) === null && d.missingKey(LINE.stick) === null,
      'VLAN choice: two tags stored without the TPID say which key is missing');
 
@@ -5876,6 +5879,9 @@ ok(inputsOf('#sections') > 100,
   ok(wz.choiceOf(TWO) === 'keep' && keys({ vlan: 'keep' }, TWO) === '{}', 'VLAN: two VLANs stored are kept, and nothing is written');
   ok(keys({ vlan: 'router' }, { VLAN_CFG_TYPE: '0', VLAN_MANU_OUTER_VID: '4001' }).includes('"VLAN_MANU_OUTER_VID":""'),
      'VLAN: an outer VLAN left stored under the rules of the OLT does not come back with a manual choice');
+  ok(['router', 'stick'].every((vlan) => keys({ vlan }, { VLAN_CFG_TYPE: '0', SVLAN_TPID_8100: '1' }).includes('"SVLAN_TPID_8100":"0"'))
+     && keys({ vlan: 'olt' }, { VLAN_CFG_TYPE: '1', SVLAN_TPID_8100: '1' }) === '{"VLAN_CFG_TYPE":"0"}',
+     'VLAN: a manual choice turns off the TPID for two tags, the rules of the OLT keep it');
 
   /* pre-filled from the stick, untouched secrets are not rewritten */
   reset();

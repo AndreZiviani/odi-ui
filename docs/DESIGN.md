@@ -471,7 +471,7 @@ values is `vlanChoice()` in `web/state.js`.
 | --- | --- | --- | --- | --- | --- |
 | What the OLT set up | 0, or what is stored when not 1 | kept | kept | empty | 0 when it leaves two tags, else kept |
 | Untagged, the stick adds the VLAN | 1 | 1 | typed | empty | 0 |
-| Tagged with the VLAN, the stick passes it on | 1 | 0 | kept | empty | 0 when it leaves two tags, else kept |
+| Tagged with the VLAN, the stick passes it on | 1 | 0 | kept | empty | 0 |
 | Tagged, and the stick adds an outer VLAN | 1 | 0 | kept | typed | 1 |
 | Untagged, the stick adds both VLANs | 1 | 1 | typed | typed | 1 |
 
@@ -1681,7 +1681,8 @@ and *Skip, I'll use Config* is on every step):
    With two tags stored the step only keeps them (*Keep the two VLANs*, which
    writes nothing): Config > VLAN changes them, and tells of the restart. An
    outer VLAN left stored under the rules of the OLT is removed by the two
-   manual choices, which would bring it back to life.
+   manual choices, which would bring it back to life, and SVLAN_TPID_8100 is
+   turned off by them, with the restart it takes in the warning.
 4. **Review**: every key that differs, old to new, secrets as dots, the cost
    badge of each, the internet-drop warning for the identity keys and `vlanRisk`
    for the VLAN ones. Apply writes through the Config path (`withPairs` for the

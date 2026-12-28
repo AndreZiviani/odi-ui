@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- *Tagged with the VLAN, the stick passes it on*, and the two manual choices of the setup wizard, turn
+  `SVLAN_TPID_8100` off. They left it on after the rules of the OLT, and with it nothing comes down on
+  a line with one tag. Refs AndreZiviani/odi-oss#520. Test: `scripts/web-check.mjs`.
+
 - Config, VLAN says under the numbers what a choice still needs before it can be saved. The reason was
   only in the tooltip of the disabled Save. Refs AndreZiviani/odi-oss#520. Test:
   `scripts/web-check.mjs`.

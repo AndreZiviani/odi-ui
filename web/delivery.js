@@ -50,7 +50,8 @@ const isPri = (v) => /^[0-7]$/.test(v || '');
  * from the stored values V. `num` gives the number typed for a key, else the
  * stored one. A key the choice does not read keeps what it holds, but for the
  * outer VLAN, which would still be read, and the TPID of the switch, which
- * stops the frames of a line with one tag.
+ * stops the frames of a line with one tag. Only the rules of the OLT can use it
+ * without an outer VLAN of the stick (docs/SETTINGS.md, SVLAN_TPID_8100).
  */
 function choiceKeys(id, V, num = (k) => V[k]) {
   const out = new Map();
@@ -63,7 +64,7 @@ function choiceKeys(id, V, num = (k) => V[k]) {
     /* Above 7, or none, is sent as 0. */
     [PRI]: id === 'olt' || id === 'router' ? V[PRI] : isPri(num(PRI)) ? num(PRI) : '0',
     [OUTER]: two ? num(OUTER) : '',
-    [TPID]: two ? '1' : V[TPID] === '1' && (id === 'stick' || twoTags(vlanChoice(V))) ? '0' : V[TPID],
+    [TPID]: two ? '1' : V[TPID] === '1' && (id !== 'olt' || twoTags(vlanChoice(V))) ? '0' : V[TPID],
   };
   for (const k of VLAN_SET) if ((want[k] || '') !== (V[k] || '')) out.set(k, want[k] || '');
   /* Every key fits already and the outer VLAN is still to be typed: without
