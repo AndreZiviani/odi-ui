@@ -175,6 +175,8 @@ function buildLanes(rows, ctx = {}) {
 
 const vlan = (v) => (v === '*' ? 'any VLAN' : 'VLAN ' + v);
 const list = (t) => t.filter((v) => v !== null && v !== undefined);
+/* A tag of VLAN 0 is a priority and no VLAN: nothing to set on a router. */
+const zero = (t) => t[0] === null && t[1] === '0';
 const words = (t) => (list(t).length ? list(t).map(vlan).join(' outside ') : 'untagged');
 
 /* What the stick does to go from the tags of one side to those of the other. */
@@ -245,8 +247,9 @@ function laneWords(l, all, values = {}) {
   if (l.mcast) {
     w.title = 'Multicast';
     if (l.kind !== 'tags') w.router = 'Multicast reaches the router with the tags it has on the fibre. The rule names no VLAN, so this page cannot say which one the router should expect.';
-    else if (bare(l.wan)) w.router = (bare(l.pon) ? 'Multicast' : l.pon[1] === '0' && l.pon[0] === null ? 'Multicast with a tag of VLAN 0 (a priority and no VLAN)' : 'Multicast on ' + words(l.pon))
+    else if (bare(l.wan)) w.router = (bare(l.pon) ? 'Multicast' : zero(l.pon) ? 'Multicast with a tag of VLAN 0 (a priority and no VLAN)' : 'Multicast on ' + words(l.pon))
       + ' reaches the router untagged: receive it on the WAN port with no VLAN.';
+    else if (zero(l.wan)) w.router = 'This multicast reaches the router with a tag of VLAN 0, a priority and no VLAN: there is no VLAN to set for it, and a router that drops such frames does not get it.';
     else w.router = 'Receive multicast on ' + words(l.wan) + ' on the router' + (as ? ': the stick leaves the tag on.' : ': the stick changes the tag on the way.');
     if (l.kind === 'tags' && all.some((o) => !o.mcast && o.hasDown)) notes.push('Multicast on the VLAN of another lane is handed over as that lane says.');
   } else if (l.kind === 'every') {
@@ -259,9 +262,10 @@ function laneWords(l, all, values = {}) {
   } else {
     w.title = bare(l.pon) ? 'Untagged on the fibre' : words(l.pon) + ' on the fibre';
     if (!l.hasUp) {
-      w.router = 'Only what comes down: the router gets it ' + (bare(l.wan) ? 'untagged' : 'on ' + words(l.wan)) + '.';
+      w.router = 'Only what comes down: the router gets it ' + (bare(l.wan) ? 'untagged' : zero(l.wan) ? 'with a tag of VLAN 0' : 'on ' + words(l.wan)) + '.';
     } else {
       const start = !inner.length ? 'Set no VLAN on the router: it sends this untagged'
+        : zero(l.wan) ? 'There is no VLAN to set: this is for frames the router sends with a tag of VLAN 0'
         : l.wan[1] === '*' && l.pon[1] === '*' ? 'Set on the router ' + (l.wan[0] === null ? '' : 'two tags (QinQ), ' + vlan(l.wan[0]) + ' outside ') + 'the VLAN your provider expects, which the rule does not name'
         : inner.includes('*') ? 'The router may send ' + words(l.wan)
           : inner.length === 1 ? 'Set ' + words(l.wan) + ' on the router'

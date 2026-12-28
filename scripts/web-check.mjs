@@ -2335,6 +2335,10 @@ Object.assign(OMCI, SAVED);
   const ctx = { mcast: new Set(['4094']) };
   is(say([mc({ pon_inner: 1900, wan_inner: 1900 }), pass(1001, 700)], ctx), [/^VLAN 1001/, /^Multicast \| passes as is toward the router \| Receive multicast on VLAN 1900/], 'multicast has a lane of its own, downstream only');
   is(say([mc({ pon_inner: 1900, inner_action: 'pop' })], ctx), [/^Multicast \| removes VLAN 1900 toward the router \| .*reaches the router untagged/], 'multicast whose tag comes off');
+  is(say([{ ...add, us_gem: 657, ds_gem: 657, pon_inner: 10 }, mc({ rule_gen: 5, pon_inner: 0, wan_inner: 0 })], { ...ctx, values: { ...manual, VLAN_MANU_TAG_VID: '10' } }),
+     [/^VLAN 10 on the fibre .*Set no VLAN on the router: .*your setting/, /^Multicast \| passes as is toward the router \| This multicast .*tag of VLAN 0, .*no VLAN to set/], 'multicast on VLAN 0 is no VLAN to receive it on');
+  is(say([mc({ pon_inner: 0, wan_inner: 0 })]), [/the router gets it with a tag of VLAN 0\./], 'nor is it one for what only comes down');
+  is(say([pass(0, 700)]), [/There is no VLAN to set: .*tag of VLAN 0; the stick passes it unchanged/], 'nor for what the router sends');
   is(say([mc({ pon_inner: 1900, wan_inner: 1900 })]), [/^VLAN 1900 on the fibre .*Only what comes down/], 'a GEM port the MIB was not read for is not called multicast');
 
   const eapol = [...both({ inner_action: 'push', pon_inner: 1001 }, { inner_action: 'pop' }), ...both({}), { dir: 2, ds_gem: 700, pon_inner: 0, inner_action: 'pop' }];
