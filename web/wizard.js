@@ -37,9 +37,8 @@
 import { $, el, send } from './dom.js';
 import { S, imageAware, settingOf, vlanRisk, leavesOltRules, costBadge, pwGate, identityReported } from './state.js';
 import { valueProblem, sshKeyProblem, snFromHex } from './validate.js';
-import { withPairs, encode, applyOmci } from './save.js';
-import { renderAll } from './config.js';
-import { OPTICS, STATES, lineFacts } from './status.js';
+import { withPairs, encode, applyOmci, offerLater, readBack, ALL_WAITING } from './save.js';
+import { OPTICS, STATES, drawLadder, lineFacts } from './status.js';
 import { parseOmci } from './omci.js';
 import { installedRules } from './services.js';
 import { linkCheck, onuIdOf } from './linkcheck.js';
@@ -58,6 +57,8 @@ const W = {
   keysErr: '',         /* why the installed keys could not be listed, when they could not */
   timer: 0, polls: 0, autoTried: false, marking: false,
   live: null, out: null, msgs: {}, keysEl: null, held: [], rereg: false,
+  waits: '',           /* the apply that what it stored still needs: 'full', 'live' or none */
+  busy: 0,             /* writes and applies of the setup still running; both outlive the dialog */
 };
 
 /* ------------------------------------------------------------ validation */
@@ -265,6 +266,25 @@ async function exitWizard() {
   W.open = false;
   W.live = null;
   showDialog(false);
+  handOver();
+}
+
+/* What was stored and not applied goes to the save bar with its Apply now:
+   nothing else on the page would offer it again. While something still runs,
+   its answer decides (running). */
+function handOver() {
+  if (W.busy) return;
+  if (W.waits) offerLater(W.waits === 'full');
+  W.waits = '';
+}
+
+/* A write or an apply of the setup, which may be closed before the answer. */
+async function running(run) {
+  W.busy++;
+  try { await run(); } finally {
+    W.busy--;
+    if (!W.open) handOver();
+  }
 }
 
 /* Escape: the browser would close the dialog by itself and skip the marker. */
@@ -476,7 +496,7 @@ function stepReview(body) {
   if (pairs.some(([k]) => (settingOf(k) || {}).apply === 'internet')) {
     body.append(el('p', 'callout warn', 'The internet drops while the stick registers again with the OLT: '
       + 'about ten seconds, then however long the OLT takes (typically under a minute). With a wrong serial '
-      + 'or PLOAM password it stays down until you correct it.'));
+      + 'or PLOAM password it stays down until you correct it. ' + ALL_WAITING));
   }
   const after = { ...S.VALUES, ...Object.fromEntries(pairs) };
   const risk = vlanRisk(S.VALUES, after);
@@ -558,7 +578,7 @@ async function next() {
   if (W.step !== 'review') { go(W.steps[W.steps.indexOf(W.step) + 1]); return; }
   const { pairs } = planChanges(W.f);
   if (!pairs.length && !W.key) { await exitWizard(); return; }
-  await apply(pairs);
+  await running(() => apply(pairs));
 }
 
 /*
@@ -567,7 +587,7 @@ async function next() {
  */
 async function apply(pairs) {
   const out = W.out;
-  let pending = false;
+  let pending = '';
   out.textContent = '';
   W.phase = 'applying';
   W.held = [];
@@ -596,15 +616,16 @@ async function apply(pairs) {
         if (!item.ok) failed++;
         out.append(el('div', item.ok ? 'good' : 'bad', item.ok ? `${item.name}: saved` : `${item.name}: ${item.error}`));
       }
-      S.VALUES = await (await wfetch('/api/values')).json();
-      renderAll();
+      const omci = (res.needs || []).includes('omci');
+      if (omci && W.waits !== 'full') W.waits = res.interrupts === false ? 'live' : 'full';
+      await readBack(res, out);
       if (failed) {
         out.append(el('div', 'bad', 'Some keys were not saved, so nothing was applied. Fix them, or use Config.'));
         W.phase = 'edit';
         paint();
         return;
       }
-      if ((res.needs || []).includes('omci')) {
+      if (omci) {
         /* The status lines only: the script output is for the Config page.
            VLAN keys alone go as live, as on the Config page. Anything but
            an apply that worked leaves the wizard saying so, with the Apply
@@ -614,11 +635,16 @@ async function apply(pairs) {
            offers itself again, so there is always a way on. */
         const done = await applyOmci(out, Boolean(res.interrupts), res.interrupts === false, {
           raw: false,
-          retry: true,
-          hold: (b) => { if (W.phase !== 'pending') { b.disabled = true; W.held.push(b); } },
-          then: (full) => { if (W.open && W.phase === 'pending') { W.rereg = full; startLive(); } },
+          hold: (b, full) => {
+            const run = b.onclick;
+            b.onclick = () => running(run);
+            W.waits = full ? 'full' : 'live';
+            if (W.phase !== 'pending') { b.disabled = true; W.held.push(b); }
+          },
+          then: (full) => { W.waits = ''; if (W.open && W.phase === 'pending') { W.rereg = full; startLive(); } },
         });
-        pending = done !== 'ok' && done !== 'reregistered';
+        if (done === 'ok' || done === 'reregistered') W.waits = '';
+        pending = done === 'ok' || done === 'reregistered' ? '' : done === 'running' ? 'Not finished yet' : 'Saved, not applied';
         /* The live view's title: the ONU registers again after a full
            apply, and after a live one that re-registered all the same. */
         W.rereg = res.interrupts !== false || done === 'reregistered';
@@ -633,7 +659,7 @@ async function apply(pairs) {
   }
   if (pending) {
     W.phase = 'pending';
-    $('#wizard-count').textContent = 'Saved, not applied';
+    $('#wizard-count').textContent = pending;
     paint();
     for (const b of W.held.splice(0)) b.disabled = false;
     return;
@@ -683,15 +709,7 @@ function liveHint(facts, polls, more) {
 function paintLive() {
   const L = W.live;
   if (!L) return;
-  const n = L.facts && L.facts.state ? Number(L.facts.state.slice(1)) : 0;
-  L.ol.textContent = '';
-  for (let i = 1; i <= 5; i++) {
-    const li = el('li', null, 'O' + i);
-    li.title = STATES['O' + i];
-    if (i === n) { li.setAttribute('aria-current', 'step'); li.classList.add('here'); }
-    if (i < n) li.classList.add('done');
-    L.ol.append(li);
-  }
+  drawLadder(L.ol, L.facts && L.facts.state);
   const h = liveHint(L.facts, W.polls, { onuId: L.onuId, gem: L.gem === null ? undefined : L.gem, o5Polls: L.o5Polls || 0 });
   L.hint.className = 'state-note ' + h.cls;
   L.hint.textContent = h.text;

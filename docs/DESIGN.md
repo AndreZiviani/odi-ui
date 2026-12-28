@@ -392,7 +392,11 @@ omci-live`, the second `apply.sh omci`: both signal omcid, which compares the
 store with what it runs and rebuilds in place or re-registers, and omci-live
 does not re-register for a changed identity. It does re-register an ONU the
 apply before left off the line (a failed activation), and says so
-(`reregistered`).
+(`reregistered`). An apply that fails offers itself again: the value is stored
+by then, so a second save would write nothing and offer nothing.
+Restore and Reset offer the same two, by what they changed (`omciCost()` in
+`web/save.js`): the VLAN keys alone go as `omci-live`.
+It also knows the three mask bits omcid reads, which have no settings row.
 
 The class is what APPLYING costs. What a VALUE does to the service is a second
 question, and a live key is where it bites: a VLAN save applies at once, the
@@ -1050,7 +1054,11 @@ key that takes ssh, telnet and this page with it at once.
 It also makes a restore reviewable: the file is diffed against what the device
 holds and nothing is written until the differences are on screen. Keys that
 already match are not rewritten, because a restore reporting 184 writes tells
-you nothing about what actually changed. Identity keys are listed in the same
+you nothing about what actually changed. They may still wait for an apply that
+failed or was never run, which the page cannot see: when the file holds OMCI keys
+that are stored already and writing the others would offer no apply, *Apply what
+is stored* sends `omci-live`, and omcid says what waits. A VLAN change among it is applied at
+once, so the page says beside the button what the stored VLAN does. Identity keys are listed in the same
 table, each with its own tick box, unticked, and left alone unless ticked — a
 backup restored onto a *different* stick would otherwise overwrite the serial
 number and MAC key that line authenticates on, and copying one stick's serial to
@@ -1690,6 +1698,10 @@ failed apply again, and holds its button until it is done writing the key,
 the password and the marker, whether or not each write worked. After a live
 apply its view is headed *Line status*, or *Registering with the OLT* when
 that apply re-registered the ONU after all (`reregistered`, apply.sh exit 4).
+apply.sh exits 0 as well when omcid is still at work at its limit, and says so
+in its output: a live apply then reads *Not finished yet*, with a Try again that
+finds out, and a full one *Started*, not *Applied*.
+Closed with something stored and not applied, the wizard leaves its Apply now in the save bar.
 While the page waits for the answer it says *Applying OMCI changes*, not that
 the connections are rebuilt in place.
 odi-oss `docs/SETTINGS.md` has the details and the measurements. The rest of
