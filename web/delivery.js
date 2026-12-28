@@ -386,7 +386,7 @@ function renderDelivery(host, row, redraw) {
     const body = el('div', 'deliver-body');
     body.id = 'vlan-help-' + c;
     const about = el('p', 's-help', help);
-    if (twoTags(c)) about.append(el('b', '', ' Experimental: no traffic with two tags has been tried yet.'));
+    if (twoTags(c)) about.append(el('b', '', c === 'both' ? ' Experimental: it works on one line so far.' : ' Experimental: not tried on a real line yet.'));
     body.append(about);
     if (no) body.append(el('p', 's-warn', no));
     PARTS[c] = el('div', '');

@@ -484,7 +484,8 @@ next one that uses them. Values no choice writes still read as one: any type but
 `SVLAN_TPID_8100` say so, with a button that stages it.
 
 - The two choices with an outer VLAN are off, with the reason, on a firmware
-  without the key (`outer_vid` of `/api/firmware`). They are marked experimental.
+  without the key (`outer_vid` of `/api/firmware`). They are marked experimental: the one where the stick
+  adds both VLANs works on one line so far, the other has not been tried on a line.
 - The drawing of a choice is the frame on both sides of the stick, with the tag
   boxes of the service lanes, and follows the numbers while they are typed.
 - **In force** is what `omcicli vlan` says (`/api/omci?cmd=vlan`), never worked out
