@@ -8078,7 +8078,7 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
   const TAG = { VLAN_CFG_TYPE: '1', VLAN_MANU_MODE: '1', VLAN_MANU_TAG_VID: '20', VLAN_MANU_TAG_PRI: '0', VLAN_MANU_OUTER_VID: '', SVLAN_TPID_8100: '0' };
   /* omcicli vlan: the last line names what is stored and does not run. */
   const says = (names) => ({ ok: true, raw: 'vlan mode   1 (manual tagging on)\nvlan type   1\n' + (names ? `not applied ${names} (apply.sh omci)\n` : '') });
-  let asked, sent, reads, yes, vlan, store;
+  let asked, sent, reads, yes, vlan, store, during;
   S.SETTINGS = Object.fromEntries(SETT.map((x) => [x.name, x]));
   globalThis.confirm = (t) => { asked.push(t); return yes; };
   globalThis.fetch = async (path, opts) => {
@@ -8091,14 +8091,14 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
       return ans({ results: kv.map(([name, value]) => ({ name, ok: true, value })), needs: [...new Set(kv.map(([k]) => S.SETTINGS[k].action))] });
     }
     /* The card of Config, VLAN reads it again after the apply. */
-    if (path === '/api/omci?cmd=vlan') { if (!sent.length) reads++; if (vlan instanceof Error) throw vlan; return ans(vlan); }
+    if (path === '/api/omci?cmd=vlan') { if (!sent.length) { reads++; if (during) during(); } if (vlan instanceof Error) throw vlan; return ans(vlan); }
     if (path === '/api/values') return ans({ ...store });
     return keep[1](path, opts);
   };
-  const run = async (edits, answer, { held = {}, fw = { outer_vid: true }, accept = true } = {}) => {
-    asked = []; sent = []; reads = 0; yes = accept; vlan = answer;
+  const run = async (edits, answer, { held = {}, page = {}, fw = { outer_vid: true }, accept = true, meanwhile = null } = {}) => {
+    during = meanwhile; asked = []; sent = []; reads = 0; yes = accept; vlan = answer;
     store = { ...keep[3], ...TAG, OMCI_MCAST_VID: '', RTK_DEVINFO_SPECVER: '', OMCI_UNKNOWN_ME_OK: '0', NTP_SERVER: '', ...held };
-    S.VALUES = { ...store };
+    S.VALUES = { ...store, ...page };
     S.FW = { switches: {}, ...fw };
     out.textContent = '';
     EDITS.clear();
@@ -8159,6 +8159,14 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
     ok(asked.length === 1 && MAYBE.test(asked[0]) && sent.join() === WENT, `waiting VLAN: ${what}: the page says "if"`);
     ok(reads === (opts ? 0 : 1), `waiting VLAN: ${what}: the stick is ${opts ? 'not asked, an old omcid would load the store' : 'asked once'}`);
   }
+  /* Stored by another page, or with flash set, after this one read the values. */
+  await run(MC, says('VLAN_MANU_TAG_VID'), { page: { VLAN_MANU_TAG_VID: '10' } });
+  ok(asked.length === 1 && /then tags with VLAN 20\./.test(asked[0]), 'waiting VLAN: the VLAN it names is the stored one, not the one this page read before: ' + asked[0]);
+  await run(MC, says('VLAN_CFG_TYPE'), { held: { VLAN_CFG_TYPE: '0' }, page: { VLAN_CFG_TYPE: '1' } });
+  ok(asked.length === 1 && /the VLAN rules of the OLT then apply/.test(asked[0]), 'waiting VLAN: so is the choice');
+  /* Typed while the stick answers: not part of this save. */
+  await run(MC, says('VLAN_MANU_TAG_VID'), { meanwhile: () => EDITS.set('VLAN_MANU_TAG_VID', '40') });
+  ok(asked.length === 1 && SURE.test(asked[0]) && /VLAN 20\./.test(asked[0]), 'waiting VLAN: a VLAN ID typed while the stick answers does not hide the one that waits');
   await run({ VLAN_MANU_TAG_VID: '30' }, new TypeError('Failed to fetch'));
   ok(asked.length === 1 && !MAYBE.test(asked[0]), 'waiting VLAN: not added to a question that is asked anyway');
 

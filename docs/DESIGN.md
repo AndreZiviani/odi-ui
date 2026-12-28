@@ -417,14 +417,15 @@ light green. So the page says it three ways:
 
 A save that goes as `omci-live` also applies a VLAN change stored before and not
 applied (a failed apply, a restore without its *Apply now*, `flash set`), so the
-page asks omcid first (`waitingVlan()` in `web/delivery.js`) and says it in the
+page asks omcid first (`waitingRisk()` in `web/delivery.js`) and says it in the
 same confirmation, only when one waits. omcid compares the store with what it runs, as
 numbers, and names the keys on the `not applied` line of `omcicli vlan`. The keys
 the save itself writes are left out, and those the stored choice does not read (a VLAN ID under the rules of
 the OLT). `SVLAN_TPID_8100` is never on that line: only a restart applies it. The
 answer counts when it is whole and the firmware has the outer VLAN: an omcid
 before odi-oss v1.19.0 has no such line, and the question itself made it load the
-store. Without a certain answer the page says *If a VLAN change waits too*.
+store. What the change does is said from the values read again then, since another page or `flash set` may
+have stored it. Without a certain answer the page says *If a VLAN change waits too*.
 Restore and Reset always say it that way: their text stands beside a button that
 may be pressed much later.
 

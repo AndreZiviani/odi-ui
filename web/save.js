@@ -20,14 +20,14 @@
 import { $, el, get, createHelpToggle, ask, send } from './dom.js';
 import {
   S, EDITS, CLASS_LABEL, CLASS_RANK, costBadge, imageAware, settingOf,
-  IDENTITY_SWITCH, identitySwitchOn, vlanRisk, waitingVlanRisk, leavesOltRules,
+  IDENTITY_SWITCH, identitySwitchOn, vlanRisk, leavesOltRules,
 } from './state.js';
 import { invalidEdits, onMgmtVlan, VLAN_KEYS } from './validate.js';
 import { renderAll, markPending } from './config.js';
 import { isNetKey, netaddrActive, startTrial, originOf, followAddresses } from './netaddr.js';
 import { followReboot } from './firmware.js';
 import { installedRules } from './services.js';
-import { waitingVlan } from './delivery.js';
+import { waitingRisk } from './delivery.js';
 
 /* config.js raises this whenever a field changes; it does not import this
    module, so the dependency runs one way only. */
@@ -159,9 +159,7 @@ async function writeEdits(out) {
     /* One save at a time while the stick is asked; save() turns it on again. */
     if (leaves || live) $('#save').disabled = true;
     const own = vlanRisk(S.VALUES, after, leaves ? await installedRules() : null);
-    const waits = live ? await waitingVlan() : false;
-    /* Not certain: said only when nothing else is asked. */
-    const risk = [own, waits || (waits === null && !own) ? waitingVlanRisk(after, waits) : null].filter(Boolean).join(' ');
+    const risk = [own, live ? await waitingRisk(pairs, own) : null].filter(Boolean).join(' ');
     if (risk && !(await confirmClass(pairs.some(([k]) => k === 'SVLAN_TPID_8100') ? 'reboot' : 'live', risk + ' Continue?', 'Save'))) {
       out.append(el('div', 'warn', 'Not saved.'));
       return;

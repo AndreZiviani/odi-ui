@@ -15,9 +15,9 @@
  * the page makes anyway.
  */
 
-import { $, el, once } from './dom.js';
+import { $, el, get, once } from './dom.js';
 import {
-  S, EDITS, VLAN_SET, vlanChoice, vlanPicked, vlanNow, twoTags, outerKnown, cfgNum, costBadge, imageAware, settingOf, dependsUnmet,
+  S, EDITS, VLAN_SET, vlanChoice, vlanPicked, vlanNow, twoTags, outerKnown, cfgNum, costBadge, imageAware, settingOf, waitingVlanRisk,
 } from './state.js';
 import { fetchOmci, fetchMe, attr, unavailable } from './omci.js';
 import { filterVids, fields } from './services.js';
@@ -338,20 +338,31 @@ async function readFacts() {
   paint();
 }
 
+/* Whether omcid reads a key under the choice stored in V. */
+const reads = (V, k) => {
+  const id = vlanChoice(V);
+  return k === TYPE || (id !== 'olt' && (k === MODE || k === OUTER)) || CHOICES.find(([c]) => c === id)[3].includes(k);
+};
+
 /*
- * Whether a VLAN change saved earlier waits that a save of the edits would apply
- * with it; null when that is not certain. omcid compares its store with what it
- * runs and names the keys, as numbers, so 010 is 10. A key the save writes is no
+ * What to say when a live apply of `pairs`, still to be written, takes a VLAN
+ * change saved earlier along, or null. omcid compares its store with what it
+ * runs and names the keys, as numbers, so 010 is 10. A key of `pairs` is no
  * longer the earlier change, and one the choice does not read changes nothing.
  * An omcid before odi-oss v1.19.0 never names them, and asking it loads the
  * store, so only a firmware with the outer VLAN, a later one, is asked. The
- * line is the last of the answer: a cut one may lack it.
+ * line is the last of the answer: a cut one may lack it. Not certain, it is
+ * said as such, and only when `own`, what the change itself does, is empty.
  */
-async function waitingVlan() {
-  if (!S.FW.outer_vid) return null;
-  const d = await fetchOmci({ cmd: 'vlan' }, { timeout: 10000 });
-  const r = d.ok && !d.truncated ? parseVlan(d.raw) : null;
-  return r && r.waits.some((k) => !EDITS.has(k) && !dependsUnmet({ name: k }));
+async function waitingRisk(pairs, own) {
+  const d = S.FW.outer_vid ? await fetchOmci({ cmd: 'vlan' }, { timeout: 10000 }) : null;
+  const r = d && d.ok && !d.truncated ? parseVlan(d.raw) : null;
+  let V = S.VALUES;
+  /* What waits may be stored since this page read the values: from another one, or with flash set. */
+  if (r && r.waits.length) { try { V = await get('/api/values', { timeout: 10000 }); } catch (e) { /* the ones it has */ } }
+  const after = { ...V, ...Object.fromEntries(pairs) };
+  if (r) return r.waits.some((k) => !pairs.some(([p]) => p === k) && reads(after, k)) ? waitingVlanRisk(after, true) : null;
+  return own ? null : waitingVlanRisk(after);
 }
 
 /* The view came on screen, on a page opened there before the first draw. */
@@ -509,6 +520,6 @@ document.addEventListener('edits-changed', () => { if (HOST) paint(); });
 document.addEventListener('omci-applied', vlanApplied);
 
 export {
-  renderDelivery, hasCard, showVlan, waitingVlan, vlanPoll, filterVidsOnce, forgetFilterVids,
+  renderDelivery, hasCard, showVlan, waitingRisk, vlanPoll, filterVidsOnce, forgetFilterVids,
   choiceKeys, missingKey, parseVlan, inForce, onlyVids, sinceText, CHOICES,
 };

@@ -343,7 +343,7 @@ function tagRisk(before, after, services) {
 /*
  * The same for a live apply that takes along what was stored before: from what
  * the change goes the page cannot see, so this says only what the stored keys do.
- * `sure` when the stick said that one waits (waitingVlan() in delivery.js).
+ * `sure` when the stick said that one waits (waitingRisk() in delivery.js).
  */
 function waitingVlanRisk(stored, sure = false) {
   const tag = vlanTag(stored);

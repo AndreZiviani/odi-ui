@@ -10,7 +10,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   applies a VLAN change saved earlier and not applied yet. The page now says so, and what that VLAN does, before it writes.
   Nothing is asked when none waits. It says *If a VLAN change waits too* when the stick cannot
   tell. The same warning beside *Apply now* and *Apply what is stored* also names the outer VLAN, and reads a
-  stored 01 as 1. Test: `scripts/web-check.mjs`.
+  stored 01 as 1. The VLAN it names is the stored one, also when another page or `flash set` stored it after
+  this page read the values. Test: `scripts/web-check.mjs`.
 
 - When the stored values cannot be read back after a write, the page says to use the Apply now, Try again
   or Reboot shown there before the reload it asks for, which takes these buttons away. Test: `scripts/web-check.mjs`.
