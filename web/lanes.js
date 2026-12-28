@@ -262,6 +262,7 @@ function laneWords(l, all, values = {}) {
       w.router = 'Only what comes down: the router gets it ' + (bare(l.wan) ? 'untagged' : 'on ' + words(l.wan)) + '.';
     } else {
       const start = !inner.length ? 'Set no VLAN on the router: it sends this untagged'
+        : l.wan[1] === '*' && l.pon[1] === '*' ? 'Set on the router ' + (l.wan[0] === null ? '' : 'two tags (QinQ), ' + vlan(l.wan[0]) + ' outside ') + 'the VLAN your provider expects, which the rule does not name'
         : inner.includes('*') ? 'The router may send ' + words(l.wan)
           : inner.length === 1 ? 'Set ' + words(l.wan) + ' on the router'
             : 'Set two tags on the router (QinQ), ' + words(l.wan);
@@ -290,8 +291,9 @@ function restWords(lanes) {
   const up = lanes.filter((l) => l.hasUp && l.kind !== 'drop');
   if (!up.length || lanes.some((l) => l.kind === 'unread') || up.some((l) => l.kind === 'every')) return '';
   const noTag = up.some((l) => l.kind === 'tags' && bare(l.wan));
+  const anyVid = up.some((l) => l.kind === 'any' || (l.kind === 'tags' && l.wan[0] === null && l.wan[1] === '*'));
   return (noTag ? '' : 'No rule takes untagged frames, so the router has to tag what it sends. ')
-    + (up.some((l) => l.kind === 'any') ? '' : 'What the router sends on a VLAN no lane names does not reach the operator.');
+    + (anyVid ? '' : 'What the router sends on a VLAN no lane names does not reach the operator.');
 }
 
 /* --- drawing ---------------------------------------------------------------- */

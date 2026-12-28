@@ -2255,7 +2255,7 @@ Object.assign(OMCI, SAVED);
    the GEM ports are made up. */
 {
   const { parseServices, servicesCard } = await import(join(root, 'web', 'services.js'));
-  const { buildLanes, laneWords } = await import(join(root, 'web', 'lanes.js'));
+  const { buildLanes, laneWords, restWords } = await import(join(root, 'web', 'lanes.js'));
   const row = (id, o) => 'service ' + Object.entries({
     id, state: 'live', dir: 3, kind: 'forward', uni_mask: 1, rule_gen: 7, us_gem: '?', ds_gem: '?',
     tcont_me: o.dir !== 2 && o.us_gem ? 32769 : '?', outer_action: 'pass', inner_action: 'pass',
@@ -2306,6 +2306,12 @@ Object.assign(OMCI, SAVED);
      [/^VLAN 4001 outside VLAN 10 on the fibre \| adds VLAN 4001 and VLAN 10 toward the operator; removes VLAN 4001 and VLAN 10 toward the router \| Set no VLAN on the router: [^|]*adds VLAN 4001 and VLAN 10\. \| Coming down/],
      'VLAN_MANU_OUTER_VID with the stick adding both tags is one lane, both ways');
   is(say([sc(100), { ...scDown, pon_outer: 1002 }]), [/toward the operator only/, /^VLAN 1002 outside any VLAN .*Only what comes down/], 'a way back of another outer VLAN is not its own');
+  const around = [{ dir: 1, us_gem: 657, outer_action: 'push', wan_inner: 'tagged', pon_outer: 4000, pon_inner: 'tagged' },
+                  { dir: 2, ds_gem: 657, outer_action: 'pop', wan_inner: 'tagged', pon_outer: 4000, pon_inner: 'tagged' }];
+  is(say([...around, { rule_gen: 1, us_gem: 657, ds_gem: 657 }], { values: { VLAN_CFG_TYPE: '1' } }),
+     [/^VLAN 4000 outside any VLAN on the fibre \| adds VLAN 4000 toward the operator; removes VLAN 4000 toward the router \| Set on the router the VLAN your provider expects, which the rule does not name; the stick adds VLAN 4000 around it\. \| $/,
+      /^Untagged on the fibre \| passes as is both ways/], 'VLAN_MANU_OUTER_VID around the tag of the router: its VLAN matters, though the rule takes any');
+  ok(!/no lane names/.test(restWords(lanes(around))) && /has to tag/.test(restWords(lanes(around))), 'lanes: and no VLAN of the router is said to be left out');
   is(say(both({ wan_outer: 1001, wan_inner: 100, pon_outer: 1001, pon_inner: 100 })), [/Set two tags on the router \(QinQ\), VLAN 1001 outside VLAN 100/], 'two tags the router has to send');
   is(say([{ dir: 1, us_gem: 700, inner_action: 'push', pon_inner: 1001 }, { dir: 1, us_gem: 700, inner_action: 'rewrite', wan_inner: 0, pon_inner: 1001 }]),
      [/^VLAN 1001 .*Frames tagged VLAN 0 .* go the same way.*toward the operator only/], 'untagged and priority-tagged frames with one result are one lane');
