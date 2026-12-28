@@ -252,6 +252,20 @@ function vlanRisk(before, after, services) {
 }
 
 /*
+ * The same for a live apply that takes along what was stored before: whether a
+ * VLAN change is in that, and from what, the page cannot see, so this says only
+ * what the stored keys do.
+ */
+function waitingVlanRisk(stored) {
+  const tag = vlanTag(stored);
+  return 'If a VLAN change waits too, it is applied at once: ' + (tag !== null
+    ? `the stick then tags with VLAN ${tag}. If the OLT does not carry VLAN ${tag} the service stops, even with the ONU in O5.`
+    : stored.VLAN_CFG_TYPE === '1'
+      ? 'the stick then changes no tag. If the line needs a VLAN the service stops until the router tags it, even with the ONU in O5.'
+      : 'the VLAN rules of the OLT then apply. If they do not fit what the router sends the service stops, even with the ONU in O5.');
+}
+
+/*
  * Decode an OMCI_CUSTOM_* value against the plugins the image actually ships.
  *
  * These four masks are the least documented settings on the device -- the stick
@@ -305,6 +319,6 @@ function pwGate(fw = S.FW) {
 }
 
 export {
-  S, EDITS, pwGate, provenance, applyOf, dependsUnmet, gatesOthers, dropIgnoredEdits, decodeMask, vlanTag, vlanRisk, leavesOltRules,
+  S, EDITS, pwGate, provenance, applyOf, dependsUnmet, gatesOthers, dropIgnoredEdits, decodeMask, vlanTag, vlanRisk, waitingVlanRisk, leavesOltRules,
   CLASS_LABEL, CLASS_RANK, CLASS_MEANS, CLASS_CONFIRMS, costBadge, imageAware, settingOf, IDENTITY_SWITCH, identitySwitchOn, identityReported,
 };

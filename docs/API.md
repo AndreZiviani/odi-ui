@@ -233,9 +233,11 @@ Refused regardless of schema: `LAN_SDS_MODE`, `LAN_SPEED_MODE`, `FIBER_MODE`.
                                           VLAN rules omcid installed, one line per
                                           service, and a summary line); odi-oss
                                           only, refused like `cmd=state`. The
-                                          Services tab shows it as its first card
-                                          and leaves the card out on an answer
-                                          without a summary line
+                                          Services tab draws its service lanes
+                                          from it, once when the tab opens and on
+                                          Read again, with `cmd=state`; `me=281`
+                                          and `cmd=dump&what=conn` only when a rule
+                                          needs them
                                           `cmd=dump&what=conn|srvflow|qmap|tasks`:
                                           `omcicli dump <what>`, nothing else of
                                           `dump` is reachable; any other `what` is 400

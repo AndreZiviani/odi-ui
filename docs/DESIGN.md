@@ -168,6 +168,8 @@ ARIA tablists: arrow keys move between tabs, Home and End jump to the ends.
   On a stock-based image the editable subtabs hold the 23 keys the line
   profiles in `odi-sandbox` carry.
 - **OMCI** &mdash; *Services*, what the OLT actually provisioned, in sentences;
+  first the service lanes, what the stick does to the VLAN tags of each service
+  and what to set on the router;
   *Topology*, how those entities connect, drawn from their pointers (T-CONT,
   GEM port, interworking TP, 802.1p mapper, bridge port, bridge, UNI, and
   the VLAN tagging rules in words), with
@@ -390,7 +392,11 @@ omci-live`, the second `apply.sh omci`: both signal omcid, which compares the
 store with what it runs and rebuilds in place or re-registers, and omci-live
 does not re-register for a changed identity. It does re-register an ONU the
 apply before left off the line (a failed activation), and says so
-(`reregistered`).
+(`reregistered`). An apply that fails offers itself again: the value is stored
+by then, so a second save would write nothing and offer nothing.
+Restore and Reset offer the same two, by what they changed (`omciCost()` in
+`web/save.js`): the VLAN keys alone go as `omci-live`.
+It also knows the three mask bits omcid reads, which have no settings row.
 
 The class is what APPLYING costs. What a VALUE does to the service is a second
 question, and a live key is where it bites: a VLAN save applies at once, the
@@ -457,6 +463,45 @@ What the page does differently there:
   whether they are a learned address or a multicast group (`Type`, `Ports`),
   and the page shows a group with its member ports.
 
+## The service lanes
+
+The first card of OMCI &gt; Services answers the question people with VLAN
+trouble have: what do I set on the router? One lane a service, three columns:
+the tags and the GEM port on the fibre, what the stick does to the tags each
+way, and what the router sends and gets. A sentence under it says what to set.
+It is in Services because that tab already read the same answer, and it took the
+place of the table that card showed, which is now folded inside it with the raw
+text. Config &gt; VLAN links to it. The code is `web/lanes.js`; `buildLanes()`
+and `laneWords()` are pure.
+
+- **The source is the rules omcid installed** (`omcicli services`), not the MIB.
+  A manual tag, a refused table or a setting makes the two differ, and the cards
+  below the lanes already say what the OLT asked for.
+- **Nothing is guessed.** A rule whose fields do not settle what it does is a
+  lane of its own that shows the line as printed. The list has no priority and no
+  frame type: a rule known to be for one priority, and a discard, which may be, say so,
+  and two lanes for the same frames say that this is what may tell them
+  apart. A lane is titled by its VLAN, never "Internet" or "TV".
+- **Two tags**: coming down the switch compares the outer tag alone, so the rule
+  back says `tagged` for the inner one. It joins every lane whose way up it
+  undoes, with a note that only the outer tag is compared.
+- **Multicast** is a lane whose GEM port a multicast interworking TP (ME 281)
+  points at. "The priority picks the GEM port" is said only when every rule of
+  that split compares a priority in `omcicli dump conn`. Both are read only when
+  a rule calls for them, after the list and `omcicli state`, when the tab opens
+  or on *Read again*. Nothing is polled.
+- **What no lane names** ("the router has to tag what it sends") is said only
+  when the whole list was read and every rule in it was understood.
+- **States**: not in O5 (with rules left from before, or none); in O5 with
+  nothing set up; omcid not answering; a firmware without the list; an answer cut
+  short, whose last line is dropped because it may stop inside a number.
+- **The drawing**: the fibre is the yellow line and the host side the dashes of
+  the Status drawing. An outer tag is a box around the inner one, and a tag only
+  one side has is filled; the words beside it say the same, so neither the colour
+  nor the fill carries it alone. Under 820 px a lane runs from top to bottom.
+- `.lane-router` is the last cell of a lane. A control that changes how a service
+  is handed to the router goes at its end; today the view only shows.
+
 ## The MIB tabs
 
 The config keys are what this stick **asked for**. The OMCI MIB is what the line
@@ -465,8 +510,7 @@ whole reason these two tabs exist, and it is the one most "state is O5 but
 nothing passes" threads turn on.
 
 **Services** answers six questions in plain language, reading ME 7, 131, 84,
-171, 47, 262 and 268, under a card of the VLAN rules omcid installed (`omcli
-services`, on an omcid that has the verb):
+171, 47, 262 and 268, under the service lanes (next section):
 
 - the software version the OLT sees &mdash; the only version string the ISP
   gets, and the one `chk_swver_fix.sh` rewrites at boot
@@ -1010,7 +1054,11 @@ key that takes ssh, telnet and this page with it at once.
 It also makes a restore reviewable: the file is diffed against what the device
 holds and nothing is written until the differences are on screen. Keys that
 already match are not rewritten, because a restore reporting 184 writes tells
-you nothing about what actually changed. Identity keys are listed in the same
+you nothing about what actually changed. They may still wait for an apply that
+failed or was never run, which the page cannot see: when the file holds OMCI keys
+that are stored already and writing the others would offer no apply, *Apply what
+is stored* sends `omci-live`, and omcid says what waits. A VLAN change among it is applied at
+once, so the page says beside the button what the stored VLAN does. Identity keys are listed in the same
 table, each with its own tick box, unticked, and left alone unless ticked — a
 backup restored onto a *different* stick would otherwise overwrite the serial
 number and MAC key that line authenticates on, and copying one stick's serial to
@@ -1650,6 +1698,10 @@ failed apply again, and holds its button until it is done writing the key,
 the password and the marker, whether or not each write worked. After a live
 apply its view is headed *Line status*, or *Registering with the OLT* when
 that apply re-registered the ONU after all (`reregistered`, apply.sh exit 4).
+apply.sh exits 0 as well when omcid is still at work at its limit, and says so
+in its output: a live apply then reads *Not finished yet*, with a Try again that
+finds out, and a full one *Started*, not *Applied*.
+Closed with something stored and not applied, the wizard leaves its Apply now in the save bar.
 While the page waits for the answer it says *Applying OMCI changes*, not that
 the connections are rebuilt in place.
 odi-oss `docs/SETTINGS.md` has the details and the measurements. The rest of

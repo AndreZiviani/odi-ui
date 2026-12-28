@@ -7,14 +7,14 @@
  */
 
 import { $, el, fail, clearFail, get, oneAtATime, ask, once, wireTheme, wireHelp, send } from './dom.js';
-import { S, EDITS, pwGate, identityReported, imageAware, vlanTag } from './state.js';
+import { S, EDITS, pwGate, identityReported, imageAware, vlanTag, waitingVlanRisk } from './state.js';
 import { liveFibreRates } from './overview.js';
 import { markFresh, markFailed, checkStale, renderStatus, renderLinkCheck, renderPon, renderErrors, sections, lineFacts } from './status.js';
 import { parsePorts } from './flow.js';
 import { linkCheck, trackLink, omciState, unanswered, heldNow, deadEnd } from './linkcheck.js';
 import { parseOmci, fetchMe } from './omci.js';
 import { renderAll, renderDeviceNameFallback } from './config.js';
-import { save, refreshSaveBar, saveoutIdle, renderIdentitySwitch, applyButton, applyOmci } from './save.js';
+import { save, refreshSaveBar, saveoutIdle, renderIdentitySwitch, offer, clearAnswers, applyOmci, omciCost } from './save.js';
 import { renderFirmware, wireFirmware, renderTrial } from './firmware.js';
 import { renderServices, parseServices, refusedRules } from './services.js';
 import { renderMeBrowser } from './mebrowser.js';
@@ -205,10 +205,11 @@ $('#safe-password').onclick = toPassword;
 window.addEventListener('beforeunload', (e) => {
   if (EDITS.size && !S.REBOOTING) { e.preventDefault(); e.returnValue = ''; }
 });
-/* Discard takes back the edits; the answer of a request still running stays. */
+/* Discard takes back the edits; the answer of a request still running stays,
+   and so does an apply that was offered and not used. */
 $('#discard').onclick = () => {
   EDITS.clear();
-  if (saveoutIdle()) $('#saveout').textContent = '';
+  if (saveoutIdle()) clearAnswers();
   renderAll(); refreshSaveBar();
 };
 /* Dismiss (#saveout-dismiss) is wired in save.js, which knows what still runs. */
@@ -485,6 +486,7 @@ async function resetConfig() {
       + 'MAC keys are NOT touched.\n\nA backup downloads first.', { action: 'Back up and reset', danger: true }))) return;
 
   btn.disabled = true;
+  let asked = false;
   try {
     /* The same backup as the Backup block: encrypted when a password is given. */
     const pw = $('#reset-pass').value;
@@ -494,6 +496,7 @@ async function resetConfig() {
     const done = await saveBackup(pw);
     out.append(el('div', 'good', `Backup saved (${done.size} bytes${done.encrypted ? ', encrypted' : ', not encrypted'}).`));
 
+    asked = true;
     const p = await send('/api/reset', {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
@@ -502,18 +505,31 @@ async function resetConfig() {
     const j = await p.json();
     if (j.output) out.append(el('pre', null, j.output.trim()));
     if (!j.ok) { out.append(el('div', 'bad', j.error || 'the reset reported a failure')); return; }
-    S.VALUES = await get('/api/values');
-    renderAll();
+    const before = S.VALUES;
+    try {
+      S.VALUES = await get('/api/values');
+      renderAll();
+    } catch (e) {
+      out.append(el('div', 'warn', 'The stored values could not be read back: reload the page to see them.'));
+    }
     /* omcid reads the LOID keys and bits 64 and 256 of OMCI_CUSTOM_ME, and
        they apply the way every omcid key does; the rest of the reset keys
        are read only by the stock firmware. */
     out.append(el('div', 'warn', 'Written. The LOID keys and OMCI_CUSTOM_ME take '
       + 'effect when OMCI is applied or at the '
       + 'next reboot; the other reset keys are read only by the stock firmware.'));
-    if (imageAware()) out.append(applyButton('internet', 'Apply now', () => applyOmci(out, true)));
+    /* Live unless a key that re-registers the ONU is seen to have changed: omcid then
+       says whether something else waits, and the page asks before that. */
+    if (imageAware()) {
+      const full = omciCost(Object.keys(S.VALUES).filter((k) => S.VALUES[k] !== before[k]),
+        before, S.VALUES) === 'internet';
+      offer(out, 'omci', full ? 'internet' : 'live', 'Apply now', () => applyOmci(out, full, !full),
+        full ? null : el('div', 'warn', waitingVlanRisk(S.VALUES)));
+    }
   } catch (e) {
     out.append(el('div', 'bad', String(e.message || e)));
-    out.append(el('div', null, 'Nothing was reset.'));
+    out.append(el('div', null, asked ? 'The reset may have been done: reload the page and look at the values.'
+      : 'Nothing was reset.'));
   } finally {
     btn.disabled = false;
   }
@@ -603,7 +619,6 @@ async function linkStatus(st) {
  * The setup wizard's marker write
  * is not waited for: it has its own guard (wizard.js) and is advisory.
  */
-let pollError = null;
 export const refresh = oneAtATime(async () => {
   if (S.REBOOTING || S.BUNDLING) return;
   try {
@@ -619,14 +634,13 @@ export const refresh = oneAtATime(async () => {
     renderStatus(st.raw, st.chip_temp, st);
     markFresh(performance.now());
     await linkStatus(st);
-    clearFail(pollError);
-    pollError = null;
+    clearFail('poll');
     /* The setup wizard decides from the same read: open, mark, or leave alone. */
-    wizardSeen(lineFacts(st.raw)).catch(fail);
+    wizardSeen(lineFacts(st.raw)).then(() => clearFail('wizard'), (e) => fail(e, 'wizard'));
   } catch (e) {
     /* A poll that failed while the diagnostics bundle was being built is the
        stick being busy, not an error to put in the red box (tools.js). */
-    if (!S.BUNDLING) { fail(e); pollError = e; }
+    if (!S.BUNDLING) fail(e, 'poll');
   }
 });
 

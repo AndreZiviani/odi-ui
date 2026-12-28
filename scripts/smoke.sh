@@ -273,8 +273,10 @@ sw=""
 dump() {
 	printf "${sw}"
 	if [ -f /tmp/nv.pad ]; then
+		# Read once: a cat per line took about the 2 s confd gives nv.
 		i=0
-		while [ "$i" -lt "$(cat /tmp/nv.pad)" ]; do echo "pad$i=0123456789012345678901234567890123456789"; i=$((i + 1)); done
+		n=$(cat /tmp/nv.pad)
+		while [ "$i" -lt "$n" ]; do echo "pad$i=0123456789012345678901234567890123456789"; i=$((i + 1)); done
 	fi
 	printf "sw_commit=$com\nsw_tryactive=$try\nsw_version0=a\nsw_version1=b\n"
 }
@@ -3654,6 +3656,7 @@ check "safe-mode boot: LAN_ROUTES asks for the network action" yes \
 rm -f /var/run/safe-mode
 check "the netaddr page module is served" 200 "$(code -u "$AUTH" "http://127.0.0.1:$PORT/netaddr.js")"
 check "the static routes editor module is served" 200 "$(code -u "$AUTH" "http://127.0.0.1:$PORT/lanroutes.js")"
+check "the service lanes module is served" 200 "$(code -u "$AUTH" "http://127.0.0.1:$PORT/lanes.js")"
 rm -f /etc/scripts/mgmt-addr.sh /var/run/mgmt-addr
 
 echo "== request deadlines, and a body that is not what it declared"

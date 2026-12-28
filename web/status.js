@@ -294,8 +294,8 @@ const STATES = {
   O4: 'Ranging', O5: 'Operational', O6: 'Intermittent', O7: 'Emergency stop',
 };
 
-function ladder(state) {
-  const host = $('#ladder');
+/* The five steps in `host`: also those of the live view of the setup wizard. */
+function drawLadder(host, state) {
   host.textContent = '';
   const n = state ? Number(state.slice(1)) : 0;
   for (let i = 1; i <= 5; i++) {
@@ -307,6 +307,10 @@ function ladder(state) {
     if (i === n) li.classList.add('here');
     host.append(li);
   }
+}
+
+function ladder(state) {
+  drawLadder($('#ladder'), state);
   const note = $('#statenote');
   note.classList.toggle('bad', state !== 'O5');
   note.textContent = !state ? 'No state reported.'
@@ -972,4 +976,4 @@ function renderLinkCheck(r) {
   reconcile(note, ...parts);
 }
 
-export { PAGES, lastCheck, markFresh, markFailed, checkStale, holdLive, setTitle, STALE_MS, renderStatus, renderLinkCheck, renderPon, sections, upFor, prevBoot, lineFacts, ponLoad, pathLoss, eqd, renderErrors, errForget, errCountFromNow, errShowRate, errShowAll, OPTICS, STATES, tight };
+export { PAGES, lastCheck, markFresh, markFailed, checkStale, holdLive, setTitle, STALE_MS, renderStatus, renderLinkCheck, renderPon, sections, upFor, prevBoot, lineFacts, ponLoad, pathLoss, eqd, renderErrors, errForget, errCountFromNow, errShowRate, errShowAll, OPTICS, STATES, drawLadder, tight };

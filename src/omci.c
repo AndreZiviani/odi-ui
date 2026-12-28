@@ -269,7 +269,7 @@ void emit_omci_json(int fd, const char *query)
 	 * service, for the card at the top of the Services tab. Read-only and
 	 * odi-oss only, for the same reason and with the same check as state.
 	 * The argv is fixed: no field of the request reaches it. An omcid
-	 * without the verb answers with an error, and the card hides itself.
+	 * without the verb answers with an error, and the card says so.
 	 */
 	if (seq(cmd, "services")) {
 		static char probe[64];
