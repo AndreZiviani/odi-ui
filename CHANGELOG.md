@@ -13,7 +13,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   that cannot be read with certainty is shown as printed. The table of rules the card had is folded
   inside it. Config, VLAN links to it. The card also says when the stick is not registered, when the
   OLT set up nothing, and when omcid does not answer or the firmware is too old to list its rules,
-  where it was left out. Refs AndreZiviani/odi-oss#520. Test: `scripts/web-check.mjs`.
+  where it was left out. An omcid from before the list is told by its own answer, not taken for one
+  that does not answer. Refs AndreZiviani/odi-oss#520. Test: `scripts/web-check.mjs`.
 
 - Config, Network, Host port: a fourth link mode, SGMII (1G, no negotiation), for a router port set
   to SGMII at 1 Gbit/s. It is tried and kept like the others; Fiber 1G stays the default. The safe

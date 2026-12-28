@@ -2350,6 +2350,9 @@ Object.assign(OMCI, SAVED);
   const busy = textOf(servicesCard({ ok: false, raw: '', error: 'omcicli timed out' }));
   ok(/Could not read.*timed out\. This says nothing about the line/.test(busy) && /press Read again/.test(busy) && !/firmware does not/.test(busy), 'lanes: an omcid that does not answer is not an old firmware');
   ok(/Not reported by this firmware/.test(textOf(servicesCard({ ok: true, raw: 'unknown command: services\n' }))), 'lanes: nor the other way round');
+  /* What an omcid older than the verb prints; omcicli then exits 1. */
+  ok(/Not reported by this firmware/.test(textOf(servicesCard({ ok: false, error: 'omcicli refused the request',
+    raw: 'no such command: services\n% command failed, status 1\n' }))), 'lanes: an omcid without the verb is an old firmware, not one to read again');
   const cutRaw = answer([pass(1001, 700), pass(1002, 701)]);
   const cut = textOf(servicesCard({ ok: true, truncated: true, raw: cutRaw.slice(0, cutRaw.lastIndexOf('pon_inner=1002') + 13) }, { state: 'O5' }));
   ok(/VLAN 1001 on the fibre/.test(cut) && !/VLAN 100\b|VLAN 1002/.test(cut) && /at its end are missing/.test(cut) && !/router has to tag/.test(cut),

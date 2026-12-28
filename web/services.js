@@ -567,7 +567,8 @@ function servicesCard(dump, ctx = {}) {
   if (!s) {
     card.classList.add('unread');
     /* No answer is one thing, an omcid or a firmware without the list another. */
-    const old = /needs the odi-oss omcid/.test(dump.error) || (dump.ok && String(dump.raw || '').trim());
+    const old = /needs the odi-oss omcid/.test(dump.error) || /^no such command: services/m.test(dump.raw)
+      || (dump.ok && String(dump.raw || '').trim());
     body.append(el('p', 'me-state', old ? 'Not reported by this firmware' : 'Could not read'),
       note(old ? 'This firmware does not list the VLAN rules it applies. A current odi-oss image does. Until then, the cards below show what the OLT asked for, which is not always what the stick does.'
         : String(unavailable(dump)).replace(/[^.]$/, '$&.') + ' This says nothing about the line. Wait a minute, then press Read again.'));
