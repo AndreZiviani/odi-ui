@@ -17,7 +17,7 @@
 import { $, el, ask, get, send } from './dom.js';
 import { S, IDENTITY_SWITCH, imageAware, settingOf, vlanRisk, waitingVlanRisk, leavesOltRules, vlanChoice } from './state.js';
 import { renderAll } from './config.js';
-import { renderIdentitySwitch, offer, applyOmci, omciCost } from './save.js';
+import { renderIdentitySwitch, offer, applyOmci, omciCost, UNREAD } from './save.js';
 import { installedRules } from './services.js';
 import { valueProblem, restoreSizeProblem } from './validate.js';
 import { isNetKey, netaddrActive, startTrial } from './netaddr.js';
@@ -544,7 +544,7 @@ function wireRestore() {
     const { results, fresh } = wrote;
     const bad = results.filter((r) => !r.ok);
     const written = pairs.filter(([k]) => results.some((r) => r.ok && r.name === k));
-    if (!fresh) out.append(line('warn', 'The stored values could not be read back: reload the page to see them.'));
+    if (!fresh) out.append(line('warn', UNREAD));
 
     /* Only the switch ticked: no key was sent, so no count to report. */
     if (pairs.length)

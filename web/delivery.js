@@ -15,9 +15,9 @@
  * the page makes anyway.
  */
 
-import { $, el, once } from './dom.js';
+import { $, el, get, once } from './dom.js';
 import {
-  S, EDITS, VLAN_SET, vlanChoice, vlanPicked, vlanNow, twoTags, outerKnown, cfgNum, costBadge, imageAware, settingOf,
+  S, EDITS, VLAN_SET, vlanChoice, vlanPicked, vlanNow, twoTags, outerKnown, cfgNum, costBadge, imageAware, settingOf, waitingVlanRisk,
 } from './state.js';
 import { fetchOmci, fetchMe, attr, unavailable } from './omci.js';
 import { filterVids, fields } from './services.js';
@@ -130,7 +130,8 @@ function parseVlan(raw) {
   if (!line('vlan mode')) return null;
   return {
     manual: line('manual tag'), handling: line('handling'), outer: line('outer tag'), tpid: /^0x8100/.test(line('svlan tpid')),
-    waiting: line('not applied').replace(/ *\(.*$/, ''),
+    /* The line names every VLAN key that waits, the ones outside the choice too. */
+    waits: line('not applied').replace(/ *\(.*$/, '').split(/[ ,]+/).filter((k) => VLAN_SET.includes(k)),
   };
 }
 
@@ -154,10 +155,7 @@ function inForce(r, V) {
   const id = vlanChoice(V);
   const tag = /^applied: vid (\d+) pri (\d+)/.exec(r.manual);
   const out = /^applied: vid (\d+) pri (\d+)/.exec(r.outer);
-  /* The line names every VLAN key that waits; one that is no part of the
-     choice does not put it out of force. */
-  const waits = r.waiting.split(/[ ,]+/).filter((k) => VLAN_SET.includes(k));
-  if (waits.length) return { ok: false, text: `Saved and not applied yet: ${waits.join(', ')}.` };
+  if (r.waits.length) return { ok: false, text: `Saved and not applied yet: ${r.waits.join(', ')}.` };
   const runs = out ? `The stick adds VLAN ${out[1]}` + (tag ? ` around VLAN ${tag[1]}, both with priority ${out[2]}.` : ` around the tag of the router, with priority ${out[2]}.`)
     : tag ? `The stick adds VLAN ${tag[1]} with priority ${tag[2]}.`
     : /^OLT rules/.test(r.handling) ? 'The rules of the OLT decide.'
@@ -340,6 +338,33 @@ async function readFacts() {
   paint();
 }
 
+/* Whether omcid reads a key under the choice stored in V. */
+const reads = (V, k) => {
+  const id = vlanChoice(V);
+  return k === TYPE || (id !== 'olt' && (k === MODE || k === OUTER)) || CHOICES.find(([c]) => c === id)[3].includes(k);
+};
+
+/*
+ * What to say when a live apply of `pairs`, still to be written, takes a VLAN
+ * change saved earlier along, or null. omcid compares its store with what it
+ * runs and names the keys, as numbers, so 010 is 10. A key of `pairs` is no
+ * longer the earlier change, and one the choice does not read changes nothing.
+ * An omcid before odi-oss v1.19.0 never names them, and asking it loads the
+ * store, so only a firmware with the outer VLAN, a later one, is asked. The
+ * line is the last of the answer: a cut one may lack it. Not certain, it is
+ * said as such, and only when `own`, what the change itself does, is empty.
+ */
+async function waitingRisk(pairs, own) {
+  const d = S.FW.outer_vid ? await fetchOmci({ cmd: 'vlan' }, { timeout: 10000 }) : null;
+  const r = d && d.ok && !d.truncated ? parseVlan(d.raw) : null;
+  let V = S.VALUES;
+  /* What waits may be stored since this page read the values: from another one, or with flash set. */
+  if (r && r.waits.length) { try { V = await get('/api/values', { timeout: 10000 }); } catch (e) { /* the ones it has */ } }
+  const after = { ...V, ...Object.fromEntries(pairs) };
+  if (r) return r.waits.some((k) => !pairs.some(([p]) => p === k) && reads(after, k)) ? waitingVlanRisk(after, true) : null;
+  return own ? null : waitingVlanRisk(after);
+}
+
 /* The view came on screen, on a page opened there before the first draw. */
 let WANTED = false;
 const showVlan = () => { WANTED = true; TRIES = 0; return HOST ? readVlan() : undefined; };
@@ -495,6 +520,6 @@ document.addEventListener('edits-changed', () => { if (HOST) paint(); });
 document.addEventListener('omci-applied', vlanApplied);
 
 export {
-  renderDelivery, hasCard, showVlan, vlanPoll, filterVidsOnce, forgetFilterVids,
+  renderDelivery, hasCard, showVlan, waitingRisk, vlanPoll, filterVidsOnce, forgetFilterVids,
   choiceKeys, missingKey, parseVlan, inForce, onlyVids, sinceText, CHOICES,
 };
