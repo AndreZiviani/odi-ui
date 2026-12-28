@@ -402,6 +402,14 @@ function offer(out, what, cls, text, run, note = null) {
   return b;
 }
 
+/* What a Try again retries: its error line above goes with the next save, and
+   two that failed would look the same. */
+const RETRY = {
+  network: 'addresses and routes', 'mgmt-vlan': 'management VLAN', dns: 'DNS servers', syslog: 'syslogd', ntp: 'ntpd',
+  igmp: 'igmpd', sfp: 'router diagnostics', pause: 'PAUSE', mcast: 'multicast filter', tz: 'time zone', omci: 'OMCI changes',
+};
+const offerAgain = (out, what, cls, run) => offer(out, what, cls, 'Try again: ' + RETRY[what], run);
+
 /* Empties #saveout for the next save, or on Discard. What was offered there
    and not used still waits, so its button stays, with a line saying so. */
 function clearAnswers() {
@@ -482,7 +490,7 @@ async function applyNetwork(out, moves) {
     out.append(el('div', res.ok ? 'good' : 'bad', res.ok
       ? 'Addresses applied.' : 'Not applied: ' + why(res)));
     if (res.ok) dropOffers('network');
-    else offer(out, 'network', 'live', 'Try again', () => applyNetwork(out, moves));
+    else offerAgain(out, 'network', 'live', () => applyNetwork(out, moves));
     if (res.ok && moves && S.VALUES.LAN_IP_ADDR && S.VALUES.LAN_IP_ADDR !== location.hostname) {
       const a = el('a', 'fwbtn', `Continue on ${originOf(S.VALUES.LAN_IP_ADDR)}`);
       a.href = originOf(S.VALUES.LAN_IP_ADDR);
@@ -497,7 +505,7 @@ async function applyNetwork(out, moves) {
     out.append(el('div', 'warn', 'No answer: if the address changed, the page '
       + `is now at ${originOf(S.VALUES.LAN_IP_ADDR)}.`));
     /* Another is a lost request: the address did not move then. */
-    offer(out, 'network', 'live', 'Try again', () => applyNetwork(out, moves));
+    offerAgain(out, 'network', 'live', () => applyNetwork(out, moves));
   }
 }
 
@@ -518,7 +526,7 @@ async function applyLive(out, what, done, failed = 'Saved, but it was not applie
     out.append(el('div', 'bad', String(e.message || e)));
   }
   if (res && res.ok) dropOffers(what);
-  else offer(out, what, cls, 'Try again', () => applyLive(out, what, done, failed, cls));
+  else offerAgain(out, what, cls, () => applyLive(out, what, done, failed, cls));
   return res;
 }
 
@@ -560,7 +568,7 @@ async function applyOmci(out, interrupts, live, opts = {}) {
       ? offer(out, 'omci', 'internet', 'Apply now', async () => {
         if (await applyOmci(out, true, false, opts) === 'ok' && opts.then) opts.then(true);
       })
-      : offer(out, 'omci', 'live', 'Try again', async () => {
+      : offerAgain(out, 'omci', 'live', async () => {
         const got = await applyOmci(out, false, true, opts);
         if ((got === 'ok' || got === 'reregistered') && opts.then) opts.then(got === 'reregistered');
       });

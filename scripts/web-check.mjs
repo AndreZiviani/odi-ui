@@ -5070,7 +5070,7 @@ EDITS.clear();
     const outDF = new El('div');
     await followUp({ needs: ['dns'], interrupts: false }, ['DNS_SERVERS'], outDF);
     ok(sent.length === 11 && /not applied/.test(textOf(outDF)), 'followUp: a failed dns apply is reported as not applied');
-    ok(/Try again Service restart/.test(textOf(outDF)), 'followUp: and its Try again says that it restarts services, as the DNS row does');
+    ok(/Try again: DNS servers Service restart/.test(textOf(outDF)), 'followUp: and its Try again says that it restarts services, as the DNS row does');
     /* The dns action restarts ntpd and syslogd itself, for a stored name, and
        says which: those are not restarted a second time. */
     const run = async (needs, ans) => {
@@ -6923,6 +6923,25 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
   ok(btns(/^Reboot/).length === 1 && btns(/^Try again/).length === 1, 'offer: a Reboot and a failed service restart stay as well');
   await put('NTP_SERVER', '192.0.2.6');
   ok(btns(/^Reboot/).length === 1 && btns(/^Try again/).length === 0, 'offer: and the restart goes once a later save did it');
+  /* Cleared of its error line, a Try again still says what it retries. */
+  const names = () => btns(/^Try again/).map((b) => textOf(b).trim());
+  const distinct = (n) => names().length === n && new Set(names()).size === n;
+  for (const [k, v] of [['NTP_SERVER', '192.0.2.7'], ['SYSLOG_SERVER', '192.0.2.7']]) {
+    answers = [{ ok: false, applied: false, error: 'no' }];
+    await put(k, v);
+  }
+  doc.querySelector('#discard').onclick();
+  ok(distinct(2) && names().some((n) => /ntpd/.test(n)) && names().some((n) => /syslogd/.test(n)),
+     'offer: two failed restarts stay as two buttons that say which is which: ' + names().join(' | '));
+  {
+    const { followUp } = await import(join(root, 'web', 'save.js'));
+    const actions = [...new Set(SETT.map((x) => x.action))].filter((a) => !['none', 'reboot', '', 'action'].includes(a));
+    answers = actions.map(() => ({ ok: false, applied: false, error: 'no' }));
+    await followUp({ needs: actions }, ['VLAN_MANU_TAG_VID'], out);
+    ok(distinct(actions.length) && !/undefined/.test(names().join()), 'offer: every action has a name of its own for that: ' + names().join(' | '));
+    answers = [];
+    for (const b of btns(/^Try again/)) await b.onclick();
+  }
   out.textContent = '';
   EDITS.clear();
   [globalThis.confirm, globalThis.fetch, S.SETTINGS, S.VALUES, S.FW] = keep;
