@@ -1108,6 +1108,12 @@ another while keeping the other's MAC key is a choice the page lets you make key
 by key. The confirmation names exactly the ticked ones, and `_confirm=identity`
 goes only with a request that carries a ticked key.
 
+A backup leaves out the odi-only keys that were unset, and those of a newer firmware, so a
+restore leaves them alone, with one exception: a file that has `VLAN_CFG_TYPE` and
+`VLAN_MANU_MODE` holds the whole VLAN choice, and takes `VLAN_MANU_OUTER_VID` and
+`SVLAN_TPID_8100` off when it does not list them. `SVLAN_TPID_8100` stays, with a note, when the
+OLT sets the rules both before and after: some lines need it on its own.
+
 The ONU identity switch (`omci-identity.on`) is a file, not a key, so the backup
 records it as its own comment line, `<!-- odi-switch omci-identity.on=on -->`.
 A comment, because `parseBackup` and anything reading the `flash` output only
