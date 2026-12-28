@@ -6,6 +6,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- Config, VLAN asks one question, "What does your router send?", in place of the rows of the keys
+  that answer it: what the OLT set up; untagged, the stick adds the VLAN; tagged, the stick passes it
+  on; and, on a line with two VLANs, the stick adds the outer VLAN, or both. Each choice draws the
+  frame on both sides of the stick, with the numbers as typed. The two with an outer VLAN are
+  experimental, need a restart of the stick and say what stops while they run; they are off, with the
+  reason, on a firmware without the key. Beside the choice the page says whether it is in force and
+  why not, that the OLT set up no service on the VLAN typed when that is certain. The warning before a save covers the new choices.
+  Refs AndreZiviani/odi-oss#520. Test:
+  `scripts/web-check.mjs`.
+
 - `VLAN_MANU_OUTER_VID`, the outer VLAN the stick adds on a line with two tags, is a key the page
   knows, so a backup and a restore carry it; a restore skipped it. `/api/firmware` says in
   `outer_vid` whether the firmware has it, and `/api/omci?cmd=vlan` answers `omcicli vlan`, the VLAN

@@ -14,6 +14,7 @@ import { parsePorts } from './flow.js';
 import { linkCheck, trackLink, omciState, unanswered } from './linkcheck.js';
 import { parseOmci } from './omci.js';
 import { renderAll, renderDeviceNameFallback } from './config.js';
+import { showVlan } from './delivery.js';
 import { save, refreshSaveBar, saveoutIdle, renderIdentitySwitch, applyButton, applyOmci } from './save.js';
 import { renderFirmware, wireFirmware, renderTrial } from './firmware.js';
 import { renderServices, parseServices, refusedRules } from './services.js';
@@ -55,6 +56,7 @@ const ON_SHOW = {
   'omci/phone': () => renderPhone(),
   'system/firmware': () => { renderFirmware(); renderUpdateSwitch(); },
   'config/identity': () => renderIdentitySnapshot(),
+  'config/vlan': () => showVlan(),
   'system/access': () => { renderSshKeys(); renderHosts(); },
   'system/logs': () => renderTools(),
 };

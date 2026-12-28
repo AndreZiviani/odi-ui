@@ -308,17 +308,18 @@ function restWords(lanes) {
 
 /* The tags as frames in frames: the outer tag is the box around the inner
    one. `own` marks the tags that only this side has, which the stick puts on
-   or takes off. Named for a screen reader as one thing. */
-function tagBox(tags, other, none) {
+   or takes off, `name` says a tag in words. Named for a screen reader as one
+   thing. */
+function tagBox(tags, other, none, name = vlan) {
   const t = list(tags);
   const box = el('span', 'lane-tags' + (t.length ? '' : ' bare'));
   box.setAttribute('role', 'img');
-  box.setAttribute('aria-label', t.length ? words(tags) : none);
+  box.setAttribute('aria-label', t.length ? t.map(name).join(' outside ') : none);
   if (!t.length) { box.textContent = none; return box; }
   let at = box;
   tags.forEach((v, i) => {
     if (v === null) return;
-    const c = el('span', 'tag' + (v !== other[i] ? ' own' : ''), vlan(v));
+    const c = el('span', 'tag' + (v !== other[i] ? ' own' : ''), name(v));
     at.append(c);
     at = c;
   });
@@ -398,4 +399,4 @@ function drawLanes(lanes, values, whole = true) {
   return box;
 }
 
-export { buildLanes, laneWords, restWords, drawLanes };
+export { buildLanes, laneWords, restWords, drawLanes, tagBox };

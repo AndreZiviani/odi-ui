@@ -459,6 +459,44 @@ What the page does differently there:
   whether they are a learned address or a multicast group (`Type`, `Ports`),
   and the page shows a group with its member ports.
 
+## What does your router send
+
+Config > VLAN asks one question in place of the rows of `VLAN_CFG_TYPE`,
+`VLAN_MANU_MODE`, `VLAN_MANU_TAG_VID`, `VLAN_MANU_TAG_PRI`, `VLAN_MANU_OUTER_VID`
+and, with two tags, `SVLAN_TPID_8100`. It is for the whole line: the firmware has
+no key for one service. The code is `web/delivery.js`; the choice of a set of
+values is `vlanChoice()` in `web/state.js`.
+
+| choice | type | mode | VLAN ID | outer VLAN | `SVLAN_TPID_8100` |
+| --- | --- | --- | --- | --- | --- |
+| What the OLT set up | 0, or what is stored when not 1 | kept | kept | empty | 0 when it leaves two tags, else kept |
+| Untagged, the stick adds the VLAN | 1 | 1 | typed | empty | 0 |
+| Tagged with the VLAN, the stick passes it on | 1 | 0 | kept | empty | 0 when it leaves two tags, else kept |
+| Tagged, and the stick adds an outer VLAN | 1 | 0 | kept | typed | 1 |
+| Untagged, the stick adds both VLANs | 1 | 1 | typed | typed | 1 |
+
+The priority goes in every tag the stick adds; one above 7, or none, is stored
+as 0, as the image reads it. A choice is a set of edits like any other: only the
+keys that differ are staged, nothing is written before Save, and going back to
+the stored choice drops them. Numbers typed under one choice come back with the
+next one that uses them. Values no choice writes still read as one: any type but
+1 is the rules of the OLT, any mode but 1 is the router. Two tags stored without
+`SVLAN_TPID_8100` say so, with a button that stages it.
+
+- The two choices with an outer VLAN are off, with the reason, on a firmware
+  without the key (`outer_vid` of `/api/firmware`). They are marked experimental.
+- The drawing of a choice is the frame on both sides of the stick, with the tag
+  boxes of the service lanes, and follows the numbers while they are typed.
+- **In force** is what `omcicli vlan` says (`/api/omci?cmd=vlan`), never worked out
+  from the keys. It is read when the view opens, after an apply and on *Read
+  again*.
+- "The OLT set up no service on VLAN n" needs proof (`onlyVids()`): every bridge
+  port to a GEM port (class 47) has a class 84 filter with a full list and a
+  forward operation that passes only what is listed. Anything else says nothing.
+
+The keys are checked together on the page only (`vlanPickProblems()`): the daemon
+takes them one by one, as a restore in parts has to pass.
+
 ## The service lanes
 
 The first card of OMCI &gt; Services answers the question people with VLAN
@@ -804,6 +842,9 @@ block. The UI shows such a key without a control or a value (whatever it
 holds does nothing; the stored value is under Details), and says why in place:
 
     Not editable now: the firmware ignores this key unless VLAN_CFG_TYPE=1 and VLAN_MANU_MODE=1. Change that first.
+
+On Config > VLAN the choice above the numbers takes the place of that text (next
+section); an image that does not say what it reads still shows it.
 
 The condition is judged on the values a Save would leave, so choosing mode 1
 unlocks the VLAN ID at once, and setting it back drops an edit already typed

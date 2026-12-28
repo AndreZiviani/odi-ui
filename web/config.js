@@ -11,13 +11,12 @@
 import { $, el, get, createHelpToggle } from './dom.js';
 import {
   S, EDITS, provenance, applyOf, dependsUnmet, gatesOthers, dropIgnoredEdits, decodeMask,
-  CLASS_LABEL, CLASS_MEANS, costBadge, imageAware, settingOf, identitySwitchOn,
+  CLASS_LABEL, CLASS_MEANS, costBadge, imageAware, settingOf, identitySwitchOn, twoTags, vlanPicked, outerKnown,
 } from './state.js';
 import { hexAscii, snFromHex, snToHex, validateInput, valueProblem, serverWarning, mgmtVlanWarning, mgmtVlanSuspended } from './validate.js';
 import { renderFixedMeEditor } from './expert.js';
 import { renderRoutesEditor } from './lanroutes.js';
-import { fetchMe, unavailable } from './omci.js';
-import { filterVids } from './services.js';
+import { renderDelivery, hasCard, filterVidsOnce, forgetFilterVids } from './delivery.js';
 import { setTitle } from './status.js';
 
 /*
@@ -56,7 +55,7 @@ const OWN_CONTROL = ['HOST_AUTONEG', 'HOST_SERDES'];
    the firmware answer (mgmt_vlan: the switch driver has the parameter; outer_vid: flash knows the key). Hidden
    everywhere else, not shown as stock keys either: the image does not read them. */
 const GATED = { MGMT_VLAN: () => !!S.FW.mgmt_vlan, MGMT_VLAN_ADDR: () => !!S.FW.mgmt_vlan,
-  VLAN_MANU_OUTER_VID: () => !!S.FW.outer_vid };
+  VLAN_MANU_OUTER_VID: outerKnown };
 const offered = (r) => !GATED[r.name] || GATED[r.name]();
 /* A key GROUPS does not name, by its schema section. */
 /* Where a group is drawn: expert settings sit on the ONU identity subtab. */
@@ -232,21 +231,6 @@ const vidLocked = () => {
   const r = S.SCHEMA.find((x) => x.name === 'VLAN_MANU_TAG_VID');
   return !r || !!dependsUnmet(r);
 };
-
-/* The VIDs of the tag filters of the OLT, read once per page load: the filters
-   change only when the OLT provisions the line again. A read that fails or
-   comes back empty offers nothing, and the field stays a plain text field. */
-let FILTER_VIDS = null;
-function filterVidsOnce() {
-  if (!FILTER_VIDS) {
-    FILTER_VIDS = fetchMe('84')
-      .then((d) => (unavailable(d) ? [] : filterVids(d)))
-      .catch(() => []);
-  }
-  return FILTER_VIDS;
-}
-/* Read them again at the next draw (scripts/web-check.mjs, which swaps the dump). */
-const forgetFilterVids = () => { FILTER_VIDS = null; };
 
 /*
  * The stock key that holds the same value as an odi-only identity key, and
@@ -476,12 +460,13 @@ function renderValue(row, raw, readonly = false) {
   /* The VLAN ID offers the VLANs the tag filters of the OLT (ME 84) allow, as
      a list the field still takes any other value beside (odi-ui#120). With
      the manual tag the VID goes on the fibre side and no class 171 table is
-     applied, so the class 84 VID is the value this field wants. It is filled
+     applied, so the class 84 VID is the value this field wants, or the one of
+     the outer VLAN when the stick adds that. It is filled
      in only right after the user turned the manual tag on, while
      nothing is stored or typed and the filters name exactly one VID, as an
      edit like any other: loading the page or Discard fills in nothing, and a
      stored value is never changed. */
-  if (row.name === 'VLAN_MANU_TAG_VID') {
+  if (row.name === (twoTags(vlanPicked()) ? 'VLAN_MANU_OUTER_VID' : 'VLAN_MANU_TAG_VID')) {
     const list = el('datalist');
     list.id = 'vids-' + row.name;
     input.setAttribute('list', list.id);
@@ -502,7 +487,7 @@ function renderValue(row, raw, readonly = false) {
       aside.textContent = (vids.length === 1 ? 'The OLT allows VLAN ' : 'The OLT allows VLANs ')
         + vids.join(', ') + ' (VLAN filter, ME 84).';
       aside.hidden = false;
-      if (mayFill && vids.length === 1 && (raw === undefined || raw === '') && !EDITS.has(row.name) && input.value === '') {
+      if (mayFill && vids.length === 1 && (raw === undefined || raw === '') && !EDITS.get(row.name) && input.value === '') {
         input.value = vids[0];
         input.oninput();
       }
@@ -772,6 +757,16 @@ function renderDeviceName() {
    header is never left empty. */
 function renderDeviceNameFallback() { renderDeviceName(); }
 
+/* Config > VLAN with its question on top (delivery.js), in place of the rows of
+   the keys that answer it. */
+function renderVlan(rows) {
+  const host = $('#set-vlan');
+  host.textContent = '';
+  const taken = renderDelivery(host, (name) => { const r = rows.find((x) => x.name === name); return r && renderRow(r); },
+    (fillVid) => { if (fillVid) FILL_VID = true; renderAll(); });
+  for (const r of rows) if (!taken.includes(r.name)) host.append(renderRow(r));
+}
+
 function renderAll() {
   renderDeviceName();
   const filter = $('#filter').value;
@@ -787,7 +782,8 @@ function renderAll() {
   const rank = (r) => { const i = (GROUPS[groupOf(r)] || []).indexOf(r.name); return i < 0 ? 99 : i; };
   for (const g of Object.values(groups)) g.sort((a, b) => rank(a) - rank(b));
   for (const g of ['line', 'vlan', 'identity', 'expert', 'network', 'services', 'other']) {
-    renderConfig('#set-' + g, groups[g] || [], '');
+    if (g === 'vlan' && hasCard()) renderVlan(groups.vlan);
+    else renderConfig('#set-' + g, groups[g] || [], '');
   }
   $('#st-config-other').hidden = !(groups.other || []).length;
   renderConfig('#set-system', groups.system || [], '');

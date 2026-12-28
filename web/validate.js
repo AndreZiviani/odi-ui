@@ -7,7 +7,7 @@
  * after it.
  */
 
-import { S, EDITS, dependsUnmet } from './state.js';
+import { S, EDITS, dependsUnmet, VLAN_SET, vlanNow, twoTags } from './state.js';
 
 function rangeBad(row, raw) {
   const m = S.META[row.name];
@@ -971,6 +971,23 @@ function invalidEdits() {
     const why = unmet ? 'ignored by the firmware unless ' + unmet.join(' and ')
       : row && valueProblem(row, v);
     if (why) out.push([name, why]);
+  }
+  return [...out, ...vlanPickProblems()];
+}
+
+/* What a choice on Config > VLAN with edits still lacks. The daemon takes the
+   keys one by one, as a restore in parts has to pass, so only the page sees
+   that they do not fit. */
+function vlanPickProblems() {
+  if (!S.VLAN_PICK || ![...EDITS.keys()].some((k) => VLAN_SET.includes(k))) return [];
+  const id = S.VLAN_PICK;
+  const v = vlanNow();
+  const out = [];
+  const adds = id === 'stick' || id === 'both';
+  if (adds && !v.VLAN_MANU_TAG_VID && !EDITS.has('VLAN_MANU_TAG_VID')) out.push(['VLAN_MANU_TAG_VID', 'type the VLAN the stick adds']);
+  if (twoTags(id) && !v.VLAN_MANU_OUTER_VID) out.push(['VLAN_MANU_OUTER_VID', 'type the outer VLAN']);
+  else if (id === 'both' && Number(v.VLAN_MANU_OUTER_VID) === Number(v.VLAN_MANU_TAG_VID)) {
+    out.push(['VLAN_MANU_OUTER_VID', 'the outer VLAN has to differ from the inner one']);
   }
   return out;
 }

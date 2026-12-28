@@ -828,6 +828,35 @@ table.err .err-group th { padding-top: 14px; font-weight: 600; font-size: 13px; 
 .me-card.empty .me-state { color: var(--ink-2); }
 /* The installed VLAN rules: a table as wide as the tab, scrolled sideways on a phone. */
 .me-card.me-wide { grid-column: 1 / -1; }
+/* What does your router send: one block a choice, its numbers inside the one
+   picked, and the frame on both sides of the stick with the tag boxes of the
+   lanes below. */
+.deliver { border: 0; margin: 0; padding: 0; min-width: 0; }
+.deliver legend { padding: 0 0 6px; font-weight: 600; }
+.deliver-choice { display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(0, 340px); gap: 4px 12px; align-items: start;
+  padding: 14px 12px; border-top: 1px solid var(--line); }
+.deliver-choice.on { background: var(--well); border-radius: var(--r); }
+.deliver-choice > label { font-weight: 600; }
+.deliver-choice > input { margin: 3px 0 0; }
+.deliver-body { grid-column: 2; }
+.deliver-body .s-help { margin: 0; }
+.deliver-choice > div:not(.deliver-body):not(.deliver-more) { grid-column: 3; grid-row: 1 / span 2; }
+.deliver-choice.off > label, .deliver-choice.off .deliver-path { opacity: .55; }
+.deliver-more { grid-column: 2 / -1; }
+.deliver-more .setting { padding: 10px 0; }
+.deliver-path { display: flex; align-items: end; }
+.deliver-side { display: grid; gap: 3px; justify-items: start; }
+.deliver-side small { font-size: 12.5px; color: var(--ink-3); }
+.deliver-wire { flex: 1; min-width: 14px; height: 4px; margin-bottom: 14px;
+  background: linear-gradient(90deg, var(--yellow) 50%, var(--ink-3) 0); }
+.deliver-cost { margin: 10px 0 0; }
+.deliver-lacks { margin: 10px 0 0; }
+.deliver-more > .s-help { margin: 10px 0 0; max-width: 72ch; }
+.deliver-foot { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; align-items: start;
+  padding: 14px 0; border-top: 1px solid var(--line); }
+.deliver-foot p { margin: 0; max-width: 72ch; }
+.deliver-foot .warn { color: var(--yellow-ink); }
+.deliver-foot .good { color: var(--green-ink); }
 /* The service lanes: the fibre in its yellow, the host lane in the dashes the
    Status drawing gives it, and the tags as boxes, the outer one around the
    inner one. A tag the stick puts on or takes off is filled. */
@@ -869,6 +898,10 @@ table.err .err-group th { padding-top: 14px; font-weight: 600; font-size: 13px; 
   .lane-router { border-left: 4px dashed var(--ink-3); }
   .lane-gem { grid-row: auto; margin: 0; padding: 0 0 5px 14px; text-align: left; border-left: 4px solid var(--yellow); }
   .cut-up .lane-fibre, .cut-down .lane-router { border-left-color: transparent; }
+  .deliver-choice { grid-template-columns: auto minmax(0, 1fr); padding: 12px 8px; }
+  .deliver-choice > div:not(.deliver-body):not(.deliver-more) { grid-column: 2; grid-row: auto; margin-top: 4px; }
+  .deliver-path .tag, .deliver-path .bare { padding-inline: 7px; }
+  .deliver-path .tag > .tag { margin-right: -4px; }
   .lane-does { text-align: left; }
 }
 .me-scroll { overflow-x: auto; }

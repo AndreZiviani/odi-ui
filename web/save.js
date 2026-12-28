@@ -156,7 +156,7 @@ async function writeEdits(out) {
     /* One save at a time while that is read; save() turns it on again. */
     if (leaves) $('#save').disabled = true;
     const risk = vlanRisk(S.VALUES, after, leaves ? await installedRules() : null);
-    if (risk && !(await confirmClass('live', risk + ' Continue?', 'Save'))) {
+    if (risk && !(await confirmClass(pairs.some(([k]) => k === 'SVLAN_TPID_8100') ? 'reboot' : 'live', risk + ' Continue?', 'Save'))) {
       out.append(el('div', 'warn', 'Not saved.'));
       return;
     }
@@ -525,6 +525,7 @@ async function applyOmci(out, interrupts, live, opts = {}) {
       : 'Apply failed: ' + (res.error || (raw ? 'see above' : 'apply.sh reported an error'))));
     if (!res.ok && opts.retry) offer(!live);
     if (!res.ok) return 'failed';
+    document.dispatchEvent(new Event('omci-applied'));
     return live && res.reregistered ? 'reregistered' : 'ok';
   } catch (e) {
     out.append(el('div', 'bad', String(e.message || e)));
