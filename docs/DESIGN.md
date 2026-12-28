@@ -1661,6 +1661,7 @@ that apply re-registered the ONU after all (`reregistered`, apply.sh exit 4).
 apply.sh exits 0 as well when omcid is still at work at its limit, and says so
 in its output: a live apply then reads *Not finished yet*, with a Try again that
 finds out, and a full one *Started*, not *Applied*.
+Closed with something stored and not applied, the wizard leaves its Apply now in the save bar.
 While the page waits for the answer it says *Applying OMCI changes*, not that
 the connections are rebuilt in place.
 odi-oss `docs/SETTINGS.md` has the details and the measurements. The rest of

@@ -6068,6 +6068,74 @@ ok(inputsOf('#sections') > 100,
     await wz.exitWizard();
   }
 
+  /* Closed with something stored and not applied: the save bar takes it over,
+     since nothing else on the page would bring its apply back. */
+  {
+    const bar = doc.querySelector('#saveout');
+    globalThis.confirm = () => true;
+    const late = () => bar.children.filter((n) => n.tagName === 'button');
+    const kept = (cls) => late().length === 1 && textOf(late()[0]) === 'Apply now ' + cls && /Saved earlier and not applied/.test(bar.textContent)
+      && doc.querySelector('#saveout-wrap').hidden === false;
+    const start = () => { reset(); bar.textContent = ''; };
+    for (const [how, leave] of [['Finish', () => click('#wizard-next')], ['Skip', () => click('#wizard-skip')], ['Escape', () => wz.onCancel()]]) {
+      start();
+      APPLY.live = { ok: false, applied: false, deferred: true, output: '' };
+      await vlanToReview();
+      ok(late().length === 0, 'closing: nothing in the save bar while the setup shows it');
+      await leave();
+      for (let i = 0; i < 5; i++) await tick();
+      ok(!wz.isOpen() && kept('Interrupts internet'), `closing: ${how} on Saved, not applied leaves its Apply now in the save bar: ${textOf(bar)}`);
+    }
+    await late()[0].onclick();
+    ok(posts('/api/apply').at(-1).body === 'what=omci' && late().length === 0 && /Applied/.test(textOf(bar)), 'closing: which applies it, and goes');
+    start();
+    APPLY.live = { ok: false, applied: false, error: 'busy' };
+    await vlanToReview();
+    await wz.exitWizard();
+    ok(kept('Live'), 'closing: a failed live apply is offered as live: ' + textOf(bar));
+    /* Closed while it still ran: the answer decides. */
+    for (const [what, live, n] of [['failed', { ok: false, applied: false, error: 'busy' }, 1], ['worked', null, 0]]) {
+      start();
+      APPLY.live = live;
+      let release;
+      const stub = globalThis.fetch;
+      globalThis.fetch = async (path, init) => {
+        if (path === '/api/config') await new Promise((r) => { release = r; });
+        return stub(path, init);
+      };
+      wz.openWizard(true);
+      await wz.next(); await wz.next();
+      type('wiz-vid', '120');
+      await wz.next();
+      const busy = click('#wizard-next');
+      for (let i = 0; i < 5; i++) await tick();
+      await wz.exitWizard();
+      release();
+      await busy;
+      globalThis.fetch = stub;
+      ok(!wz.isOpen() && late().length === n, `closing: while the write runs, and the apply ${what}: ${late().length} in the save bar`);
+    }
+    /* One key stored, the other refused: nothing was applied. */
+    start();
+    {
+      const stub = globalThis.fetch;
+      globalThis.fetch = async (path, init) => (path !== '/api/config' ? stub(path, init)
+        : { ok: true, status: 200, json: async () => ({ results: [{ name: 'GPON_SN', ok: true, value: 'ODIX00000002' }, { name: 'VLAN_MANU_TAG_VID', ok: false, error: 'no' }],
+          needs: ['omci'], interrupts: true }) });
+      await vlanToReview();
+      ok(W.phase === 'edit' && /nothing was applied/.test(body()), 'closing: a refused key keeps the setup open');
+      await wz.exitWizard();
+      globalThis.fetch = stub;
+      ok(kept('Interrupts internet') && !posts('/api/apply').length, 'closing: the one that was stored is offered in the save bar: ' + textOf(bar));
+    }
+    start();
+    await vlanToReview();
+    await wz.exitWizard();
+    ok(W.phase === 'live' && late().length === 0, 'closing: nothing after an apply that worked');
+    bar.textContent = '';
+    globalThis.confirm = keepConfirm;
+  }
+
   /* nothing to write: Finish just writes the marker */
   reset();
   wz.openWizard(false);

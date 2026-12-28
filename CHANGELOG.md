@@ -6,6 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- Setup: closed on *Saved, not applied*, or after a refused key that left the others stored, it took its
+  Apply now along, and nothing else offered it. The save bar has it then. Test: `scripts/web-check.mjs`.
+
 - Save bar and Setup: when the values could not be read back after a write, the page ended there, with
   the edits gone and no Apply now or Reboot. It now goes on from what the write answered, and says that
   the values could not be read. Test: `scripts/web-check.mjs`.

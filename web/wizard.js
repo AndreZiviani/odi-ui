@@ -37,7 +37,7 @@
 import { $, el, send } from './dom.js';
 import { S, imageAware, settingOf, vlanRisk, leavesOltRules, costBadge, pwGate, identityReported } from './state.js';
 import { valueProblem, sshKeyProblem, snFromHex } from './validate.js';
-import { withPairs, encode, applyOmci, readBack, ALL_WAITING } from './save.js';
+import { withPairs, encode, applyOmci, offerLater, readBack, ALL_WAITING } from './save.js';
 import { OPTICS, STATES, drawLadder, lineFacts } from './status.js';
 import { parseOmci } from './omci.js';
 import { installedRules } from './services.js';
@@ -57,6 +57,7 @@ const W = {
   keysErr: '',         /* why the installed keys could not be listed, when they could not */
   timer: 0, polls: 0, autoTried: false, marking: false,
   live: null, out: null, msgs: {}, keysEl: null, held: [], rereg: false,
+  waits: '',           /* the apply that what it stored still needs: 'full', 'live' or none */
 };
 
 /* ------------------------------------------------------------ validation */
@@ -247,7 +248,7 @@ function openWizard(auto) {
   clearInterval(W.timer);
   Object.assign(W, {
     open: true, auto: !!auto, phase: 'edit', f: initForm(),
-    polls: 0, live: null, out: null, key: '', keys: [], keysErr: '', keysEl: null,
+    polls: 0, live: null, out: null, key: '', keys: [], keysErr: '', keysEl: null, waits: '',
     steps: ['access', 'isp', 'vlan', 'review'],
   });
   showDialog(true);
@@ -264,6 +265,15 @@ async function exitWizard() {
   W.open = false;
   W.live = null;
   showDialog(false);
+  /* One that still runs decides by its answer (next). */
+  if (W.phase !== 'applying') handOver();
+}
+
+/* What was stored and not applied goes to the save bar with its Apply now:
+   nothing else on the page would offer it again. */
+function handOver() {
+  if (W.waits) offerLater(W.waits === 'full');
+  W.waits = '';
 }
 
 /* Escape: the browser would close the dialog by itself and skip the marker. */
@@ -558,6 +568,7 @@ async function next() {
   const { pairs } = planChanges(W.f);
   if (!pairs.length && !W.key) { await exitWizard(); return; }
   await apply(pairs);
+  if (!W.open) handOver();
 }
 
 /*
@@ -595,6 +606,8 @@ async function apply(pairs) {
         if (!item.ok) failed++;
         out.append(el('div', item.ok ? 'good' : 'bad', item.ok ? `${item.name}: saved` : `${item.name}: ${item.error}`));
       }
+      const omci = (res.needs || []).includes('omci');
+      if (omci && W.waits !== 'full') W.waits = res.interrupts === false ? 'live' : 'full';
       await readBack(res, out);
       if (failed) {
         out.append(el('div', 'bad', 'Some keys were not saved, so nothing was applied. Fix them, or use Config.'));
@@ -602,7 +615,7 @@ async function apply(pairs) {
         paint();
         return;
       }
-      if ((res.needs || []).includes('omci')) {
+      if (omci) {
         /* The status lines only: the script output is for the Config page.
            VLAN keys alone go as live, as on the Config page. Anything but
            an apply that worked leaves the wizard saying so, with the Apply
@@ -612,9 +625,10 @@ async function apply(pairs) {
            offers itself again, so there is always a way on. */
         const done = await applyOmci(out, Boolean(res.interrupts), res.interrupts === false, {
           raw: false,
-          hold: (b) => { if (W.phase !== 'pending') { b.disabled = true; W.held.push(b); } },
-          then: (full) => { if (W.open && W.phase === 'pending') { W.rereg = full; startLive(); } },
+          hold: (b, full) => { W.waits = full ? 'full' : 'live'; if (W.phase !== 'pending') { b.disabled = true; W.held.push(b); } },
+          then: (full) => { W.waits = ''; if (W.open && W.phase === 'pending') { W.rereg = full; startLive(); } },
         });
+        if (done === 'ok' || done === 'reregistered') W.waits = '';
         pending = done === 'ok' || done === 'reregistered' ? '' : done === 'running' ? 'Not finished yet' : 'Saved, not applied';
         /* The live view's title: the ONU registers again after a full
            apply, and after a live one that re-registered all the same. */

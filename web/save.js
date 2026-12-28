@@ -423,6 +423,16 @@ const RETRY = {
 };
 const offerAgain = (out, what, cls, run) => offer(out, what, cls, 'Try again: ' + RETRY[what], run);
 
+const EARLIER = 'Saved earlier and not applied from here yet:';
+
+/* The OMCI apply of something stored elsewhere (the setup wizard, once it is
+   closed), offered in the save bar. */
+function offerLater(full) {
+  const out = $('#saveout');
+  offer(out, 'omci', full ? 'internet' : 'live', 'Apply now', () => applyOmci(out, full, !full), el('div', 'warn', EARLIER));
+  refreshSaveBar();
+}
+
 /* Empties #saveout for the next save, or on Discard. What was offered there
    and not used still waits, so its button stays, with a line saying so. */
 function clearAnswers() {
@@ -430,7 +440,7 @@ function clearAnswers() {
   const kept = [...OFFERS].filter(([b]) => b.parentNode === out);
   out.textContent = '';
   for (const [b, o] of kept) {
-    o.note = el('div', 'warn', 'Saved earlier and not applied from here yet:');
+    o.note = el('div', 'warn', EARLIER);
     out.append(o.note, b);
   }
 }
@@ -575,7 +585,7 @@ function dnsRestarted(output) {
    with true when the ONU re-registers: the full one, or a live retry that
    re-registered all the same. A failed apply offers itself again: the values
    are stored, so saving or restoring them again would not. `opts.hold` gets
-   every button offered. */
+   every button offered, and whether it is the full apply. */
 async function applyOmci(out, interrupts, live, opts = {}) {
   const raw = opts.raw !== false;
   /* The full apply behind its confirmation, or the live one again. */
@@ -590,7 +600,7 @@ async function applyOmci(out, interrupts, live, opts = {}) {
         const got = await applyOmci(out, false, true, opts);
         if ((got === 'ok' || got === 'reregistered') && opts.then) opts.then(got === 'reregistered');
       });
-    if (opts.hold) opts.hold(b);
+    if (opts.hold) opts.hold(b, full);
   };
   /* Not "in place" while waiting: a live apply may also be held for an
      identity change, or re-register the ONU (reregistered). */
@@ -736,4 +746,4 @@ function renderIdentitySwitch() {
   host.append(text, acts);
 }
 
-export { refreshSaveBar, saveoutIdle, save, doApply, withPairs, encode, applyOmci, renderIdentitySwitch, offer, clearAnswers, readBack, rebootWarning, followUp, omciCost, ALL_WAITING, dnsRestarted };
+export { refreshSaveBar, saveoutIdle, save, doApply, withPairs, encode, applyOmci, renderIdentitySwitch, offer, clearAnswers, offerLater, readBack, rebootWarning, followUp, omciCost, ALL_WAITING, dnsRestarted };
