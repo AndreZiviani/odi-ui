@@ -8208,6 +8208,15 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
   left = await run({ VLAN_CFG_TYPE: '1', VLAN_MANU_MODE: '1', VLAN_MANU_TAG_PRI: '0' }, { VLAN_MANU_TAG_PRI: '3' },
     () => { EDITS.set('VLAN_CFG_TYPE', '0'); EDITS.delete('VLAN_MANU_TAG_PRI'); });
   ok(left === '[["VLAN_CFG_TYPE","0"]]', 'undone during a save: a key the new choice does not use stays out: ' + left);
+  /* A field the stick has no value for: the store leaves the key out. */
+  S.VALUES = { ...keep[2] };
+  delete S.VALUES.OMCI_POTS_SLOT_ID;
+  EDITS.clear();
+  renderAll();
+  type('OMCI_POTS_SLOT_ID', '9')();
+  left = JSON.stringify([...EDITS]);
+  type('OMCI_POTS_SLOT_ID', '')();
+  ok(left === '[["OMCI_POTS_SLOT_ID","9"]]' && !EDITS.size, 'an unset field typed in and emptied again is no change: ' + JSON.stringify([...EDITS]));
   EDITS.clear();
   doc.querySelector('#saveout').textContent = '';
   [globalThis.fetch, S.SETTINGS, S.VALUES, S.FW, globalThis.confirm] = keep;

@@ -6,6 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- Config: a field that holds nothing on the stick, typed in and emptied again, is no longer counted as a change. For
+  *Phone ports' slot* a save of it offered an apply that interrupts the internet. Test: `scripts/web-check.mjs`.
+
 - When the settings cannot be read right after the first password is saved, the page says so in the red box above
   every view, and that the serial number, passwords and LOID only look empty. The line was on the view that closes at
   that moment. Test: `scripts/web-check.mjs`.
