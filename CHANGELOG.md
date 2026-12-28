@@ -6,6 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- The *Try again* of a failed DNS apply is marked *Service restart*, which it is, and not *Live*.
+  Test: `scripts/web-check.mjs`.
+
 - An OMCI apply that finds nothing to do says so. It said *Applied*, though `apply.sh` had printed that
   nothing changed: after *Apply what is stored* with nothing waiting, a value written in another way
   (`02104` for `2104`) or a second click. An image without the live apply no longer says that a change

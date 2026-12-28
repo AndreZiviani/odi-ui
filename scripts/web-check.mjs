@@ -4931,6 +4931,7 @@ EDITS.clear();
     const outDF = new El('div');
     await followUp({ needs: ['dns'], interrupts: false }, ['DNS_SERVERS'], outDF);
     ok(sent.length === 11 && /not applied/.test(textOf(outDF)), 'followUp: a failed dns apply is reported as not applied');
+    ok(/Try again Service restart/.test(textOf(outDF)), 'followUp: and its Try again says that it restarts services, as the DNS row does');
     /* The dns action restarts ntpd and syslogd itself, for a stored name, and
        says which: those are not restarted a second time. */
     const run = async (needs, ans) => {

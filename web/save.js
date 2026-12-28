@@ -297,7 +297,7 @@ async function followUp(res, written, out) {
      get their own action. */
   let restarted = [];
   if (needs.includes('dns')) {
-    const done = await applyLive(out, 'dns', 'DNS servers applied.');
+    const done = await applyLive(out, 'dns', 'DNS servers applied.', undefined, 'restart');
     if (done && done.ok) restarted = dnsRestarted(done.output);
   }
   for (const [what, daemon] of [['syslog', 'syslogd'], ['ntp', 'ntpd'], ['igmp', 'igmpd']]) {
