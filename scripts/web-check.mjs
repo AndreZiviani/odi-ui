@@ -4435,6 +4435,13 @@ EDITS.clear();
   EDITS.set('VLAN_MANU_TAG_PRI', '3');
   ok(invalidEdits().some(([k]) => k === 'VLAN_MANU_OUTER_VID'), 'VLAN choice: an outer VLAN stored by hand that the firmware ignores is asked for');
 
+  draw(LINE.stick);
+  radio('both').onchange();
+  ok(/Not ready to save: type the outer VLAN/.test(allText('#set-vlan')), 'VLAN choice: why Save is off is on the page, not only in its tooltip');
+  EDITS.set('VLAN_MANU_OUTER_VID', '4001');
+  doc.dispatchEvent(new Event('edits-changed'));
+  ok(!nodes(0, (x) => !x.hidden && /Not ready to save/.test(x.textContent) && !x.children.length).length, 'VLAN choice: and it goes once the number is typed');
+
   /* Two tags with the router adding the inner one: the priority is editable,
      and the VLANs of the OLT are offered for the outer number. */
   {

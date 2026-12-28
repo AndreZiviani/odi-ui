@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- Config, VLAN says under the numbers what a choice still needs before it can be saved. The reason was
+  only in the tooltip of the disabled Save. Refs AndreZiviani/odi-oss#520. Test:
+  `scripts/web-check.mjs`.
+
 - Config, VLAN does not save a choice where the stick adds a VLAN while the stored number is none: the
   factory store holds VLAN 65535, and picking *Untagged, the stick adds the VLAN* and Save put it on
   the line. Refs AndreZiviani/odi-oss#520. Test: `scripts/web-check.mjs`.

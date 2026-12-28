@@ -1139,7 +1139,7 @@ function restoreSizeProblem(size) {
 }
 
 export {
-  rangeBad, valueProblem, hostMaskProblem, keyRuleProblem, hostportProblem, hexAscii, snFromHex, snToHex, validateInput, invalidEdits,
+  rangeBad, valueProblem, hostMaskProblem, keyRuleProblem, hostportProblem, hexAscii, snFromHex, snToHex, validateInput, invalidEdits, vlanPickProblems,
   passwordProblem, sshKeyProblem, hostNameProblem, pingProblem, meProblem, entityProblem, uploadSizeProblem, tarProblem,
   restoreSizeProblem, UPLOAD_MAX, RESTORE_MAX,
   mgmtVlanProblem, mgmtVlanWarning, mgmtVlanSuspended, vidInList, onMgmtVlan, vlanVid, vlanAddrParse, VLAN_KEYS,

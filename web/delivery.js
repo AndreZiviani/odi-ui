@@ -21,6 +21,7 @@ import {
 import { fetchOmci, fetchMe, attr, unavailable } from './omci.js';
 import { filterVids, fields } from './services.js';
 import { tagBox } from './lanes.js';
+import { vlanPickProblems } from './validate.js';
 import { trackLink } from './linkcheck.js';
 
 const TYPE = 'VLAN_CFG_TYPE';
@@ -338,6 +339,9 @@ function paint() {
   const only = FACTS && FACTS.only;
   say(PARTS.none, n && only && !only.includes(n)
     ? `The OLT set up no service on VLAN ${n}. It has VLAN ${only.sort((a, b) => a - b).join(', ')}.` : '');
+  /* Why Save is off, in sight: these are not told under a field. */
+  const todo = vlanPickProblems();
+  say(PARTS.todo, todo.length ? 'Not ready to save: ' + todo.map(([, w]) => w).join('; ') + '.' : '');
   const cost = costOf(id);
   PARTS.cost.hidden = !cost;
   if (cost) fill(PARTS.cost, costBadge(cost[0]), el('span', '', ' ' + cost[1]));
@@ -414,7 +418,8 @@ function picked(id, keys, row) {
   for (const k of keys) { const r = row(k); if (r) box.append(r); }
   PARTS.none = el('p', 's-warn');
   PARTS.cost = el('p', 'deliver-cost');
-  box.append(PARTS.none, PARTS.cost);
+  PARTS.todo = el('p', 's-warn');
+  box.append(PARTS.todo, PARTS.none, PARTS.cost);
   if (twoTags(id)) {
     box.append(el('p', 's-help', 'While it runs, only the service on the outer VLAN works: every other service of the line stops, TV and phone '
       + 'too, and IGMP snooping does not run. The page of the stick answers on its untagged address only, not inside a VLAN of the line.'));
