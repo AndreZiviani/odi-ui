@@ -8869,6 +8869,23 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
     globalThis.fetch = f; }
   answer = { ok: true, output: '' };
 
+  /* The end of one comes by itself, and draws the fields again under who types. */
+  { const keepFocus = El.prototype.focus, qs = doc.querySelector;
+    El.prototype.focus = function focus() { doc.activeElement = this; };
+    reset(); now = run('watching', { seconds_left: '5' });
+    await it.renderIdentityTrial();
+    const old = new El('input'), drawn = new El('input');
+    let sel = null;
+    old.id = 'f-NTP_SERVER'; old.selectionStart = 2; old.selectionEnd = 4;
+    old.setSelectionRange = () => {}; drawn.setSelectionRange = (...a) => { sel = a; };
+    doc.querySelector = (s) => (s === '#f-NTP_SERVER' ? drawn : qs(s));
+    doc.activeElement = old;
+    now = st({ outcome: 'kept', keys: 'GPON_SN', started: '800', event_uptime: '1500' });
+    await tick();
+    ok(doc.activeElement === drawn && String(sel) === '2,4', 'login trial: its end keeps the focus and the caret in the field typed in');
+    El.prototype.focus = keepFocus; doc.querySelector = qs;
+    delete doc.activeElement; }
+
   /* The other ends, from the status alone. */
   const text = (o, w) => { const v = it.trialView(st(o), w); return v ? `${v.head} ${v.text}|${['bad', 'keep', 'back', 'dismiss'].filter((k) => v[k])}` : null; };
   ok(text({}) === null, 'login trial: no trial since the boot, no bar');

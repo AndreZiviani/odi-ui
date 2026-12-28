@@ -153,7 +153,16 @@ async function ended() {
   if (T.outcome === 'held') for (const [k, v] of tried) if (!EDITS.has(k)) EDITS.set(k, v);
   tried = [];
   try { S.VALUES = await get('/api/values'); } catch (e) { /* the page reads them again when it is reloaded */ }
+  /* It comes by itself, maybe while someone types: the focus and the caret go
+     to the field drawn in place of the one they were in. */
+  const at = document.activeElement;
+  const caret = at && at.setSelectionRange ? [at.selectionStart, at.selectionEnd] : null;
   renderAll();
+  const again = at && /^f-/.test(at.id) ? $('#' + at.id) : null;
+  if (again && again !== at) {
+    again.focus({ preventScroll: true });
+    if (caret && again.setSelectionRange) again.setSelectionRange(...caret);
+  }
   document.dispatchEvent(new Event('edits-changed'));
 }
 
