@@ -6,6 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- Config, Network: changing or turning off the management VLAN from a page opened over it asks first also when the
+  page was opened by name. Only an IP address in the address bar was recognised. Test: `scripts/web-check.mjs`.
+
 - Status, Errors and drops: *Count from now* counts only what comes after the press. Errors already in the
   total could be counted again when two answers of the stick came close together. Test: `scripts/web-check.mjs`.
 

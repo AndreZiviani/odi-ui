@@ -45,6 +45,9 @@ let following = 0;     /* the id of the running follow loop, 0 when none */
 
 /* Whether an address change goes through the trial on this image. */
 const netaddrActive = () => !!(NA && NA.supported);
+/* The address of the stick this page is served on, from the socket: the one in
+   the address bar may be a name. */
+const servedOn = () => (NA && NA.via) || location.hostname;
 const isNetKey = (k) => NET_KEYS.includes(k);
 setTrialProbe(netaddrActive);
 
@@ -454,7 +457,7 @@ function wireNetaddr() {
 }
 
 export {
-  NET_KEYS, isNetKey, netaddrActive, trialLeft, freshAddrs, routesOnly, routesChanged, dialogView,
+  NET_KEYS, isNetKey, netaddrActive, servedOn, trialLeft, freshAddrs, routesOnly, routesChanged, dialogView,
   originOf, probeAddr, firstAnswering, redirectTargets, followLoop, followText, wasFollowed, markFollowed,
   deps, stopFollow, followAddresses,
   refresh as renderNetaddr, startTrial, wireNetaddr,

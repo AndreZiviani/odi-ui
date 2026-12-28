@@ -723,8 +723,8 @@ function mgmtVlanSuspended(name, fw = S.FW) {
     + 'Pick another VLAN ID to use it now.';
 }
 
-/* Whether a connection to `host` (a page address) is over the stored
-   management VLAN: the host is inside the network of the stored address. */
+/* Whether a connection to `host` (an address of the stick) is over the stored
+   management VLAN: it is inside the network of the stored address. */
 function onMgmtVlan(host, get = (k) => S.VALUES[k]) {
   if (!vlanVid(get('MGMT_VLAN') || '')) return false;
   const addr = vlanAddrParse(get('MGMT_VLAN_ADDR') || '');

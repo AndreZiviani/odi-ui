@@ -8107,6 +8107,41 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
   renderAll();
 }
 
+/* --- a page opened by name over the management VLAN ------------------------- */
+{
+  const { save } = await import(join(root, 'web', 'save.js'));
+  const na = await import(join(root, 'web', 'netaddr.js'));
+  const keep = [globalThis.confirm, globalThis.fetch, S.SETTINGS, S.VALUES, S.FW, API['/api/netaddr'], globalThis.location.hostname];
+  const out = doc.querySelector('#saveout');
+  let asked, posts;
+  S.SETTINGS = Object.fromEntries(SETT.map((x) => [x.name, x]));
+  S.FW = { switches: {}, mgmt_vlan: true };
+  globalThis.confirm = (t) => { asked.push(t); return false; };
+  globalThis.fetch = async (path, opts) => {
+    if (opts && opts.method === 'POST') { posts++; return { ok: true, status: 200, json: async () => ({ results: [], needs: [] }) }; }
+    return keep[1](path, opts);
+  };
+  globalThis.location.hostname = 'stick.lan';
+  for (const [via, said] of [['192.168.40.2', true], ['192.168.1.1', false]]) {
+    API['/api/netaddr'] = { supported: true, state: { phase: 'steady' }, via, uptime: '9' };
+    await na.renderNetaddr();
+    for (const v of ['200', '0']) {
+      S.VALUES = { ...keep[3], LAN_IP_ADDR: '192.168.1.1', LAN_SUBNET: '255.255.255.0', LAN_ROUTES: '', MGMT_VLAN: '100', MGMT_VLAN_ADDR: '192.168.40.2/30' };
+      asked = []; posts = 0;
+      EDITS.clear();
+      EDITS.set('MGMT_VLAN', v);
+      await save();
+      ok(said ? asked.length === 1 && /open over the management VLAN/.test(asked[0]) && !posts : !asked.length && posts === 1,
+         `management VLAN: ${v} from a page opened by name on ${via}: ${said ? 'asked first' : 'no question'}`);
+    }
+  }
+  out.textContent = '';
+  EDITS.clear();
+  [globalThis.confirm, globalThis.fetch, S.SETTINGS, S.VALUES, S.FW, API['/api/netaddr'], globalThis.location.hostname] = keep;
+  await na.renderNetaddr();
+  renderAll();
+}
+
 /* --- a save that would take a waiting VLAN change along says so first ------- */
 {
   const { save } = await import(join(root, 'web', 'save.js'));

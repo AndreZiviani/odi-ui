@@ -24,7 +24,7 @@ import {
 } from './state.js';
 import { invalidEdits, onMgmtVlan, VLAN_KEYS } from './validate.js';
 import { renderAll, markPending } from './config.js';
-import { isNetKey, netaddrActive, startTrial, originOf, followAddresses } from './netaddr.js';
+import { isNetKey, netaddrActive, servedOn, startTrial, originOf, followAddresses } from './netaddr.js';
 import { trySaved } from './identitytrial.js';
 import { followReboot } from './firmware.js';
 import { installedRules } from './services.js';
@@ -184,7 +184,7 @@ async function writeEdits(out) {
 
   /* Changing the management VLAN from a page opened over that VLAN cuts this
      very connection a second after the answer. Said before the save, not after. */
-  if (pairs.some(([k]) => VLAN_KEYS.includes(k)) && onMgmtVlan(location.hostname)) {
+  if (pairs.some(([k]) => VLAN_KEYS.includes(k)) && onMgmtVlan(servedOn())) {
     const ok = await confirmClass('live', 'This page is open over the management VLAN, and this change moves or '
       + 'turns off that VLAN: the connection is lost a moment after saving. Reconnect through the untagged '
       + 'management address (or the new VLAN address). Continue?', 'Save');
