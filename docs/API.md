@@ -553,7 +553,7 @@ Refused regardless of schema: `LAN_SDS_MODE`, `LAN_SPEED_MODE`, `FIBER_MODE`.
                                           `supported` is false on an image without it
     POST /api/hostlink  action=try&mode=on|off
                         action=confirm | revert | ack | reseed-ack
-                        action=serdes-try&mode=fiber1g|2500basex|hisgmii
+                        action=serdes-try&mode=fiber1g|2500basex|hisgmii|sgmii
                         action=serdes-confirm | serdes-revert | serdes-status
                                           fixed verbs: try, confirm and revert run
                                           `host-autoneg.sh`, ack runs `safe-mode.sh ack`
@@ -563,8 +563,10 @@ Refused regardless of schema: `LAN_SDS_MODE`, `LAN_SPEED_MODE`, `FIBER_MODE`.
                                           reseed-ack runs `config-reseed.sh ack`,
                                           the serdes-* ones run `host-serdes.sh try MODE`,
                                           `confirm`, `revert` and `status` (the mode is
-                                          checked against the three names, nothing else
-                                          reaches the script); bounded at 20 s. An image
+                                          checked against the four names, nothing else
+                                          reaches the script); bounded at 20 s. A firmware
+                                          without a mode answers its usage line with
+                                          `ok` false, which the page puts in words. An image
                                           without the script answers
                                           `this image has no /etc/scripts/host-serdes.sh`.
                                           serdes-status also answers the script lines as

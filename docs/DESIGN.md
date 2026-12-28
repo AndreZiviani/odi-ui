@@ -145,14 +145,16 @@ ARIA tablists: arrow keys move between tabs, Home and End jump to the ends.
     `config-reseed.sh ack`). Under it, the **link mode**
     of the same port (odi-only `HOST_SERDES`, `writable=never` too): Fiber 1G (1000BASE-X,
     the default and the most compatible), 2.5G (2500BASE-X, which runs with
-    auto-negotiation off) or HiSGMII, a trial of the same kind through `host-serdes.sh`
-    (the dialog is shared; its Keep and Revert run that script's `confirm` and `revert`).
-    The help says what a wrong mode costs: the stick is unreachable until the trial
-    reverts by itself, after 120 s. While the mode is not Fiber 1G the image refuses an
-    auto-negotiation trial, so that control is disabled and says it is not applicable.
-    The status rows show the host link as the image reports it and where it read it
-    (the port link in Fiber 1G, the link sync in 2.5G, no signal in HiSGMII), from the
-    script's `status`, which the page asks for after it is up because it forks;
+    auto-negotiation off), HiSGMII or SGMII (1G, no negotiation), a trial of the same kind
+    through `host-serdes.sh` (the dialog is shared; its Keep and Revert run that script's
+    `confirm` and `revert`). The help says what a wrong mode costs: the stick is
+    unreachable until the trial reverts by itself, after 120 s. While the mode is not
+    Fiber 1G the image refuses an auto-negotiation trial, so that control is disabled and
+    says it is not applicable. The status rows show the host link as the image reports it
+    and where it read it (the port link in Fiber 1G, the link sync in the other modes),
+    from the script's `status`, which the page asks for after it is up because it forks.
+    In SGMII the auto-negotiation row says it is not applicable. A firmware that does not
+    know the picked mode changes nothing, and the page says to update it;
   - *Services* &mdash; `SYSLOG_SERVER`, `NTP_SERVER`, `POSIX_TZ_STRING`, `DNS_SERVERS`, the
     snooping keys `IGMP_SNOOPING`, `IGMP_PON_DROP` and `MLD_SNOOPING`, and `GPON_MCAST_DROP`.
     The device name `ODI_DEVICE_NAME` is on System &gt; Access, not here;
@@ -258,7 +260,7 @@ number and PLOAM password empty, so the PON stays down until they are set; the
 record `/etc/config/config-reseeded` stays until acknowledged), and the **boot fallback** (`HOST_AUTONEG` is off
 but this boot found the forced link down and runs auto-negotiation to stay
 reachable; the setting is kept) and its SerDes twin (*Host mode fallback.*: `HOST_SERDES` is
-2.5G, this boot saw no link in it and runs Fiber 1G; the setting is kept). They come from `/api/hostlink` and stack under the trial bar at the same width. Each is one
+not Fiber 1G, this boot saw no link in it and runs Fiber 1G; the setting is kept). They come from `/api/hostlink` and stack under the trial bar at the same width. Each is one
 short line that starts with a bold head (*Safe mode.*, *Settings recreated.*, *Host link fallback.*, *Host mode fallback.*);
 the long explanation is on System > Access, under *Locked out? The safe mode*.
 The safe bars link to *Details* (System > Access) and offer *Acknowledge*

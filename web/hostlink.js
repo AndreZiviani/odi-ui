@@ -14,20 +14,20 @@
  *
  * The SerDes mode of the same port (odi-oss HOST_SERDES) is the second control
  * here, and works the same way through host-serdes.sh: Fiber 1G (the default),
- * 2.5G or HiSGMII, a trial the image reverts by itself, a dialog that counts
- * it down. While the mode is not Fiber 1G the image refuses an auto-negotiation
- * trial, and the control says so. The link comes from the script's `status`
- * (which says where it was read from: only the port link in Fiber 1G, the
- * link sync in 2.5G and HiSGMII), asked for after the page is up so
- * the banner stays a no-fork read.
+ * 2.5G, HiSGMII or SGMII (1G, no negotiation), a trial the image reverts by
+ * itself, a dialog that counts it down. While the mode is not Fiber 1G the image
+ * refuses an auto-negotiation trial, and the control says so. The link comes
+ * from the script's `status` (which says where it was read from: only the port
+ * link in Fiber 1G, the link sync in the other modes), asked for after the page
+ * is up so the banner stays a no-fork read.
  *
  * The banner covers the states in which the image changed what runs by
  * itself, so none goes unseen:
  *   - the boot fallback: HOST_AUTONEG is off, this boot found no host link
  *     forced and the link came up only with auto-negotiation. It clears by
  *     itself at the next boot that brings the forced link up;
- *   - the SerDes boot fallback: HOST_SERDES is 2.5G or HiSGMII, this boot saw no link in
- *     it and runs Fiber 1G to stay reachable; the setting is kept;
+ *   - the SerDes boot fallback: HOST_SERDES is not Fiber 1G, this boot saw no
+ *     link in it and runs Fiber 1G to stay reachable; the setting is kept;
  *   - a safe-mode boot (odi-oss safe-mode.sh): a run of short power-ups,
  *     watchdog resets in a row or an unusable config partition made this
  *     boot a recovery boot, with the PON off and the host port on
@@ -63,9 +63,10 @@ const SERDES = {
   fiber1g: 'Fiber 1G (1000BASE-X, default, most compatible)',
   '2500basex': '2.5G (2500BASE-X)',
   hisgmii: 'HiSGMII',
+  sgmii: 'SGMII (1G, no negotiation)',
 };
 const serdesText = (m) => SERDES[m] || (m ? String(m) : 'unknown');
-const serdesShort = (m) => (m === 'fiber1g' ? 'Fiber 1G' : m === '2500basex' ? '2.5G (2500BASE-X)' : m === 'hisgmii' ? 'HiSGMII' : m);
+const serdesShort = (m) => (m === 'fiber1g' ? 'Fiber 1G' : m === '2500basex' ? '2.5G (2500BASE-X)' : m === 'hisgmii' ? 'HiSGMII' : m === 'sgmii' ? 'SGMII' : m);
 const sdState = (h) => (h && h.serdes && h.serdes.state) || {};
 const sdOn = (h) => !!(h && h.serdes && h.serdes.supported);
 /* Where the image read the host link from, in words. */
@@ -303,7 +304,7 @@ function renderBlock() {
   const st = H.state || {};
   const ss = sdState(H);
   const sd = sdOn(H);
-  /* In 2.5G and HiSGMII the port is forced and the image refuses an auto-negotiation trial. */
+  /* Outside Fiber 1G the port is forced and the image refuses an auto-negotiation trial. */
   const forced = sd && !!ss.running && ss.running !== 'fiber1g' && ss.running !== 'unknown';
   const now = $('#hostlink-now');
   now.textContent = '';
@@ -321,7 +322,8 @@ function renderBlock() {
   const src = SS && SS.link_source && SOURCE[SS.link_source] ? ` (from ${SOURCE[SS.link_source]})` : '';
   if (H.supported) {
     /* While the link mode owns the port, the bit is the one it set: say so, as the image reports it. */
-    const bit = SS && (SS.autoneg === 'on' || SS.autoneg === 'off') ? SS.autoneg : '';
+    /* Not in SGMII: the mode has no negotiation, and the bit the image sets there reads on. */
+    const bit = ss.running !== 'sgmii' && SS && (SS.autoneg === 'on' || SS.autoneg === 'off') ? SS.autoneg : '';
     row('Auto-negotiation now', !forced ? modeText(st.running || 'on')
       : bit ? `${bit} (set by the ${serdesShort(ss.running)} link mode)` : 'not applicable in ' + serdesShort(ss.running));
     row('Stored setting', modeText(st.setting || 'on'));
@@ -367,6 +369,15 @@ function renderBlock() {
   pick.disabled = busy;
   $('#hostlink-sd-try').disabled = busy;
   if (trialOf(H) && !tick) openDialog();
+}
+
+/* A firmware older than a mode answers the try with its own usage line, which
+   lists the modes it has. Nothing was changed on the stick in that case. */
+function tryError(mode, res) {
+  const text = res.error || res.output || 'not started';
+  const usage = /usage: host-serdes\.sh try (\S+)/.exec(text);
+  if (!usage || usage[1].split('|').includes(mode)) return text;
+  return `This firmware does not support ${serdesShort(mode)}. Nothing was changed. Update the firmware to use it.`;
 }
 
 /* The status verb of host-serdes.sh: the link and where it was read from. It
@@ -432,7 +443,7 @@ async function trySerdes() {
   say('#hostlink-sd-out', null, '');
   try {
     const res = await post('action=serdes-try&mode=' + encodeURIComponent(mode));
-    if (!res.ok) { say('#hostlink-sd-out', 'bad', res.error || res.output || 'not started'); return; }
+    if (!res.ok) { say('#hostlink-sd-out', 'bad', tryError(mode, res)); return; }
   } catch (e) { say('#hostlink-sd-out', 'bad', String(e.message || e)); return; }
   await refresh();
   openDialog();
