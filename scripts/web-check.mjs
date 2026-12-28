@@ -7919,6 +7919,52 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
      && /get\('\/api\/hostlink', \{ timeout: acting \? \d+ : 10000 \}\)/.test(web('hostlink.js')),
      'limit: the password check and the two trial dialog polls give up sooner');
 
+  /* The read right after a trial started is lost: the next one still takes the
+     page to the new address, and nothing names an address meanwhile. */
+  {
+    const was = { si: globalThis.setInterval, ci: globalThis.clearInterval, f: globalThis.fetch, l: globalThis.location, c: globalThis.confirm };
+    const na = await import(join(root, 'web', 'netaddr.js'));
+    const hl = await import(join(root, 'web', 'hostlink.js'));
+    const turn = async () => { for (let i = 0; i < 10; i++) await new Promise((r) => setImmediate(r)); };
+    const st = { phase: 'steady', prev_ip: '10.0.0.1', new_LAN_IP_ADDR: '10.0.0.2' };
+    let tick, lost = false;
+    const went = [], sent = [];
+    globalThis.clearInterval = () => {};
+    globalThis.setInterval = (f) => { tick = f; return 1; };
+    globalThis.fetch = async (path, o) => {
+      const ans = (j) => ({ ok: true, status: 200, json: async () => j });
+      if (o.method === 'POST') { sent.push(String(o.body)); lost = true; st.phase = 'trial'; Object.assign(st, { trial_id: '5.5', trial_deadline: '420' }); return ans({ ok: true }); }
+      if (lost) { lost = false; throw new TypeError('Failed to fetch'); }
+      if (path === '/api/hostlink') return ans({ supported: true, state: { phase: 'steady' }, serdes: { supported: true, state: { phase: 'steady' } }, uptime: '330' });
+      return ans({ supported: true, state: { ...st }, via: '10.0.0.1', uptime: '330' });
+    };
+    na.deps.navigate = (u) => went.push(u);
+    na.deps.probe = async () => true;
+    await na.renderNetaddr();
+    await na.startTrial([['LAN_IP_ADDR', '10.0.0.2']], doc.createElement('div'));
+    await turn();
+    const link = doc.querySelector('#netaddr-link');
+    ok(!went.length && link.hidden && doc.querySelector('#netaddr-keep').disabled && na.netaddrActive(),
+       'address trial: with the first read lost, the dialog names no address and offers no Keep');
+    for (let i = 0; i < 3; i++) await tick();
+    await turn();
+    ok(went.join() === 'http://10.0.0.2/' && !link.hidden, 'address trial: and the next read still opens the new address: ' + went);
+    na.stopFollow();
+    Object.assign(st, { phase: 'steady', trial_id: '', trial_deadline: '' });
+    for (let i = 0; i < 3; i++) await tick();
+    na.deps.probe = null;
+    /* The host port: which of the two trials it is does not depend on that read. */
+    sent.length = 0;
+    globalThis.confirm = () => true;
+    hl.wireHostlink();
+    doc.querySelector('#hostlink-sd-mode').value = 'hisgmii';
+    await doc.querySelector('#hostlink-sd-try').onclick();
+    lost = false;
+    await doc.querySelector('#hostlink-keep').onclick();
+    ok(sent.join() === 'action=serdes-try&mode=hisgmii,action=serdes-confirm', 'host port trial: Keep is of the trial that was started: ' + sent);
+    Object.assign(globalThis, { setInterval: was.si, clearInterval: was.ci, fetch: was.f, confirm: was.c });
+  }
+
   /* The poll beside a Keep waits as long as confd may take for the Keep, or the
      dialog says the address is gone while it is being stored. */
   const trial = { phase: 'trial', trial_id: '1.1', trial_deadline: '420', setting: 'on', prev_ip: '10.0.0.1', new_LAN_IP_ADDR: '10.0.0.1' };

@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- Config, Network: after *Try the address* the page opens the new address by itself also when its first question to
+  the stick is lost. It stayed, and the trial went back after 90 seconds unless the address was opened by hand. The
+  dialog also named 192.168.1.1 then. The host port trial of the SerDes mode keeps the right trial in that case.
+  Test: `scripts/web-check.mjs`.
+
 - Config, Network: changing or turning off the management VLAN from a page opened over it asks first also when the
   page was opened by name. Only an IP address in the address bar was recognised. Test: `scripts/web-check.mjs`.
 

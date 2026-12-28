@@ -202,6 +202,9 @@ function dialogView(h, loc) {
 }
 
 function dialogBody(h, loc) {
+  if (!h || !h.state) {
+    return { text: 'The stick took the trial. This page asks it again for the state in a few seconds.', link: null, canKeep: false };
+  }
   const fresh = freshAddrs(h);
   const via = (h && h.via) || '';
   if (routesOnly(h)) {
@@ -282,7 +285,8 @@ function startFollow() {
 }
 
 async function refresh() {
-  try { NA = await get('/api/netaddr'); } catch (e) { NA = null; }
+  /* No answer: the trial is not known, but what the image can do does not change. */
+  try { NA = await get('/api/netaddr'); } catch (e) { NA = NA && { supported: NA.supported, via: NA.via }; }
   if (NA && NA.supported && NA.state && NA.state.phase === 'trial' && !tick) openDialog();
   return NA;
 }
@@ -358,11 +362,14 @@ function openDialog() {
     polling = true;
     try {
       const h = await get('/api/netaddr', { timeout: acting ? 35000 : 10000 });
+      const first = !NA || !NA.state;
       NA = h;
       const l = trialLeft(h);
       if (l === null) { await closeDialog(h); return; }
       left = l;
       paint();
+      /* The read right after the start failed: the way to the new address starts here. */
+      if (first) startFollow();
       say('#netaddr-dialog-out', null, '');
     } catch (e) {
       say('#netaddr-dialog-out', 'bad', 'No answer from this address. If you kept the change on the new '
@@ -409,7 +416,8 @@ async function closeDialog(h) {
   const link = $('#netaddr-result-link');
   link.textContent = '';
   const worded = what && !only && routesChanged(h) ? what.replace('back to the address before', 'back to the address and routes before') : what;
-  $('#netaddr-result-text').textContent = worded ? worded + withRoutes : st.message || '';
+  $('#netaddr-result-text').textContent = worded ? worded + withRoutes : st.message
+    || 'The stick did not say how the trial ended. Reload the page to see the addresses it has.';
   box.className = 'callout banner' + (st.event === 'trial_confirmed' ? '' : ' warn');
   box.hidden = false;
   if (st.event === 'trial_confirmed') {
