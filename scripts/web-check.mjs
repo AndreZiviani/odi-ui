@@ -1689,6 +1689,26 @@ ok(inv.change.some(([n]) => n === 'VLAN_MANU_TAG_VID') && !inv.change.some(([n])
   ok(plan.change.some(([n, v]) => n === 'VLAN_MANU_OUTER_VID' && v === '4001'),
      'a backup with the outer VLAN of the stick restores it: ' + JSON.stringify(plan.change));
 }
+{
+  const keep = { ...S.VALUES };
+  const fw = S.FW;
+  const one = '<Value Name="VLAN_CFG_TYPE" Value="1"/><Value Name="VLAN_MANU_MODE" Value="1"/>';
+  const two = '<Value Name="VLAN_MANU_OUTER_VID" Value="4001"/><Value Name="SVLAN_TPID_8100" Value="1"/>';
+  const vlan = (p) => p.change.filter(([k]) => /OUTER|TPID/.test(k)).join(' ');
+
+  Object.assign(S.VALUES, { VLAN_MANU_OUTER_VID: '4001', SVLAN_TPID_8100: '1' });
+  ok(vlan(classify(parseBackup(one))) === 'VLAN_MANU_OUTER_VID, SVLAN_TPID_8100,0', 'restore: a one-tag backup takes the two-tag keys off');
+  ok(vlan(classify(parseBackup(one + two))) === '', 'restore: a two-tag backup keeps them');
+  ok(vlan(classify(parseBackup('<Value Name="VLAN_MANU_TAG_PRI" Value="1"/>'))) === '', 'restore: a file without the VLAN choice leaves them');
+  Object.assign(S.VALUES, { VLAN_MANU_OUTER_VID: '', SVLAN_TPID_8100: '0' });
+  ok(vlan(classify(parseBackup(one))) === '', 'restore: nothing to take off, nothing planned');
+  S.FW = { ...fw, outer_vid: false };
+  const old = classify(parseBackup(one + two));
+  ok(vlan(old) === '' && old.invalid.map(([k]) => k).join() === 'VLAN_MANU_OUTER_VID,SVLAN_TPID_8100', 'restore: no TPID without the outer VLAN on an older firmware');
+  ok(vlan(classify(parseBackup(one + '<Value Name="SVLAN_TPID_8100" Value="1"/>'))) === 'SVLAN_TPID_8100,1', 'restore: a TPID with no outer VLAN in the file is still restored');
+  S.FW = fw;
+  for (const k of ['VLAN_MANU_OUTER_VID', 'SVLAN_TPID_8100']) if (k in keep) S.VALUES[k] = keep[k]; else delete S.VALUES[k];
+}
 const wide = classify(parseBackup('<Value Name="LAN_IP_ADDR" Value="192.168.1.0"/><Value Name="LAN_SUBNET" Value="255.255.0.0"/>'));
 ok(wide.invalid.length === 0, 'an address is judged under the mask the backup carries (192.168.1.0 is a host on a /16): ' + JSON.stringify(wide.invalid));
 

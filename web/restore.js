@@ -73,6 +73,8 @@ function classify(backup, switches) {
      daemon reads them from the same request. */
   const ctx = { get: (k) => (backup.has(k) ? backup.get(k) : S.VALUES[k]) };
 
+  const noOuter = !!backup.get('VLAN_MANU_OUTER_VID') && S.FW && S.FW.outer_vid === false;
+
   for (const [name, value] of backup) {
     const row = rows.get(name);
 
@@ -85,11 +87,26 @@ function classify(backup, switches) {
       if (S.VALUES[name] !== value) plan.refused.push(name);
       continue;
     }
+    /* Two tags need both keys: with the TPID alone a line loses its downstream. */
+    if (noOuter && (name === 'VLAN_MANU_OUTER_VID' || name === 'SVLAN_TPID_8100')) {
+      plan.invalid.push([name, value, 'this firmware cannot add an outer VLAN']);
+      continue;
+    }
     if (S.VALUES[name] === value) { plan.same.push(name); continue; }
     /* What the daemon will refuse, said now and not after the write. */
     const why = valueProblem(row, value, ctx);
     if (why) { plan.invalid.push([name, value, why]); continue; }
     (row.writable === 'identity' ? plan.identity : plan.change).push([name, value]);
+  }
+  /* A backup leaves out the keys that were unset when it was made. One that holds
+     the VLAN choice had no outer VLAN then, so what the stick has of it goes. */
+  if (backup.has('VLAN_CFG_TYPE') && backup.has('VLAN_MANU_MODE')) {
+    for (const [name, off] of [['VLAN_MANU_OUTER_VID', ''], ['SVLAN_TPID_8100', '0']]) {
+      const row = rows.get(name);
+      const now = S.VALUES[name];
+
+      if (row && row.writable !== 'never' && !backup.has(name) && now && Number(now)) plan.change.push([name, off]);
+    }
   }
   /* The stick says which switches it has: an image that does not report one
      cannot be asked to set it, so it is left out rather than guessed. */
