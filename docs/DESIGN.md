@@ -1749,6 +1749,8 @@ line for ten minutes, and then stores them itself, or goes back to the stored on
   on the new login on a dark line. Only the new one prints `seconds_left`, so that line decides.
   Without it, on a stock-based image and in a safe-mode boot (fibre off), the login is stored
   and applied as before. A status that does not come is an error: nothing is saved.
+- **No light, no trial.** In the dark every login goes back, so a stick set up before its fibre
+  is plugged in could never be given one. It is stored as before, and the page says so.
 - **The login alone.** Saved with other keys, the others are stored as always and the login
   stays in the fields until the next Save: a trial that goes back has no other change to undo.
   OMCI changes saved before and never applied are applied by the trial, and the question says so.

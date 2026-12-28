@@ -230,6 +230,12 @@ async function trySaved(pairs, out, saved) {
     refresh();
     return no('bad', 'The ISP login was not saved: a trial of one is not over. See the bar at the top.');
   }
+  /* In the dark no login can hold, so a trial would only ever go back: a stick
+     set up before its fibre is plugged in could not be given one. */
+  if (T.light === 'no') {
+    out.append(el('div', 'warn', 'There is no light from the OLT, so the ISP login cannot be tried first: it is saved without a trial, and a wrong one does not go back by itself.'));
+    return pairs;
+  }
   if (rest.length) return no('warn', 'The ISP login is not saved yet: it is tried on its own. Press Save again for it.');
 
   const names = labels(login.map(([k]) => k));
@@ -238,7 +244,6 @@ async function trySaved(pairs, out, saved) {
   const held = T.outcome === 'held';
   const text = 'Try the new ISP login?\n\n'
     + (held ? 'The OLT refused the last changes. Check the login with your ISP first.\n\n' : '')
-    + (T.light === 'no' ? 'There is no light from the OLT now, so this will most likely fail.\n\n' : '')
     + `The stick registers with the new ${names}. The internet drops meanwhile, typically for under a minute.\n\n`
     + 'If the line comes up, the stick watches it for 10 minutes and then stores the new login. If not, it goes back by '
     + 'itself: after a few minutes, or about 13 when there is no light. This page shows how it goes.\n\n'

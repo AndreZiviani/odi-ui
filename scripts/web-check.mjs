@@ -8734,6 +8734,12 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
   ok(sent.join('|') === 'config GPON_SN=ABCD00000002' && !asked.length, 'login trial: a stock-based image never asks for it');
   S.SETTINGS = Object.fromEntries(SETT.map((x) => [x.name, x]));
 
+  /* In the dark a trial could only go back, so a stick set up before its fibre is plugged in stores it. */
+  reset(); now = st({ light: 'no' });
+  await put({ GPON_SN: 'ABCD00000002', NTP_SERVER: '192.0.2.1' });
+  ok(sent[0] === 'config GPON_SN=ABCD00000002 NTP_SERVER=192.0.2.1' && !sent.some((x) => /identity-trial/.test(x)) && !asked.length
+     && /no light from the OLT, so the ISP login cannot be tried/.test(textOf(out)), 'login trial: without light the login is stored with the rest, and the page says it was not tried: ' + sent);
+
   /* No answer is not "no trial". */
   reset(); now = new Error('did not answer');
   await put({ GPON_SN: 'ABCD00000002' });
@@ -8745,11 +8751,11 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
   ok(!sent.length && EDITS.has('GPON_SN') && /Not saved/.test(textOf(out)) && /Interrupts internet/.test(asked[0])
      && /internet drops/.test(asked[0]) && /goes back by itself/.test(asked[0]) && /about 13 when there is no light/.test(asked[0]),
      'login trial: it asks first, with the drop, the way back and the 13 minutes without light');
-  reset(); yes = true; now = st({ light: 'no' }); after = run('applying', { seconds_left: '610', light: 'no', keys: 'GPON_SN,LOID' });
+  reset(); yes = true; now = st({}); after = run('applying', { seconds_left: '610', light: 'no', keys: 'GPON_SN,LOID' });
   await put({ GPON_SN: 'ABCD00000002', LOID: 'user@isp' });
   ok(sent.join('|') === '/api/identity-trial action=try&GPON_SN=ABCD00000002&LOID=user%40isp' && !EDITS.size,
      'login trial: a save of the login is a try, in the body, without the OLD keys, and stores nothing: ' + sent);
-  ok(/new ONU serial number and LOID\. /.test(asked[0]) && /no light from the OLT now/.test(asked[0]), 'login trial: and the question says when there is no light');
+  ok(/new ONU serial number and LOID\. /.test(asked[0]), 'login trial: and the question names what is tried');
   ok(/^Trying the new ISP login\./.test(band()) && /by itself in about 13 minutes/.test(band()) && shown() === 'back' && !/user@isp|ABCD0/.test(band()),
      'login trial: the bar says it is trying, and how long it takes in the dark: ' + band());
   ok(polls.length === 1, 'login trial: and asks again in 5 s');

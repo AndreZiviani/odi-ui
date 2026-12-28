@@ -10,7 +10,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   registers with it, stores it when the line held for ten minutes, and goes back by itself when it did
   not. A bar on every view says what it does and how it ended, with *Keep now* and *Go back now*, also
   after a reload or from another browser. It needs an odi-oss with the new `identity-trial.sh`; on others
-  the login is saved as before. Saved together with other changes, those are stored first and the login
+  the login is saved as before, and so it is while there is no light from the OLT. Saved together with other changes, those are stored first and the login
   waits for the next Save. While a trial runs `/api/config` refuses these keys. New route
   `/api/identity-trial`. Tests: `scripts/web-check.mjs`, `scripts/smoke.sh`.
 
