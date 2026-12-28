@@ -91,6 +91,112 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   handling in force. Refs AndreZiviani/odi-oss#520. Tests: `scripts/smoke.sh`,
   `scripts/pon-state-test.sh`, `scripts/web-check.mjs`.
 
+- Diagnostics bundle: once it is downloaded, a link opens the bug form of odi-oss on GitHub with the
+  versions, the ONU state and the link check filled in, and nothing that names the line or its owner.
+  Nothing is posted until the user sends the form there, and the bundle is attached by hand. Test: `scripts/web-check.mjs`.
+
+- Status, link check: more faults are told apart, each only where the stick reports the facts for it.
+  - Light outside -27 to -8 dBm: named when there is no signal or no registration, and as a warning on
+    a line that works. A reading that cannot be true, such as -40 dBm on a line in O5, is not used.
+  - The OLT has not begun to set the stick up, apart from an OLT that began and then set nothing up.
+    Neither is said once the stick has emptied its MIB itself, as after new settings that register again.
+  - The OLT set the service up on a port the stick does not have, for example a VEIP that is turned off.
+  - The stick tags with a priority that no GEM port of the OLT carries.
+  - Requests of the OLT that the stick did not know or refused are shown beside a fault of the OMCI
+    setup, never as a fault: lines that work have some too.
+  While the router sends and nothing goes out, the check reads up to five MIB tables, once until the
+  OLT changes its MIB. Test: `scripts/web-check.mjs`.
+
+- Status, link check: the finding now says what it means, what was seen and the one thing to do, with
+  a link to the page for it. The wording is shorter. Two findings sent the reader to the log for lines
+  the page's log does not have (what the OLT asked before a MIB reset, which VLAN rule was not
+  applied): they name the file in the diagnostics bundle that does. Test: `scripts/web-check.mjs`.
+
+- Setup: closed on *Saved, not applied*, or after a refused key that left the others stored, it took its
+  Apply now along, and nothing else offered it. The save bar has it then: once the answer is there, when
+  Setup was closed while an apply still ran. Test: `scripts/web-check.mjs`.
+
+- Save bar and Setup: when the values could not be read back after a write, the page ended there, with
+  the edits gone and no Apply now or Reboot. It now goes on from what the write answered, and says that
+  the values could not be read. Test: `scripts/web-check.mjs`.
+
+- Restore: the page names the written keys by when they take effect: at once, once OMCI is applied, or
+  at the next reboot. One text for every file put keys that act at once, such as `OMCI_ACCEPT_REBOOT`,
+  off to the next reboot. Test: `scripts/web-check.mjs`.
+
+- An OMCI apply that `omcid` had not finished after 20 s was shown as *Applied*, since `apply.sh` then
+  exits 0 and says so only in its text. A live one now says *Not finished yet*, in Setup too, with a
+  Try again that finds out; one that re-registers says that it started. Test: `scripts/web-check.mjs`.
+
+- Restore: the button that writes stays on while rows are left, so the identity rows can be ticked and
+  written afterwards, as the page says; only what is not written yet is sent. The same file can be
+  chosen again, which a browser reported as no change. Test: `scripts/web-check.mjs`.
+
+- Save bar: an Apply now, Reboot or Try again that was not used stays after a later save and after
+  Discard, with a line saying that it is from before. The change was stored, and nothing on the page
+  offered it any more. It goes once that is applied, by whichever button, or when the later save offers
+  the same. Dismiss still takes it off. A *Try again* says what it retries, such as *Try again: ntpd*:
+  two that stayed looked the same. The ones for `ntpd` and `syslogd` go as well when a DNS apply has
+  restarted that daemon; a click restarted it again. Test: `scripts/web-check.mjs`.
+
+- An apply that ran out of time in the web server came back as *see above* with nothing above. The page
+  now says that `apply.sh` gave no answer and that the change may still take effect.
+  Test: `scripts/web-check.mjs`.
+
+- Keyboard and screen reader: Apply now, Try again and Reboot go away when they have run, and the focus
+  went with them, to the top of the page. It moves to the answer, with a new Try again as the next stop,
+  unless something else took it. Test: `scripts/web-check.mjs`.
+
+- Restore: a write that got no answer left the page at *Writing* for good. It now says that some
+  settings may be written, and how to see which. Test: `scripts/web-check.mjs`.
+
+- Reset: when the values could not be read back, or no answer came, the page said *Nothing was reset*
+  after a reset that was or may have been done, and offered no apply. It now says which it is, and
+  keeps Apply now after one that was done. Test: `scripts/web-check.mjs`.
+
+- Identity keys written with the identity switch off: the page no longer says that there is nothing to
+  apply, since a change stored earlier may wait. Restore keeps *Apply what is stored* where writing the
+  rest of the file offers no apply (such a key, or a mask bit omcid does not read), and drops it once
+  there is an Apply now. Test: `scripts/web-check.mjs`.
+
+- An address apply that gets no answer is offered again, as one that fails is: the address need not
+  have moved, and it is stored by then. Test: `scripts/web-check.mjs`.
+
+- The *Try again* of a failed DNS apply is marked *Service restart*, which it is, and not *Live*.
+  Test: `scripts/web-check.mjs`.
+
+- An OMCI apply that finds nothing to do says so. It said *Applied*, though `apply.sh` had printed that
+  nothing changed: after *Apply what is stored* with nothing waiting, a value written in another way
+  (`02104` for `2104`) or a second click. An image without the live apply no longer says that a change
+  is saved and waits, which the page cannot know. Test: `scripts/web-check.mjs`.
+
+- Restore: a file that changes only `OMCI_CUSTOM_ME` (bit 64, or 256 with a VEIP slot) or bit 1 of
+  `OMCI_CUSTOM_MCAST` offers Apply now, with what each costs. The page looked only at the keys it
+  offers for editing, and said that nothing was to apply when an identity key was written beside
+  them with the identity switch off. Test: `scripts/web-check.mjs`.
+
+- Restore: Apply now after VLAN keys alone is the live apply a save of them runs. It announced an
+  outage that does not happen, and took along a serial number saved earlier without saying so. The
+  warning a save gives about what a VLAN change can stop is shown too. Reset asks about the outage
+  only when it changed a key that causes it, and the question before one, also in Setup, says
+  that every OMCI change still waiting is applied with it. A live button that may take a waiting VLAN
+  change along, *Apply what is stored* and those of Restore and Reset, says what the stored VLAN does.
+  Test: `scripts/web-check.mjs`.
+
+- An apply that fails is offered again, after a restore, a reset, a save and the identity switch:
+  the values are stored by then, so saving or restoring them again did not bring the button back.
+  The same goes for the live settings, the services, the addresses, a refused reboot and the
+  stock-based image. Restore: a file whose OMCI keys are already stored offers *Apply what is
+  stored*. It applies only what waits, and asks before a change that re-registers the ONU.
+  Test: `scripts/web-check.mjs`.
+
+- The red error box: a good poll hid it also when `/api/init` or `/api/firmware` had failed before
+  a poll did, though that request was never repeated. It now comes back with that error. The error
+  of the Firmware tab goes away once the tab is read again. Test: `scripts/web-check.mjs`.
+
+- Setup: the live view no longer shows the five steps as done in O6 and O7, as the Status tab
+  since #200. Test: `scripts/web-check.mjs`.
+
 - OMCI, Services: the first card now draws what the stick does with each service the OLT set up, one
   lane a service: the VLAN tags and the GEM port on the fibre, what the stick adds, removes or
   replaces, and what the router sends and gets, with a sentence that says what to set on the router:
