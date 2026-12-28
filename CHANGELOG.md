@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- Config, VLAN and the VLAN warnings read a stored number with a leading zero as the firmware does: a
+  priority 03 became 0 with a new choice, and a config mode 01 was shown as the rules of the OLT. Refs
+  AndreZiviani/odi-oss#520. Test: `scripts/web-check.mjs`.
+
 - Saving a VLAN the stick adds, the outer one or the inner one, that is also the management VLAN says
   first that the management VLAN goes off. Refs AndreZiviani/odi-oss#520. Test:
   `scripts/web-check.mjs`.

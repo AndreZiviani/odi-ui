@@ -139,7 +139,8 @@ function dependsUnmet(row) {
   if (row.name === 'VLAN_MANU_TAG_PRI' && twoTags(vlanPicked())) return null;
   const unmet = m.depends.split('&').filter((c) => {
     const [k, v] = c.split('=');
-    return (EDITS.has(k) ? EDITS.get(k) : S.VALUES[k]) !== v;
+    const now = EDITS.has(k) ? EDITS.get(k) : S.VALUES[k];
+    return now !== v && !(/^\d+$/.test(now || '') && Number(now) === Number(v));
   });
   return unmet.length ? unmet : null;
 }
@@ -171,9 +172,11 @@ function dropIgnoredEdits() {
  * or both (both). An outer VLAN is read with type 1 only.
  */
 const VLAN_SET = ['VLAN_CFG_TYPE', 'VLAN_MANU_MODE', 'VLAN_MANU_TAG_VID', 'VLAN_MANU_TAG_PRI', 'VLAN_MANU_OUTER_VID', 'SVLAN_TPID_8100'];
+/* A number as omcid reads the store: the leading digits, so 01 is 1; -1 without any. */
+const cfgNum = (v) => { const m = /^\d+/.exec(v || ''); return m ? Number(m[0]) : -1; };
 function vlanChoice(v) {
-  if (v.VLAN_CFG_TYPE !== '1') return 'olt';
-  const tags = v.VLAN_MANU_MODE === '1';
+  if (cfgNum(v.VLAN_CFG_TYPE) !== 1) return 'olt';
+  const tags = cfgNum(v.VLAN_MANU_MODE) === 1;
   return v.VLAN_MANU_OUTER_VID ? (tags ? 'both' : 'outer') : (tags ? 'stick' : 'router');
 }
 const twoTags = (id) => id === 'outer' || id === 'both';
@@ -192,7 +195,7 @@ const outerKnown = () => !!(S.FW.outer_vid || S.VALUES.VLAN_MANU_OUTER_VID);
  */
 function vlanTag(v) {
   const set = (k) => v[k] !== undefined && v[k] !== '';
-  return v.VLAN_CFG_TYPE === '1' && v.VLAN_MANU_MODE === '1'
+  return cfgNum(v.VLAN_CFG_TYPE) === 1 && cfgNum(v.VLAN_MANU_MODE) === 1
     && set('VLAN_MANU_TAG_VID') && set('VLAN_MANU_TAG_PRI') ? v.VLAN_MANU_TAG_VID : null;
 }
 
@@ -200,7 +203,7 @@ function vlanTag(v) {
    compared with them: router tags, where only those rules are lost, or two
    tags, where they name the VLANs to type. */
 function leavesOltRules(before, after) {
-  return before.VLAN_CFG_TYPE !== '1' && after.VLAN_CFG_TYPE === '1' && (vlanTag(after) === null || twoTags(vlanChoice(after)));
+  return vlanChoice(before) === 'olt' && vlanChoice(after) !== 'olt' && (vlanTag(after) === null || twoTags(vlanChoice(after)));
 }
 
 /*
@@ -317,7 +320,7 @@ function outerRisk(before, after, services) {
 function tagRisk(before, after, services) {
   const was = vlanTag(before);
   const now = vlanTag(after);
-  if (before.VLAN_CFG_TYPE === '1' && after.VLAN_CFG_TYPE !== '1') {
+  if (vlanChoice(before) !== 'olt' && vlanChoice(after) === 'olt') {
     return (was === null ? '' : `The stick stops tagging VLAN ${was}. `) + 'The VLAN rules of the OLT apply again: frames of the '
       + 'router that no rule names may be dropped, so the router may have to tag another VLAN, or none. If the rules do not fit '
       + 'what the router sends, the service stops, even with the ONU in O5.';
@@ -392,6 +395,6 @@ function pwGate(fw = S.FW) {
 
 export {
   S, EDITS, pwGate, provenance, applyOf, dependsUnmet, gatesOthers, dropIgnoredEdits, decodeMask, vlanTag, vlanRisk, leavesOltRules,
-  VLAN_SET, vlanChoice, vlanPicked, vlanNow, twoTags, outerKnown,
+  VLAN_SET, vlanChoice, vlanPicked, vlanNow, twoTags, outerKnown, cfgNum,
   CLASS_LABEL, CLASS_RANK, CLASS_MEANS, CLASS_CONFIRMS, costBadge, imageAware, settingOf, IDENTITY_SWITCH, identitySwitchOn, identityReported,
 };

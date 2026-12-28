@@ -130,7 +130,7 @@ function choiceOf(V) {
 function vlanKeys(f, V) {
   if (f.vlan === 'keep') return [];
   const effPri = V.VLAN_MANU_TAG_PRI !== undefined && Number(V.VLAN_MANU_TAG_PRI) > 7 ? '0' : V.VLAN_MANU_TAG_PRI;
-  const want = f.vlan === 'olt' ? (V.VLAN_CFG_TYPE === '1' ? [['VLAN_CFG_TYPE', '0']] : [])
+  const want = f.vlan === 'olt' ? (vlanChoice(V) !== 'olt' ? [['VLAN_CFG_TYPE', '0']] : [])
     : f.vlan === 'router' ? [['VLAN_CFG_TYPE', '1'], ['VLAN_MANU_MODE', '0']]
     : [['VLAN_CFG_TYPE', '1'], ['VLAN_MANU_MODE', '1'], ['VLAN_MANU_TAG_VID', f.vid], ['VLAN_MANU_TAG_PRI', f.pri]];
   if (f.vlan !== 'olt' && V.VLAN_MANU_OUTER_VID) want.push(['VLAN_MANU_OUTER_VID', '']);

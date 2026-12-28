@@ -4328,6 +4328,10 @@ EDITS.clear();
   ok(['stick', 'router'].every((id) => d.choiceKeys(id, { VLAN_CFG_TYPE: '0', SVLAN_TPID_8100: '1' }, (k) => typed[k]).get('SVLAN_TPID_8100') === '0')
      && /restart the stick right after the save/.test(vlanRisk({ VLAN_CFG_TYPE: '0', SVLAN_TPID_8100: '1' }, { ...LINE.router, SVLAN_TPID_8100: '0' }, null)),
      'VLAN choice: the choices without an outer VLAN turn it off, and the warning asks for the restart');
+  ok(vlanChoice({ VLAN_CFG_TYPE: '01', VLAN_MANU_MODE: '01', VLAN_MANU_TAG_VID: '0100', VLAN_MANU_TAG_PRI: '03' }) === 'stick'
+     && d.choiceKeys('olt', { ...LINE.stick, VLAN_CFG_TYPE: '01' }).get('VLAN_CFG_TYPE') === '0'
+     && d.choiceKeys('both', { ...LINE.stick, VLAN_MANU_TAG_PRI: '03' }, (k) => ({ ...typed, VLAN_MANU_TAG_PRI: '03' })[k]).get('VLAN_MANU_TAG_PRI') === '3',
+     'VLAN choice: numbers stored with a leading zero read as the firmware reads them, and a priority 03 stays 3');
   ok(d.missingKey({ ...LINE.outer, SVLAN_TPID_8100: '0' })[0] === 'SVLAN_TPID_8100' && d.missingKey(LINE.outer) === null && d.missingKey(LINE.stick) === null
      && d.missingKey({ ...LINE.router, SVLAN_TPID_8100: '1' })[1] === '0' && d.missingKey({ ...LINE.olt, SVLAN_TPID_8100: '1' }) === null,
      'VLAN choice: two tags stored without the TPID, or one with it, say which key does not fit');
@@ -5955,6 +5959,7 @@ ok(inputsOf('#sections') > 100,
      'VLAN: "the stick tags" is type 1, mode 1, the VID and the priority');
   ok(keys({ vlan: 'olt' }, { VLAN_CFG_TYPE: '1', VLAN_MANU_MODE: '1' }) === '{"VLAN_CFG_TYPE":"0"}',
      'VLAN: "let the OLT decide" is VLAN_CFG_TYPE 0 and touches nothing else');
+  ok(keys({ vlan: 'olt' }, { VLAN_CFG_TYPE: '01' }) === '{"VLAN_CFG_TYPE":"0"}', 'VLAN: a config mode 01, which the firmware reads as 1, is set back too');
   ok(keys({ vlan: 'olt' }, { VLAN_CFG_TYPE: '2' }) === '{}' && keys({ vlan: 'olt' }, {}) === '{}',
      'VLAN: the OLT rule already in force (any type but 1) writes nothing');
   ok(keys({ vlan: 'stick', vid: '110', pri: '3' }, HELD) === '{}', 'VLAN: the same tag as stored writes nothing');

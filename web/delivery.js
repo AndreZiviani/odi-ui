@@ -17,7 +17,7 @@
 
 import { $, el, once } from './dom.js';
 import {
-  S, EDITS, VLAN_SET, vlanChoice, vlanPicked, vlanNow, twoTags, outerKnown, costBadge, imageAware, settingOf,
+  S, EDITS, VLAN_SET, vlanChoice, vlanPicked, vlanNow, twoTags, outerKnown, cfgNum, costBadge, imageAware, settingOf,
 } from './state.js';
 import { fetchOmci, fetchMe, attr, unavailable } from './omci.js';
 import { filterVids, fields } from './services.js';
@@ -44,9 +44,8 @@ const CHOICES = [
 
 /* --- the choice and its keys ------------------------------------------------ */
 
-const isPri = (v) => /^[0-7]$/.test(v || '');
 /* The priority the stick sends for the stored one: 0 above 7. */
-const priOf = (V) => (Number(V[PRI]) <= 7 ? Number(V[PRI]) : 0);
+const priOf = (V) => (cfgNum(V[PRI]) >= 0 && cfgNum(V[PRI]) <= 7 ? cfgNum(V[PRI]) : 0);
 
 /*
  * The edits that make `id` the stored choice, as a Map of the keys that differ
@@ -61,11 +60,11 @@ function choiceKeys(id, V, num = (k) => V[k]) {
   if (id === vlanChoice(V)) return out;
   const two = twoTags(id);
   const want = {
-    [TYPE]: id !== 'olt' ? '1' : V[TYPE] === '1' ? '0' : V[TYPE],
-    [MODE]: id === 'stick' || id === 'both' ? '1' : id !== 'olt' && V[MODE] === '1' ? '0' : V[MODE],
+    [TYPE]: id !== 'olt' ? '1' : cfgNum(V[TYPE]) === 1 ? '0' : V[TYPE],
+    [MODE]: id === 'stick' || id === 'both' ? '1' : id !== 'olt' && cfgNum(V[MODE]) === 1 ? '0' : V[MODE],
     [VID]: id === 'stick' || id === 'both' ? num(VID) : V[VID],
     /* Above 7, or none, is sent as 0. */
-    [PRI]: id === 'olt' || id === 'router' ? V[PRI] : isPri(num(PRI)) ? num(PRI) : '0',
+    [PRI]: id === 'olt' || id === 'router' ? V[PRI] : String(priOf({ [PRI]: num(PRI) })),
     [OUTER]: two ? num(OUTER) : '',
     [TPID]: two ? '1' : V[TPID] === '1' && (id !== 'olt' || twoTags(vlanChoice(V))) ? '0' : V[TPID],
   };
