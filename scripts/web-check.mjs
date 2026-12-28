@@ -8764,7 +8764,7 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
   const tick = async () => { const f = polls.pop(); polls = []; await f(); };
   now = run('watching', { seconds_left: '421' });
   await tick();
-  ok(/^The line is up with the new ISP login\./.test(band()) && /for 7 minutes more/.test(band()) && shown() === 'keep,back',
+  ok(/^The line came up with the new ISP login\./.test(band()) && /for 7 minutes more/.test(band()) && shown() === 'keep,back',
      'login trial: while the stick watches the line both buttons are there: ' + band());
   after = null; answer = { ok: false, output: 'identity-trial: not now: the ONU is not in O5 with services\n' };
   await btn('keep').onclick();

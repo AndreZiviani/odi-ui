@@ -70,10 +70,11 @@ function trialView(st, want = null) {
         : 'If the OLT does not take it, the stick goes back by itself.'), { back: true });
   }
   if (st.phase === 'watching') {
-    if (dead) return v('The trial of the new ISP login stopped.', 'The line runs with it, and nothing is stored. Press Keep now or Go back now.', { bad: true, keep: true, back: true });
+    if (dead) return v('The trial of the new ISP login stopped.', 'The stick runs with it, and nothing is stored. Press Keep now or Go back now.', { bad: true, keep: true, back: true });
     if (want === 'keep') return v('Storing the new ISP login.', 'The stick checks once more that the line is up.');
     if (want === 'revert') return v('Going back to the ISP login before.', 'The internet drops while the stick registers.');
-    return v('The line is up with the new ISP login.', `The stick watches it for ${minutes(left)} more and then stores the new ${names}. `
+    /* Not "is up": the status does not say when it went down since. */
+    return v('The line came up with the new ISP login.', `The stick watches it for ${minutes(left)} more and then stores the new ${names}. `
       + 'If the line does not hold, it goes back by itself. A reboot goes back too.', { keep: true, back: true });
   }
   if (st.phase === 'storing') {
