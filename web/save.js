@@ -312,17 +312,12 @@ async function followUp(res, written, out) {
   }
   if (needs.includes('pause')) await applyLive(out, 'pause', 'PAUSE toward the router is applied now.');
   if (needs.includes('mcast')) await applyLive(out, 'mcast', 'Applied. The multicast filter of the fibre side is set now.');
-  /* A key omcid reports only while the identity switch is on changes
-     nothing on the line while it is off: omcid finds no difference, so
-     there is nothing to apply and nothing drops. */
-  const omciKeys = written.filter((k) => (settingOf(k) || {}).action === 'omci');
-  const unreported = omciKeys.filter((k) => !reportedNow(k));
-  if (needs.includes('omci') && unreported.length && unreported.length === omciKeys.length) {
-    out.append(el('div', 'hint', 'Saved. Not reported to the OLT while the identity switch '
-      + 'is off, so nothing changes on the line and there is nothing to apply.'));
-  } else if (needs.includes('omci')) {
-    if (res.interrupts && omciKeys.some((k) => reportedNow(k)
-        && (settingOf(k) || {}).apply === 'internet')) {
+  if (needs.includes('omci')) {
+    const cost = omciCost(written);
+    if (cost === 'unreported') {
+      out.append(el('div', 'hint', 'Saved. Not reported to the OLT while the identity switch '
+        + 'is off, so nothing changes on the line and there is nothing to apply.'));
+    } else if (cost === 'internet') {
       out.append(el('div', 'warn', 'Saved. These keys take effect when omcid '
         + 're-registers the ONU and the OLT provisions it again.'));
       out.append(applyButton('internet', 'Apply now', () => applyOmci(out, true)));
@@ -345,6 +340,20 @@ function reportedNow(name) {
   return !(set && /omci-identity\.on/.test(set.reader)) || identitySwitchOn();
 }
 
+/* What applying the written keys `names` through omcid costs: 'internet' when
+   one re-registers the ONU, 'live' when all are rebuilt in place, 'unreported'
+   when the identity switch keeps every one from the OLT (omcid finds no
+   difference: nothing to apply, nothing drops), null when omcid reads none. */
+function omciCost(names) {
+  const costs = names.filter((k) => (settingOf(k) || {}).action === 'omci')
+    .map((k) => (!reportedNow(k) ? 'unreported' : settingOf(k).apply === 'live' ? 'live' : 'internet'));
+  return ['internet', 'live', 'unreported'].find((c) => costs.includes(c)) || null;
+}
+
+/* omcid compares the whole store with what it runs, so the full apply takes
+   along what was saved before, which the page cannot see. */
+const ALL_WAITING = 'It applies every OMCI change that is saved and not applied yet, an earlier one too.';
+
 /* A button that says its class and asks before REBOOT or INTERRUPTS INTERNET. */
 function applyButton(cls, text, run) {
   const b = el('button', 'apply cls-' + cls);
@@ -354,7 +363,7 @@ function applyButton(cls, text, run) {
     if (cls === 'internet' && !(await confirmClass(cls, 'This takes the fibre service down: the '
         + 'ONU is deactivated, omcid clears its MIB, and the ONU ranges again and '
         + 'waits for the OLT to provision it. About ten seconds, then however long '
-        + 'the OLT takes (typically under a minute). Continue?', 'Apply now'))) return;
+        + 'the OLT takes (typically under a minute). ' + ALL_WAITING + ' Continue?', 'Apply now'))) return;
     if (cls === 'reboot' && !(await confirmClass(cls, rebootWarning(), 'Reboot'))) return;
     b.disabled = true;
     await intoSaveout(async () => { try { await run(); } finally { b.remove(); } });
@@ -599,4 +608,4 @@ function renderIdentitySwitch() {
   host.append(text, acts);
 }
 
-export { refreshSaveBar, saveoutIdle, save, doApply, withPairs, encode, applyOmci, renderIdentitySwitch, applyButton, rebootWarning, followUp, reportedNow, dnsRestarted };
+export { refreshSaveBar, saveoutIdle, save, doApply, withPairs, encode, applyOmci, renderIdentitySwitch, applyButton, rebootWarning, followUp, omciCost, ALL_WAITING, dnsRestarted };

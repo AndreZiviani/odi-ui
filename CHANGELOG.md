@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- Restore: Apply now after VLAN keys alone is the live apply a save of them runs. It announced an
+  outage that does not happen, and took along a serial number saved earlier without saying so. The
+  warning a save gives about what a VLAN change can stop is shown too. Reset asks about the outage
+  only when it changed a key that causes it, and the question before one, also in Setup, says
+  that every OMCI change still waiting is applied with it. Test: `scripts/web-check.mjs`.
+
 - An apply that fails is offered again, after a restore, a reset, a save and the identity switch:
   the values are stored by then, so saving or restoring them again did not bring the button back.
   The same goes for the live settings, the services, the addresses, a refused reboot and the

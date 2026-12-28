@@ -37,7 +37,7 @@
 import { $, el, send } from './dom.js';
 import { S, imageAware, settingOf, vlanRisk, leavesOltRules, costBadge, pwGate, identityReported } from './state.js';
 import { valueProblem, sshKeyProblem, snFromHex } from './validate.js';
-import { withPairs, encode, applyOmci } from './save.js';
+import { withPairs, encode, applyOmci, ALL_WAITING } from './save.js';
 import { renderAll } from './config.js';
 import { OPTICS, STATES, drawLadder, lineFacts } from './status.js';
 import { parseOmci } from './omci.js';
@@ -476,7 +476,7 @@ function stepReview(body) {
   if (pairs.some(([k]) => (settingOf(k) || {}).apply === 'internet')) {
     body.append(el('p', 'callout warn', 'The internet drops while the stick registers again with the OLT: '
       + 'about ten seconds, then however long the OLT takes (typically under a minute). With a wrong serial '
-      + 'or PLOAM password it stays down until you correct it.'));
+      + 'or PLOAM password it stays down until you correct it. ' + ALL_WAITING));
   }
   const after = { ...S.VALUES, ...Object.fromEntries(pairs) };
   const risk = vlanRisk(S.VALUES, after);

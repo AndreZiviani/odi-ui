@@ -15,9 +15,10 @@
  */
 
 import { $, el, ask, get, send } from './dom.js';
-import { S, IDENTITY_SWITCH, imageAware, settingOf } from './state.js';
+import { S, IDENTITY_SWITCH, imageAware, settingOf, vlanRisk, leavesOltRules } from './state.js';
 import { renderAll } from './config.js';
-import { renderIdentitySwitch, applyButton, applyOmci, reportedNow } from './save.js';
+import { renderIdentitySwitch, applyButton, applyOmci, omciCost } from './save.js';
+import { installedRules } from './services.js';
 import { valueProblem, restoreSizeProblem } from './validate.js';
 import { isNetKey, netaddrActive, startTrial } from './netaddr.js';
 import { isEncrypted, encryptBackup, decryptBackup } from './crypto.js';
@@ -465,6 +466,7 @@ function wireRestore() {
     if ((ids.length || sws.length)
         && !(await ask(identityQuestion(ids.map(([k]) => k), sws.map(([k]) => k)),
           { action: 'Write identity items', danger: true }))) return;
+    const before = { ...S.VALUES };
     go.disabled = true;
     out.append(line(null, `Writing ${pairs.length + sws.length} setting(s)…`));
 
@@ -475,6 +477,7 @@ function wireRestore() {
     const { results, fresh } = await applyAndRefresh(net.length ? pairs.filter(([k]) => !isNetKey(k)) : pairs,
       new Set(ids.map(([k]) => k)));
     const bad = results.filter((r) => !r.ok);
+    const written = pairs.filter(([k]) => results.some((r) => r.ok && r.name === k));
     if (!fresh) out.append(line('warn', 'The stored values could not be read back: reload the page to see them.'));
 
     /* Only the switch ticked: no key was sent, so no count to report. */
@@ -529,15 +532,22 @@ function wireRestore() {
       + 'the image has the trial and applied when you save them again there when it does not, '
       + 'the OMCI keys when OMCI is applied, the rest at '
       + 'the next reboot. Keys only the stock firmware reads change nothing here, except OMCI_CUSTOM_ME (bit 64 makes the CTC capability entity, bit 256 decides whether the VEIP slot applies) and bit 1 of OMCI_CUSTOM_MCAST.'));
-    /* As after a save (followUp in save.js): a key omcid reports only while
-       the identity switch is on changes nothing on the line while it is off,
-       so there is nothing to apply for it. */
-    const omciKeys = results.filter((r) => r.ok && (settingOf(r.name) || {}).action === 'omci').map((r) => r.name);
-    if (imageAware() && (switched || omciKeys.some(reportedNow)))
-      out.append(applyButton('internet', 'Apply now', () => applyOmci(out, true)));
-    else if (imageAware() && omciKeys.length)
+    /* As after a save (followUp in save.js): the VLAN keys alone go as live,
+       so nothing drops and an identity change saved earlier is not taken
+       along unsaid. The switch re-registers the ONU. */
+    const cost = switched ? 'internet' : omciCost(written.map(([k]) => k));
+    if (!imageAware() || !cost) return;
+    if (cost === 'unreported') {
       out.append(line(null, 'The restored OMCI keys are not reported to the OLT while the identity switch is '
         + 'off (Config, ONU identity), so nothing changes on the line and there is nothing to apply.'));
+      return;
+    }
+    /* A save asks this before it writes, because it applies at once. */
+    const after = { ...before, ...Object.fromEntries(written) };
+    const risk = vlanRisk(before, after, leavesOltRules(before, after) ? await installedRules() : null);
+    if (risk) out.append(line('warn', 'Once OMCI is applied: ' + risk));
+    out.append(cost === 'internet' ? applyButton('internet', 'Apply now', () => applyOmci(out, true))
+      : applyButton('live', 'Apply now', () => applyOmci(out, false, true)));
   };
 }
 

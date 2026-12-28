@@ -14,7 +14,7 @@ import { parsePorts } from './flow.js';
 import { linkCheck, trackLink, omciState, unanswered } from './linkcheck.js';
 import { parseOmci } from './omci.js';
 import { renderAll, renderDeviceNameFallback } from './config.js';
-import { save, refreshSaveBar, saveoutIdle, renderIdentitySwitch, applyButton, applyOmci } from './save.js';
+import { save, refreshSaveBar, saveoutIdle, renderIdentitySwitch, applyButton, applyOmci, omciCost } from './save.js';
 import { renderFirmware, wireFirmware, renderTrial } from './firmware.js';
 import { renderServices, parseServices, refusedRules } from './services.js';
 import { renderMeBrowser } from './mebrowser.js';
@@ -502,6 +502,7 @@ async function resetConfig() {
     const j = await p.json();
     if (j.output) out.append(el('pre', null, j.output.trim()));
     if (!j.ok) { out.append(el('div', 'bad', j.error || 'the reset reported a failure')); return; }
+    const before = S.VALUES;
     S.VALUES = await get('/api/values');
     renderAll();
     /* omcid reads the LOID keys and bits 64 and 256 of OMCI_CUSTOM_ME, and
@@ -510,7 +511,12 @@ async function resetConfig() {
     out.append(el('div', 'warn', 'Written. The LOID keys and OMCI_CUSTOM_ME take '
       + 'effect when OMCI is applied or at the '
       + 'next reboot; the other reset keys are read only by the stock firmware.'));
-    if (imageAware()) out.append(applyButton('internet', 'Apply now', () => applyOmci(out, true)));
+    /* Live unless a key that re-registers the ONU changed here: omcid then
+       says whether something else waits, and the page asks before that. */
+    if (imageAware()) {
+      const full = omciCost(Object.keys(S.VALUES).filter((k) => S.VALUES[k] !== before[k])) === 'internet';
+      out.append(applyButton(full ? 'internet' : 'live', 'Apply now', () => applyOmci(out, full, !full)));
+    }
   } catch (e) {
     out.append(el('div', 'bad', String(e.message || e)));
     out.append(el('div', null, 'Nothing was reset.'));

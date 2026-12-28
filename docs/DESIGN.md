@@ -390,6 +390,8 @@ does not re-register for a changed identity. It does re-register an ONU the
 apply before left off the line (a failed activation), and says so
 (`reregistered`). An apply that fails offers itself again: the value is stored
 by then, so a second save would write nothing and offer nothing.
+Restore and Reset offer the same two, by what they changed (`omciCost()` in
+`web/save.js`): the VLAN keys alone go as `omci-live`.
 
 The class is what APPLYING costs. What a VALUE does to the service is a second
 question, and a live key is where it bites: a VLAN save applies at once, the

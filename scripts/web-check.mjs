@@ -1923,6 +1923,47 @@ ok(wide.invalid.length === 0, 'an address is judged under the mask the backup ca
     };
     const TAG = { VLAN_CFG_TYPE: '1', VLAN_MANU_MODE: '1', VLAN_MANU_TAG_VID: '10', VLAN_MANU_TAG_PRI: '0' };
 
+    /* What each mix of keys sends, and whether the outage is asked about. */
+    const SN = { GPON_SN: 'ODIX00000002' };
+    const OLDSN = { GPON_SN: 'ODIX00000001', OMCI_SW_VER1: 'OLD' };
+    const VID = { VLAN_MANU_TAG_VID: '20' };
+    const VER = { OMCI_SW_VER1: 'NEW' };
+    for (const [what, kv, opts, cost] of [
+      ['only VLAN keys', VID, {}, 'live'],
+      ['VLAN keys and an identity key, the switch off', { ...VID, ...VER }, {}, 'live'],
+      ['VLAN keys and an identity key, the switch on', { ...VID, ...VER }, { on: true }, 'internet'],
+      ['only an identity key, the switch off', VER, {}, null],
+      ['only an identity key, the switch on', VER, { on: true }, 'internet'],
+      ['VLAN keys and the serial number', { ...VID, ...SN }, {}, 'internet'],
+      ['VLAN keys and the switch', VID, { sw: '<!-- odi-switch omci-identity.on=on -->' }, 'internet'],
+    ]) {
+      await restore({ ...TAG, ...OLDSN }, kv, opts);
+      const b = button(APPLY);
+      if (b) await b.onclick();
+      ok(applied.join() === (cost === 'live' ? 'what=omci-live' : cost ? 'what=omci' : ''), `restore: ${what}: ${applied.join() || 'nothing to apply'}`);
+      ok(cost === 'internet' ? asked.length === 1 && /takes the fibre service down/.test(asked[0]) && /an earlier one too/.test(asked[0]) : !asked.length,
+         `restore: ${what}: the outage is ${cost === 'internet' ? '' : 'not '}asked about`);
+      ok(/nothing to apply/.test(out.textContent) === (cost === null), `restore: ${what}: ${cost ? 'does not say' : 'says'} that nothing is to apply`);
+      ok(/Once OMCI is applied: The stick tags with VLAN 20 instead of 10/.test(out.textContent) === ('VLAN_MANU_TAG_VID' in kv),
+         `restore: ${what}: the VLAN warning a save gives`);
+    }
+    /* A serial number saved before and never applied: VLAN keys leave it alone. */
+    await restore({ ...TAG, ...OLDSN }, VID);
+    answers = [{ ok: false, applied: false, deferred: true, output: '' }];
+    await button(APPLY).onclick();
+    ok(applied.join() === 'what=omci-live' && !asked.length && /identity change saved earlier is waiting/.test(out.textContent),
+       'restore: VLAN keys with an earlier identity change waiting: said, and not applied');
+    await button(APPLY).onclick();
+    ok(applied.join() === 'what=omci-live,what=omci' && asked.length === 1, 'restore: and then the full apply, which asks');
+    /* An image, or a confd, that does not know the live apply. */
+    for (const old of [{ ok: false, applied: false, unsupported: true, output: 'usage: apply.sh' }, { ok: false, error: 'what must be omci', status: 400 }]) {
+      await restore({ ...TAG, ...OLDSN }, VID);
+      answers = [old];
+      await button(APPLY).onclick();
+      ok(applied.join() === 'what=omci-live' && /cannot apply VLAN keys on their own/.test(out.textContent) && button(APPLY),
+         'restore: an older firmware applies nothing and gets the full apply');
+    }
+
     /* A failed apply: the values are stored, so the button is the only way on. */
     await restore({ ...TAG, OMCI_SW_VER1: 'OLD' }, { OMCI_SW_VER1: 'NEW' }, { on: true });
     answers = [{ ok: false, applied: false, error: 'omcid did not answer' }];
@@ -6617,6 +6658,18 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
   await doc.querySelector('#reset-go').onclick();
   ok(posts.length === 1 && posts[0][0] === '/api/reset' && /take effect when OMCI is applied/.test(out.textContent) && applies() === 1,
      'reset: on an image that says what reads each key, the Apply now button comes with the answer');
+  /* The class of the button follows what the reset changed. */
+  S.SETTINGS = Object.fromEntries(SETT.map((x) => [x.name, x]));
+  const cost = async (before) => {
+    S.VALUES = { ...keep[3], ...before };
+    await doc.querySelector('#reset-go').onclick();
+    posts.length = 0;
+    const find = (n) => (n.tagName === 'button' && /^Apply now/.test(textOf(n)) ? [n] : (n.children || []).flatMap(find));
+    await find(out)[0].onclick();
+    return posts.map(([, b]) => b).join();
+  };
+  ok(await cost({}) === 'what=omci-live', 'reset: nothing omcid reads has changed: the live apply, no outage announced');
+  ok(await cost({ LOID: 'myloid' }) === 'what=omci', 'reset: a LOID that was emptied: the full apply');
   S.SETTINGS = {};
   posts.length = 0;
   await doc.querySelector('#reset-go').onclick();
