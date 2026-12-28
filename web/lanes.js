@@ -382,10 +382,11 @@ function drawLanes(lanes, values, whole = true) {
   box.append(head, ul);
   const rest = whole ? restWords(lanes) : '';
   if (rest) box.append(el('p', 'me-note', rest));
+  /* The setting is read at boot, and the page has only the stored one. */
   if (lanes.some((l) => [l.wan, l.pon].some((t) => t && t[0])))
     box.append(el('p', 'me-note', values.SVLAN_TPID_8100 === '1'
-      ? 'An outer tag here has TPID 0x8100, because SVLAN_TPID_8100 is on.'
-      : 'An outer tag here is an S-tag, TPID 0x88a8 (802.1ad), not a second 0x8100 tag.'));
+      ? 'An outer tag here has TPID 0x8100, because SVLAN_TPID_8100 is on. If it was turned on after the last restart of the stick, the tag still has 0x88a8.'
+      : 'An outer tag here is an S-tag, TPID 0x88a8 (802.1ad), not a second 0x8100 tag, unless the stick last started with SVLAN_TPID_8100 on.'));
   return box;
 }
 

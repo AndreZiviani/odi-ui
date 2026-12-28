@@ -2360,9 +2360,9 @@ Object.assign(OMCI, SAVED);
      && !/router has to tag/.test(card([pass(1001, 700), { ...pass(1002, 701), wan_inner: '?' }])),
      'lanes: untagged frames are said to go nowhere only when every rule was read and none takes them');
   const q = both({ outer_action: 'push', wan_inner: 100, pon_outer: 1001, pon_inner: 100 });
-  ok(/TPID 0x88a8/.test(card(q)) && !/TPID/.test(card([add])), 'lanes: an outer tag says its TPID');
+  ok(/TPID 0x88a8.*unless the stick last started with/.test(card(q)) && !/TPID/.test(card([add])), 'lanes: an outer tag says its TPID');
   S.VALUES.SVLAN_TPID_8100 = '1';
-  ok(/TPID 0x8100, because/.test(card(q)), 'lanes: and SVLAN_TPID_8100 changes it');
+  ok(/TPID 0x8100, because.*after the last restart.*0x88a8/.test(card(q)), 'lanes: and SVLAN_TPID_8100 changes it');
   S.VALUES.MGMT_VLAN = '1001';
   ok(/VLAN 1001 is set as the management VLAN.*does not go to the operator/.test(card([add])), 'lanes: the management VLAN is named');
   S.FW.mgmt_vlan_clash = 1001;
