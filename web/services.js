@@ -774,7 +774,8 @@ function askedCard(raw) {
       + (loop ? ' The OLT keeps starting the set-up again: it may not accept what the stick answers, or the line drops in between (see Status).' : ''));
   }
   if (more.length) more.unshift('A MIB reset is how the OLT starts to set up the stick.');
-  for (const x of a.loid) if (!LOID_BAD[x]) more.push(LOID_ELSE[x] || 'The OLT gave a result for the LOID that this page does not know.');
+  const other = a.loid.includes('success') ? 'success' : a.loid[0];
+  if (other && !bad.length) more.push(LOID_ELSE[other] || 'The OLT gave a result for the LOID that this page does not know.');
 
   if (!a.refused && !a.unknown && !bad.length && !more.length) return null;
 

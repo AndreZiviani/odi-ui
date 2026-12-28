@@ -2549,6 +2549,9 @@ reregister : none
   ok(/does not know/.test(loid('reserved:9', 'none')) && !/wrong|Check it/.test(loid('reserved:9', 'none')) && /not decided/.test(loid('undetermined', 'none')),
      'asked: another LOID result is not a wrong LOID');
 
+  ok(!/not decided/.test(loid('undetermined', 'success')) && /accepted/.test(loid('undetermined', 'success'))
+     && /LOID is wrong/.test(loid('success', 'loid_error')) && !/accepted/.test(loid('success', 'loid_error')), 'asked: two LOID results that differ make one statement');
+
   /* The whole page: under the lanes, from the state the lanes read anyway. */
   const KEPT = { ...OMCI };
   OMCI.services = 'summary live=0 pending=0 dry_run=0 rebuild_pending=0\n';
