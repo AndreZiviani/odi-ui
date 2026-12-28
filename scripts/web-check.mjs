@@ -2359,6 +2359,10 @@ Object.assign(OMCI, SAVED);
   ok(/router has to tag what it sends/.test(card([pass(1001, 700)])) && !/router has to tag/.test(card([add]))
      && !/router has to tag/.test(card([pass(1001, 700), { ...pass(1002, 701), wan_inner: '?' }])),
      'lanes: untagged frames are said to go nowhere only when every rule was read and none takes them');
+  const which = /rules do not say which one carries the internet/;
+  ok(which.test(card([add, { rule_gen: 2, us_gem: 700, ds_gem: 700, wan_outer: '?', wan_inner: 'tagged', pon_outer: '?', pon_inner: 'tagged' }]))
+     && which.test(card([pass(1001, 700), { rule_gen: 1, us_gem: 700, ds_gem: 700 }])) && !which.test(card([add])) && !which.test(card([add, mc({ pon_inner: 1900 })])),
+     'lanes: with several to choose from, the card says that each speaks for itself');
   const q = both({ outer_action: 'push', wan_inner: 100, pon_outer: 1001, pon_inner: 100 });
   ok(/TPID 0x88a8.*unless the stick last started with/.test(card(q)) && !/TPID/.test(card([add])), 'lanes: an outer tag says its TPID');
   S.VALUES.SVLAN_TPID_8100 = '1';

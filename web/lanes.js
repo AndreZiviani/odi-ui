@@ -379,6 +379,10 @@ function drawLanes(lanes, values, whole = true) {
   const ul = el('ul', '');
   ul.setAttribute('role', 'list');
   for (const l of lanes) ul.append(drawLane(l, lanes, values));
+  /* The lanes say different things to set, and only one is the internet. */
+  if (lanes.filter((l) => l.hasUp && l.kind !== 'drop').length > 1)
+    box.append(el('p', 'me-note', 'Each lane speaks for its own frames only, and the rules do not say which one carries the internet: '
+      + 'follow the lane that takes the VLAN your provider gave you, or untagged frames if it gave none.'));
   box.append(head, ul);
   const rest = whole ? restWords(lanes) : '';
   if (rest) box.append(el('p', 'me-note', rest));
