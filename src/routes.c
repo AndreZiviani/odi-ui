@@ -3744,6 +3744,13 @@ void serve(int conn)
 		return;
 	}
 
+	/* The byte totals per GEM port, for the service lanes; see status.c. */
+	if (seq(path, "/api/flows")) {
+		respond(conn, "200 OK", "application/json", 0);
+		emit_flows_json(conn);
+		return;
+	}
+
 	/* The diagnostics bundle, redacted by the image script; see status.c. */
 	if (seq(path, "/api/diag")) {
 		emit_diag_bundle(conn);

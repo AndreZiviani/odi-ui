@@ -13,7 +13,7 @@
  * Clicking a part goes to the section that explains it.
  */
 
-import { $, el, reconcile, bytes } from './dom.js';
+import { $, el, reconcile, bitrate } from './dom.js';
 import { parsePorts } from './flow.js';
 import { serdesShort } from './hostlink.js';
 
@@ -105,12 +105,12 @@ const pickRates = (r15) => (LIVE && Date.now() - LIVE.at < LIVE_FRESH_MS ? LIVE.
 /* The two rates on the fibre line, and the Switch part: every second from
    the tick, so the figures are set where they stand rather than redrawn. */
 function paintRates(r) {
-  const rateText = (v) => (v === null || v === undefined ? 'measuring' : bytes(v) + '/s');
+  const rateText = (v) => (v === null || v === undefined ? 'measuring' : bitrate(v));
   const line = $('#overview .ov-glass');
   if (line) {
     reconcile(line, ...(r && r.down !== null && r.up !== null
-      ? [el('span', 'ov-rate down', '\u2193 ' + bytes(r.down) + '/s'),
-        el('span', 'ov-rate up', '\u2191 ' + bytes(r.up) + '/s')]
+      ? [el('span', 'ov-rate down', '\u2193 ' + bitrate(r.down)),
+        el('span', 'ov-rate up', '\u2191 ' + bitrate(r.up))]
       : []));
   }
   const vals = document.querySelectorAll('#overview .ov-switch .ov-val');
@@ -208,7 +208,7 @@ function renderOverview(f) {
   ], !f.state ? 'none' : f.state === 'O5' ? 'ok' : 'bad', scrollTo('#ladder'));
 
   const r = pickRates(fibreRates(f.st.raw_counters));
-  const rateText = (v) => (v === null || v === undefined ? 'measuring' : bytes(v) + '/s');
+  const rateText = (v) => (v === null || v === undefined ? 'measuring' : bitrate(v));
   const sw = part('ov-switch', 'Switch', [
     ['↓ ' + rateText(r && r.down)],
     ['↑ ' + rateText(r && r.up)],
@@ -240,8 +240,8 @@ function renderOverview(f) {
   const fibreLine = el('div', 'ov-line ov-glass' + (f.state === 'O5' && !f.los ? ' flowing' : ''));
   fibreLine.setAttribute('aria-hidden', 'true');
   if (r && r.down !== null && r.up !== null) {
-    fibreLine.append(el('span', 'ov-rate down', '\u2193 ' + bytes(r.down) + '/s'),
-      el('span', 'ov-rate up', '\u2191 ' + bytes(r.up) + '/s'));
+    fibreLine.append(el('span', 'ov-rate down', '\u2193 ' + bitrate(r.down)),
+      el('span', 'ov-rate up', '\u2191 ' + bitrate(r.up)));
   }
   const pins = el('div', 'ov-line ov-pins');
   pins.setAttribute('aria-hidden', 'true');

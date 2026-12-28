@@ -536,7 +536,25 @@ and `laneWords()` are pure.
   points at. "The priority picks the GEM port" is said only when every rule of
   that split compares a priority in `omcicli dump conn`. Both are read only when
   a rule calls for them, after the list and `omcicli state`, when the tab opens
-  or on *Read again*. Nothing is polled.
+  or on *Read again*. None of this is polled.
+- **The rates** (*Download*, *Upload*) are the bytes of `/proc/odi_gpon/flows`, which
+  `/api/flows` passes on: a copy of the totals the driver keeps, so reading it takes no
+  count away, and no fork. They are read once before the lanes are drawn, and then every
+  10 s while the lanes are on screen in a tab that is shown. The browser subtracts, and
+  keeps the last read only. The driver counts once a second, so over ten seconds a figure
+  can be about a tenth off, which is why the page says *roughly* and a short interval gives none.
+  One request is out at a time, for up to 60 s: confd still answers a read the page gave up, so a
+  shorter wait would queue them while it is busy. The figures go at the next tick without an answer.
+- A figure needs two reads that belong together (`takeFlows()`): the uptime of the stick grew
+  as the clock of the page did, the flows are the same, no total went back, and 7 to 30 s
+  lie between. Else the lane says *measuring*. One case is not seen: a flow set up again that
+  carried more than its old total before the next read, while no other flow went back. That one
+  figure is then too low, never negative.
+- The totals are per GEM port. Lanes on the same port show the same number and say
+  that it is for all of them. A lane that drops has none, multicast has a download only, and
+  a firmware without the file has no line for them at all. The line has its place from
+  the start, wide enough for the longest figure, and is not a live region: a screen reader
+  reads it when asked.
 - **What no lane names** ("the router has to tag what it sends") is said only
   when the whole list was read and every rule in it was understood.
 - **States**: not in O5 (with rules left from before, or none); in O5 with

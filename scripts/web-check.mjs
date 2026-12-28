@@ -523,11 +523,11 @@ ok(true, 'renderStatus runs against a diag capture');
   t += 10000;
   renderStatus(raw2, null, st('150 0 150 900 0 0 0 0 0 0'));
   ok(/50 % busy/.test(ov()), 'overview: CPU busy is the non-idle share between two polls');
-  ok(/↓ 30\.0 kB\/s/.test(ov()) && /↑ 6\.00 kB\/s/.test(ov()),
+  ok(/↓ 240 kbit\/s/.test(ov()) && /↑ 48\.0 kbit\/s/.test(ov()),
      'overview: the switch rates are the fibre port deltas, down what it receives, up what it sends');
   {
     const line = doc.querySelector('#overview').children[1];
-    ok(line.className === 'ov-line ov-glass flowing' && textOf(line) === '\u2193 30.0 kB/s\u2191 6.00 kB/s',
+    ok(line.className === 'ov-line ov-glass flowing' && textOf(line) === '\u2193 240 kbit/s\u2191 48.0 kbit/s',
        'overview: in service the fibre line moves and carries the two rates of the fibre side');
   }
   t += 10000;
@@ -703,7 +703,7 @@ ok(true, 'renderStatus runs against a diag capture');
     t += 1000;
     let r = liveFibreRates(o(1500000, 530000));
     ok(r && r.down === 500000 && r.up === 30000, 'live rates: a second later, bytes per second down and up');
-    ok(textOf(doc.querySelector('#overview .ov-glass')) === '\u2193 500.0 kB/s\u2191 30.0 kB/s',
+    ok(textOf(doc.querySelector('#overview .ov-glass')) === '\u2193 4.00 Mbit/s\u2191 240 kbit/s',
        'live rates: the fibre line is drawn from it');
     t += 2000;
     r = liveFibreRates(o(2500000, 590000));
@@ -2844,6 +2844,119 @@ Object.assign(OMCI, SAVED);
   ok(/priority of a frame picks/.test(await read(split)) && OMCI_ASKED.join().startsWith('services,state,dump,7'), 'lanes: a split is proven from the rule dump');
   OMCI.conn = OMCI.conn.replace(/ctagMode 24/g, 'ctagMode 8');
   ok(/does not say how a frame picks/.test(await read(split)), 'lanes: and not claimed when the dump shows no priority compared');
+
+  /* The rates: totals per GEM port from /api/flows, subtracted in the page. */
+  {
+    const { laneTick } = await import(join(root, 'web', 'services.js'));
+    const realNow = performance.now;
+    let t = 1e6, up = 500, asked = 0;
+    performance.now = () => t;
+    const get = globalThis.fetch;
+    let flows = null;            /* [dir, index, GEM port, total] */
+    globalThis.fetch = async (p) => {
+      if (p !== '/api/flows') return get(p);
+      asked++;
+      if (!flows) throw new Error('no answer');
+      return { ok: true, status: 200, json: async () => ({ ok: true, flows: flows === 'none' ? undefined : flows.map((f) => f.map(String)), uptime: String(Math.floor(up)) }) };
+    };
+    const laneCard = () => doc.querySelector('#services-cards').children[0];
+    const find = (n, cls) => (n.children || []).flatMap((c) => [...(c.classList && c.classList.contains(cls) ? [c] : []), ...find(c, cls)]);
+    const rates = () => find(laneCard(), 'lane-rate').map(textOf);
+    const later = async (secs, f, upBy = secs) => { t += secs * 1000; up += upBy; flows = f; await laneTick(); return rates().join(' / '); };
+    const open = async (rows, f) => { t += 1e6; up += 1000; flows = f; await read(rows); return rates().join(' / '); };
+    const one = (d, u) => [['ds', 2, 700, d], ['us', 1, 700, u]];
+    const wait = 'Download measuring Upload measuring';
+
+    ok(await open([pass(1001, 700)], 'none') === '' && !/Download|average/.test(textOf(laneCard())), 'rates: a firmware without the file leaves the lanes as they were');
+    const before = asked;
+    ok(await later(10, one(1, 1)) === '' && asked === before, 'rates: and is not asked again');
+    ok(await open([pass(1001, 700)], null) === '', 'rates: nor does a failed read add anything');
+
+    ok(await open([pass(1001, 700)], one(1000, 500)) === wait && /average over about ten seconds/.test(textOf(laneCard())), 'rates: the first read gives no figure, and the line is there');
+    ok(await later(2, one(5000, 600)) === wait, 'rates: two seconds are too short for a once a second count');
+    ok(await later(8, one(12001000, 20500)) === 'Download 9.60 Mbit/s Upload 16.0 kbit/s', 'rates: ten seconds after the first read, bits a second each way');
+    const box = find(laneCard(), 'lane-rate')[0].children[0].children[1];
+    ok(await later(20, one(32001000, 20500)) === 'Download 8.00 Mbit/s Upload 0 bit/s', 'rates: an uneven interval is divided by its length');
+    ok(find(laneCard(), 'lane-rate')[0].children[0].children[1] === box, 'rates: and only the text of the figure changes');
+    ok(await later(10, one(32000999, 30500)) === wait, 'rates: a total that went back drops the figures both ways');
+    ok(await later(10, one(33000999, 40500)) === 'Download 800 kbit/s Upload 8.00 kbit/s', 'rates: the next read measures from there');
+    ok(await later(10, one(43000999, 50500), -400) === wait, 'rates: a restart is seen by the uptime, whatever the totals say');
+    await later(10, one(44000999, 60500));
+    ok(await later(10, one(94000999, 160500), 3600) === wait, 'rates: so is a clock of the page that stood still');
+    await later(10, one(95000999, 170500));
+    ok(await later(31, one(195000999, 270500)) === wait, 'rates: a gap over 30 s is not now');
+    await later(10, one(195000999, 270500));
+    ok(await later(10, [['ds', 3, 700, 200000999], ['us', 1, 700, 280500]]) === wait, 'rates: a GEM port on another flow was set up again');
+    ok(await later(10, [['ds', 3, 700, 200000999], ['us', 1, 700, 280500], ['us', 4, 701, 0]]) === wait, 'rates: and so is the line when a flow is added');
+    ok(await later(10, [['us', 1, 700, 280500], ['us', 4, 701, 0]]) === 'Download \u2014 Upload measuring', 'rates: a GEM port the driver does not have shows a dash');
+    ok(await later(10, null) === 'Download \u2014 Upload \u2014', 'rates: no answer takes the figures off');
+    await later(10, one('18446744073709541615', '9007199254740993'));
+    ok(await later(10, one('18446744073709551615', '9007199254741003')) === 'Download 8.00 kbit/s Upload 8 bit/s', 'rates: totals over 2^53 are subtracted whole');
+    await later(10, [['ds', 2, 700, 'x'], ['us', 1, 700, 1]]);
+    ok(rates()[0] === 'Download \u2014 Upload \u2014', 'rates: an answer that cannot be read is none');
+
+    /* Only while somebody can see them. */
+    await later(10, one(1000, 1000));
+    await later(10, one(11000, 11000));
+    const n = asked;
+    doc.hidden = true;
+    ok(await later(10, one(21000, 21000)) === wait && asked === n, 'rates: a hidden tab asks nothing, and keeps no old figure');
+    doc.hidden = false;
+    box.offsetParent = null;   /* a line of before: not the one that counts */
+    const cur = find(laneCard(), 'lane-rate')[0].children[0].children[1];
+    cur.offsetParent = null;
+    await later(10, one(31000, 31000));
+    ok(asked === n, 'rates: nor does another view');
+    cur.offsetParent = laneCard();
+    for (const k of ['REBOOTING', 'BUNDLING']) { S[k] = true; await later(1, one(31000, 31000)); S[k] = false; }
+    ok(asked === n, 'rates: nor while the stick restarts or builds the diagnostics');
+    ok(await later(120, one(41000, 41000)) === wait && asked === n + 1, 'rates: coming back after two minutes starts over');
+
+    /* confd busy with something long: one request waits, not one a tick. */
+    {
+      const plain = globalThis.fetch, clock = globalThis.setTimeout;
+      const waits = [];
+      let answer;
+      await later(10, one(51000, 51000));
+      globalThis.setTimeout = (f, ms) => { waits.push(ms); return clock(f, ms); };
+      globalThis.fetch = (p) => { asked++; return new Promise((go) => { answer = () => plain(p).then(go); }); };
+      const m = asked;
+      flows = one(61000, 61000);
+      t += 10000; up += 10;
+      const late = laneTick();
+      ok(rates()[0] === 'Download 8.00 kbit/s Upload 8.00 kbit/s', 'rates: a read on its way leaves the figure');
+      t += 10000; up += 10;
+      await laneTick();
+      ok(asked === m + 1 && rates()[0] === wait && waits.join() === '60000', 'rates: still no answer at the next tick: no second request, and no old figure');
+      answer();
+      await late;
+      globalThis.setTimeout = clock;
+      globalThis.fetch = plain;
+      ok(rates()[0] === 'Download 4.00 kbit/s Upload 4.00 kbit/s', 'rates: a late answer is divided by its own interval');
+    }
+
+    /* Which figure is whose. */
+    const own = await open([pass(1001, 700), pass(1002, 701)], one(0, 0));
+    ok(!/shared/.test(own), 'rates: a lane with a GEM port of its own shares nothing');
+    ok(/^(Download measuring Upload measuringThese numbers are for all traffic on the GEM port, shared with 2 other lanes\.( \/ )?){3}$/.test(
+      await open([pass(1001, 700), pass(1002, 700), pass(1003, 700)], one(0, 0))), 'rates: VLANs on one GEM port have one number, and say so');
+    ok(/^Download measuring Upload measuringThe download number is for all traffic on the GEM port, shared with another lane\.$/.test(
+      await open([pass(1001, 700), { kind: 'drop', rule_gen: 8, dir: 2, ds_gem: 700, wan_inner: '?', pon_inner: 60, inner_action: '?', outer_action: '?' }], one(0, 0))),
+       'rates: what a dropped VLAN brings down is counted on the port too, and a drop has no figure');
+    ok(/^Download \u2014 Upload measuringThe upload number is for all/.test(
+      await open([pass(1001, 700, { ds_gem: 702 }), pass(1002, 700, { ds_gem: 703 })], one(0, 0))), 'rates: a port shared one way only');
+    ok(/shared with another lane/.test(await open([pass(1001, 700), { ...pass(1002, 700), wan_inner: '?' }], one(0, 0))), 'rates: a rule that cannot be read shares the port too');
+    ok(await open([pass(1001, 700, { state: 'dry-run' })], one(0, 0)) === '', 'rates: a rule that is not in the switch has none');
+    ok(await open([pass(1001, 700, { dir: 1, ds_gem: '?' })], one(0, 0)) === 'Upload measuring', 'rates: one way only, one figure');
+    const two = [['ds', 2, 700, 0], ['ds', 3, 701, 0], ['us', 1, 700, 0], ['us', 2, 701, 0]];
+    await open([pass(1001, 700), pass(1001, 701)], two);
+    ok(await later(10, two.map((f, i) => [...f.slice(0, 3), 10000 * (i + 1)])) === 'Download 24.0 kbit/s Upload 56.0 kbit/s', 'rates: a lane on two GEM ports adds them up');
+    const mcast = await open([mc({ pon_inner: 1900, wan_inner: 1900 }), mc({ dir: 3, us_gem: 4094, pon_inner: 1901, wan_inner: 1901 })], [['ds', 9, 4094, 0]]);
+    ok(/Download measuring/.test(mcast) && !/Upload/.test(mcast), 'rates: multicast only goes down');
+    globalThis.fetch = get;
+    performance.now = realNow;
+    delete doc.hidden;
+  }
   for (const k of Object.keys(OMCI)) if (!(k in KEPT)) delete OMCI[k];
   Object.assign(OMCI, KEPT);
   S.VALUES = KEEP;
@@ -2864,7 +2977,9 @@ Object.assign(OMCI, SAVED);
   OMCI[262] = SAVED[262];
 }
 {
-  const { bytes } = await import(join(root, 'web', 'dom.js'));
+  const { bytes, bitrate } = await import(join(root, 'web', 'dom.js'));
+  ok([0, 124, 125, 12500, 124999, 62500000, 311000000].map(bitrate).join() === '0 bit/s,992 bit/s,1.00 kbit/s,100 kbit/s,1000 kbit/s,500 Mbit/s,2488 Mbit/s',
+     'bitrate: bytes a second in bits, and never past Mbit/s');
   ok(bytes(123.456789) === '123.46 B' && bytes(12345.678) === '12.3 kB' && bytes(1234.5) === '1.23 kB',
      'a rate never shows more than two decimals');
 }

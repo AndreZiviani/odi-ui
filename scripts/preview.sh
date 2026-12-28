@@ -129,6 +129,17 @@ case "$1 $2 $3" in
   printf "3 rows\n" ;;
 "get tables ") printf "class id: 2 OntData\nclass id: 7 SWImage\nclass id: 84 VlanTagFilterData\nclass id: 171 ExtVlanTagOperCfgData\n" ;;
 "dump conn ") printf "no connection\n" ;;
+"services  ")
+  # Made-up rules: two VLANs on one GEM port, one on its own, and multicast,
+  # with the totals of those ports counting in /proc/odi_gpon/flows below.
+  r() { printf "service %s state=live dir=%s kind=forward uni_mask=1 rule_gen=%s us_gem=%s ds_gem=%s tcont_me=%s outer_action=%s inner_action=%s wan_outer=%s wan_inner=%s pon_outer=%s pon_inner=%s vlan_me=? gem_ctp_me=?\n" "$@"; }
+  r id=0 3 5 1027 1027 32769 pass push none none none 110
+  r id=1 3 4 1028 1028 32769 pass pass "?" 200 "?" 200
+  r id=2 3 4 1028 1028 32769 pass pass "?" 300 "?" 300
+  r id=3 2 7 "?" 1026 "?" pass pass none 1900 none 1900
+  printf "summary live=4 pending=0 dry_run=0 rebuild_pending=0 refused=0\n" ;;
+"state  ") printf "onu state  : O5\n" ;;
+"mib get 281") printf "281 McastGemIwTp 1\n    GemCtpPtr                0001\n1 rows\n" ;;
 *) printf "" ;;
 esac
 exit 0
@@ -186,6 +197,16 @@ NV
     printf "MemTotal:          27508 kB\nMemFree:            9120 kB\nMemAvailable:      14792 kB\n" > $Q/proc/meminfo
     printf "state 5 (O5)\nin_state_s 11520\no7_hold keep 0 held 0\nonu_id 13\n" > $Q/proc/odi_gpon/status
     printf "ctr_samples 11\nctr_ds_superframe 305491896\nctr_fec_now ds 1\nctr ds_bip_err_blocks 4\nctr ds_fec_uncorrectable_cw 0\nctr ds_fec_corrected_cw 1284\nctr ds_gem_idle 4843967295\n" > $Q/proc/odi_gpon/counters
+    # The totals per GEM port, moving once a second as the driver counts them.
+    # A new file by rename: a read never sees half of one.
+    f=$Q/proc/odi_gpon/flows
+    while :; do
+      t=$(date +%s)
+      printf "flow_ack_timeouts 0\nflow_saturated 0\nds 1 gem 1027 gem_frames %d bytes %d eth_rx 1 eth_fwd 1\nds 2 gem 1028 gem_frames %d bytes %d eth_rx 1 eth_fwd 1\nds 3 gem 1026 gem_frames %d bytes %d eth_rx 1 eth_fwd 1\nus 1 gem 1027 gem_frames %d eth_frames 1 bytes %d\nus 2 gem 1028 gem_frames %d eth_frames 1 bytes %d\n" \
+        $t $((t * 48213000)) $t $((t * 12800)) $t $((t * 981000)) $t $((t * 2310400)) $t 77001 > $f.new
+      mv $f.new $f
+      sleep 1
+    done &
     # The counters behind the shared PON section. The file stands still, so
     # the section shows "measuring".
     echo 1 > $Q/sys/module/odi_switch/parameters/host_link

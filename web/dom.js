@@ -157,10 +157,17 @@ const bytes = (n) => {
   const u = ['B', 'kB', 'MB', 'GB', 'TB'];
   let i = 0;
   while (n >= 1000 && i < u.length - 1) { n /= 1000; i++; }
-  /* At most two decimals at any scale. A rate is a byte count over a
-     fractional interval, so below 1 kB it used to print the float whole
-     (123.456789 B/s). */
   return (i ? n.toFixed(n < 10 ? 2 : 1) : String(Math.round(n * 100) / 100)) + ' ' + u[i];
+};
+
+/* Bytes a second as a line speed, in the unit of plans and speed tests. It
+   stops at Mbit/s, so a figure compares with a plan as it stands. */
+const bitrate = (n) => {
+  n = Number(n || 0) * 8;
+  const u = ['bit/s', 'kbit/s', 'Mbit/s'];
+  let i = 0;
+  while (n >= 1000 && i < u.length - 1) { n /= 1000; i++; }
+  return n.toFixed(!i || n >= 100 ? 0 : n < 10 ? 2 : 1) + ' ' + u[i];
 };
 
 /*
@@ -269,4 +276,4 @@ async function once(btn, fn) {
   return true;
 }
 
-export { $, el, reconcile, fail, clearFail, get, send, oneAtATime, bytes, ask, once, currentTheme, setTheme, wireTheme, createHelpToggle, setFullHelp, wireHelp, THEME_KEY, HELP_KEY };
+export { $, el, reconcile, fail, clearFail, get, send, oneAtATime, bytes, bitrate, ask, once, currentTheme, setTheme, wireTheme, createHelpToggle, setFullHelp, wireHelp, THEME_KEY, HELP_KEY };
