@@ -126,12 +126,18 @@ function render() {
   box.hidden = !v;
   if (!v) return;
   box.className = 'trial' + (v.bad ? ' hot' : '');
-  /* Written only when it changed: a live region reads out every write. */
-  const said = v.head + ' ' + v.text;
-  if ($('#idtrial-text').textContent !== said) {
-    $('#idtrial-text').textContent = '';
-    $('#idtrial-text').append(el('strong', null, v.head), document.createTextNode(' ' + v.text));
+  /* Written only when it changed: a live region reads out every write. The time
+     left stands in a part that is not live, or it would be read every minute. */
+  const words = $('#idtrial-text');
+  const [start, time = '', end = ''] = v.text.split(/(\d+ minutes|a minute)/);
+  const said = [v.head, start, end].join('|');
+  if (words.dataset.said !== said) {
+    words.dataset.said = said;
+    words.textContent = '';
+    words.append(el('strong', null, v.head), ' ' + start, el('span'), end);
+    words.childNodes[2].setAttribute('aria-live', 'off');
   }
+  if (words.childNodes[2].textContent !== time) words.childNodes[2].textContent = time;
   const at = document.activeElement;
   for (const [id, on] of [['#idtrial-keep', v.keep], ['#idtrial-back', v.back], ['#idtrial-dismiss', v.dismiss]]) {
     $(id).hidden = !on;
