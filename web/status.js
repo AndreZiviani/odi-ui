@@ -594,7 +594,10 @@ function errRead(p) {
     const dt = (now - r.at) / 1000;
     /* The line totals move once per driver sample: two reads of one sample
        would read as nothing and then twice as much. */
-    if (dt < 0.5 || (!ERR_PORT.test(k) && dt < 2 && p.ds_superframe !== undefined && p.ds_superframe === r.sf)) continue;
+    if (dt < 0.5 || (!ERR_PORT.test(k) && dt < 2 && p.ds_superframe !== undefined && p.ds_superframe === r.sf)) {
+      r.last = { v, at: now, sf: p.ds_superframe };
+      continue;
+    }
     const d = v < r.v ? v + 0x100000000n - r.v : v - r.v;
     if (ERR.since !== null && r.at >= ERR.since.at - ERR_BASE_MS) ERR.since.n[k] = (ERR.since.n[k] || 0n) + d;
     ERR.read[k] = { v, at: now, sf: p.ds_superframe, rate: Number(d) / dt };
@@ -668,6 +671,9 @@ function errAlarms(lines, state) {
 }
 
 function errCountFromNow() {
+  /* A read too close to the one before it moved no rate, but the totals it
+     brought are on screen: the count starts from those. */
+  for (const r of Object.values(ERR.read)) if (r.last) Object.assign(r, r.last);
   ERR.since = { at: Date.now(), n: {} };
   ERR.note = 'Counting from ' + errClock(ERR.since.at) + '.';
   errPaint();

@@ -6,6 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- Status, Errors and drops: *Count from now* counts only what comes after the press. Errors already in the
+  total could be counted again when two answers of the stick came close together. Test: `scripts/web-check.mjs`.
+
 - System, Logs & tools: a ping to a host that does not answer says *No reply* with the lost packets. It said
   *could not run ping*. Test: `scripts/smoke.sh`.
 

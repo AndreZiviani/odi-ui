@@ -797,6 +797,15 @@ ok(true, 'renderStatus runs against a diag capture');
     ok(row('pon_discards') === '500|0', 'errors: a press after a pause in the reads counts nothing from before it');
     tick({ pon_discards: '505' });
     ok(row('pon_discards') === '505|5', 'errors: and counts from the next read on');
+    /* A late answer and the next one on its heels, then the press. */
+    errForget();
+    tick({ pon_discards: '7' });
+    tick({ pon_discards: '107' }, 0.2);
+    up = Math.round(up);
+    errCountFromNow();
+    ok(row('pon_discards') === '107|0', 'errors: count from now, right after two answers close together');
+    tick({ pon_discards: '110' });
+    ok(row('pon_discards') === '110|3', 'errors: what was already in the total does not come back into the count: ' + row('pon_discards'));
     errForget();
     tick({ pon_discards: '50' });
     errCountFromNow();
