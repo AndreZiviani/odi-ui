@@ -10,7 +10,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   service carries traffic. The number is counted on the GEM port, an average over about ten seconds, and
   lanes that share a port say so. It is read every 10 s while the lanes are on screen, and needs a
   firmware with `/proc/odi_gpon/flows` (odi-oss v1.5.0 or later); on others the lanes stay as they were.
-  New route `GET /api/flows`. Tests: `scripts/web-check.mjs`, `scripts/pon-state-test.sh`,
+  While the stick is busy one read waits for its answer, not a new one every 10 s. New route
+  `GET /api/flows`. Tests: `scripts/web-check.mjs`, `scripts/pon-state-test.sh`,
   `scripts/smoke.sh`.
 
 - Restoring a backup made with one VLAN tag, onto a stick set for two, takes the outer VLAN and

@@ -539,6 +539,8 @@ and `laneWords()` are pure.
   10 s while the lanes are on screen in a tab that is shown. The browser subtracts, and
   keeps the last read only. The driver counts once a second, so over ten seconds a figure
   can be about a tenth off, which is why the page says *roughly* and a short interval gives none.
+  One request is out at a time, for up to 60 s: confd still answers a read the page gave up, so a
+  shorter wait would queue them while it is busy. The figures go at the next tick without an answer.
 - A figure needs two reads that belong together (`takeFlows()`): the uptime of the stick grew
   as the clock of the page did, the flows are the same, no total went back, and 7 to 30 s
   lie between. Else the lane says *measuring*. One case is not seen: a flow set up again that

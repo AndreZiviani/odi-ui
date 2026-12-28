@@ -2521,6 +2521,29 @@ Object.assign(OMCI, SAVED);
     ok(asked === n, 'rates: nor while the stick restarts or builds the diagnostics');
     ok(await later(120, one(41000, 41000)) === wait && asked === n + 1, 'rates: coming back after two minutes starts over');
 
+    /* confd busy with something long: one request waits, not one a tick. */
+    {
+      const plain = globalThis.fetch, clock = globalThis.setTimeout;
+      const waits = [];
+      let answer;
+      await later(10, one(51000, 51000));
+      globalThis.setTimeout = (f, ms) => { waits.push(ms); return clock(f, ms); };
+      globalThis.fetch = (p) => { asked++; return new Promise((go) => { answer = () => plain(p).then(go); }); };
+      const m = asked;
+      flows = one(61000, 61000);
+      t += 10000; up += 10;
+      const late = laneTick();
+      ok(rates()[0] === 'Download 1.00 kB/s Upload 1.00 kB/s', 'rates: a read on its way leaves the figure');
+      t += 10000; up += 10;
+      await laneTick();
+      ok(asked === m + 1 && rates()[0] === wait && waits.join() === '60000', 'rates: still no answer at the next tick: no second request, and no old figure');
+      answer();
+      await late;
+      globalThis.setTimeout = clock;
+      globalThis.fetch = plain;
+      ok(rates()[0] === 'Download 500 B/s Upload 500 B/s', 'rates: a late answer is divided by its own interval');
+    }
+
     /* Which figure is whose. */
     const own = await open([pass(1001, 700), pass(1002, 701)], one(0, 0));
     ok(!/shared/.test(own), 'rates: a lane with a GEM port of its own shares nothing');
