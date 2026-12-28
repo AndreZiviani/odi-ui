@@ -6,6 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- An address apply that gets no answer is offered again, as one that fails is: the address need not
+  have moved, and it is stored by then. Test: `scripts/web-check.mjs`.
+
 - The *Try again* of a failed DNS apply is marked *Service restart*, which it is, and not *Live*.
   Test: `scripts/web-check.mjs`.
 

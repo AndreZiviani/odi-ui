@@ -4870,6 +4870,21 @@ EDITS.clear();
          `followUp: a failed ${needs[0]} apply is offered again, and the offer goes once it worked`);
       sent.length = from;
     }
+    /* No answer at all: the address may have moved, or the request got lost. */
+    {
+      const stub = globalThis.fetch;
+      const o = new El('div');
+      const btn = () => o.children.find((n) => n.tagName === 'button' && /^Try again/.test(textOf(n)));
+      globalThis.fetch = async () => { throw new TypeError('Failed to fetch'); };
+      await followUp({ needs: ['network'], interrupts: false }, ['LAN_ENABLE_IP2'], o);
+      const first = btn();
+      globalThis.fetch = stub;
+      answer = { ok: true, applied: true, output: '' };
+      if (first) await first.onclick();
+      ok(first && /if the address changed/.test(textOf(o)) && /Addresses applied/.test(textOf(o)) && !btn(),
+         'followUp: a network apply without an answer is offered again too');
+      if (first) sent.pop();
+    }
     {
       const stub = globalThis.fetch;
       const keepC = globalThis.confirm;

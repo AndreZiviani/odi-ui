@@ -432,6 +432,8 @@ async function applyNetwork(out, moves) {
     /* The address moving under the request is one way this ends. */
     out.append(el('div', 'warn', 'No answer: if the address changed, the page '
       + `is now at ${originOf(S.VALUES.LAN_IP_ADDR)}.`));
+    /* Another is a lost request: the address did not move then. */
+    out.append(applyButton('live', 'Try again', () => applyNetwork(out, moves)));
   }
 }
 
