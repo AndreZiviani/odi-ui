@@ -14,6 +14,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   - Light outside -27 to -8 dBm: named when there is no signal or no registration, and as a warning on
     a line that works.
   - The OLT has not begun to set the stick up, apart from an OLT that began and then set nothing up.
+    Neither is said once the stick has emptied its MIB itself, as after new settings that register again.
   - The OLT set the service up on a port the stick does not have, for example a VEIP that is turned off.
   - The stick tags with a priority that no GEM port of the OLT carries.
   - Requests of the OLT that the stick did not know or refused are shown beside a fault of the OMCI

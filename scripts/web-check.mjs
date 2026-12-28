@@ -1149,6 +1149,8 @@ ok(!/^<\d>/.test(logbox.children[0].textContent), 'the priority prefix is not sh
     const none = f({ omci: { ...o, resets: { ...o.resets, olt: 0 } } });
     ok(/has not begun to provision/.test(none.text) && /Ask your ISP/.test(none.todo) && !none.links.length, 'omci setup: an OLT that never reset the MIB has not begun');
     ok(/It began, and then set nothing up/.test(f({}).text) && f({}).links[0] === 'config/identity', 'omci setup: one that did began and stopped, and the identity is the suspect');
+    ok([0, 2].every((olt) => { const x = f({ omci: { ...o, resets: { ...o.resets, olt, local: 1 } } }); return !/began|begun/.test(x.text) && x.links[0] === 'config/identity'; }),
+       'omci setup: nor after a reset made on the stick, as the count is older than that');
     ok(!/began|begun/.test(f({ omci: { ...o, resets: null } }).text) && /ONU identity/.test(f({ omci: { ...o, resets: null } }).text), 'omci setup: without the count neither is claimed');
   }
 

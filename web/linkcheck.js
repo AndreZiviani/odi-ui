@@ -380,13 +380,15 @@ function linkCheck(f) {
       + (r ? `, ${r.olt} MIB reset${r.olt === 1 ? '' : 's'} from the OLT` : ''));
     if (!f.stalled) return verdict('omci', 'warn', 'Operational. Waiting for the OLT to provision over OMCI…');
     /* omcid counts the MIB resets of the OLT, its first step: with none the OLT
-       has not begun, and with one it began and stopped. */
-    if (r && r.olt === 0) {
+       has not begun, and with one it began and stopped. The count is from the
+       start of omcid, so a reset made here (new settings that register again)
+       leaves it to tell of the time before: then neither is said. */
+    if (r && r.olt === 0 && !r.local) {
       return withAsks(verdict('omci', 'bad', 'Registered, but the OLT has not begun to provision this stick over OMCI.',
         'Ask your ISP if the service is active for this serial number.'));
     }
     return withAsks(verdict('omci', 'bad', 'Registered, but the OLT has not provisioned anything over OMCI. '
-      + (r ? 'It began, and then set nothing up. ' : '')
+      + (r && !r.local ? 'It began, and then set nothing up. ' : '')
       + 'Some OLTs do that only for an ONU whose identity they expect.', 'Check the equipment ID and '
       + 'the vendor and product codes (Config, ONU identity) against what your ISP supports.' + idOff, 'config/identity'));
   } else {
