@@ -8849,6 +8849,11 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
     ok(off.length === 3 && off.every(Boolean) && sent.join('|') === '/api/identity-trial action=try&GPON_SN=ABCD00000002',
        'login trial: Save and Discard stay off until the try is answered, whatever is typed: ' + off + ' ' + sent);
     ok(!doc.querySelector('#save').disabled && EDITS.has('NTP_SERVER'), 'login trial: and come back after it');
+    reset(); now = st({}); after = run('applying', { seconds_left: '610' });
+    globalThis.fetch = async (p, o = {}) => { if (o.method === 'POST') EDITS.set('GPON_SN', 'ABCD00000009'); return f(p, o); };
+    await put({ GPON_SN: 'ABCD00000002', LOID: 'x' });
+    globalThis.fetch = f;
+    ok([...EDITS].join() === 'GPON_SN,ABCD00000009', 'login trial: what was typed over a value while it was sent stays an edit: ' + [...EDITS]);
   }
 
   /* The other ends, from the status alone. */

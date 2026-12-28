@@ -160,7 +160,7 @@ async function writeEdits(out) {
   /* The ISP login is tried and not stored, where the image can do that. Held
      from here: it asks the stick, and typing would turn Save on again. */
   holdSave(true);
-  pairs = await trySaved(pairs, out);
+  pairs = await trySaved(pairs, out, saved);
   if (!pairs.length) return;
   if ($('#confirm').checked) pairs.push(['_confirm', 'identity']);
 

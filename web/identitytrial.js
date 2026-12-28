@@ -183,11 +183,12 @@ async function post(pairs) {
 /*
  * The part of a save this trial takes. `pairs` are the [key, value] of the
  * save; answers the ones left to store the usual way: all of them without a
- * login key, or on an image without the trial. The login is tried on its own.
+ * login key, or on an image without the trial. `saved` takes a key off the edits,
+ * unless something else was typed over it meanwhile. The login is tried on its own.
  * Saved with other changes it stays in the fields, so a trial that goes back
  * never has another change to undo.
  */
-async function trySaved(pairs, out) {
+async function trySaved(pairs, out, saved) {
   const login = pairs.filter(([k]) => KEYS.includes(k));
   if (!login.length || !imageAware()) return pairs;
   /* The script stores LOID_OLD and LOID_PASSWD_OLD with their key. */
@@ -229,7 +230,7 @@ async function trySaved(pairs, out) {
       : `The new ISP login was not tried: ${res.why}`);
   }
   tried = login;
-  for (const [k] of login) EDITS.delete(k);
+  for (const [k] of login) saved(k);
   renderAll();
   /* Shown at once; the read that follows says the rest. */
   if (res.ok) T = { phase: 'applying', watcher: '', keys: login.map(([k]) => k).join(','), light: T.light, seconds_left: '620' };
