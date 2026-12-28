@@ -244,7 +244,7 @@ async function trySaved(pairs, out, saved) {
   /* In the dark no login can hold, so a trial would only ever go back: a stick
      set up before its fibre is plugged in could not be given one. */
   if (T.light === 'no') {
-    out.append(el('div', 'warn', 'There is no light from the OLT, so the ISP login cannot be tried first: it is saved without a trial, and a wrong one does not go back by itself.'));
+    out.append(el('div', 'warn', 'There is no light from the OLT, so the ISP login cannot be tried first. Saved without a trial, a wrong one does not go back by itself.'));
     return pairs;
   }
   if (rest.length) return no('warn', 'The ISP login is not saved yet: it is tried on its own. Press Save again for it.');

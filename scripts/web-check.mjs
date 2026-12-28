@@ -8739,6 +8739,10 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
   await put({ GPON_SN: 'ABCD00000002', NTP_SERVER: '192.0.2.1' });
   ok(sent[0] === 'config GPON_SN=ABCD00000002 NTP_SERVER=192.0.2.1' && !sent.some((x) => /identity-trial/.test(x)) && !asked.length
      && /no light from the OLT, so the ISP login cannot be tried/.test(textOf(out)), 'login trial: without light the login is stored with the rest, and the page says it was not tried: ' + sent);
+  reset(); yes = false;
+  await put({ GPON_SN: 'ABCD00000002', VLAN_CFG_TYPE: '1', VLAN_MANU_MODE: '1', VLAN_MANU_TAG_VID: '35' });
+  ok(!sent.length && asked.length === 1 && /Not saved\./.test(textOf(out)) && !/is saved/.test(textOf(out)), 'login trial: nor does it call it saved when the VLAN question of the same save is answered no: ' + textOf(out));
+  yes = true;
 
   /* No answer is not "no trial". */
   reset(); now = new Error('did not answer');
