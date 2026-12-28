@@ -275,8 +275,10 @@ sw=""
 dump() {
 	printf "${sw}"
 	if [ -f /tmp/nv.pad ]; then
+		# Read once: a cat per line took about the 2 s confd gives nv.
 		i=0
-		while [ "$i" -lt "$(cat /tmp/nv.pad)" ]; do echo "pad$i=0123456789012345678901234567890123456789"; i=$((i + 1)); done
+		n=$(cat /tmp/nv.pad)
+		while [ "$i" -lt "$n" ]; do echo "pad$i=0123456789012345678901234567890123456789"; i=$((i + 1)); done
 	fi
 	printf "sw_commit=$com\nsw_tryactive=$try\nsw_version0=a\nsw_version1=b\n"
 }
@@ -2860,6 +2862,8 @@ check "ponload without the driver answers ok and no counters" '{"ok":true}' \
 	"$(curl -s -u "$AUTH" "http://127.0.0.1:$PORT/api/ponload")"
 check "ponload without /dev/odi_sw has no octet members" 0 \
 	"$(curl -s -u "$AUTH" "http://127.0.0.1:$PORT/api/ponload" | grep -c 'pon_in_octets\|pon_out_octets')"
+check "nor does flows, for the service lanes" '{"ok":true}' \
+	"$(curl -s -u "$AUTH" "http://127.0.0.1:$PORT/api/flows")"
 check "ponload needs the credential" 401 \
 	"$(code "http://127.0.0.1:$PORT/api/ponload")"
 

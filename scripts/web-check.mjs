@@ -53,6 +53,7 @@ class El {
     if (v !== '') this.append(doc.createTextNode(v));
   }
   get nodeType() { return 1; }
+  get parentNode() { return PARENT.get(this) || null; }
   get childNodes() { return this.children; }
   replaceWith(n) {
     const p = PARENT.get(this);
@@ -63,8 +64,10 @@ class El {
     PARENT.set(n, p);
     PARENT.delete(this);
   }
+  /* A string appended is a text node, as in a real DOM. */
   append(...n) {
-    for (const x of n) {
+    for (const y of n) {
+      const x = typeof y === 'string' ? doc.createTextNode(y) : y;
       const prev = x && typeof x === 'object' ? PARENT.get(x) : null;
       if (prev && prev.children.includes(x)) prev.children.splice(prev.children.indexOf(x), 1);
       this.children.push(x);
@@ -350,21 +353,23 @@ ok(true, 'renderStatus runs against a diag capture');
 {
   const { fail, clearFail } = await import(join(root, 'web', 'dom.js'));
   const box = doc.querySelector('#err');
-  const e = new Error('/api/status: no answer');
-  fail(e);
+  fail(new Error('/api/status: no answer'), 'poll');
   ok(!box.hidden, 'error box: a failed poll shows it');
-  clearFail(null);
-  ok(!box.hidden, 'error box: no poll failed, nothing to take off');
-  clearFail(e);
+  clearFail('firmware');
+  ok(!box.hidden, 'error box: another request that works does not take it off');
+  clearFail('poll');
   ok(box.hidden === true, 'error box: the next good poll takes it off');
-  fail(e);
-  fail(new Error('another'));
-  clearFail(e);
-  ok(!box.hidden && box.textContent === 'another', 'error box: an error that came after it stays');
-  fail(e);
-  fail(new Error('/api/status: no answer'));
-  clearFail(e);
-  ok(!box.hidden, 'error box: also one with the same words, from another request');
+  fail(new Error('no answer'));
+  fail(new Error('no answer'), 'poll');
+  clearFail('poll');
+  ok(!box.hidden && box.textContent === 'no answer', 'error box: an error of the page load stays, also one with the same words');
+  fail(new Error('another'), 'poll');
+  fail(new Error('another'), 'poll');
+  ok(box.textContent === 'another', 'error box: the newest error is the one shown');
+  clearFail('poll');
+  ok(!box.hidden && box.textContent === 'no answer', 'error box: and the one before it comes back, however often the poll failed');
+  clearFail('page');
+  ok(box.hidden === true, 'error box: hidden once none stands');
   box.hidden = true;
   box.textContent = '';
 }
@@ -518,11 +523,11 @@ ok(true, 'renderStatus runs against a diag capture');
   t += 10000;
   renderStatus(raw2, null, st('150 0 150 900 0 0 0 0 0 0'));
   ok(/50 % busy/.test(ov()), 'overview: CPU busy is the non-idle share between two polls');
-  ok(/↓ 30\.0 kB\/s/.test(ov()) && /↑ 6\.00 kB\/s/.test(ov()),
+  ok(/↓ 240 kbit\/s/.test(ov()) && /↑ 48\.0 kbit\/s/.test(ov()),
      'overview: the switch rates are the fibre port deltas, down what it receives, up what it sends');
   {
     const line = doc.querySelector('#overview').children[1];
-    ok(line.className === 'ov-line ov-glass flowing' && textOf(line) === '\u2193 30.0 kB/s\u2191 6.00 kB/s',
+    ok(line.className === 'ov-line ov-glass flowing' && textOf(line) === '\u2193 240 kbit/s\u2191 48.0 kbit/s',
        'overview: in service the fibre line moves and carries the two rates of the fibre side');
   }
   t += 10000;
@@ -698,7 +703,7 @@ ok(true, 'renderStatus runs against a diag capture');
     t += 1000;
     let r = liveFibreRates(o(1500000, 530000));
     ok(r && r.down === 500000 && r.up === 30000, 'live rates: a second later, bytes per second down and up');
-    ok(textOf(doc.querySelector('#overview .ov-glass')) === '\u2193 500.0 kB/s\u2191 30.0 kB/s',
+    ok(textOf(doc.querySelector('#overview .ov-glass')) === '\u2193 4.00 Mbit/s\u2191 240 kbit/s',
        'live rates: the fibre line is drawn from it');
     t += 2000;
     r = liveFibreRates(o(2500000, 590000));
@@ -1109,6 +1114,174 @@ ok(!/^<\d>/.test(logbox.children[0].textContent), 'the priority prefix is not sh
        'refused rules: nothing without a refused table');
     ok(!LC.unanswered(null) && !LC.unanswered({ way: null }) && !LC.unanswered({ way: { way: 'both' } }) && !LC.unanswered({ way: { way: 'quiet' } })
        && LC.unanswered({ way: { way: 'unanswered' } }), 'refused rules: a line that passes traffic, or is idle, costs no extra read');
+  }
+
+  /* Light outside what the receiver is made for. */
+  {
+    const said = /light on the fibre is (too )?(weak|strong)/;
+    const f = (over) => run(over).finding;
+    ok([-27, -26.9, -23, -18.2, -8].every((rx) => !said.test(f({ rx }).text) && f({ rx }).cls === 'good' && !/weak|strong/.test(run({ rx }).stages[0].evidence)),
+       'light: nothing from -27 to -8 dBm');
+    ok(f({ rx: -27.1 }).cls === 'warn' && /is weak/.test(f({ rx: -27.1 }).text) && f({ rx: -27.1 }).seen === 'receive -27.1 dBm, weak'
+       && /carrying traffic/.test(f({ rx: -27.1 }).text) && /is strong/.test(f({ rx: -7.9 }).text) && /attenuator/.test(f({ rx: -7.9 }).todo),
+       'light: outside it a working line gets a warning, with the figure');
+    ok(f({ rx: -28, gem: 0 }).stage === 'services' && f({ rx: -28, way: 'unanswered' }).stage === 'traffic', 'light: on a line with another fault, that one is told');
+    const no3 = { state: 'O3', onuId: null, ranged: false };
+    ok(f({ ...no3, rx: -28 }).stage === 'light' && /too weak, which can keep/.test(f({ ...no3, rx: -28 }).text) && !/serial/.test(f({ ...no3, rx: -28 }).text)
+       && /too strong, which can keep/.test(f({ ...no3, rx: -5 }).text), 'light: a line that does not register is told the light before the serial number');
+    ok(/does not know this serial/.test(f({ ...no3, rx: -23 }).text) && /does not know this serial/.test(f({ ...no3, rx: null }).text)
+       && /^Registering/.test(f({ ...no3, rx: -28, stalled: false }).text), 'light: not with good light, with none read, or while it is still registering');
+    ok(/PLOAM password/.test(f({ state: 'O3', rx: -28, drops: { n: 5, ms: 150, loop: true } }).text), 'light: an OLT that cuts each O5 at once is still the password');
+    ok(/too weak to use/.test(f({ los: true, state: 'O1', rx: -29 }).text) && /too strong to use/.test(f({ los: true, state: 'O1', rx: -6 }).text)
+       && [null, -40, -18].every((rx) => /^No usable light/.test(f({ los: true, state: 'O1', rx }).text)), 'light: loss of signal says weak or strong only for a reading that shows it');
+    ok([-27.04, -7.96].every((rx) => f({ rx }).cls === 'good' && !/weak|strong/.test(run({ rx }).stages[0].evidence)), 'light: judged by the figure shown, so -27.0 is not called weak');
+    ok([-40, 8.164799].every((rx) => f({ rx }).cls === 'good') && f({ rx: -34 }).cls === 'warn' && f({ rx: 3 }).cls === 'warn'
+       && /does not know this serial/.test(f({ ...no3, rx: 8.164799 }).text) && /too weak/.test(f({ ...no3, rx: -40 }).text), 'light: a reading that cannot be true says nothing about a line');
+    ok(f({ rx: null }).cls === 'good' && f({ rx: undefined }).cls === 'good', 'light: no reading, nothing said');
+  }
+
+  /* What the OLT asked and did over OMCI. */
+  {
+    const st = (lines) => LC.omciState('onu state  : O5\nmib sync   : 0\n' + lines);
+    ok(JSON.stringify(st('').asks) === '{"unknown":0,"refused":0}' && st('').resets === null, 'omci requests: an omcid without the lines reports none');
+    const o = st('mib resets : olt 2  local 0  olt in last 600 s 0  loop no  (loops 0)\n'
+      + 'unknowns   : me 3  msg 1  no instance 5  (/var/log/omcid-unknown.txt)\nrejected   : 9  not_supported 9\n'
+      + '  rejected class=256 op=25 mt=25 result=not_supported count=1\n  rejected class=350 op=8 mt=8 result=not_supported count=8\n  4 more in /var/log/omcid-unknown.txt\n');
+    ok(o.asks.unknown === 4 && o.asks.refused === 6, 'omci requests: kinds not known and kinds refused are counted, not the requests for a missing instance');
+    const shown = /Kinds of request of the OLT: 4 not known and 6 refused/;
+    const f = (over) => run({ gem: 0, omci: o, ...over }).finding;
+    ok(shown.test(f({}).seen) && /working lines have some too/.test(f({}).seen) && shown.test(f({ omci: { ...o, mibSync: 9 } }).seen)
+       && shown.test(f({ omci: { ...o, resets: { ...o.resets, loop: true, recent: 4 } } }).seen) && !shown.test(f({}).text),
+       'omci requests: shown as evidence beside a fault of the OMCI setup');
+    ok(run({ omci: { ...o, mibSync: 9 } }).finding.seen === '' && run({ omci: { ...o, mibSync: 9 } }).finding.cls === 'good'
+       && !shown.test(run({ omci: { ...o, mibSync: 9 }, way: 'unanswered' }).finding.seen), 'omci requests: nothing on a working line, nor beside a traffic fault');
+    ok(!/Kinds of request/.test(run({ gem: 0, omci: { ...o, asks: { unknown: 0, refused: 0 } } }).finding.seen) && !/Kinds of request/.test(run({ gem: 0 }).finding.seen),
+       'omci requests: nothing without any, or not reported');
+    const none = f({ omci: { ...o, resets: { ...o.resets, olt: 0 } } });
+    ok(/has not begun to provision/.test(none.text) && /Ask your ISP/.test(none.todo) && !none.links.length, 'omci setup: an OLT that never reset the MIB has not begun');
+    ok(/It began, and then set nothing up/.test(f({}).text) && f({}).links[0] === 'config/identity', 'omci setup: one that did began and stopped, and the identity is the suspect');
+    ok([0, 2].every((olt) => { const x = f({ omci: { ...o, resets: { ...o.resets, olt, local: 1 } } }); return !/began|begun/.test(x.text) && x.links[0] === 'config/identity'; }),
+       'omci setup: nor after a reset made on the stick, as the count is older than that');
+    ok(!/began|begun/.test(f({ omci: { ...o, resets: null } }).text) && /ONU identity/.test(f({ omci: { ...o, resets: null } }).text), 'omci setup: without the count neither is claimed');
+  }
+
+  /* Nothing goes out: a port that is not there, a priority nobody carries. */
+  {
+    const { parseOmci: parseOmciT } = await import(join(root, 'web', 'omci.js'));
+    const me = (cls, ...rows) => {
+      const src = rows.map(([id, at]) => `${cls} Name ${id}\n` + Object.entries(at).map(([k, v]) => `    ${k}   ${v}\n`).join('')).join('')
+        + `${rows.length} row${rows.length === 1 ? '' : 's'}\n`;
+      return { ok: true, ...parseOmciT(src) };
+    };
+    const none = { rows: [], summary: { live: '0', pending: '0', dry_run: '0', rebuild_pending: '0', refused: '0' } };
+    const svc = (...rows) => ({ ...none, rows: rows.map((x) => ({ state: 'live', kind: 'forward', dir: '1', inner_action: 'pass', outer_action: 'pass', ...x })) });
+    const bp = (id, TPType, TPPointer) => [id, { TPType, TPPointer }];
+    const mapper = (id, to) => [id, Object.fromEntries(to.map((v, p) => ['IwTpPtrPbit' + p, v]))];
+    const iw = (id, IwOpt = '05') => [id, { IwOpt }];
+    const X = 'ffff';
+    const eth = me(11, [257, { AdminState: '00' }]);
+    const base2 = { 47: me(47, bp(1, '01', '0101'), bp(2, '03', '1102')), 11: eth, 329: me(329),
+      130: me(130, mapper(0x1102, ['8001', X, X, '8002', X, X, X, X])), 266: me(266, iw(0x8001), iw(0x8002)) };
+    const D = (over, s = none, pri = null) => LC.deadEnd(s, { ...base2, ...over }, pri);
+
+    ok(D({}) === null && D({}, svc({})) === null, 'wrong port: nothing when the port exists, also without a VEIP');
+    const veip = me(47, bp(1, '0b', '0601'), bp(2, '03', '1102'));
+    let d = D({ 47: veip });
+    ok(d && d.why === 'port' && d.veip === true && d.to[0] === 0x601 && d.have[0] === 0x101, 'wrong port: the OLT uses a VEIP and the stick has none');
+    d = D({ 47: veip, 329: me(329, [0x0e01, { AdminState: '00' }]) });
+    ok(d && d.why === 'port' && d.veip === false, 'wrong port: a VEIP under another number is not one that is turned off');
+    ok(D({ 47: me(47, bp(1, '01', '0101'), bp(2, '01', '0102'), bp(3, '01', '0103')) }) === null, 'wrong port: ports that do not exist beside one that does are normal');
+    ok(D({ 47: veip }, svc({})) === null && D({ 47: veip }, svc({ dir: '3' })) === null && D({ 47: veip }, svc({ dir: '2' })) !== null, 'wrong port: not with a live upstream rule');
+    ok([{ rebuild_pending: '1' }, { pending: '2' }, { dry_run: '1' }].every((x) => D({ 47: veip }, { ...none, summary: { ...none.summary, ...x } }) === null)
+       && D({ 47: veip }, null) === null, 'wrong port: not while the rules are being built, switched off or not read');
+    ok([{ 47: { ...veip, ok: false } }, { 47: veip, 11: undefined }, { 47: veip, 329: { ...me(329), rows: 1 } }, { 47: veip, 11: { ...eth, truncated: true } },
+        { 47: veip, 329: { ok: true, ...parseOmciT('') } }, { 47: me(47, bp(2, '03', '1102')) }].every((x) => D(x) === null),
+       'wrong port: not when a table was not read whole, or no port of the router is set up');
+
+    ok(JSON.stringify(D({}, none, 5)) === '{"why":"priority","pri":5}', 'priority: the tag has one that no GEM port carries');
+    ok(D({}, none, 3) === null && D({}, none, 0) === null, 'priority: not one that is carried');
+    ok(D({}, none, null) === null, 'priority: not when the stick adds no tag');
+    ok(D({}, svc({ inner_action: 'push' }), 5) === null && D({}, svc({}), 5) !== null, 'priority: not when the rule that adds the tag is in');
+    ok(D({ 130: me(130, mapper(0x1102, ['8001', X, X, X, X, X, X, X])) }, none, 5) === null
+       && D({ 130: me(130, mapper(0x1102, ['8001', '7777', X, X, X, X, X, X])) }, none, 5) === null, 'priority: a mapper with one GEM port carries them all');
+    ok(D({ 47: me(47, bp(1, '01', '0101'), bp(2, '03', '1102'), bp(3, '05', '8001')) }, none, 5) === null
+       && D({ 47: me(47, bp(1, '01', '0101'), bp(2, '03', '1102'), bp(3, '05', '07fe'), bp(4, '06', '0001')), 266: me(266, iw(0x8001), iw(0x8002), iw(0x7fe, '06')) }, none, 5) !== null,
+       'priority: a GEM port without a mapper carries them all, the broadcast and multicast ones carry none');
+    ok([{ 130: undefined }, { 266: { ...base2[266], ok: false } }, { 130: me(130) }, { 47: me(47, bp(1, '01', '0101')) }, { 47: me(47, bp(1, '01', '0101'), bp(2, '04', '1102')) }]
+      .every((x) => D(x, none, 5) === null), 'priority: not when a table is missing or a port is of a kind the page does not know');
+
+    const f = (dead, over) => run({ way: 'in', held: true, dead, ...over }).finding;
+    const p = f({ why: 'port', veip: true, to: [0x601], have: [0x101] });
+    ok(p.cls === 'bad' && /port this stick does not have/.test(p.what) && /0x0601.*0x0101/.test(p.seen) && /"Create a VEIP"/.test(p.todo) && p.links[0] === 'config/identity',
+       'wrong port: said with both ports and the setting');
+    ok(!/VEIP/.test(f({ why: 'port', veip: false, to: [0x601], have: [0x101, 0xe01] }).todo), 'wrong port: no advice to turn on what is on');
+    const q = f({ why: 'priority', pri: 5 });
+    ok(q.cls === 'bad' && /priority 5/.test(q.what) && q.links[0] === 'config/vlan', 'priority: said with the setting');
+    ok(!/does not have|carries that/.test(f(null).text) && !/does not have|carries that/.test(run({}).finding.text), 'nothing goes out: without either cause the old advice stays');
+
+    let T = null, x = null;
+    const dead = { why: 'port', veip: true, to: [0x601], have: [0x101] };
+    for (let i = 0; i < 20; i++) {
+      x = LC.trackLink(T, { facts: { state: 'O5', los: false, rx: -20 }, st: { onu_id: '1' }, at: i * 15000, gem: 6, dead,
+        ports: { 0: { ifInBroadcastPkts: String(3 * i) }, 2: { ifInOctets: String(100 * i), ifOutOctets: i < 19 ? '700' : '900' } } });
+      T = x.T;
+      if (i === 5) ok(x.f.dead === null, 'nothing goes out: not before three minutes of it');
+      if (i === 18) ok(x.f.dead === dead, 'nothing goes out: then it is passed on');
+    }
+    ok(x.f.dead === null, 'nothing goes out: and a frame that leaves ends it at once');
+  }
+
+  /* Each finding on its own: what it means, what was seen, one thing to do and
+     the page for it. */
+  {
+    const html = readFileSync(join(root, 'web', 'index.html'), 'utf8');
+    const st = await import(join(root, 'web', 'status.js'));
+    const faults = [
+      [{ los: true, state: 'O1' }],
+      [{ state: 'O7' }], [{ state: 'O7', o7Held: true }, 'config/line'],
+      [{ noGrants: true }],
+      [{ state: 'O3', drops: { n: 3, ms: 100, loop: true } }, 'config/line', 'config/identity'],
+      [{ state: 'O3', drops: { n: 3, ms: 12000, loop: true } }, 'config/identity'],
+      [{ state: 'O4', onuId: 5 }, 'system/logs'],
+      [{ state: 'O3', onuId: null, ranged: true }, 'config/line', 'config/identity'],
+      [{ state: 'O3', onuId: null, ranged: false }, 'config/line'],
+      [{ state: 'O3', onuId: null }, 'config/line'],
+      [{ omci: { mibSync: 4, resets: { olt: 3, recent: 3, windowS: 300, loop: true } } }, 'config/identity'],
+      [{ omci: { mibSync: 0, resets: null }, gem: 0 }, 'config/identity'],
+      [{ gem: 0 }],
+      [{ way: 'unanswered', refused: 1 }, 'config/vlan', 'system/logs'],
+      [{ way: 'unanswered' }, 'config/vlan'],
+    ];
+    ok(faults.every(([over, ...links]) => {
+      const { finding: x, stages } = run(over);
+      return x.what && x.todo && x.text === x.what + ' ' + x.todo && JSON.stringify(x.links) === JSON.stringify(links)
+        && x.seen && x.seen === stages.find((s) => s.key === x.stage).evidence;
+    }), 'findings: every fault has a meaning, the evidence of its stage, one thing to do, and its own pages');
+    ok(Object.keys(st.PAGES).every((k) => {
+      const [tab, sub] = k.split('/');
+      const name = new RegExp(`data-tab="${tab}">([^<]*)<`).exec(html)[1] + ', ' + new RegExp(`id="st-${tab}-${sub}"[^>]*>([^<]*)<`).exec(html)[1];
+      return st.PAGES[k] === name.replace('&amp;', '&');
+    }), 'findings: the linked pages exist, under the names the tabs show');
+    ok(run({}).finding.seen === '' && run({}).finding.todo === '' && !run({}).finding.links.length
+       && run({ traffic: { in: 0, out: 0 }, idle: 3 }).finding.seen === ''
+       && run({ state: 'O3', stalled: false }).finding.seen === '', 'findings: a line without a fault, or still registering, shows no evidence line');
+    ok(/syslog\.txt/.test(run(faults[10][0]).finding.todo) && /omcid\.log/.test(run(faults[13][0]).finding.todo)
+       && ![10, 13].some((i) => /\b[Tt]he log\b/.test(run(faults[i][0]).finding.todo)),
+       'findings: a reset loop and a refused VLAN rule point at the file of the bundle that has the lines, not at the kernel log');
+
+    const box = doc.querySelector('#lc-finding');
+    st.renderLinkCheck(run({ state: 'O3', onuId: null, ranged: true }));
+    const links = () => box.children.flatMap((c) => c.children).filter((c) => c.tagName === 'a');
+    ok(box.className === 'state-note bad' && box.children.length === 3 && /^Seen: O3, no ONU-ID\.$/.test(textOf(box.children[1]))
+       && links().map((a) => a.href + ' ' + textOf(a)).join('|') === '#config/line Open Config, Line|#config/identity Open Config, ONU identity',
+       'findings: the page shows meaning, evidence and action, with the links');
+    const first = links()[0];
+    st.renderLinkCheck(run({ state: 'O2', onuId: null, ranged: true }));
+    ok(links()[0] === first && /Seen: O2/.test(textOf(box)), 'findings: the next poll updates the evidence and keeps the link, so it keeps the focus');
+    st.renderLinkCheck(run({ way: 'unanswered' }));
+    ok(links().length === 1 && links()[0].href === '#config/vlan', 'findings: another finding has its own link, not the one before');
+    st.renderLinkCheck(run({}));
+    ok(!links().length && box.children.length === 1, 'findings: and a working line has none');
   }
 
   /* The switch that reports the stored identity: said only next to an advice
@@ -1697,7 +1870,7 @@ ok(inv.change.some(([n]) => n === 'VLAN_MANU_TAG_VID') && !inv.change.some(([n])
   const vlan = (p) => p.change.filter(([k]) => /OUTER|TPID/.test(k)).join(' ');
 
   Object.assign(S.VALUES, { VLAN_MANU_OUTER_VID: '4001', SVLAN_TPID_8100: '1' });
-  ok(vlan(classify(parseBackup(one))) === 'VLAN_MANU_OUTER_VID, SVLAN_TPID_8100,0', 'restore: a one-tag backup takes the two-tag keys off');
+  ok(vlan(classify(parseBackup(one))) === 'SVLAN_TPID_8100,0 VLAN_MANU_OUTER_VID,', 'restore: a one-tag backup takes the two-tag keys off, the TPID first');
   ok(vlan(classify(parseBackup(one + two))) === '', 'restore: a two-tag backup keeps them');
   ok(vlan(classify(parseBackup('<Value Name="VLAN_MANU_TAG_PRI" Value="1"/>'))) === '', 'restore: a file without the VLAN choice leaves them');
   Object.assign(S.VALUES, { VLAN_MANU_OUTER_VID: '', SVLAN_TPID_8100: '0' });
@@ -1706,7 +1879,19 @@ ok(inv.change.some(([n]) => n === 'VLAN_MANU_TAG_VID') && !inv.change.some(([n])
   const old = classify(parseBackup(one + two));
   ok(vlan(old) === '' && old.invalid.map(([k]) => k).join() === 'VLAN_MANU_OUTER_VID,SVLAN_TPID_8100', 'restore: no TPID without the outer VLAN on an older firmware');
   ok(vlan(classify(parseBackup(one + '<Value Name="SVLAN_TPID_8100" Value="1"/>'))) === 'SVLAN_TPID_8100,1', 'restore: a TPID with no outer VLAN in the file is still restored');
+  /* The OLT rules with two tags need the TPID alone, and no outer VLAN. */
+  const byOlt = '<Value Name="VLAN_CFG_TYPE" Value="0"/><Value Name="VLAN_MANU_MODE" Value="0"/>';
+  ok(vlan(classify(parseBackup(byOlt + two))) === 'SVLAN_TPID_8100,1', 'restore: with the rules of the OLT the TPID is restored without the outer VLAN');
   S.FW = fw;
+  Object.assign(S.VALUES, { VLAN_CFG_TYPE: '0', VLAN_MANU_OUTER_VID: '', SVLAN_TPID_8100: '1' });
+  const kept = classify(parseBackup(byOlt));
+  ok(vlan(kept) === '' && /SVLAN_TPID_8100 is on and not in the file/.test(kept.notes.join()), 'restore: a file without the TPID does not take it off a line with the rules of the OLT, and says so');
+  const said = doc.createElement('div');
+  ok(renderPlan(kept, said) === (kept.change.length > 0) && /so it stays on/.test(textOf(said)), 'restore: the page shows that note');
+  ok(vlan(classify(parseBackup(one))) === 'SVLAN_TPID_8100,0', 'restore: it goes when the file has the stick add one tag');
+  Object.assign(S.VALUES, { VLAN_CFG_TYPE: '1', VLAN_MANU_OUTER_VID: '4001' });
+  ok(vlan(classify(parseBackup(byOlt))) === 'SVLAN_TPID_8100,0 VLAN_MANU_OUTER_VID,', 'restore: and with the two tags of the stick');
+  if (keep.VLAN_CFG_TYPE === undefined) delete S.VALUES.VLAN_CFG_TYPE; else S.VALUES.VLAN_CFG_TYPE = keep.VLAN_CFG_TYPE;
   for (const k of ['VLAN_MANU_OUTER_VID', 'SVLAN_TPID_8100']) if (k in keep) S.VALUES[k] = keep[k]; else delete S.VALUES[k];
 }
 const wide = classify(parseBackup('<Value Name="LAN_IP_ADDR" Value="192.168.1.0"/><Value Name="LAN_SUBNET" Value="255.255.0.0"/>'));
@@ -1887,17 +2072,238 @@ ok(wide.invalid.length === 0, 'an address is judged under the mask the backup ca
     ok((await restored(VID, { cfg: ['VLAN_MANU_TAG_VID'] })).apply === 1, 'restore: a restored OMCI key brings the Apply now button');
     ok((await restored(VID)).apply === 0, 'restore: not when the key was refused');
     ok((await restored('<Value Name="NTP_SERVER" Value="192.0.2.1"/>', { cfg: ['NTP_SERVER'] })).apply === 0, 'restore: nor a key that OMCI does not read');
+    const TPID = '<Value Name="SVLAN_TPID_8100" Value="0"/>';
+    ok(/restart the stick for it, also after Apply now/.test((await restored(VID + TPID, { cfg: ['VLAN_MANU_TAG_VID', 'SVLAN_TPID_8100'] })).text), 'restore: a TPID that went off asks for the restart');
+    ok(!/restart the stick for it/.test((await restored(VID + TPID, { cfg: ['VLAN_MANU_TAG_VID'] })).text), 'restore: not when it was refused');
     const refused = await restored(SWITCH, { sw: false });
     ok(/omci-identity\.on: refused/.test(refused.text) && refused.apply === 0, 'restore: nor a switch that the stick refused');
     ok((await restored(SWITCH)).apply === 1, 'restore: a switch that was set does');
     /* A key that omcid reports only with the identity switch on. */
     const VER = '<Value Name="OMCI_SW_VER1" Value="V1.0-220923"/>';
     const off = await restored(VER, { cfg: ['OMCI_SW_VER1'] });
-    ok(off.apply === 0 && /nothing to apply/.test(off.text), 'restore: an identity key with the switch off has nothing to apply, and says so');
+    ok(off.apply === 0 && /changes nothing on the line/.test(off.text), 'restore: an identity key with the switch off gets no Apply now, and the page says why');
     ok((await restored(VER, { cfg: ['OMCI_SW_VER1'], on: true })).apply === 1, 'restore: with the switch on it has');
     ok((await restored(VER + '<!-- odi-switch omci-identity.on=on -->', { cfg: ['OMCI_SW_VER1'] })).apply === 1,
        'restore: and with the switch restored beside it');
     ok((await restored(VER + VID, { cfg: ['OMCI_SW_VER1', 'VLAN_MANU_TAG_VID'] })).apply === 1, 'restore: or with a key that is reported whatever the switch');
+  }
+
+  /* What applying a restore runs and says. The stub holds a store, as the
+     stick does; `answers` are what /api/apply says, in turn, then a success. */
+  {
+    const keep = [globalThis.confirm, globalThis.fetch, S.FW, S.VALUES, S.SETTINGS];
+    const asked = [];
+    const applied = [];
+    let answers = [];
+    let store = {};
+    S.SETTINGS = Object.fromEntries(API['/api/settings'].map((x) => [x.name, x]));
+    globalThis.confirm = (t) => { asked.push(t); return true; };
+    globalThis.fetch = async (path, opts) => {
+      const ans = (j, status = 200) => ({ ok: status === 200, status, json: async () => j });
+      if (opts && opts.method === 'POST') {
+        const f = new URLSearchParams(opts.body);
+        if (path === '/api/apply') {
+          applied.push(String(opts.body));
+          const a = answers.shift() || { ok: true, applied: true, output: '' };
+          return ans(a, a.status);
+        }
+        const kv = [...f].filter(([k]) => k !== '_confirm');
+        if (path === '/api/switch') return ans({ ok: true, on: f.get('on') === '1' });
+        store = { ...store, ...Object.fromEntries(kv) };
+        return ans({ results: kv.map(([name, value]) => ({ name, ok: true, value })) });
+      }
+      if (String(path).startsWith('/api/values')) return ans({ ...store });
+      return keep[1](path, opts);
+    };
+    const out = doc.querySelector('#restore-out');
+    const all = (n, tag) => [...(n.tagName === tag ? [n] : []), ...(n.children || []).flatMap((c) => all(c, tag))];
+    const button = (re) => all(out, 'button').find((b) => re.test(textOf(b)));
+    const APPLY = /^Apply now/;
+    const pick = async (kv, sw = '') => {
+      const text = Object.entries(kv).map(([k, v]) => `<Value Name="${k}" Value="${v}"/>`).join('') + sw;
+      const bytes = new TextEncoder().encode(text);
+      wireRestore();
+      const fileEl = doc.querySelector('#restore-file');
+      fileEl.files = [{ size: bytes.length, arrayBuffer: async () => bytes.buffer }];
+      await fileEl.onchange();
+    };
+    const restore = async (held, kv, { on = false, sw = '' } = {}) => {
+      store = { ...keep[3], ...held };
+      S.VALUES = { ...store };
+      S.FW = { switches: { 'omci-identity.on': on } };
+      answers = [];
+      await pick(kv, sw);
+      for (const box of all(out, 'input')) box.checked = true;
+      await doc.querySelector('#restore-go').onclick();
+      asked.length = applied.length = 0;
+    };
+    const TAG = { VLAN_CFG_TYPE: '1', VLAN_MANU_MODE: '1', VLAN_MANU_TAG_VID: '10', VLAN_MANU_TAG_PRI: '0' };
+
+    /* What each mix of keys sends, and whether the outage is asked about. */
+    const SN = { GPON_SN: 'ODIX00000002' };
+    const OLDSN = { GPON_SN: 'ODIX00000001', OMCI_SW_VER1: 'OLD' };
+    const VID = { VLAN_MANU_TAG_VID: '20' };
+    const VER = { OMCI_SW_VER1: 'NEW' };
+    for (const [what, kv, opts, cost] of [
+      ['only VLAN keys', VID, {}, 'live'],
+      ['VLAN keys and an identity key, the switch off', { ...VID, ...VER }, {}, 'live'],
+      ['VLAN keys and an identity key, the switch on', { ...VID, ...VER }, { on: true }, 'internet'],
+      ['only an identity key, the switch off', VER, {}, null],
+      ['only an identity key, the switch on', VER, { on: true }, 'internet'],
+      ['VLAN keys and the serial number', { ...VID, ...SN }, {}, 'internet'],
+      ['VLAN keys and the switch', VID, { sw: '<!-- odi-switch omci-identity.on=on -->' }, 'internet'],
+    ]) {
+      await restore({ ...TAG, ...OLDSN }, kv, opts);
+      const b = button(APPLY);
+      if (b) await b.onclick();
+      ok(applied.join() === (cost === 'live' ? 'what=omci-live' : cost ? 'what=omci' : ''), `restore: ${what}: ${applied.join() || 'nothing to apply'}`);
+      ok(cost === 'internet' ? asked.length === 1 && /takes the fibre service down/.test(asked[0]) && /an earlier one too/.test(asked[0]) : !asked.length,
+         `restore: ${what}: the outage is ${cost === 'internet' ? '' : 'not '}asked about`);
+      ok(/changes nothing on the line/.test(out.textContent) === (cost === null), `restore: ${what}: ${cost ? 'does not say' : 'says'} that it changes nothing on the line`);
+      ok(/Once OMCI is applied: The stick tags with VLAN 20 instead of 10/.test(out.textContent) === ('VLAN_MANU_TAG_VID' in kv),
+         `restore: ${what}: the VLAN warning a save gives`);
+    }
+    /* The stock masks have no settings row, and omcid reads three of their bits. */
+    const MASKS = { ...TAG, ...OLDSN, OMCI_CUSTOM_ME: '65536', OMCI_CUSTOM_MCAST: '0', OMCI_VEIP_SLOT_ID: '14' };
+    for (const [what, kv, held, cost] of [
+      ['bit 64 of OMCI_CUSTOM_ME', { OMCI_CUSTOM_ME: '65600' }, {}, 'omci'],
+      ['bit 256 of OMCI_CUSTOM_ME, a VEIP slot stored', { OMCI_CUSTOM_ME: '65792' }, {}, 'omci'],
+      ['bit 256 with the slot in the same file', { OMCI_CUSTOM_ME: '65792', OMCI_VEIP_SLOT_ID: '14' }, { OMCI_VEIP_SLOT_ID: '255' }, 'omci'],
+      ['bit 256 without a slot', { OMCI_CUSTOM_ME: '65792' }, { OMCI_VEIP_SLOT_ID: '255' }, null],
+      ['another bit of OMCI_CUSTOM_ME', { OMCI_CUSTOM_ME: '65540' }, {}, null],
+      ['bit 1 of OMCI_CUSTOM_MCAST', { OMCI_CUSTOM_MCAST: '1' }, {}, 'omci-live'],
+      ['another bit of OMCI_CUSTOM_MCAST', { OMCI_CUSTOM_MCAST: '2' }, {}, null],
+      ['bit 64 and an identity key, the switch off', { OMCI_CUSTOM_ME: '65600', ...VER }, {}, 'omci'],
+      ['bit 1 of the multicast mask and an identity key, the switch off', { OMCI_CUSTOM_MCAST: '1', ...VER }, {}, 'omci-live'],
+    ]) {
+      await restore({ ...MASKS, ...held }, kv);
+      const b = button(APPLY);
+      if (b) await b.onclick();
+      ok(applied.join() === (cost ? 'what=' + cost : '') && !/changes nothing on the line/.test(out.textContent), `restore: ${what}: ${applied.join() || 'no Apply now'}`);
+    }
+    /* When each key takes effect: only what holds for the keys of this file. */
+    {
+      const flip = (k) => ({ [k]: '0' });
+      const NOW = /read each time they are used: ([^.]*)\./, BOOT = /at the next reboot: ([^.]*)\./, ON = /once OMCI is applied: ([^.]*)\./;
+      const says = (re) => (re.exec(out.textContent) || [])[1] || '';
+      await restore({ ...TAG, ...OLDSN }, flip('OMCI_ACCEPT_REBOOT'));
+      ok(says(NOW) === 'OMCI_ACCEPT_REBOOT' && !/reboot:|OMCI is applied/.test(out.textContent), 'restore: a key that acts at once is not put off to a reboot: ' + says(NOW));
+      await restore({ ...TAG, ...OLDSN, OMCI_CUSTOM_RDP: '4' }, { ...flip('OMCI_ACCEPT_REBOOT'), ...VID, ...VER, ...flip('GPON_DYING_GASP'), NTP_SERVER: '192.0.2.9', OMCI_CUSTOM_RDP: '0' });
+      ok(says(NOW) === 'OMCI_ACCEPT_REBOOT' && says(ON) === 'VLAN_MANU_TAG_VID' && says(BOOT).split(', ').sort().join() === 'GPON_DYING_GASP,NTP_SERVER'
+         && /identity switch is off: OMCI_SW_VER1\./.test(out.textContent) && /1 of the written settings change nothing/.test(out.textContent),
+         `restore: each key of a mixed file is named with its own moment: ${says(NOW)} | ${says(ON)} | ${says(BOOT)}`);
+    }
+    /* A serial number saved before and never applied: VLAN keys leave it alone. */
+    await restore({ ...TAG, ...OLDSN }, VID);
+    answers = [{ ok: false, applied: false, deferred: true, output: '' }];
+    await button(APPLY).onclick();
+    ok(applied.join() === 'what=omci-live' && !asked.length && /identity change saved earlier is waiting/.test(out.textContent),
+       'restore: VLAN keys with an earlier identity change waiting: said, and not applied');
+    await button(APPLY).onclick();
+    ok(applied.join() === 'what=omci-live,what=omci' && asked.length === 1, 'restore: and then the full apply, which asks');
+    /* An image, or a confd, that does not know the live apply. */
+    for (const old of [{ ok: false, applied: false, unsupported: true, output: 'usage: apply.sh' }, { ok: false, error: 'what must be omci', status: 400 }]) {
+      await restore({ ...TAG, ...OLDSN }, VID);
+      answers = [old];
+      await button(APPLY).onclick();
+      ok(applied.join() === 'what=omci-live' && /cannot apply VLAN keys on their own/.test(out.textContent) && button(APPLY),
+         'restore: an older firmware applies nothing and gets the full apply');
+    }
+
+    /* A failed apply: the values are stored, so the button is the only way on. */
+    await restore({ ...TAG, OMCI_SW_VER1: 'OLD' }, { OMCI_SW_VER1: 'NEW' }, { on: true });
+    answers = [{ ok: false, applied: false, error: 'omcid did not answer' }];
+    await button(APPLY).onclick();
+    ok(/Apply failed: omcid did not answer/.test(out.textContent) && button(APPLY),
+       'restore: an Apply now that failed is offered again');
+    await button(APPLY).onclick();
+    ok(applied.join() === 'what=omci,what=omci' && !button(APPLY), 'restore: and goes once it worked: ' + applied.join());
+    /* The same file again: nothing differs, and the stick says what waits. */
+    applied.length = 0;
+    await pick({ OMCI_SW_VER1: 'NEW' });
+    ok(/Nothing to restore/.test(out.textContent) && !button(APPLY) && button(/^Apply what is stored/),
+       'restore: the same file again offers to apply what is stored');
+    answers = [{ ok: false, applied: false, deferred: true, output: '' }];
+    await button(/^Apply what is stored/).onclick();
+    ok(applied.join() === 'what=omci-live' && /identity change saved earlier is waiting/.test(out.textContent) && button(APPLY),
+       'restore: live first; a change that re-registers the ONU gets the Apply now that asks');
+    /* A VLAN change of an earlier restore whose apply failed still waits, and
+       the file also differs in a key that offers no apply: the way on stays,
+       before and after the write, and nothing says that nothing waits. */
+    for (const kv of [VER, { OMCI_CUSTOM_ME: '65540' }]) {
+      await restore(MASKS, { ...TAG, ...kv });
+      ok(!button(APPLY) && button(/^Apply what is stored/) && !/nothing to apply/.test(out.textContent),
+         `restore: ${Object.keys(kv)[0]} without an apply of its own keeps the way to apply what waits`);
+    }
+    /* The page cannot see that a VLAN change waits, so the button that would
+       apply it at once says what the stored one does, before the click. */
+    const WAITS = /If a VLAN change waits too, it is applied at once: /;
+    await restore({ ...TAG, ...OLDSN }, VID);
+    await pick(VID);
+    ok(button(/^Apply what is stored/) && WAITS.test(out.textContent) && /the stick then tags with VLAN 20\. If the OLT does not carry VLAN 20/.test(out.textContent),
+       'restore: the same file again, its VLAN not applied: Apply what is stored warns about it');
+    await button(/^Apply what is stored/).onclick();
+    ok(!WAITS.test(out.textContent) && /Applied/.test(out.textContent), 'restore: and the warning goes with the button');
+    for (const [kv, re] of [[{ VLAN_MANU_MODE: '0' }, /the stick then changes no tag/], [{ VLAN_CFG_TYPE: '0' }, /the VLAN rules of the OLT then apply/]]) {
+      await restore({ ...TAG, ...OLDSN }, kv);
+      await pick(kv);
+      ok(WAITS.test(out.textContent) && re.test(out.textContent), `restore: the same with ${Object.keys(kv)[0]} ${Object.values(kv)[0]}`);
+    }
+    await restore({ ...MASKS, ...TAG }, { OMCI_CUSTOM_MCAST: '1' });
+    ok(button(APPLY) && WAITS.test(out.textContent) && /tags with VLAN 10/.test(out.textContent), 'restore: so does a live Apply now for another key');
+    await restore({ ...TAG, ...OLDSN }, SN);
+    ok(button(APPLY) && !WAITS.test(out.textContent), 'restore: not beside one that asks first, and says that it takes all along');
+    /* A second press writes the rows ticked since, and only those. */
+    {
+      const go = doc.querySelector('#restore-go');
+      store = { ...keep[3], ...TAG, ...OLDSN, MAC_KEY: 'a'.repeat(32) };
+      S.VALUES = { ...store };
+      S.FW = { switches: { 'omci-identity.on': false } };
+      const stub = globalThis.fetch;
+      const bodies = [];
+      globalThis.fetch = async (path, opts) => {
+        if (path === '/api/config') bodies.push([...new URLSearchParams(opts.body).keys()].join());
+        return stub(path, opts);
+      };
+      await pick({ ...VID, ...SN, MAC_KEY: 'b'.repeat(32) });
+      const box = (name) => all(out, 'label').find((l) => textOf(l).startsWith(name)).children[0];
+      await go.onclick();
+      ok(go.disabled === false && /write again to include them/.test(out.textContent), 'restore: with identity rows left, the button that writes them stays on');
+      box('GPON_SN').checked = true;
+      await go.onclick();
+      ok(bodies.join(' | ') === 'VLAN_MANU_TAG_VID | GPON_SN,_confirm' && store.GPON_SN === SN.GPON_SN, 'restore: and a second press writes the row ticked since: ' + bodies.join(' | '));
+      ok(all(out, 'button').filter((b) => APPLY.test(textOf(b))).length === 1 && box('GPON_SN').disabled === true && !box('MAC_KEY').disabled,
+         'restore: with one Apply now for both, and the written row closed');
+      box('MAC_KEY').checked = true;
+      await go.onclick();
+      ok(go.disabled === true && bodies.length === 3, 'restore: once nothing is left, the button is off');
+      globalThis.fetch = stub;
+      const fileEl = doc.querySelector('#restore-file');
+      fileEl.value = 'backup.xml';
+      if (fileEl.onclick) fileEl.onclick();
+      ok(fileEl.value === '', 'restore: opening the file dialog forgets the file, so the same one can be chosen again');
+    }
+    /* The write gets no answer: said, not left at "Writing". */
+    {
+      const stub = globalThis.fetch;
+      globalThis.fetch = async (path, opts) => {
+        if (path === '/api/config') throw new TypeError('Failed to fetch');
+        return stub(path, opts);
+      };
+      let threw = false;
+      try { await restore({ ...TAG, ...OLDSN }, VID); } catch (e) { threw = true; }
+      ok(!threw && /Failed to fetch/.test(out.textContent) && /some settings may be written/.test(out.textContent) && !/ refused\./.test(out.textContent),
+         'restore: a write without an answer says that some settings may be written');
+      globalThis.fetch = stub;
+    }
+    /* One Apply now, not two buttons for the same thing. */
+    await restore({ ...TAG, ...OLDSN }, { VLAN_MANU_TAG_VID: '10', ...SN });
+    ok(button(APPLY) && !button(/^Apply what is stored/) && !/apply it here/.test(out.textContent),
+       'restore: the Apply now of a ticked serial number replaces Apply what is stored');
+    await pick({ NTP_SERVER: store.NTP_SERVER || '' });
+    ok(!button(/^Apply what is stored/), 'restore: not for a file without an OMCI key');
+    [globalThis.confirm, globalThis.fetch, S.FW, S.VALUES, S.SETTINGS] = keep;
+    out.textContent = '';
   }
 
   /* The plain download button hands the browser a download link to /api/backup
@@ -2439,6 +2845,119 @@ Object.assign(OMCI, SAVED);
   OMCI.conn = OMCI.conn.replace(/ctagMode 24/g, 'ctagMode 8');
   ok(/does not say how a frame picks/.test(await read(split)), 'lanes: and not claimed when the dump shows no priority compared');
 
+  /* The rates: totals per GEM port from /api/flows, subtracted in the page. */
+  {
+    const { laneTick } = await import(join(root, 'web', 'services.js'));
+    const realNow = performance.now;
+    let t = 1e6, up = 500, asked = 0;
+    performance.now = () => t;
+    const get = globalThis.fetch;
+    let flows = null;            /* [dir, index, GEM port, total] */
+    globalThis.fetch = async (p) => {
+      if (p !== '/api/flows') return get(p);
+      asked++;
+      if (!flows) throw new Error('no answer');
+      return { ok: true, status: 200, json: async () => ({ ok: true, flows: flows === 'none' ? undefined : flows.map((f) => f.map(String)), uptime: String(Math.floor(up)) }) };
+    };
+    const laneCard = () => doc.querySelector('#services-cards').children[0];
+    const find = (n, cls) => (n.children || []).flatMap((c) => [...(c.classList && c.classList.contains(cls) ? [c] : []), ...find(c, cls)]);
+    const rates = () => find(laneCard(), 'lane-rate').map(textOf);
+    const later = async (secs, f, upBy = secs) => { t += secs * 1000; up += upBy; flows = f; await laneTick(); return rates().join(' / '); };
+    const open = async (rows, f) => { t += 1e6; up += 1000; flows = f; await read(rows); return rates().join(' / '); };
+    const one = (d, u) => [['ds', 2, 700, d], ['us', 1, 700, u]];
+    const wait = 'Download measuring Upload measuring';
+
+    ok(await open([pass(1001, 700)], 'none') === '' && !/Download|average/.test(textOf(laneCard())), 'rates: a firmware without the file leaves the lanes as they were');
+    const before = asked;
+    ok(await later(10, one(1, 1)) === '' && asked === before, 'rates: and is not asked again');
+    ok(await open([pass(1001, 700)], null) === '', 'rates: nor does a failed read add anything');
+
+    ok(await open([pass(1001, 700)], one(1000, 500)) === wait && /average over about ten seconds/.test(textOf(laneCard())), 'rates: the first read gives no figure, and the line is there');
+    ok(await later(2, one(5000, 600)) === wait, 'rates: two seconds are too short for a once a second count');
+    ok(await later(8, one(12001000, 20500)) === 'Download 9.60 Mbit/s Upload 16.0 kbit/s', 'rates: ten seconds after the first read, bits a second each way');
+    const box = find(laneCard(), 'lane-rate')[0].children[0].children[1];
+    ok(await later(20, one(32001000, 20500)) === 'Download 8.00 Mbit/s Upload 0 bit/s', 'rates: an uneven interval is divided by its length');
+    ok(find(laneCard(), 'lane-rate')[0].children[0].children[1] === box, 'rates: and only the text of the figure changes');
+    ok(await later(10, one(32000999, 30500)) === wait, 'rates: a total that went back drops the figures both ways');
+    ok(await later(10, one(33000999, 40500)) === 'Download 800 kbit/s Upload 8.00 kbit/s', 'rates: the next read measures from there');
+    ok(await later(10, one(43000999, 50500), -400) === wait, 'rates: a restart is seen by the uptime, whatever the totals say');
+    await later(10, one(44000999, 60500));
+    ok(await later(10, one(94000999, 160500), 3600) === wait, 'rates: so is a clock of the page that stood still');
+    await later(10, one(95000999, 170500));
+    ok(await later(31, one(195000999, 270500)) === wait, 'rates: a gap over 30 s is not now');
+    await later(10, one(195000999, 270500));
+    ok(await later(10, [['ds', 3, 700, 200000999], ['us', 1, 700, 280500]]) === wait, 'rates: a GEM port on another flow was set up again');
+    ok(await later(10, [['ds', 3, 700, 200000999], ['us', 1, 700, 280500], ['us', 4, 701, 0]]) === wait, 'rates: and so is the line when a flow is added');
+    ok(await later(10, [['us', 1, 700, 280500], ['us', 4, 701, 0]]) === 'Download \u2014 Upload measuring', 'rates: a GEM port the driver does not have shows a dash');
+    ok(await later(10, null) === 'Download \u2014 Upload \u2014', 'rates: no answer takes the figures off');
+    await later(10, one('18446744073709541615', '9007199254740993'));
+    ok(await later(10, one('18446744073709551615', '9007199254741003')) === 'Download 8.00 kbit/s Upload 8 bit/s', 'rates: totals over 2^53 are subtracted whole');
+    await later(10, [['ds', 2, 700, 'x'], ['us', 1, 700, 1]]);
+    ok(rates()[0] === 'Download \u2014 Upload \u2014', 'rates: an answer that cannot be read is none');
+
+    /* Only while somebody can see them. */
+    await later(10, one(1000, 1000));
+    await later(10, one(11000, 11000));
+    const n = asked;
+    doc.hidden = true;
+    ok(await later(10, one(21000, 21000)) === wait && asked === n, 'rates: a hidden tab asks nothing, and keeps no old figure');
+    doc.hidden = false;
+    box.offsetParent = null;   /* a line of before: not the one that counts */
+    const cur = find(laneCard(), 'lane-rate')[0].children[0].children[1];
+    cur.offsetParent = null;
+    await later(10, one(31000, 31000));
+    ok(asked === n, 'rates: nor does another view');
+    cur.offsetParent = laneCard();
+    for (const k of ['REBOOTING', 'BUNDLING']) { S[k] = true; await later(1, one(31000, 31000)); S[k] = false; }
+    ok(asked === n, 'rates: nor while the stick restarts or builds the diagnostics');
+    ok(await later(120, one(41000, 41000)) === wait && asked === n + 1, 'rates: coming back after two minutes starts over');
+
+    /* confd busy with something long: one request waits, not one a tick. */
+    {
+      const plain = globalThis.fetch, clock = globalThis.setTimeout;
+      const waits = [];
+      let answer;
+      await later(10, one(51000, 51000));
+      globalThis.setTimeout = (f, ms) => { waits.push(ms); return clock(f, ms); };
+      globalThis.fetch = (p) => { asked++; return new Promise((go) => { answer = () => plain(p).then(go); }); };
+      const m = asked;
+      flows = one(61000, 61000);
+      t += 10000; up += 10;
+      const late = laneTick();
+      ok(rates()[0] === 'Download 8.00 kbit/s Upload 8.00 kbit/s', 'rates: a read on its way leaves the figure');
+      t += 10000; up += 10;
+      await laneTick();
+      ok(asked === m + 1 && rates()[0] === wait && waits.join() === '60000', 'rates: still no answer at the next tick: no second request, and no old figure');
+      answer();
+      await late;
+      globalThis.setTimeout = clock;
+      globalThis.fetch = plain;
+      ok(rates()[0] === 'Download 4.00 kbit/s Upload 4.00 kbit/s', 'rates: a late answer is divided by its own interval');
+    }
+
+    /* Which figure is whose. */
+    const own = await open([pass(1001, 700), pass(1002, 701)], one(0, 0));
+    ok(!/shared/.test(own), 'rates: a lane with a GEM port of its own shares nothing');
+    ok(/^(Download measuring Upload measuringThese numbers are for all traffic on the GEM port, shared with 2 other lanes\.( \/ )?){3}$/.test(
+      await open([pass(1001, 700), pass(1002, 700), pass(1003, 700)], one(0, 0))), 'rates: VLANs on one GEM port have one number, and say so');
+    ok(/^Download measuring Upload measuringThe download number is for all traffic on the GEM port, shared with another lane\.$/.test(
+      await open([pass(1001, 700), { kind: 'drop', rule_gen: 8, dir: 2, ds_gem: 700, wan_inner: '?', pon_inner: 60, inner_action: '?', outer_action: '?' }], one(0, 0))),
+       'rates: what a dropped VLAN brings down is counted on the port too, and a drop has no figure');
+    ok(/^Download \u2014 Upload measuringThe upload number is for all/.test(
+      await open([pass(1001, 700, { ds_gem: 702 }), pass(1002, 700, { ds_gem: 703 })], one(0, 0))), 'rates: a port shared one way only');
+    ok(/shared with another lane/.test(await open([pass(1001, 700), { ...pass(1002, 700), wan_inner: '?' }], one(0, 0))), 'rates: a rule that cannot be read shares the port too');
+    ok(await open([pass(1001, 700, { state: 'dry-run' })], one(0, 0)) === '', 'rates: a rule that is not in the switch has none');
+    ok(await open([pass(1001, 700, { dir: 1, ds_gem: '?' })], one(0, 0)) === 'Upload measuring', 'rates: one way only, one figure');
+    const two = [['ds', 2, 700, 0], ['ds', 3, 701, 0], ['us', 1, 700, 0], ['us', 2, 701, 0]];
+    await open([pass(1001, 700), pass(1001, 701)], two);
+    ok(await later(10, two.map((f, i) => [...f.slice(0, 3), 10000 * (i + 1)])) === 'Download 24.0 kbit/s Upload 56.0 kbit/s', 'rates: a lane on two GEM ports adds them up');
+    const mcast = await open([mc({ pon_inner: 1900, wan_inner: 1900 }), mc({ dir: 3, us_gem: 4094, pon_inner: 1901, wan_inner: 1901 })], [['ds', 9, 4094, 0]]);
+    ok(/Download measuring/.test(mcast) && !/Upload/.test(mcast), 'rates: multicast only goes down');
+    globalThis.fetch = get;
+    performance.now = realNow;
+    delete doc.hidden;
+  }
+
   /* The upload limit of the OLT. SYNTHETIC, in the shape omcid prints any class
      without a stock one (cli_row() in odi-oss src/omci/respond/show.c). */
   const hex = (n, w) => n.toString(16).padStart(w, '0');
@@ -2582,7 +3101,9 @@ reregister : none
   OMCI[262] = SAVED[262];
 }
 {
-  const { bytes } = await import(join(root, 'web', 'dom.js'));
+  const { bytes, bitrate } = await import(join(root, 'web', 'dom.js'));
+  ok([0, 124, 125, 12500, 124999, 62500000, 311000000].map(bitrate).join() === '0 bit/s,992 bit/s,1.00 kbit/s,100 kbit/s,1000 kbit/s,500 Mbit/s,2488 Mbit/s',
+     'bitrate: bytes a second in bits, and never past Mbit/s');
   ok(bytes(123.456789) === '123.46 B' && bytes(12345.678) === '12.3 kB' && bytes(1234.5) === '1.23 kB',
      'a rate never shows more than two decimals');
 }
@@ -4668,8 +5189,12 @@ EDITS.clear();
   draw(LINE.stick);
   const poll = () => d.vlanPoll({ facts: { state: 'O5' }, st: {}, ports: [], at: Date.now() });
   poll();
+  /* The tests before this one applied other values. */
   doc.dispatchEvent(new Event('omci-applied'));
-  ok(!/Since the change/.test(allText('#set-vlan')), 'since the change: an apply that leaves the VLAN alone starts nothing');
+  const sinceNow = () => (/Since the change[^.]*/.exec(allText('#set-vlan')) || [''])[0];
+  const wasSince = sinceNow();
+  doc.dispatchEvent(new Event('omci-applied'));
+  ok(sinceNow() === wasSince, 'since the change: an apply that leaves the VLAN alone starts nothing');
   S.VALUES = { ...S.VALUES, VLAN_MANU_TAG_VID: '36' };
   doc.dispatchEvent(new Event('omci-applied'));
   ok(/Since the change: waiting for your router to send/.test(allText('#set-vlan')), 'since the change: a new VLAN waits for the router');
@@ -4776,7 +5301,7 @@ EDITS.clear();
   ok(vlanRisk(router, { ...router, VLAN_MANU_TAG_PRI: '1' }) === null && vlanRisk(olt, { ...olt, VLAN_MANU_TAG_PRI: '1' }) === null,
      'vlanRisk: nothing while the router, or the OLT, already decides');
 
-  const { save, refreshSaveBar, followUp } = await import(join(root, 'web', 'save.js'));
+  const { save, refreshSaveBar, followUp, applyOmci } = await import(join(root, 'web', 'save.js'));
   const realFetch = globalThis.fetch;
   const posts = [];
   globalThis.fetch = async (path, opts) => {
@@ -5278,6 +5803,15 @@ EDITS.clear();
     await followUp({ needs: ['omci'], interrupts: false }, ['VLAN_MANU_TAG_VID'], out4);
     ok(sent.length === 1 && sent[0] === 'what=omci-live' && /Applied without a re-registration/.test(textOf(out4)),
        'followUp: VLAN keys alone are applied at once, as live: ' + sent.join(' | '));
+    /* apply.sh exits 0 also when omcid found no difference: nothing ran then. */
+    answer = { ok: true, applied: true, output: 'apply: omcid 412 told to reload its configuration\napply: nothing changed in the store; nothing done' };
+    for (const full of [false, true]) {
+      const o = new El('div');
+      await applyOmci(o, full, !full);
+      ok(/Nothing was waiting/.test(textOf(o)) && !/Applied|once the OLT is done/.test(textOf(o)),
+         `apply: ${full ? 'the full' : 'the live'} one that found nothing to do does not say Applied`);
+      sent.pop();
+    }
     answer = { ok: true, applied: true, reregistered: true, output: 'the last reload left the ONU off the line: this one re-registers it' };
     const out4b = new El('div');
     await followUp({ needs: ['omci'], interrupts: false }, ['VLAN_MANU_TAG_VID'], out4b);
@@ -5311,6 +5845,8 @@ EDITS.clear();
        it is not run as the full apply, and the page offers that one. */
     answer = { ok: false, error: 'what must be network, omci, syslog, ntp, igmp or sfp' };
     status = 400;
+    ok(/Nothing was applied: this image/.test(textOf(out7)) && !/Saved, not applied/.test(textOf(out7)),
+       'followUp: and it does not say that something waits, which it cannot know');
     const out8 = new El('div');
     await followUp({ needs: ['omci'], interrupts: false }, ['VLAN_MANU_TAG_VID'], out8);
     ok(sent[4] === 'what=omci-live' && /cannot apply VLAN keys on their own/.test(textOf(out8))
@@ -5332,6 +5868,126 @@ EDITS.clear();
     const outF = new El('div');
     await followUp({ needs: ['mcast'], interrupts: false }, ['GPON_MCAST_DROP'], outF);
     ok(sent.length === 8 && /not applied/.test(textOf(outF)), 'followUp: a failed mcast apply is reported as not applied');
+    /* The value is stored, so the save cannot be repeated: every failed apply
+       comes with its own way to run it again. */
+    for (const [needs, keys, label, daemon] of [
+      [['mcast'], ['GPON_MCAST_DROP'], /^Try again/], [['sfp'], ['SFP_HOST_DDM'], /^Try again/],
+      [['ntp'], ['NTP_SERVER'], /^Try again/, 'ntpd'], [['network'], ['LAN_ENABLE_IP2'], /^Try again/],
+      [['omci'], ['VLAN_MANU_TAG_VID'], /^Try again/]]) {
+      const o = new El('div');
+      const from = sent.length;
+      const btn = () => o.children.find((n) => n.tagName === 'button' && label.test(textOf(n)));
+      answer = { ok: false, applied: false, output: '' };
+      await followUp({ needs, interrupts: false }, keys, o);
+      const first = btn();
+      answer = { ok: true, applied: true, output: '' };
+      if (first) await first.onclick();
+      ok(first && !btn() && sent.length === from + 2 && sent[from] === sent[from + 1]
+         && (!daemon || new RegExp(daemon + ' restarted with').test(textOf(o))),
+         `followUp: a failed ${needs[0]} apply is offered again, and the offer goes once it worked`);
+      sent.length = from;
+    }
+    /* omcid not done when apply.sh stops waiting: exit 0, and only the output says so. */
+    {
+      const still = (what, extra = {}) => ({ ok: true, applied: true, ...extra,
+        output: `apply: omcid 412 told to reload its configuration\napply: ${what}: still working after 20 s (x); omcid carries on and logs event=reload_done when it ends` });
+      const o = new El('div');
+      answer = still('vlan');
+      await followUp({ needs: ['omci'], interrupts: false }, ['VLAN_MANU_TAG_VID'], o);
+      ok(/Not finished yet/.test(textOf(o)) && !/Applied/.test(textOf(o)), 'apply: a live one still running at the limit is not shown as applied');
+      answer = { ok: true, applied: true, output: 'apply: nothing changed in the store; nothing done' };
+      const b = o.children.find((n) => n.tagName === 'button' && /^Try again/.test(textOf(n)));
+      if (b) await b.onclick();
+      ok(b && /Nothing was waiting/.test(textOf(o)) && !o.children.some((n) => n.tagName === 'button'), 'apply: and its Try again finds out that it is done');
+      if (b) sent.pop();
+      for (const [full, extra] of [[true, {}], [false, { reregistered: true }]]) {
+        const o2 = new El('div');
+        answer = still('identity', extra);
+        await applyOmci(o2, full, !full);
+        ok(/Started, and the ONU still registers/.test(textOf(o2)) && !/Applied/.test(textOf(o2)),
+           `apply: ${full ? 'a full one' : 'a live one that re-registers'} still running says so`);
+        sent.pop();
+      }
+      sent.pop();
+    }
+    /* confd cuts apply.sh off at its time limit and answers with no output. */
+    for (const [needs, key] of [['mcast', 'GPON_MCAST_DROP'], ['network', 'LAN_ENABLE_IP2'], ['omci', 'VLAN_MANU_TAG_VID']]) {
+      for (const [output, re] of [['', /apply\.sh gave no answer, and it may still take effect/], ['apply: no omcid is running', /see above/]]) {
+        const o = new El('div');
+        answer = { ok: false, applied: false, output };
+        await followUp({ needs: [needs], interrupts: false }, [key], o);
+        ok(re.test(textOf(o)) && (output || !/see above/.test(textOf(o))), `followUp: a failed ${needs} apply ${output ? 'with' : 'without'} output: ${textOf(o)}`);
+        sent.pop();
+      }
+    }
+    /* The button that ran goes, and the focus with it: it moves to the answer,
+       unless it was not on the button or something else has it by then. */
+    {
+      const keepFocus = El.prototype.focus;
+      El.prototype.focus = function focus() { doc.activeElement = this; };
+      for (const [what, press, taken] of [['by keyboard', true, false], ['without the focus', false, false], ['with a dialog open after it', true, true]]) {
+        const o = new El('div');
+        const other = new El('h2');
+        answer = { ok: false, applied: false, output: '' };
+        await followUp({ needs: ['mcast'], interrupts: false }, ['GPON_MCAST_DROP'], o);
+        const b = o.children.find((n) => n.tagName === 'button');
+        doc.activeElement = press ? b : doc.body;
+        const gone = b.remove;
+        b.remove = () => { gone.call(b); if (press) doc.activeElement = taken ? other : doc.body; };
+        await b.onclick();
+        const at = doc.activeElement;
+        ok(taken ? at === other : press ? /not applied/.test(textOf(at)) && at.tabIndex === -1 && o.children[o.children.indexOf(at) + 1].tagName === 'button' : at === doc.body,
+           `apply: a button pressed ${what}: the focus ${taken ? 'stays there' : press ? 'goes to the answer, before Try again' : 'is left alone'}`);
+        sent.length -= 2;
+      }
+      El.prototype.focus = keepFocus;
+      delete doc.activeElement;
+    }
+    /* No answer at all: the address may have moved, or the request got lost. */
+    {
+      const stub = globalThis.fetch;
+      const o = new El('div');
+      const btn = () => o.children.find((n) => n.tagName === 'button' && /^Try again/.test(textOf(n)));
+      globalThis.fetch = async () => { throw new TypeError('Failed to fetch'); };
+      await followUp({ needs: ['network'], interrupts: false }, ['LAN_ENABLE_IP2'], o);
+      const first = btn();
+      globalThis.fetch = stub;
+      answer = { ok: true, applied: true, output: '' };
+      if (first) await first.onclick();
+      ok(first && /if the address changed/.test(textOf(o)) && /Addresses applied/.test(textOf(o)) && !btn(),
+         'followUp: a network apply without an answer is offered again too');
+      if (first) sent.pop();
+    }
+    {
+      const stub = globalThis.fetch;
+      const keepC = globalThis.confirm;
+      const o = new El('div');
+      const btns = () => o.children.filter((n) => n.tagName === 'button' && /^Reboot/.test(textOf(n)));
+      globalThis.confirm = () => true;
+      globalThis.fetch = async () => ({ ok: true, status: 200, json: async () => ({ ok: false, error: 'a write is running' }) });
+      await followUp({ needs: ['reboot'], interrupts: false }, ['ELAN_MAC_ADDR'], o);
+      await btns()[0].onclick();
+      ok(/a write is running/.test(textOf(o)) && btns().length === 1, 'followUp: a refused reboot is offered again');
+      globalThis.fetch = stub;
+      globalThis.confirm = keepC;
+    }
+    {
+      const { doApply } = await import(join(root, 'web', 'save.js'));
+      const b = new El('button');
+      b.textContent = 'Apply now: restarts OMCI';
+      const host = new El('div');
+      host.append(b);
+      const from = sent.length;
+      answer = { ok: false, applied: false, error: 'omci_app did not come back' };
+      await doApply({ target: b }, 'omci');
+      ok(host.children.length === 1 && b.disabled === false && b.textContent === 'Apply now: restarts OMCI',
+         'stock-based image: a failed apply keeps its button');
+      answer = { ok: true, applied: true };
+      await doApply({ target: b }, 'omci');
+      ok(host.children.length === 0, 'stock-based image: one that worked takes it off');
+      doc.querySelector('#saveout').textContent = '';
+      sent.length = from;
+    }
     /* DNS_SERVERS: the dns action runs before the services that resolve with it. */
     answer = { ok: true, applied: true, output: 'applied' };
     const outD = new El('div');
@@ -5363,6 +6019,7 @@ EDITS.clear();
     const outDF = new El('div');
     await followUp({ needs: ['dns'], interrupts: false }, ['DNS_SERVERS'], outDF);
     ok(sent.length === 11 && /not applied/.test(textOf(outDF)), 'followUp: a failed dns apply is reported as not applied');
+    ok(/Try again: DNS servers Service restart/.test(textOf(outDF)), 'followUp: and its Try again says that it restarts services, as the DNS row does');
     /* The dns action restarts ntpd and syslogd itself, for a stored name, and
        says which: those are not restarted a second time. */
     const run = async (needs, ans) => {
@@ -5900,6 +6557,7 @@ ok(inputsOf('#sections') > 100,
      no key, as confd does). */
   let DEFAULT = false;
   let SERVICES = '';
+  let STATE = 'O5';
   globalThis.fetch = async (path, init = {}) => {
     const [key] = String(path).split('?');
     const method = init.method || 'GET';
@@ -5941,7 +6599,7 @@ ok(inputsOf('#sections') > 100,
       INSTALLED.push(line);
       return ans({ ok: true });
     }
-    if (key === '/api/status') return ans({ raw: diag('O5', '-18.42', false) });
+    if (key === '/api/status') return ans({ raw: diag(STATE, '-18.42', false) });
     if (key === '/api/omci') return ans({ ok: true, raw: /cmd=services/.test(path) ? SERVICES : '' });
     return keepFetch(path, init);
   };
@@ -6307,6 +6965,25 @@ ok(inputsOf('#sections') > 100,
   ok(W.phase === 'live' && title() === 'Registering with the OLT',
      'reregistered: and so does a Try again that re-registered: ' + title());
   await wz.exitWizard();
+  /* O6 and O7 are outside the ladder: the line left O5, no step is done. */
+  for (const [state, steps] of [['O3', '11000'], ['O5', '11110'], ['O6', '00000'], ['O7', '00000']]) {
+    reset();
+    STATE = state;
+    await vlanToReview();
+    for (let i = 0; i < 5; i++) await tick();
+    const ol = all(doc.querySelector('#wizard-body'), (n) => n.classList && n.classList.contains('ladder'))[0];
+    const got = ol.children.map((li) => (li.classList.contains('done') ? 1 : 0)).join('');
+    ok(got === steps, `live view: ${state} shows the steps done as ${steps}: ${got}`);
+    await wz.exitWizard();
+  }
+  STATE = 'O5';
+  /* Still running at the limit of apply.sh: not "Applied", and not "not applied". */
+  reset();
+  APPLY.live = { ok: true, applied: true, output: 'apply: vlan: still working after 20 s (running); omcid carries on' };
+  await vlanToReview();
+  ok(W.phase === 'pending' && doc.querySelector('#wizard-count').textContent === 'Not finished yet' && wizButton(/Try again/),
+     'wizard: a live apply still running: ' + doc.querySelector('#wizard-count').textContent);
+  await wz.exitWizard();
   /* A confd older than the page refuses omci-live: the wizard offers the full apply. */
   reset();
   APPLY.live = { ok: false, error: 'what must be network, omci, syslog, ntp, igmp or sfp', status: 400 };
@@ -6315,6 +6992,132 @@ ok(inputsOf('#sections') > 100,
      && posts('/api/apply').length === 1, 'old confd: omci-live refused, nothing else applied, Apply now offered');
   await wz.exitWizard();
   globalThis.confirm = keepConfirm;
+
+  /* Written, but the values cannot be read back: applied all the same, and
+     the refusal is not taken for the values. */
+  for (const [what, fail] of [['no answer', () => { throw new TypeError('Failed to fetch'); }],
+    ['an error', () => ({ ok: false, status: 500, json: async () => ({ error: 'busy' }) })]]) {
+    reset();
+    const stub = globalThis.fetch;
+    globalThis.fetch = async (path, init) => (String(path).startsWith('/api/values') ? fail() : stub(path, init));
+    await vlanToReview();
+    globalThis.fetch = stub;
+    ok(W.phase === 'live' && posts('/api/apply').length === 1 && /could not be read back/.test(body()) && S.VALUES.GPON_SN === HELD.GPON_SN,
+       `read-back: the setup applies what it wrote when the values give ${what}: ${W.phase}`);
+    await wz.exitWizard();
+  }
+
+  /* Closed with something stored and not applied: the save bar takes it over,
+     since nothing else on the page would bring its apply back. */
+  {
+    const bar = doc.querySelector('#saveout');
+    globalThis.confirm = () => true;
+    const late = () => bar.children.filter((n) => n.tagName === 'button');
+    const kept = (cls) => late().length === 1 && textOf(late()[0]) === 'Apply now ' + cls && /Saved earlier and not applied/.test(bar.textContent)
+      && doc.querySelector('#saveout-wrap').hidden === false;
+    const start = () => { reset(); bar.textContent = ''; };
+    for (const [how, leave] of [['Finish', () => click('#wizard-next')], ['Skip', () => click('#wizard-skip')], ['Escape', () => wz.onCancel()]]) {
+      start();
+      APPLY.live = { ok: false, applied: false, deferred: true, output: '' };
+      await vlanToReview();
+      ok(late().length === 0, 'closing: nothing in the save bar while the setup shows it');
+      await leave();
+      for (let i = 0; i < 5; i++) await tick();
+      ok(!wz.isOpen() && kept('Interrupts internet'), `closing: ${how} on Saved, not applied leaves its Apply now in the save bar: ${textOf(bar)}`);
+    }
+    await late()[0].onclick();
+    ok(posts('/api/apply').at(-1).body === 'what=omci' && late().length === 0 && /Applied/.test(textOf(bar)), 'closing: which applies it, and goes');
+    start();
+    APPLY.live = { ok: false, applied: false, error: 'busy' };
+    await vlanToReview();
+    await wz.exitWizard();
+    ok(kept('Live'), 'closing: a failed live apply is offered as live: ' + textOf(bar));
+    /* Closed while it still ran: the answer decides. */
+    for (const [what, live, n] of [['failed', { ok: false, applied: false, error: 'busy' }, 1], ['worked', null, 0]]) {
+      start();
+      APPLY.live = live;
+      let release;
+      const stub = globalThis.fetch;
+      globalThis.fetch = async (path, init) => {
+        if (path === '/api/config') await new Promise((r) => { release = r; });
+        return stub(path, init);
+      };
+      wz.openWizard(true);
+      await wz.next(); await wz.next();
+      type('wiz-vid', '120');
+      await wz.next();
+      const busy = click('#wizard-next');
+      for (let i = 0; i < 5; i++) await tick();
+      await wz.exitWizard();
+      release();
+      await busy;
+      globalThis.fetch = stub;
+      ok(!wz.isOpen() && late().length === n, `closing: while the write runs, and the apply ${what}: ${late().length} in the save bar`);
+    }
+    /* Closed while the Apply now it offered still ran: not offered a second time meanwhile, and the answer decides. */
+    for (const [what, full, n] of [['failed', { ok: false, applied: false, error: 'busy' }, 1], ['worked', null, 0]]) {
+      start();
+      APPLY.live = { ok: false, applied: false, deferred: true, output: '' };
+      APPLY.full = full;
+      await vlanToReview();
+      const stub = globalThis.fetch;
+      let release;
+      globalThis.fetch = async (path, init) => {
+        if (path === '/api/apply') await new Promise((r) => { release = r; });
+        return stub(path, init);
+      };
+      const busy = wizButton(/Apply now/).onclick();
+      for (let i = 0; i < 5; i++) await tick();
+      await wz.exitWizard();
+      ok(!wz.isOpen() && late().length === 0, `closing: nothing in the save bar while the Apply now of the setup runs: ${late().length}`);
+      release();
+      await busy;
+      globalThis.fetch = stub;
+      ok(late().length === n && (!n || kept('Interrupts internet')), `closing: and once it ${what}: ${late().length} in the save bar`);
+    }
+    /* Closed and opened again before the write was answered: still handed over at the next close. */
+    start();
+    {
+      const stub = globalThis.fetch;
+      let release;
+      globalThis.fetch = async (path, init) => {
+        if (path === '/api/config') {
+          return { ok: true, status: 200, json: async () => ({ results: [{ name: 'GPON_SN', ok: true, value: 'ODIX00000002' }, { name: 'VLAN_MANU_TAG_VID', ok: false, error: 'no' }],
+            needs: ['omci'], interrupts: true }) };
+        }
+        if (path === '/api/values') await new Promise((r) => { release = r; });
+        return stub(path, init);
+      };
+      const busy = vlanToReview();
+      for (let i = 0; i < 9 && !release; i++) await tick();
+      await wz.exitWizard();
+      wz.openWizard(false);
+      release();
+      await busy;
+      globalThis.fetch = stub;
+      await wz.exitWizard();
+      ok(kept('Interrupts internet'), 'closing: opened again while the first write still ran: its Apply now is not lost: ' + textOf(bar));
+    }
+    /* One key stored, the other refused: nothing was applied. */
+    start();
+    {
+      const stub = globalThis.fetch;
+      globalThis.fetch = async (path, init) => (path !== '/api/config' ? stub(path, init)
+        : { ok: true, status: 200, json: async () => ({ results: [{ name: 'GPON_SN', ok: true, value: 'ODIX00000002' }, { name: 'VLAN_MANU_TAG_VID', ok: false, error: 'no' }],
+          needs: ['omci'], interrupts: true }) });
+      await vlanToReview();
+      ok(W.phase === 'edit' && /nothing was applied/.test(body()), 'closing: a refused key keeps the setup open');
+      await wz.exitWizard();
+      globalThis.fetch = stub;
+      ok(kept('Interrupts internet') && !posts('/api/apply').length, 'closing: the one that was stored is offered in the save bar: ' + textOf(bar));
+    }
+    start();
+    await vlanToReview();
+    await wz.exitWizard();
+    ok(W.phase === 'live' && late().length === 0, 'closing: nothing after an apply that worked');
+    bar.textContent = '';
+    globalThis.confirm = keepConfirm;
+  }
 
   /* nothing to write: Finish just writes the marker */
   reset();
@@ -7139,6 +7942,134 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
 }
 
 
+/* --- an apply that was offered and not used outlives the next save --------- */
+{
+  const { save } = await import(join(root, 'web', 'save.js'));
+  const keep = [globalThis.confirm, globalThis.fetch, S.SETTINGS, S.VALUES, S.FW];
+  const out = doc.querySelector('#saveout');
+  const sent = [];
+  let answers = [];
+  S.SETTINGS = Object.fromEntries(SETT.map((x) => [x.name, x]));
+  S.VALUES = { ...S.VALUES, OMCI_UNKNOWN_ME_OK: '0', OMCI_PRIVATE_ME: '1', VLAN_MANU_TAG_VID: '10', VLAN_CFG_TYPE: '1', VLAN_MANU_MODE: '1', VLAN_MANU_TAG_PRI: '0', NTP_SERVER: '', GPON_DYING_GASP: '0' };
+  S.FW = { switches: {} };
+  let store = { ...S.VALUES };
+  globalThis.confirm = () => true;
+  globalThis.fetch = async (path, opts) => {
+    const ans = (j) => ({ ok: true, status: 200, json: async () => j });
+    if (path === '/api/config') {
+      const kv = [...new URLSearchParams(opts.body)].filter(([k]) => k !== '_confirm');
+      store = { ...store, ...Object.fromEntries(kv) };
+      const needs = [...new Set(kv.map(([k]) => S.SETTINGS[k].action))];
+      return ans({ results: kv.map(([name, value]) => ({ name, ok: true, value })), needs });
+    }
+    if (path === '/api/apply') { sent.push(String(opts.body)); return ans(answers.shift() || { ok: true, applied: true, output: '' }); }
+    if (String(path).startsWith('/api/values')) return ans({ ...store });
+    return keep[1](path, opts);
+  };
+  const put = async (k, v) => { EDITS.set(k, v); await save(); };
+  const btns = (re) => out.children.filter((n) => n.tagName === 'button' && re.test(textOf(n)));
+  const EARLIER = /Saved earlier and not applied from here yet/;
+  out.textContent = '';
+  EDITS.clear();
+
+  await put('OMCI_UNKNOWN_ME_OK', '1');
+  ok(btns(/^Apply now/).length === 1 && !EARLIER.test(out.textContent), 'offer: a save that re-registers the ONU offers Apply now');
+  await put('NTP_SERVER', '192.0.2.1');
+  ok(btns(/^Apply now/).length === 1 && EARLIER.test(out.textContent) && /ntpd restarted/.test(out.textContent),
+     'offer: it stays after a later save of something else, and says that it is from before');
+  EDITS.set('NTP_SERVER', '192.0.2.2');
+  doc.querySelector('#discard').onclick();
+  ok(btns(/^Apply now/).length === 1 && EARLIER.test(out.textContent) && !/ntpd restarted/.test(out.textContent) && EDITS.size === 0
+     && doc.querySelector('#saveout-wrap').hidden === false, 'offer: and after Discard, in view');
+  await put('OMCI_PRIVATE_ME', '0');
+  ok(btns(/^Apply now/).length === 1 && !EARLIER.test(out.textContent), 'offer: a later save with an Apply now of its own replaces it, which applies both');
+  answers = [{ ok: false, applied: false, deferred: true, output: '' }];
+  await put('VLAN_MANU_TAG_VID', '20');
+  ok(btns(/^Apply now/).length === 1 && !EARLIER.test(out.textContent) && /Apply now applies everything that waits/.test(out.textContent),
+     'offer: VLAN keys held back by it: one Apply now, for both');
+  answers = [{ ok: false, applied: false, error: 'busy' }];
+  await btns(/^Apply now/)[0].onclick();
+  await put('NTP_SERVER', '192.0.2.3');
+  ok(btns(/^Apply now/).length === 1 && EARLIER.test(out.textContent), 'offer: one that came back from a failed apply stays too');
+  await btns(/^Apply now/)[0].onclick();
+  ok(btns(/./).length === 0 && !EARLIER.test(out.textContent) && sent.at(-1) === 'what=omci', 'offer: it goes once it is applied');
+  await put('NTP_SERVER', '192.0.2.4');
+  ok(btns(/./).length === 0 && !EARLIER.test(out.textContent), 'offer: and the next save brings nothing back');
+  /* Applied by another button: nothing waits any more. */
+  await put('OMCI_UNKNOWN_ME_OK', '0');
+  await put('VLAN_MANU_TAG_VID', '30');
+  ok(sent.at(-1) === 'what=omci-live' && btns(/^Apply now/).length === 0 && !EARLIER.test(out.textContent),
+     'offer: gone when a live apply went through, which omcid refuses while an identity change waits');
+  /* Not only the OMCI ones. */
+  await put('GPON_DYING_GASP', '1');
+  answers = [{ ok: false, applied: false, error: 'no' }];
+  await put('NTP_SERVER', '192.0.2.5');
+  await put('OMCI_ACCEPT_REBOOT', store.OMCI_ACCEPT_REBOOT === '1' ? '0' : '1');
+  ok(btns(/^Reboot/).length === 1 && btns(/^Try again/).length === 1, 'offer: a Reboot and a failed service restart stay as well');
+  await put('NTP_SERVER', '192.0.2.6');
+  ok(btns(/^Reboot/).length === 1 && btns(/^Try again/).length === 0, 'offer: and the restart goes once a later save did it');
+  /* Cleared of its error line, a Try again still says what it retries. */
+  const names = () => btns(/^Try again/).map((b) => textOf(b).trim());
+  const distinct = (n) => names().length === n && new Set(names()).size === n;
+  for (const [k, v] of [['NTP_SERVER', '192.0.2.7'], ['SYSLOG_SERVER', '192.0.2.7']]) {
+    answers = [{ ok: false, applied: false, error: 'no' }];
+    await put(k, v);
+  }
+  doc.querySelector('#discard').onclick();
+  ok(distinct(2) && names().some((n) => /ntpd/.test(n)) && names().some((n) => /syslogd/.test(n)),
+     'offer: two failed restarts stay as two buttons that say which is which: ' + names().join(' | '));
+  /* The dns action restarts them itself, for a server that is a name: nothing is left to retry then. */
+  for (const [said, left] of [['nothing', 'ntpd,syslogd'], ['ntpd', 'syslogd'], ['ntpd syslogd', '']]) {
+    answers = [{ ok: true, applied: true, output: `apply: dns restarted: ${said}` }];
+    await put('DNS_SERVERS', store.DNS_SERVERS === '192.0.2.53' ? '192.0.2.54' : '192.0.2.53');
+    const got = names().map((n) => /: (\w+)/.exec(n)[1]).sort().join();
+    ok(got === left, `offer: a DNS apply that restarted ${said} leaves a Try again for: ${got || 'nothing'}`);
+  }
+  answers = [{ ok: false, applied: false, error: 'no' }, { ok: false, applied: false, error: 'no' }];
+  EDITS.set('DNS_SERVERS', '192.0.2.55');
+  await put('NTP_SERVER', '192.0.2.8');
+  answers = [{ ok: true, applied: true, output: 'apply: dns restarted: ntpd' }];
+  await btns(/^Try again: DNS/)[0].onclick();
+  ok(names().length === 0, 'offer: and so does the Try again of the DNS apply: ' + (names().join(' | ') || 'none left'));
+  {
+    const { followUp } = await import(join(root, 'web', 'save.js'));
+    const actions = [...new Set(SETT.map((x) => x.action))].filter((a) => !['none', 'reboot', '', 'action'].includes(a));
+    answers = actions.map(() => ({ ok: false, applied: false, error: 'no' }));
+    await followUp({ needs: actions }, ['VLAN_MANU_TAG_VID'], out);
+    ok(distinct(actions.length) && !/undefined/.test(names().join()), 'offer: every action has a name of its own for that: ' + names().join(' | '));
+    answers = [];
+    for (const b of btns(/^Try again/)) await b.onclick();
+  }
+  /* Stored, but the values cannot be read back: what the save needs still comes. */
+  const stub = globalThis.fetch;
+  globalThis.fetch = async (path, opts) => {
+    if (String(path).startsWith('/api/values')) throw new TypeError('Failed to fetch');
+    return stub(path, opts);
+  };
+  const UNREAD = /could not be read back: reload the page/;
+  await put('OMCI_UNKNOWN_ME_OK', '1');
+  ok(btns(/^Apply now/).length === 1 && UNREAD.test(out.textContent), 'read-back: a save whose values cannot be read back still offers Apply now, and says it');
+  await put('GPON_DYING_GASP', '0');
+  ok(btns(/^Reboot/).length === 1 && UNREAD.test(out.textContent), 'read-back: and Reboot');
+  sent.length = 0;
+  /* An image without the address trial: a save stores the address and applies it. */
+  await (await import(join(root, 'web', 'netaddr.js'))).renderNetaddr();
+  await put('LAN_IP_ADDR', '192.0.2.77');
+  ok(sent.join() === 'what=network' && /Continue on http:\/\/192\.0\.2\.77/.test(out.textContent) && S.VALUES.LAN_IP_ADDR === '192.0.2.77',
+     'read-back: and a live apply runs, with the address that was stored: ' + sent.join());
+  S.SETTINGS = {};
+  globalThis.fetch = async (path, opts) => (path === '/api/config'
+    ? { ok: true, status: 200, json: async () => ({ results: [{ name: 'LOID', ok: true, value: 'x' }], apply: 'restart:omci' }) }
+    : globalThis.fetch.stub(path, opts));
+  globalThis.fetch.stub = async () => { throw new TypeError('Failed to fetch'); };
+  await put('LOID', 'x');
+  ok(btns(/^Apply now: restarts OMCI/).length === 1, 'read-back: and on a stock-based image');
+  out.textContent = '';
+  EDITS.clear();
+  [globalThis.confirm, globalThis.fetch, S.SETTINGS, S.VALUES, S.FW] = keep;
+  renderAll();
+}
+
 /* --- Reset, through its button: the Apply now it points to comes with it --- */
 {
   const keep = [globalThis.confirm, globalThis.fetch, S.SETTINGS, S.VALUES, globalThis.URL.createObjectURL, doc.createElement];
@@ -7158,6 +8089,39 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
   await doc.querySelector('#reset-go').onclick();
   ok(posts.length === 1 && posts[0][0] === '/api/reset' && /take effect when OMCI is applied/.test(out.textContent) && applies() === 1,
      'reset: on an image that says what reads each key, the Apply now button comes with the answer');
+  /* The class of the button follows what the reset changed. */
+  S.SETTINGS = Object.fromEntries(SETT.map((x) => [x.name, x]));
+  const cost = async (before) => {
+    S.VALUES = { ...keep[3], ...before };
+    await doc.querySelector('#reset-go').onclick();
+    posts.length = 0;
+    const find = (n) => (n.tagName === 'button' && /^Apply now/.test(textOf(n)) ? [n] : (n.children || []).flatMap(find));
+    await find(out)[0].onclick();
+    return posts.map(([, b]) => b).join();
+  };
+  await doc.querySelector('#reset-go').onclick();
+  ok(/If a VLAN change waits too, it is applied at once: /.test(out.textContent), 'reset: the live Apply now says that it takes a waiting VLAN change along');
+  ok(await cost({}) === 'what=omci-live', 'reset: nothing omcid reads has changed: the live apply, no outage announced');
+  ok(await cost({ LOID: 'myloid' }) === 'what=omci', 'reset: a LOID that was emptied: the full apply');
+  ok(await cost({ OMCI_CUSTOM_ME: String(Number(keep[3].OMCI_CUSTOM_ME || 0) ^ 64) }) === 'what=omci', 'reset: bit 64 of OMCI_CUSTOM_ME cleared: the full apply');
+  /* What is not known is not said: the values that cannot be read back, and an
+     answer that never came. */
+  const stub = globalThis.fetch;
+  const failing = (what) => async (path, opts) => {
+    if (String(path).startsWith(what)) throw new TypeError('Failed to fetch');
+    return stub(path, opts);
+  };
+  globalThis.fetch = failing('/api/values');
+  await doc.querySelector('#reset-go').onclick();
+  ok(/^Written/m.test(out.children.map(textOf).join('\n')) && !/Nothing was reset/.test(out.textContent) && applies() === 1,
+     'reset: done, but the values cannot be read back: still Apply now, and not "Nothing was reset"');
+  globalThis.fetch = failing('/api/reset');
+  await doc.querySelector('#reset-go').onclick();
+  ok(/may have been done/.test(out.textContent) && !/Nothing was reset/.test(out.textContent), 'reset: no answer: it may have been done');
+  globalThis.fetch = failing('/api/backup');
+  await doc.querySelector('#reset-go').onclick();
+  ok(/Nothing was reset/.test(out.textContent), 'reset: without a backup nothing was reset');
+  globalThis.fetch = stub;
   S.SETTINGS = {};
   posts.length = 0;
   await doc.querySelector('#reset-go').onclick();
@@ -7168,7 +8132,7 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
 
 /* --- the diagnostics bundle: a counter, paused polls, a clear failure ------ */
 {
-  const { downloadBundle, renderTools, BUNDLE_WAIT_MS, BUNDLE_SSH, BUNDLE_DOC, BUNDLE_FILE, BUNDLE_CLOSE_MS } = await import(join(root, 'web', 'tools.js'));
+  const { downloadBundle, renderTools, reportUrl, BUNDLE_WAIT_MS, BUNDLE_SSH, BUNDLE_DOC, BUNDLE_FILE, BUNDLE_CLOSE_MS } = await import(join(root, 'web', 'tools.js'));
   const { markFresh, markFailed, checkStale, holdLive, STALE_MS } = await import(join(root, 'web', 'status.js'));
   const { refresh } = await import(join(root, 'web', 'app.js'));
   const btn = doc.querySelector('#diag-go');
@@ -7264,6 +8228,62 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
      && dClose.hidden === false && dActs.hidden === false && focused.at(-1) === 'close',
      'bundle: on success the dialog names the file, stops the bar and offers Close, with the focus on it');
   ok(laters.at(-1)[1] === BUNDLE_CLOSE_MS && BUNDLE_CLOSE_MS >= 5000, 'bundle: a good bundle closes the dialog by itself after a moment');
+  /* The bug report: offered in both places, only after a good bundle. */
+  {
+    const aOf = (n) => (n.tagName === 'a' ? [n] : (n.children || []).flatMap(aOf));
+    const a = aOf(out)[0];
+    ok(aOf(out).length === 1 && aOf(dBody).length === 1 && aOf(dBody)[0].href === a.href
+       && a.target === '_blank' && a.rel === 'noreferrer noopener' && textOf(a) === 'Open a bug report on GitHub',
+       'report: a good bundle offers the form, in a new tab that learns nothing of this page');
+    ok(/Nothing is posted until you send it there/.test(text()) && /Drag odi-diag\.tar\.gz into it yourself/.test(text()), 'report: it says that nothing is sent and that the bundle is attached by hand');
+    const LC = await import(join(root, 'web', 'linkcheck.js'));
+    const { renderLinkCheck } = await import(join(root, 'web', 'status.js'));
+    const facts = { state: 'O5', los: false, rx: -23.4, onuId: 77, alloc: 3, stalled: true, gem: 6, traffic: { in: 1, out: 1 }, idle: 0, way: 'both',
+      omci: { state: 'O5', mibSync: 184, resets: null } };
+    const q = (u) => Object.fromEntries(new URL(u).searchParams);
+    const u = reportUrl({ image: 'v1.24.0', confd: 'v1.28.0' }, LC.linkCheck({ ...facts, way: 'unanswered' }));
+    ok(new URL(u).origin + new URL(u).pathname === 'https://github.com/AndreZiviani/odi-oss/issues/new'
+       && Object.keys(q(u)).join() === 'template,version,what' && q(u).template === 'bug.yml' && q(u).version === 'v1.24.0',
+       'report: only the fields of the form this page can fill');
+    ok(q(u).what === '\n\nFrom the web page of the stick:\n- Web UI: v1.28.0\n- ONU state: O5\n- Link check: Light ok, Registered ok, '
+       + 'OMCI with the OLT ok, Services set up ok, Traffic failed\n- Finding: Your router sends, but for some minutes next to nothing has come back to it from the fibre.',
+       'report: the versions, the state and the finding, and room above them for what happened');
+    const v = (image) => q(reportUrl({ image }, null)).version;
+    ok(v('v1.21.0-beta.7') === 'v1.21.0-beta.7' && v('odi-oss-261227') === 'odi-oss-261227' && v('odi-oss-261227-nogit') === 'odi-oss-261227 (own build)'
+       && v('v1.24.0-somebody') === 'v1.24.0 (own build)' && v('somebody') === 'own build' && v(undefined) === undefined,
+       'report: the name given to a local build stays out');
+    ok(Object.keys(q(reportUrl({}, null))).join() === 'template', 'report: with nothing known the form opens empty');
+    /* Every finding, with telling values in each fact. */
+    const keep = [S.VALUES, S.FW];
+    const secret = { onuId: 77, alloc: 91, rx: -20.7 };
+    const cases = [{}, { rx: -28.7 }, { los: true }, { state: 'O7', o7Held: true }, { noGrants: true }, { state: 'O4' }, { state: 'O3', ranged: true }, { state: 'O3', ranged: false },
+      { state: 'O3', settled: true, identity: false, drops: { n: 3, ms: 150, loop: true } }, { state: 'O3', settled: true, drops: { n: 3, ms: 9000, loop: true } }, { gem: 0 },
+      { gem: 0, omci: { mibSync: 0, resets: { olt: 91, recent: 0, windowS: 600 }, asks: { unknown: 91, refused: 77 } } },
+      { omci: { mibSync: 0, resets: { olt: 91, recent: 91, windowS: 600, loop: true } } }, { way: 'unanswered' }, { way: 'unanswered', refused: 91 },
+      { dead: { why: 'port', veip: true, to: [0x601], have: [0x101] } }, { dead: { why: 'priority', pri: 5 } }];
+    const urls = cases.map((c) => reportUrl({ image: 'v1.24.0-beta.10', confd: 'v1.28.0-beta.10' }, LC.linkCheck({ ...facts, ...secret, ...c })));
+    ok(urls.every((x) => x.length < 1500) && new Set(urls).size === cases.length, 'report: each finding makes its own address, and none is long');
+    ok(urls.every((x) => !/77|91|\.7|0x0/.test(q(x).what)), 'report: the ids and figures of the evidence stay out');
+    S.VALUES = { GPON_SN: 'TEST01234567', LOID: 'loid-secret', GPON_PLOAM_PASSWD: 'pw-secret', ELAN_MAC_ADDR: '020304050607', LAN_IP_ADDR: '192.0.2.77' };
+    S.FW = { build: { image: 'v1.24.0', confd: 'v1.28.0' }, env: { sw_version0: 'x-secret' } };
+    renderLinkCheck(LC.linkCheck({ ...facts, gem: 0 }));
+    const b = build();
+    b.end({ ok: true, status: 200, blob: async () => ({ size: 1024 }) });
+    await b.run;
+    const got = decodeURIComponent(aOf(out)[0].href);
+    ok(/version=v1\.24\.0&/.test(got) && /has\+not\+set\+up\+any\+service/.test(got) && !/TEST0|secret|0203|192\.0/.test(got), 'report: the page passes its versions and last link check, and no setting');
+    const n = unlaters.length;
+    aOf(dBody)[0].onfocus();
+    ok(unlaters.length === n + 1, 'report: at the link, the dialog does not close by itself');
+    dClose.onclick();
+    [S.VALUES, S.FW] = keep;
+    renderLinkCheck(null);
+    /* The state the checks after this one expect: a good bundle just made. */
+    dlg.open = false;
+    const again = build();
+    again.end({ ok: true, status: 200, blob: async () => ({ size: 2048 }) });
+    await again.run;
+  }
   const focusN = focused.length;
   laters.at(-1)[0]();
   ok(dlg.open === false && focused.length === focusN + 1 && focused.at(-1) === 'button' && dlg.oncancel === null && dlg.onclose === null,
@@ -7371,6 +8391,23 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
   globalThis.fetch = keepFetch;
   await refresh();
   ok(err.hidden === true && !rootData.stale, 'live: and the next good poll takes the red box off again');
+  /* /api/firmware fails, then a poll fails, then a poll works: the firmware
+     was not read again, so its error is still there. Reading it takes it off. */
+  {
+    const { renderFirmware } = await import(join(root, 'web', 'firmware.js'));
+    const keepFW3 = S.FW;
+    const down = async (path) => { throw new Error('Failed to fetch ' + path); };
+    globalThis.fetch = down;
+    await renderFirmware();
+    await refresh();
+    ok(/api\/status/.test(err.textContent), 'live: the poll that fails after the firmware read shows its error');
+    globalThis.fetch = keepFetch;
+    await refresh();
+    ok(err.hidden === false && /api\/firmware/.test(err.textContent), 'live: a good poll leaves the error of the firmware read: ' + err.textContent);
+    await renderFirmware();
+    ok(err.hidden === true, 'live: a firmware read that works takes it off');
+    S.FW = keepFW3;
+  }
   markFresh(performance.now());
   err.hidden = true;
   let fall;
@@ -7432,6 +8469,50 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
      'identity snapshot: keep posts only the fixed body');
   ok(/async function keepIdentitySnapshot[\s\S]*await renderIdentitySnapshot\(\)/.test(app),
      'identity snapshot: keep re-renders the rows afterwards');
+}
+
+/* --- the link check: what it reads while nothing goes out ------------------ */
+{
+  /* Only while nothing goes out, and the tables once for each MIB. */
+  const app = await import(join(root, 'web', 'app.js'));
+  const { S } = await import(join(root, 'web', 'state.js'));
+  const keep = [globalThis.fetch, S.VALUES, Date.now, { ...app.LINK }];
+  let asked = [], sync = 7, fail = '', clock = 1e9;
+  const table = {
+    47: '47 P 1\n    TPType   0b\n    TPPointer   0601\n47 P 2\n    TPType   03\n    TPPointer   1102\n2 rows\n',
+    11: '11 E 257\n    AdminState   00\n1 row\n', 329: '0 rows\n', 130: '0 rows\n', 266: '0 rows\n' };
+  Date.now = () => clock;
+  globalThis.fetch = async (path) => {
+    const q2 = /me=(\d+)/.exec(path);
+    asked.push(q2 ? q2[1] : /cmd=(\w+)/.exec(path)[1]);
+    const raw = q2 ? (q2[1] === '268' ? '268 GemPortCtp 1\n    PortID   0001\n1 row\n' : table[q2[1]])
+      : /state/.test(path) ? `onu state  : O5\nmib sync   : ${sync}\n` : 'summary live=0 pending=0 dry_run=0 rebuild_pending=0 refused=0\n';
+    return { ok: true, status: 200, json: async () => ({ ok: !(q2 && q2[1] === fail), raw }) };
+  };
+  const poll = async (T) => { asked = []; clock += 61000; app.LINK.T = T; await app.linkOmci({ onu_id: '1' }, { state: 'O5' }); return asked.join(' '); };
+  const out = { held: { held: false }, way: { way: 'both' } }, stuck = { held: { held: true }, way: { way: 'in' } };
+  S.VALUES = {};
+  ok(await poll({ held: { held: false }, way: { way: 'unanswered' } }) === 'state 268 services', 'nothing goes out: a router that gets no answer costs the rules and no table');
+  ok(await poll(out) === 'state 268' && app.LINK.dead === null, 'nothing goes out: a working line costs no extra read');
+  fail = '11';
+  ok(await poll(stuck) === 'state 268 services 47 11' && app.LINK.dead === null, 'nothing goes out: a table that does not answer stops the reads, and nothing is said');
+  fail = '';
+  const whole = table[11];
+  table[11] = '';
+  ok(await poll(stuck) === 'state 268 services 11' && app.LINK.dead === null, 'nothing goes out: an empty answer is not a table read');
+  table[11] = whole;
+  ok(await poll(stuck) === 'state 268 services 11 329' && app.LINK.dead.why === 'port', 'nothing goes out: the next minute goes on from there');
+  ok(await poll(stuck) === 'state 268 services' && app.LINK.dead.why === 'port', 'nothing goes out: the tables are read once');
+  sync = 8;
+  ok(await poll(stuck) === 'state 268 services 47 11 329', 'nothing goes out: and again when the OLT changed the MIB');
+  S.VALUES = { VLAN_CFG_TYPE: '1', VLAN_MANU_MODE: '1', VLAN_MANU_TAG_VID: '10', VLAN_MANU_TAG_PRI: '5' };
+  ok(await poll(stuck) === 'state 268 services 130 266', 'nothing goes out: the priority tables only when the stick tags');
+  ok(await poll(out) === 'state 268' && app.LINK.dead === null, 'nothing goes out: and it ends with the fault');
+  asked = []; await app.linkOmci({ onu_id: '1' }, { state: 'O3' });
+  ok(!asked.length && app.LINK.mib === null, 'nothing goes out: outside O5 nothing is read and the tables are dropped');
+  [globalThis.fetch, S.VALUES, Date.now] = keep;
+  Object.assign(app.LINK, keep[3]);
+  ok(/dead: LINK\.dead/.test(readFileSync(join(root, 'web', 'app.js'), 'utf8')), 'nothing goes out: the status poll passes it on');
 }
 
 console.log(failed ? `\n${failed} failed` : '\nweb modules ok');

@@ -43,18 +43,22 @@ function reconcile(host, ...nodes) {
   while (a.length > nodes.length) a[a.length - 1].remove();
 }
 
-let shown = null;
-function fail(e) {
+/* The red box. An error stands until the request that failed (`who`) works
+   again, or for good when nothing repeats it (the page load). The box shows
+   the newest that stands: taking one off brings the one before it back. */
+const failures = new Map();
+function paintFail() {
   const box = $('#err');
-  box.textContent = String(e && e.message ? e.message : e);
-  box.hidden = false;
-  shown = e;
+  box.textContent = [...failures.values()].pop() || '';
+  box.hidden = failures.size === 0;
 }
-
-/* Takes an error off again, unless another one replaced it: one with the
-   same words from another request is another error, and stays. */
-function clearFail(e) {
-  if (e && shown === e) $('#err').hidden = true;
+function fail(e, who = 'page') {
+  failures.delete(who);
+  failures.set(who, String(e && e.message ? e.message : e));
+  paintFail();
+}
+function clearFail(who) {
+  if (failures.delete(who)) paintFail();
 }
 
 /* How long any request waits. confd answers one request at a time and lets a
@@ -153,10 +157,17 @@ const bytes = (n) => {
   const u = ['B', 'kB', 'MB', 'GB', 'TB'];
   let i = 0;
   while (n >= 1000 && i < u.length - 1) { n /= 1000; i++; }
-  /* At most two decimals at any scale. A rate is a byte count over a
-     fractional interval, so below 1 kB it used to print the float whole
-     (123.456789 B/s). */
   return (i ? n.toFixed(n < 10 ? 2 : 1) : String(Math.round(n * 100) / 100)) + ' ' + u[i];
+};
+
+/* Bytes a second as a line speed, in the unit of plans and speed tests. It
+   stops at Mbit/s, so a figure compares with a plan as it stands. */
+const bitrate = (n) => {
+  n = Number(n || 0) * 8;
+  const u = ['bit/s', 'kbit/s', 'Mbit/s'];
+  let i = 0;
+  while (n >= 1000 && i < u.length - 1) { n /= 1000; i++; }
+  return n.toFixed(!i || n >= 100 ? 0 : n < 10 ? 2 : 1) + ' ' + u[i];
 };
 
 /*
@@ -265,4 +276,4 @@ async function once(btn, fn) {
   return true;
 }
 
-export { $, el, reconcile, fail, clearFail, get, send, oneAtATime, bytes, ask, once, currentTheme, setTheme, wireTheme, createHelpToggle, setFullHelp, wireHelp, THEME_KEY, HELP_KEY };
+export { $, el, reconcile, fail, clearFail, get, send, oneAtATime, bytes, bitrate, ask, once, currentTheme, setTheme, wireTheme, createHelpToggle, setFullHelp, wireHelp, THEME_KEY, HELP_KEY };

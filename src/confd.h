@@ -142,6 +142,9 @@
 #ifndef GPON_COUNTERS
 #define GPON_COUNTERS     "/proc/odi_gpon/counters"
 #endif
+#ifndef GPON_FLOWS
+#define GPON_FLOWS        "/proc/odi_gpon/flows"
+#endif
 #ifndef ODI_SW_DEV
 #define ODI_SW_DEV        "/dev/odi_sw"
 #endif

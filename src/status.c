@@ -388,6 +388,89 @@ void emit_ponload_json(int fd)
 	put_fd(fd, "}");
 }
 
+/* The digits at *at, `max` at most, which `end` has to follow: their count,
+ * with *at moved past `end`, or 0. */
+static unsigned long digits(const char **at, unsigned long max, const char *end)
+{
+	const char *p = *at;
+	unsigned long n = 0;
+
+	while (n <= max && p[n] >= '0' && p[n] <= '9')
+		n++;
+	if (!n || n > max || !spre(p + n, end))
+		return 0;
+	*at = p + n + slen(end);
+	return n;
+}
+
+/*
+ * GET /api/flows: the bytes each GEM port carried, from one read of
+ * /proc/odi_gpon/flows, for the rates of the service lanes. Lines there:
+ *
+ *   ds 2 gem 1805 gem_frames 13 bytes 1784 eth_rx 13 eth_fwd 13
+ *   us 1 gem 1805 gem_frames 11 eth_frames 9 bytes 995
+ *
+ * and each is passed on as strings, ["ds","2","1805","1784"]: direction, flow
+ * index, GEM port, total. The registers clear when read and the driver is their one
+ * reader, once a second; the file prints a copy of its totals, so a read here
+ * takes nothing away from anybody. No fork. `status` holds the 128 flows the
+ * driver can have at their longest (64 of 131 bytes and 64 of 106). Only digits
+ * are passed on, and a line that is cut or has another shape is left out.
+ * Without the file (a stock slot, an older image) the answer is {"ok":true}.
+ * `uptime` lets the page see a restart. Nothing is stored: the page subtracts.
+ */
+void emit_flows_json(int fd)
+{
+	const char *p, *idx, *gem, *v;
+	unsigned long nidx, ngem, n;
+	char up[64];
+	int first = 1;
+
+	put_fd(fd, "{\"ok\":true");
+	if (read_file(GPON_FLOWS, status, sizeof(status)) > 0) {
+		put_fd(fd, ",\"flows\":[");
+		for (p = status; *p; p++) {
+			const char *line = p;
+
+			while (*p && *p != '\n')
+				p++;
+			if (!*p)
+				break;
+			if (!spre(line, "ds ") && !spre(line, "us "))
+				continue;
+			idx = v = line + 3;
+			nidx = digits(&v, 3, " gem ");
+			gem = v;
+			ngem = nidx ? digits(&v, 4, " ") : 0;
+			if (!ngem)
+				continue;
+			v--;
+			while (v < p && !spre(v, " bytes "))
+				v++;
+			if (v >= p)
+				continue;
+			v += 7;
+			for (n = 0; v[n] >= '0' && v[n] <= '9'; n++)
+				;
+			if (!n || n > 20 || (v[n] != ' ' && v[n] != '\n'))
+				continue;
+			put_fd(fd, first ? "[\"" : ",[\"");
+			first = 0;
+			write_all(fd, line, 2);
+			put_fd(fd, "\",\"");
+			write_all(fd, idx, nidx);
+			put_fd(fd, "\",\"");
+			write_all(fd, gem, ngem);
+			put_fd(fd, "\",\"");
+			write_all(fd, v, n);
+			put_fd(fd, "\"]");
+		}
+		put_fd(fd, "]");
+		emit_uptime(fd, up, sizeof(up));
+	}
+	put_fd(fd, "}");
+}
+
 /*
  * The "previous boot:" line of /proc/odi_ramlog_prev, after the prefix. It
  * cannot change while this boot runs, so once it has been read it is kept:

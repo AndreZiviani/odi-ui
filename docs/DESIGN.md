@@ -392,7 +392,11 @@ omci-live`, the second `apply.sh omci`: both signal omcid, which compares the
 store with what it runs and rebuilds in place or re-registers, and omci-live
 does not re-register for a changed identity. It does re-register an ONU the
 apply before left off the line (a failed activation), and says so
-(`reregistered`).
+(`reregistered`). An apply that fails offers itself again: the value is stored
+by then, so a second save would write nothing and offer nothing.
+Restore and Reset offer the same two, by what they changed (`omciCost()` in
+`web/save.js`): the VLAN keys alone go as `omci-live`.
+It also knows the three mask bits omcid reads, which have no settings row.
 
 The class is what APPLYING costs. What a VALUE does to the service is a second
 question, and a live key is where it bites: a VLAN save applies at once, the
@@ -532,7 +536,7 @@ and `laneWords()` are pure.
   points at. "The priority picks the GEM port" is said only when every rule of
   that split compares a priority in `omcicli dump conn`. Both are read only when
   a rule calls for them, after the list and `omcicli state`, when the tab opens
-  or on *Read again*. Nothing is polled.
+  or on *Read again*. None of this is polled.
 - **The upload limit** is the peak rate (PIR, bytes/s) of the traffic descriptor
   (class 280) that the GEM port CTP of the lane names for the way up. ME 268 is
   read before the lanes and not again for its card, so the cost is one request
@@ -542,6 +546,24 @@ and `laneWords()` are pure.
   two lanes on one port share its limit. When every limit of the line is under 20 Mbit/s the lane adds the same number read as kbit/s: up to
   2.5 Gbit/s, it is a rate a GPON OLT would set. A larger one shows that the OLT
   writes bytes/s.
+- **The rates** (*Download*, *Upload*) are the bytes of `/proc/odi_gpon/flows`, which
+  `/api/flows` passes on: a copy of the totals the driver keeps, so reading it takes no
+  count away, and no fork. They are read once before the lanes are drawn, and then every
+  10 s while the lanes are on screen in a tab that is shown. The browser subtracts, and
+  keeps the last read only. The driver counts once a second, so over ten seconds a figure
+  can be about a tenth off, which is why the page says *roughly* and a short interval gives none.
+  One request is out at a time, for up to 60 s: confd still answers a read the page gave up, so a
+  shorter wait would queue them while it is busy. The figures go at the next tick without an answer.
+- A figure needs two reads that belong together (`takeFlows()`): the uptime of the stick grew
+  as the clock of the page did, the flows are the same, no total went back, and 7 to 30 s
+  lie between. Else the lane says *measuring*. One case is not seen: a flow set up again that
+  carried more than its old total before the next read, while no other flow went back. That one
+  figure is then too low, never negative.
+- The totals are per GEM port. Lanes on the same port show the same number and say
+  that it is for all of them. A lane that drops has none, multicast has a download only, and
+  a firmware without the file has no line for them at all. The line has its place from
+  the start, wide enough for the longest figure, and is not a live region: a screen reader
+  reads it when asked.
 - **What no lane names** ("the router has to tag what it sends") is said only
   when the whole list was read and every rule in it was understood.
 - **States**: not in O5 (with rules left from before, or none); in O5 with
@@ -1133,13 +1155,23 @@ key that takes ssh, telnet and this page with it at once.
 It also makes a restore reviewable: the file is diffed against what the device
 holds and nothing is written until the differences are on screen. Keys that
 already match are not rewritten, because a restore reporting 184 writes tells
-you nothing about what actually changed. Identity keys are listed in the same
+you nothing about what actually changed. They may still wait for an apply that
+failed or was never run, which the page cannot see: when the file holds OMCI keys
+that are stored already and writing the others would offer no apply, *Apply what
+is stored* sends `omci-live`, and omcid says what waits. A VLAN change among it is applied at
+once, so the page says beside the button what the stored VLAN does. Identity keys are listed in the same
 table, each with its own tick box, unticked, and left alone unless ticked — a
 backup restored onto a *different* stick would otherwise overwrite the serial
 number and MAC key that line authenticates on, and copying one stick's serial to
 another while keeping the other's MAC key is a choice the page lets you make key
 by key. The confirmation names exactly the ticked ones, and `_confirm=identity`
 goes only with a request that carries a ticked key.
+
+A backup leaves out the odi-only keys that were unset, and those of a newer firmware, so a
+restore leaves them alone, with one exception: a file that has `VLAN_CFG_TYPE` and
+`VLAN_MANU_MODE` holds the whole VLAN choice, and takes `VLAN_MANU_OUTER_VID` and
+`SVLAN_TPID_8100` off when it does not list them. `SVLAN_TPID_8100` stays, with a note, when the
+OLT sets the rules both before and after: some lines need it on its own.
 
 The ONU identity switch (`omci-identity.on`) is a file, not a key, so the backup
 records it as its own comment line, `<!-- odi-switch omci-identity.on=on -->`.
@@ -1778,6 +1810,10 @@ failed apply again, and holds its button until it is done writing the key,
 the password and the marker, whether or not each write worked. After a live
 apply its view is headed *Line status*, or *Registering with the OLT* when
 that apply re-registered the ONU after all (`reregistered`, apply.sh exit 4).
+apply.sh exits 0 as well when omcid is still at work at its limit, and says so
+in its output: a live apply then reads *Not finished yet*, with a Try again that
+finds out, and a full one *Started*, not *Applied*.
+Closed with something stored and not applied, the wizard leaves its Apply now in the save bar.
 While the page waits for the answer it says *Applying OMCI changes*, not that
 the connections are rebuilt in place.
 odi-oss `docs/SETTINGS.md` has the details and the measurements. The rest of

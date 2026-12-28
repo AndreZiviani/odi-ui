@@ -7,17 +7,17 @@
  */
 
 import { $, el, fail, clearFail, get, oneAtATime, ask, once, wireTheme, wireHelp, send } from './dom.js';
-import { S, EDITS, pwGate, identityReported, imageAware } from './state.js';
+import { S, EDITS, pwGate, identityReported, imageAware, vlanTag, waitingVlanRisk } from './state.js';
 import { liveFibreRates } from './overview.js';
 import { markFresh, markFailed, checkStale, renderStatus, renderLinkCheck, renderPon, renderErrors, sections, lineFacts } from './status.js';
 import { parsePorts } from './flow.js';
-import { linkCheck, trackLink, omciState, unanswered } from './linkcheck.js';
-import { parseOmci } from './omci.js';
+import { linkCheck, trackLink, omciState, unanswered, heldNow, deadEnd } from './linkcheck.js';
+import { parseOmci, fetchMe } from './omci.js';
 import { renderAll, renderDeviceNameFallback } from './config.js';
 import { showVlan, vlanPoll } from './delivery.js';
-import { save, refreshSaveBar, saveoutIdle, renderIdentitySwitch, applyButton, applyOmci } from './save.js';
+import { save, refreshSaveBar, saveoutIdle, renderIdentitySwitch, offer, clearAnswers, applyOmci, omciCost } from './save.js';
 import { renderFirmware, wireFirmware, renderTrial } from './firmware.js';
-import { renderServices, parseServices, refusedRules } from './services.js';
+import { renderServices, laneTick, LANE_MS, parseServices, refusedRules } from './services.js';
 import { renderMeBrowser } from './mebrowser.js';
 import { renderTopology } from './topology.js';
 import { renderPhone, wirePhone, hideSecrets } from './phone.js';
@@ -207,10 +207,11 @@ $('#safe-password').onclick = toPassword;
 window.addEventListener('beforeunload', (e) => {
   if (EDITS.size && !S.REBOOTING) { e.preventDefault(); e.returnValue = ''; }
 });
-/* Discard takes back the edits; the answer of a request still running stays. */
+/* Discard takes back the edits; the answer of a request still running stays,
+   and so does an apply that was offered and not used. */
 $('#discard').onclick = () => {
   EDITS.clear();
-  if (saveoutIdle()) $('#saveout').textContent = '';
+  if (saveoutIdle()) clearAnswers();
   renderAll(); refreshSaveBar();
 };
 /* Dismiss (#saveout-dismiss) is wired in save.js, which knows what still runs. */
@@ -487,6 +488,7 @@ async function resetConfig() {
       + 'MAC keys are NOT touched.\n\nA backup downloads first.', { action: 'Back up and reset', danger: true }))) return;
 
   btn.disabled = true;
+  let asked = false;
   try {
     /* The same backup as the Backup block: encrypted when a password is given. */
     const pw = $('#reset-pass').value;
@@ -496,6 +498,7 @@ async function resetConfig() {
     const done = await saveBackup(pw);
     out.append(el('div', 'good', `Backup saved (${done.size} bytes${done.encrypted ? ', encrypted' : ', not encrypted'}).`));
 
+    asked = true;
     const p = await send('/api/reset', {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
@@ -504,18 +507,31 @@ async function resetConfig() {
     const j = await p.json();
     if (j.output) out.append(el('pre', null, j.output.trim()));
     if (!j.ok) { out.append(el('div', 'bad', j.error || 'the reset reported a failure')); return; }
-    S.VALUES = await get('/api/values');
-    renderAll();
+    const before = S.VALUES;
+    try {
+      S.VALUES = await get('/api/values');
+      renderAll();
+    } catch (e) {
+      out.append(el('div', 'warn', 'The stored values could not be read back: reload the page to see them.'));
+    }
     /* omcid reads the LOID keys and bits 64 and 256 of OMCI_CUSTOM_ME, and
        they apply the way every omcid key does; the rest of the reset keys
        are read only by the stock firmware. */
     out.append(el('div', 'warn', 'Written. The LOID keys and OMCI_CUSTOM_ME take '
       + 'effect when OMCI is applied or at the '
       + 'next reboot; the other reset keys are read only by the stock firmware.'));
-    if (imageAware()) out.append(applyButton('internet', 'Apply now', () => applyOmci(out, true)));
+    /* Live unless a key that re-registers the ONU is seen to have changed: omcid then
+       says whether something else waits, and the page asks before that. */
+    if (imageAware()) {
+      const full = omciCost(Object.keys(S.VALUES).filter((k) => S.VALUES[k] !== before[k]),
+        before, S.VALUES) === 'internet';
+      offer(out, 'omci', full ? 'internet' : 'live', 'Apply now', () => applyOmci(out, full, !full),
+        full ? null : el('div', 'warn', waitingVlanRisk(S.VALUES)));
+    }
   } catch (e) {
     out.append(el('div', 'bad', String(e.message || e)));
-    out.append(el('div', null, 'Nothing was reset.'));
+    out.append(el('div', null, asked ? 'The reset may have been done: reload the page and look at the values.'
+      : 'Nothing was reset.'));
   } finally {
     btn.disabled = false;
   }
@@ -524,22 +540,25 @@ async function resetConfig() {
 /*
  * The link check's inputs beyond /api/status: what omcid says of itself and
  * how many GEM ports the MIB holds. Two omcicli runs, and a third while the
- * router gets no answer, so at most once a minute and only where they answer:
- * the odi-oss image (its /api/status has onu_id) in O5, the only state the
- * stages that need them are checked in.
+ * router gets no answer or nothing of it goes out, so at most once a minute and
+ * only where they answer: the odi-oss image (its /api/status has onu_id) in O5,
+ * the only state the stages that need them are checked in. While nothing goes
+ * out, `mib` has the tables deadEnd() needs, read once for each MIB (`sync`: its
+ * resets and its data sync count, which every change by the OLT moves).
  */
-const LINK = { T: null, omci: null, gem: undefined, refused: 0, at: 0 };
+export const LINK = { T: null, omci: null, gem: undefined, refused: 0, dead: null, mib: null, sync: null, at: 0 };
 const LINK_OMCI_MS = 60000;
 /* What a read of the status poll may take before it is given up (see refresh). */
 const POLL_READ_MS = 60000;
 
-async function linkOmci(st, facts) {
+export async function linkOmci(st, facts) {
   if (st.onu_id === undefined || !facts || facts.state !== 'O5') {
     /* LINK.at is kept: a line that flaps in and out of O5 still costs
        the two omcicli runs at most once a minute. */
     LINK.omci = null;
     LINK.gem = undefined;
     LINK.refused = 0;
+    LINK.dead = LINK.mib = null;
     return;
   }
   if (Date.now() - LINK.at < LINK_OMCI_MS) return;
@@ -554,11 +573,31 @@ async function linkOmci(st, facts) {
     LINK.gem = undefined;
   }
   LINK.refused = 0;
-  if (!unanswered(LINK.T)) return;
+  LINK.dead = null;
+  const held = heldNow(LINK.T);
+  if (!unanswered(LINK.T) && !held) return;
   /* An image without the verb refuses it: that is no answer about the line. */
   try {
-    LINK.refused = refusedRules(parseServices((await get('/api/omci?cmd=services', { timeout: POLL_READ_MS })).raw));
+    const s = parseServices((await get('/api/omci?cmd=services', { timeout: POLL_READ_MS })).raw);
+    LINK.refused = refusedRules(s);
+    if (held && s) LINK.dead = await linkDead(s);
   } catch (e) { /* unknown, so nothing is said */ }
+}
+
+async function linkDead(services) {
+  const pri = vlanTag(S.VALUES) !== null && /^[0-7]$/.test(S.VALUES.VLAN_MANU_TAG_PRI) ? Number(S.VALUES.VLAN_MANU_TAG_PRI) : null;
+  const o = LINK.omci || {};
+  const sync = JSON.stringify([o.mibSync, o.resets && [o.resets.olt, o.resets.local]]);
+  if (!LINK.mib || LINK.sync !== sync) { LINK.mib = {}; LINK.sync = sync; }
+  for (const me of ['47', '11', '329', ...(pri === null ? [] : ['130', '266'])]) {
+    if (LINK.mib[me]) continue;
+    const d = await fetchMe(me, undefined, { timeout: POLL_READ_MS });
+    /* No answer, or one without the row count that ends each table: the others
+       are not asked either, and the next minute tries again. */
+    if (!d.ok || (d.rows === null && !d.truncated)) return null;
+    LINK.mib[me] = d;
+  }
+  return deadEnd(services, LINK.mib, pri);
 }
 
 async function linkStatus(st) {
@@ -566,7 +605,7 @@ async function linkStatus(st) {
   await linkOmci(st, facts);
   const ports = parsePorts(sections(st.raw)['mib dump counter port all'] || '');
   const { T, f } = trackLink(LINK.T, { facts, st, ports, omci: LINK.omci, gem: LINK.gem, at: Date.now(),
-    refused: LINK.refused, identity: identityReported() });
+    refused: LINK.refused, dead: LINK.dead, identity: identityReported() });
   LINK.T = T;
   vlanPoll({ facts, st, ports, at: Date.now() });
   renderLinkCheck(f ? linkCheck(f) : null);
@@ -583,7 +622,6 @@ async function linkStatus(st) {
  * The setup wizard's marker write
  * is not waited for: it has its own guard (wizard.js) and is advisory.
  */
-let pollError = null;
 export const refresh = oneAtATime(async () => {
   if (S.REBOOTING || S.BUNDLING) return;
   try {
@@ -599,14 +637,13 @@ export const refresh = oneAtATime(async () => {
     renderStatus(st.raw, st.chip_temp, st);
     markFresh(performance.now());
     await linkStatus(st);
-    clearFail(pollError);
-    pollError = null;
+    clearFail('poll');
     /* The setup wizard decides from the same read: open, mark, or leave alone. */
-    wizardSeen(lineFacts(st.raw)).catch(fail);
+    wizardSeen(lineFacts(st.raw)).then(() => clearFail('wizard'), (e) => fail(e, 'wizard'));
   } catch (e) {
     /* A poll that failed while the diagnostics bundle was being built is the
        stick being busy, not an error to put in the red box (tools.js). */
-    if (!S.BUNDLING) { fail(e); pollError = e; }
+    if (!S.BUNDLING) fail(e, 'poll');
   }
 });
 
@@ -723,4 +760,5 @@ let INIT_HOSTLINK = null;
   setInterval(stale, 5000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) stale(); });
   setInterval(ponTick, PON_MS);
+  setInterval(laneTick, LANE_MS);
 })();

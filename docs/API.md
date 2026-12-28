@@ -44,8 +44,8 @@ also runs `nv setenv` (12 s) for a try or a cancel, `nv commit` (10 s) and then
 the reboot script (3 s, after the answer is sent) for a reboot. A bound that is
 hit is reported in the route own answer, never as an empty success. Adding an SSH key runs
 `mkdir -p` (2 s). Only file reads, with no fork, answer
-the sign-in routes, `/api/pon-state`, `/api/ponload`, `/api/ntp`, `/api/log`,
-the image-file routes, `/api/hosts`, `/api/switch`, `/api/voip/status`, a `GET`
+the sign-in routes, `/api/pon-state`, `/api/ponload`, `/api/flows`, `/api/ntp`,
+`/api/log`, the image-file routes, `/api/hosts`, `/api/switch`, `/api/voip/status`, a `GET`
 of `/api/hostlink` and `/api/netaddr`, and a `GET` of `/api/sshkeys`.
 
 A body is sent with one `Content-Length`, and is exactly that many bytes:
@@ -224,7 +224,12 @@ Refused regardless of schema: `LAN_SDS_MODE`, `LAN_SPEED_MODE`, `FIBER_MODE`.
                                           window, whether that is a loop). odi-oss
                                           only: 400 without /proc/odi_gpon/status,
                                           nothing run. The Status tab's link check
-                                          reads it at most once a minute in O5
+                                          reads it at most once a minute in O5,
+                                          with `cmd=services` while the router gets
+                                          no answer or nothing of it goes out; in
+                                          the second case also the classes 47, 11,
+                                          329 (and 130, 266 when the stick tags),
+                                          once until the MIB changes
                                           `cmd=services`: `omcicli services` (the
                                           VLAN rules omcid installed, one line per
                                           service, and a summary line); odi-oss
@@ -401,6 +406,18 @@ Refused regardless of schema: `LAN_SDS_MODE`, `LAN_SPEED_MODE`, `FIBER_MODE`.
                                           clears nothing, and confd keeps none of it.
                                           Each group is absent without its source; only
                                           {"ok":true} with none.
+    GET  /api/flows                      the bytes each GEM port carried, for the rates
+                                          of the service lanes: {"ok":true, "flows":
+                                          [["ds"|"us", flow index, GEM port, bytes], ...],
+                                          "uptime"}, all numbers as decimal strings, from
+                                          one read of /proc/odi_gpon/flows (odi-oss). Totals
+                                          since the OLT set the flow up, 64-bit, counted by
+                                          the driver once a second; a flow set up again
+                                          starts from 0. Reading clears nothing, and confd
+                                          keeps none of it. A line that is cut or has
+                                          another shape is left out. `uptime` as in
+                                          /api/status. {"ok":true} alone without the file.
+                                          The page asks every 10 s while the lanes are shown
     GET  /api/ntp                        {"now": the stick's clock, epoch seconds,
                                           "ntp": null, or {"event","time","offset",
                                           "stratum","last_sync"} from /tmp/ntp-status

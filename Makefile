@@ -105,6 +105,7 @@ $(BUILD)/confd-kdfcount: $(SRCS) $(HDRS) Makefile | $(BUILD)
 $(BUILD)/confd-pon-test: $(SRCS) $(HDRS) Makefile | $(BUILD)
 	$(CC) $(CFLAGS) -DGPON_STATUS='"/tmp/confd-pon-status"' \
 		-DGPON_COUNTERS='"/tmp/confd-pon-counters"' \
+		-DGPON_FLOWS='"/tmp/confd-pon-flows"' \
 		-DODI_SW_DEV='"/tmp/confd-pon-sw"' $(LDFLAGS) -o $@ $(filter %.S %.c,$^)
 
 # Test-only binary with the two files the switch driver reports the OLT

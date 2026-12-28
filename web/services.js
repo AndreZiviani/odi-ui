@@ -20,7 +20,7 @@ import { $, el, get } from './dom.js';
 import { fetchMe, fetchOmci, attr, unavailable } from './omci.js';
 import { S } from './state.js';
 import { omciState, LOOP_RESETS } from './linkcheck.js';
-import { buildLanes, drawLanes } from './lanes.js';
+import { buildLanes, drawLanes, takeFlows, forgetRates, ratesShown } from './lanes.js';
 import { CATALOG } from './mebrowser.js';
 
 /*
@@ -542,7 +542,9 @@ function priRules(raw) {
  * What the lanes are drawn from. The rules first, and nothing more when they
  * cannot be read; then the ONU state, and only when a rule calls for it the
  * tables that name the multicast GEM ports and the upload limits and the list
- * that says which rules compare a priority. One read after the other, on demand only.
+ * that says which rules compare a priority. One read after the other, on demand only. The first
+ * read of the GEM port totals is last, before the lanes are drawn, so that the
+ * line of the rates is there from the start or not at all.
  */
 async function readLanes() {
   const dump = await fetchOmci({ cmd: 'services' });
@@ -561,7 +563,30 @@ async function readLanes() {
   if (named.size) out.limits = usLimits(named, await fetchMe('280'));
   if (buildLanes(s.rows, { mcast: out.mcast, values: S.VALUES }).some((l) => l.up && l.up.size > 1))
     out.pri = priRules((await fetchOmci({ cmd: 'dump', what: 'conn' })).raw);
+  if (s.rows.length) await readFlows();
   return out;
+}
+
+/*
+ * The totals behind the rates of the lanes: one file read in confd and no fork
+ * (/api/flows), every LANE_MS while the lanes are on screen in a tab that is
+ * shown. Not in the status poll, which every view and every other reader of
+ * /api/status would pay for. No answer takes the figures off.
+ * A read given up still waits its turn in confd, which answers one request at a
+ * time, so the poll waits LANE_WAIT_MS for one before it asks again. The next
+ * tick takes the figures off meanwhile.
+ */
+const LANE_MS = 10000;
+const LANE_WAIT_MS = 60000;
+async function readFlows(timeout = LANE_MS) {
+  const d = await get('/api/flows', { timeout }).catch(() => null);
+  takeFlows(d, performance.now());
+}
+let READING = false;
+async function laneTick() {
+  if (READING || S.REBOOTING || S.BUNDLING || document.hidden || !ratesShown()) return forgetRates();
+  READING = true;
+  try { await readFlows(LANE_WAIT_MS); } finally { READING = false; }
 }
 
 /* The rules of an answer, `cut` when it stops before the summary line: then
@@ -898,4 +923,4 @@ function ruleWords(g) {
   return m.what + ' → ' + act.text + (act.pri ? ', ' + act.pri : '');
 }
 
-export { renderServices, ruleWords, filterVids, fields, parseServices, installedRules, refusedRules, servicesCard, askedCard };
+export { renderServices, laneTick, LANE_MS, ruleWords, filterVids, fields, parseServices, installedRules, refusedRules, servicesCard, askedCard };
