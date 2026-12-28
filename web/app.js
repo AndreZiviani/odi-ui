@@ -574,8 +574,9 @@ async function linkDead(services) {
   for (const me of ['47', '11', '329', ...(pri === null ? [] : ['130', '266'])]) {
     if (LINK.mib[me]) continue;
     const d = await fetchMe(me, undefined, { timeout: POLL_READ_MS });
-    /* No answer: the others are not asked either, and the next minute tries again. */
-    if (!d.ok) return null;
+    /* No answer, or one without the row count that ends each table: the others
+       are not asked either, and the next minute tries again. */
+    if (!d.ok || (d.rows === null && !d.truncated)) return null;
     LINK.mib[me] = d;
   }
   return deadEnd(services, LINK.mib, pri);

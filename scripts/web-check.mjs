@@ -7049,6 +7049,10 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
   fail = '11';
   ok(await poll(stuck) === 'state 268 services 47 11' && app.LINK.dead === null, 'nothing goes out: a table that does not answer stops the reads, and nothing is said');
   fail = '';
+  const whole = table[11];
+  table[11] = '';
+  ok(await poll(stuck) === 'state 268 services 11' && app.LINK.dead === null, 'nothing goes out: an empty answer is not a table read');
+  table[11] = whole;
   ok(await poll(stuck) === 'state 268 services 11 329' && app.LINK.dead.why === 'port', 'nothing goes out: the next minute goes on from there');
   ok(await poll(stuck) === 'state 268 services' && app.LINK.dead.why === 'port', 'nothing goes out: the tables are read once');
   sync = 8;
