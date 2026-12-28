@@ -6556,6 +6556,7 @@ ok(inputsOf('#sections') > 100,
   /* The side of confd: DEFAULT while admin:admin is in force (it then adds
      no key, as confd does). */
   let DEFAULT = false;
+  let VLAN_RUNS = 'vlan mode   1\n';
   let SERVICES = '';
   let STATE = 'O5';
   globalThis.fetch = async (path, init = {}) => {
@@ -6600,7 +6601,7 @@ ok(inputsOf('#sections') > 100,
       return ans({ ok: true });
     }
     if (key === '/api/status') return ans({ raw: diag(STATE, '-18.42', false) });
-    if (key === '/api/omci') return ans({ ok: true, raw: /cmd=services/.test(path) ? SERVICES : '' });
+    if (key === '/api/omci') return ans({ ok: true, raw: /cmd=services/.test(path) ? SERVICES : /cmd=vlan/.test(path) ? VLAN_RUNS : '' });
     return keepFetch(path, init);
   };
   const posts = (k) => calls.filter((c) => c.key === k && c.method === 'POST');
@@ -6610,7 +6611,7 @@ ok(inputsOf('#sections') > 100,
     INSTALLED = [];
     APPLY = { live: null, full: null };
     GATE = null;
-    S.FW = { switches: { 'omci-identity.on': false, 'confd.setup': false }, defaultauth: false, ...fw };
+    S.FW = { switches: { 'omci-identity.on': false, 'confd.setup': false }, defaultauth: false, outer_vid: true, ...fw };
     DEFAULT = S.FW.defaultauth;
     S.VALUES = { ...HELD };
     S.SETTINGS = Object.fromEntries(SETT.map((r) => [r.name, r]));
@@ -6862,6 +6863,32 @@ ok(inputsOf('#sections') > 100,
      'review: router tags after the rules of the OLT names the VLAN of the fibre');
   [r1, r2, shown] = await toRouter(R.replace('push', 'pass').replace('pon_inner=100', 'pon_inner=none') + END);
   ok(!/VLAN rules of the OLT stop/.test(r2) && shown === 0, 'review: and says nothing when the rules change no tag');
+
+  /* The priority alone, while a VLAN ID saved earlier waits: applied with it. */
+  {
+    const review = async (runs) => {
+      VLAN_RUNS = runs;
+      reset();
+      wz.openWizard(true);
+      await wz.next(); await wz.next();
+      type('wiz-pri', '5');
+      await wz.next();
+      const off = doc.querySelector('#wizard-next').disabled;
+      for (let i = 0; i < 9; i++) await tick();
+      const text = body();
+      const on = !doc.querySelector('#wizard-next').disabled;
+      await wz.exitWizard();
+      VLAN_RUNS = 'vlan mode   1\n';
+      return [text, off && on];
+    };
+    const [waits, held] = await review('vlan mode   1\nnot applied VLAN_MANU_TAG_VID (apply.sh omci)\n');
+    ok(/A VLAN change saved earlier is not applied yet.*tags with VLAN 110\./.test(waits) && held,
+       'review: a priority alone says that the VLAN ID waiting goes with it, and Apply waits for the answer: ' + waits);
+    const [none] = await review('vlan mode   1\n');
+    ok(/VLAN_MANU_TAG_PRI/.test(none) && !/saved earlier|waits too/.test(none), 'review: and nothing when none waits');
+    const [unsure] = await review('');
+    ok(/If a VLAN change waits too/.test(unsure), 'review: and "if" when the stick cannot tell');
+  }
 
   /* a VLAN-only change is applied without the internet-drop warning */
   reset();

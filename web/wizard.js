@@ -37,10 +37,11 @@
 import { $, el, send } from './dom.js';
 import { S, imageAware, settingOf, vlanRisk, leavesOltRules, costBadge, pwGate, identityReported, vlanChoice, twoTags } from './state.js';
 import { valueProblem, sshKeyProblem, snFromHex } from './validate.js';
-import { withPairs, encode, applyOmci, offerLater, readBack, ALL_WAITING } from './save.js';
+import { withPairs, encode, applyOmci, offerLater, readBack, omciCost, ALL_WAITING } from './save.js';
 import { OPTICS, STATES, drawLadder, lineFacts } from './status.js';
 import { parseOmci } from './omci.js';
 import { installedRules } from './services.js';
+import { waitingRisk } from './delivery.js';
 import { linkCheck, onuIdOf } from './linkcheck.js';
 
 const MARKER = 'confd.setup';
@@ -57,6 +58,7 @@ const W = {
   keysErr: '',         /* why the installed keys could not be listed, when they could not */
   timer: 0, polls: 0, autoTried: false, marking: false,
   live: null, out: null, msgs: {}, keysEl: null, held: [], rereg: false,
+  asking: null,        /* the review that still asks the stick what its warning has to say; Apply waits for it */
   waits: '',           /* the apply that what it stored still needs: 'full', 'live' or none */
   busy: 0,             /* writes and applies of the setup still running; both outlive the dialog */
 };
@@ -511,13 +513,20 @@ function stepReview(body) {
   const warn = el('p', 'callout warn', risk || '');
   warn.hidden = !risk;
   body.append(warn);
-  /* The rules omcid has installed name the VLAN, or show that none is lost. */
-  if (leavesOltRules(S.VALUES, after)) {
-    installedRules().then((rules) => {
-      const text = vlanRisk(S.VALUES, after, rules);
-      warn.textContent = text || '';
+  /* The rules omcid has installed name the VLAN, or show that none is lost. A
+     live apply also takes a VLAN change along that was saved earlier. */
+  const leaves = leavesOltRules(S.VALUES, after);
+  const live = omciCost(pairs.map(([k]) => k)) === 'live';
+  W.asking = null;
+  if (leaves || live) {
+    const mine = W.asking = {};
+    (async () => {
+      const own = leaves ? vlanRisk(S.VALUES, after, await installedRules()) : risk;
+      const text = [own, live ? await waitingRisk(pairs, own) : null].filter(Boolean).join(' ');
+      warn.textContent = text;
       warn.hidden = !text;
-    });
+      if (W.asking === mine) { W.asking = null; paint(); }
+    })();
   }
   W.out = el('div', 'wiz-out');
   body.append(W.out);
@@ -569,7 +578,7 @@ function paint() {
     next.disabled = false;
   } else if (W.step === 'review') {
     next.textContent = planChanges(W.f).pairs.length || W.key ? 'Apply' : 'Finish';
-    next.disabled = W.phase === 'applying';
+    next.disabled = W.phase === 'applying' || W.asking !== null;
   } else {
     next.textContent = 'Next';
     next.disabled = Boolean(bad);
