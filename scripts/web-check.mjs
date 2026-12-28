@@ -6770,6 +6770,24 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
   ok(await cost({}) === 'what=omci-live', 'reset: nothing omcid reads has changed: the live apply, no outage announced');
   ok(await cost({ LOID: 'myloid' }) === 'what=omci', 'reset: a LOID that was emptied: the full apply');
   ok(await cost({ OMCI_CUSTOM_ME: String(Number(keep[3].OMCI_CUSTOM_ME || 0) ^ 64) }) === 'what=omci', 'reset: bit 64 of OMCI_CUSTOM_ME cleared: the full apply');
+  /* What is not known is not said: the values that cannot be read back, and an
+     answer that never came. */
+  const stub = globalThis.fetch;
+  const failing = (what) => async (path, opts) => {
+    if (String(path).startsWith(what)) throw new TypeError('Failed to fetch');
+    return stub(path, opts);
+  };
+  globalThis.fetch = failing('/api/values');
+  await doc.querySelector('#reset-go').onclick();
+  ok(/^Written/m.test(out.children.map(textOf).join('\n')) && !/Nothing was reset/.test(out.textContent) && applies() === 1,
+     'reset: done, but the values cannot be read back: still Apply now, and not "Nothing was reset"');
+  globalThis.fetch = failing('/api/reset');
+  await doc.querySelector('#reset-go').onclick();
+  ok(/may have been done/.test(out.textContent) && !/Nothing was reset/.test(out.textContent), 'reset: no answer: it may have been done');
+  globalThis.fetch = failing('/api/backup');
+  await doc.querySelector('#reset-go').onclick();
+  ok(/Nothing was reset/.test(out.textContent), 'reset: without a backup nothing was reset');
+  globalThis.fetch = stub;
   S.SETTINGS = {};
   posts.length = 0;
   await doc.querySelector('#reset-go').onclick();

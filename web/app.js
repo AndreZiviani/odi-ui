@@ -485,6 +485,7 @@ async function resetConfig() {
       + 'MAC keys are NOT touched.\n\nA backup downloads first.', { action: 'Back up and reset', danger: true }))) return;
 
   btn.disabled = true;
+  let asked = false;
   try {
     /* The same backup as the Backup block: encrypted when a password is given. */
     const pw = $('#reset-pass').value;
@@ -494,6 +495,7 @@ async function resetConfig() {
     const done = await saveBackup(pw);
     out.append(el('div', 'good', `Backup saved (${done.size} bytes${done.encrypted ? ', encrypted' : ', not encrypted'}).`));
 
+    asked = true;
     const p = await send('/api/reset', {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
@@ -503,15 +505,19 @@ async function resetConfig() {
     if (j.output) out.append(el('pre', null, j.output.trim()));
     if (!j.ok) { out.append(el('div', 'bad', j.error || 'the reset reported a failure')); return; }
     const before = S.VALUES;
-    S.VALUES = await get('/api/values');
-    renderAll();
+    try {
+      S.VALUES = await get('/api/values');
+      renderAll();
+    } catch (e) {
+      out.append(el('div', 'warn', 'The stored values could not be read back: reload the page to see them.'));
+    }
     /* omcid reads the LOID keys and bits 64 and 256 of OMCI_CUSTOM_ME, and
        they apply the way every omcid key does; the rest of the reset keys
        are read only by the stock firmware. */
     out.append(el('div', 'warn', 'Written. The LOID keys and OMCI_CUSTOM_ME take '
       + 'effect when OMCI is applied or at the '
       + 'next reboot; the other reset keys are read only by the stock firmware.'));
-    /* Live unless a key that re-registers the ONU changed here: omcid then
+    /* Live unless a key that re-registers the ONU is seen to have changed: omcid then
        says whether something else waits, and the page asks before that. */
     if (imageAware()) {
       const full = omciCost(Object.keys(S.VALUES).filter((k) => S.VALUES[k] !== before[k]),
@@ -520,7 +526,8 @@ async function resetConfig() {
     }
   } catch (e) {
     out.append(el('div', 'bad', String(e.message || e)));
-    out.append(el('div', null, 'Nothing was reset.'));
+    out.append(el('div', null, asked ? 'The reset may have been done: reload the page and look at the values.'
+      : 'Nothing was reset.'));
   } finally {
     btn.disabled = false;
   }

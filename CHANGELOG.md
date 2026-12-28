@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- Reset: when the values could not be read back, or no answer came, the page said *Nothing was reset*
+  after a reset that was or may have been done, and offered no apply. It now says which it is, and
+  keeps Apply now after one that was done. Test: `scripts/web-check.mjs`.
+
 - Identity keys written with the identity switch off: the page no longer says that there is nothing to
   apply, since a change stored earlier may wait. Restore keeps *Apply what is stored* where writing the
   rest of the file offers no apply (such a key, or a mask bit omcid does not read), and drops it once
