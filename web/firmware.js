@@ -5,7 +5,7 @@
  * does not come up reverts itself. Committing it is a separate, deliberate act.
  */
 
-import { $, el, fail, get, bytes, ask, send } from './dom.js';
+import { $, el, fail, clearFail, get, bytes, ask, send } from './dom.js';
 import { S, CLASS_LABEL, CLASS_RANK, costBadge } from './state.js';
 import { uploadSizeProblem, tarProblem } from './validate.js';
 import { probeAddr } from './netaddr.js';
@@ -349,7 +349,8 @@ async function renderFirmware() {
   let fw;
   try {
     fw = await get('/api/firmware');
-  } catch (e) { fail(e); return; }
+  } catch (e) { fail(e, 'firmware'); return; }
+  clearFail('firmware');
   S.FW = fw;
   renderTrial();
   host.textContent = '';

@@ -43,18 +43,22 @@ function reconcile(host, ...nodes) {
   while (a.length > nodes.length) a[a.length - 1].remove();
 }
 
-let shown = null;
-function fail(e) {
+/* The red box. An error stands until the request that failed (`who`) works
+   again, or for good when nothing repeats it (the page load). The box shows
+   the newest that stands: taking one off brings the one before it back. */
+const failures = new Map();
+function paintFail() {
   const box = $('#err');
-  box.textContent = String(e && e.message ? e.message : e);
-  box.hidden = false;
-  shown = e;
+  box.textContent = [...failures.values()].pop() || '';
+  box.hidden = failures.size === 0;
 }
-
-/* Takes an error off again, unless another one replaced it: one with the
-   same words from another request is another error, and stays. */
-function clearFail(e) {
-  if (e && shown === e) $('#err').hidden = true;
+function fail(e, who = 'page') {
+  failures.delete(who);
+  failures.set(who, String(e && e.message ? e.message : e));
+  paintFail();
+}
+function clearFail(who) {
+  if (failures.delete(who)) paintFail();
 }
 
 /* How long any request waits. confd answers one request at a time and lets a

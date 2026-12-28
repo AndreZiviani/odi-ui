@@ -5,7 +5,7 @@
 
 import { $, el, get, send } from './dom.js';
 import { S } from './state.js';
-import { holdLive } from './status.js';
+import { holdLive, lastCheck } from './status.js';
 import { pingProblem } from './validate.js';
 
 /*
@@ -317,6 +317,52 @@ function maskNote() {
   return a;
 }
 
+/*
+ * The bug form of odi-oss, filled in with what this page knows and nothing that
+ * names the owner, the line or the stick: the versions, the state and the link
+ * check in the words of its finding. Its evidence is left out, as it can have
+ * the ids the OLT gave this ONU. A version is cut to its release name or
+ * build date, as a local build can be called anything. The ISP is for the user
+ * to write.
+ */
+const REPORT_FORM = 'https://github.com/AndreZiviani/odi-oss/issues/new';
+const STAGE_WORDS = { ok: 'ok', fail: 'failed', wait: 'waiting', unknown: 'not known' };
+
+function versionName(v) {
+  const m = /^(v\d+\.\d+\.\d+(-(beta|rc)\.\d+)?|odi-oss-\d{6})(?!\d)/.exec(v || '');
+  if (!m) return v ? 'own build' : '';
+  return m[0] === v ? v : m[0] + ' (own build)';
+}
+
+function reportUrl(build, check) {
+  const image = versionName(build.image);
+  const ui = versionName(build.confd);
+  const facts = [];
+  if (ui) facts.push('Web UI: ' + ui);
+  if (check) {
+    if (check.state) facts.push('ONU state: ' + check.state);
+    facts.push('Link check: ' + check.stages.map((s) => s.name + ' ' + STAGE_WORDS[s.status]).join(', '));
+    facts.push('Finding: ' + check.finding.what);
+  }
+  const q = new URLSearchParams({ template: 'bug.yml' });
+  if (image) q.set('version', image);
+  if (facts.length) q.set('what', '\n\nFrom the web page of the stick:\n- ' + facts.join('\n- '));
+  return REPORT_FORM + '?' + q;
+}
+
+/* rel: GitHub is not told the address of the stick, and gets no handle on this page. */
+function reportNote(onfocus) {
+  const p = el('p', 'help', 'To report a problem: ');
+  const a = el('a', null, 'Open a bug report on GitHub');
+  a.href = reportUrl((S.FW || {}).build || {}, lastCheck());
+  a.target = '_blank';
+  a.rel = 'noreferrer noopener';
+  a.onfocus = onfocus;
+  p.append(a, `. The form opens with the firmware version, the state and the link check filled in. `
+    + `Nothing is posted until you send it there, so read it first. Drag ${BUNDLE_FILE} into it yourself.`);
+  return p;
+}
+
 async function downloadBundle(d = {}) {
   if (S.BUNDLING) return;
   const fetchFn = d.fetchFn || ((...a) => fetch(...a));
@@ -414,8 +460,8 @@ async function downloadBundle(d = {}) {
     if (blob) {
       save(blob, BUNDLE_FILE);
       head = 'The diagnostics bundle is ready';
-      nodes = () => [el('div', 'good', `The bundle is ready (${Math.max(1, Math.round(blob.size / 1024))} KB, built in ${took} s). `
-        + `The download has started: look for ${BUNDLE_FILE} in your downloads folder.`)];
+      nodes = (atLink) => [el('div', 'good', `The bundle is ready (${Math.max(1, Math.round(blob.size / 1024))} KB, built in ${took} s). `
+        + `The download has started: look for ${BUNDLE_FILE} in your downloads folder.`), reportNote(atLink)];
     } else {
       const f = await bundleFailure(res && !res.ok ? res : null, err);
       head = 'The bundle could not be made';
@@ -431,7 +477,8 @@ async function downloadBundle(d = {}) {
     bar.hidden = true;
     clock.hidden = true;
     body.textContent = '';
-    body.append(...nodes());
+    const stay = () => { if (closer !== null) { unlater(closer); closer = null; } };
+    body.append(...nodes(stay));
     out.textContent = '';
     out.append(...nodes());
     close.hidden = false;
@@ -440,8 +487,8 @@ async function downloadBundle(d = {}) {
     settled = true;
     if (blob) {
       closer = later(hide, BUNDLE_CLOSE_MS);
-      /* Someone reading the link is not interrupted. */
-      link.onfocus = () => { if (closer !== null) { unlater(closer); closer = null; } };
+      /* Someone at one of the links is not interrupted. */
+      link.onfocus = stay;
     }
   } finally {
     building = false;
@@ -478,4 +525,4 @@ function renderTools() {
   renderLog();
 }
 
-export { logTime, renderLogLines, renderTools, downloadBundle, BUNDLE_WAIT_MS, BUNDLE_SSH, BUNDLE_DOC, BUNDLE_FILE, BUNDLE_CLOSE_MS };
+export { reportUrl, logTime, renderLogLines, renderTools, downloadBundle, BUNDLE_WAIT_MS, BUNDLE_SSH, BUNDLE_DOC, BUNDLE_FILE, BUNDLE_CLOSE_MS };

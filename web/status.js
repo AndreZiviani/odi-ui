@@ -294,8 +294,8 @@ const STATES = {
   O4: 'Ranging', O5: 'Operational', O6: 'Intermittent', O7: 'Emergency stop',
 };
 
-function ladder(state) {
-  const host = $('#ladder');
+/* The five steps in `host`: also those of the live view of the setup wizard. */
+function drawLadder(host, state) {
   host.textContent = '';
   const n = state ? Number(state.slice(1)) : 0;
   for (let i = 1; i <= 5; i++) {
@@ -307,6 +307,10 @@ function ladder(state) {
     if (i === n) li.classList.add('here');
     host.append(li);
   }
+}
+
+function ladder(state) {
+  drawLadder($('#ladder'), state);
   const note = $('#statenote');
   note.classList.toggle('bad', state !== 'O5');
   note.textContent = !state ? 'No state reported.'
@@ -913,13 +917,27 @@ function lineFacts(raw) {
   };
 }
 
+/* The pages a finding links to, by location hash. */
+const PAGES = {
+  'config/line': 'Config, Line',
+  'config/vlan': 'Config, VLAN',
+  'config/identity': 'Config, ONU identity',
+  'system/logs': 'System, Logs & tools',
+};
+
+/* The last answer, for the bug report the bundle offers (tools.js). */
+let checked = null;
+const lastCheck = () => checked;
+
 /*
  * The link check under the ladder (linkcheck.js): one row per stage with its
- * evidence, and the finding of the first stage that failed. r is linkCheck()'s
+ * evidence, and the finding of the first stage that failed: what it means, what
+ * was seen, and what to do with a link to the page for it. r is linkCheck()'s
  * answer, or null to hide it (an image that reports too little to check).
  */
 const MARKS = { ok: '\u2713', fail: '\u2717', wait: '\u2026', unknown: '?' };
 function renderLinkCheck(r) {
+  checked = r;
   const box = $('#linkcheck');
   if (!box) return;
   box.hidden = !r;
@@ -939,9 +957,23 @@ function renderLinkCheck(r) {
     li.title = s.status === 'unknown' ? 'This image does not report what this stage needs.' : '';
     ol.append(li);
   }
-  const p = $('#lc-finding');
-  p.className = 'state-note ' + r.finding.cls;
-  p.textContent = r.finding.text;
+  const note = $('#lc-finding');
+  const { cls, what, todo, links, seen } = r.finding;
+  const parts = [el('p', null, what)];
+  if (seen) parts.push(el('p', 'help', 'Seen: ' + seen + '.'));
+  if (todo) {
+    const p = el('p', 'todo', todo + ' ');
+    for (const k of links) {
+      const a = el('a', null, 'Open ' + PAGES[k]);
+      a.href = '#' + k;
+      a.dataset.k = k;
+      p.append(a, ' ');
+    }
+    parts.push(p);
+  }
+  note.className = 'state-note ' + cls;
+  /* Not rebuilt on each poll, so a link keeps the keyboard focus. */
+  reconcile(note, ...parts);
 }
 
-export { markFresh, markFailed, checkStale, holdLive, setTitle, STALE_MS, renderStatus, renderLinkCheck, renderPon, sections, upFor, prevBoot, lineFacts, ponLoad, pathLoss, eqd, renderErrors, errForget, errCountFromNow, errShowRate, errShowAll, OPTICS, STATES, tight };
+export { PAGES, lastCheck, markFresh, markFailed, checkStale, holdLive, setTitle, STALE_MS, renderStatus, renderLinkCheck, renderPon, sections, upFor, prevBoot, lineFacts, ponLoad, pathLoss, eqd, renderErrors, errForget, errCountFromNow, errShowRate, errShowAll, OPTICS, STATES, drawLadder, tight };

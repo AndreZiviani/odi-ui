@@ -15,9 +15,10 @@
  */
 
 import { $, el, ask, get, send } from './dom.js';
-import { S, IDENTITY_SWITCH, imageAware, settingOf, vlanChoice } from './state.js';
+import { S, IDENTITY_SWITCH, imageAware, settingOf, vlanRisk, waitingVlanRisk, leavesOltRules, vlanChoice } from './state.js';
 import { renderAll } from './config.js';
-import { renderIdentitySwitch, applyButton, applyOmci, reportedNow } from './save.js';
+import { renderIdentitySwitch, offer, applyOmci, omciCost } from './save.js';
+import { installedRules } from './services.js';
 import { valueProblem, restoreSizeProblem } from './validate.js';
 import { isNetKey, netaddrActive, startTrial } from './netaddr.js';
 import { isEncrypted, encryptBackup, decryptBackup } from './crypto.js';
@@ -373,6 +374,27 @@ async function applyAndRefresh(pairs, confirmed) {
   return { results, fresh };
 }
 
+/* When each written key takes effect, as [class, text] lines: only what holds
+   for these keys. A restore runs no action but the OMCI one it offers, so a
+   key with another waits for the boot, which reads them all. */
+function whenText(names, before, after) {
+  if (!names.length) return [];
+  if (!imageAware()) return [['warn', 'Written, not applied. A reboot applies all of it.']];
+  const by = { now: [], omci: [], off: [], boot: [], stock: [] };
+  for (const k of names) {
+    const cost = omciCost([k], before, after);
+    const set = settingOf(k);
+    by[cost === 'unreported' ? 'off' : cost ? 'omci' : !set ? 'stock' : set.action === 'none' ? 'now' : 'boot'].push(k);
+  }
+  const out = [];
+  if (by.now.length) out.push([null, 'Nothing to apply, read each time they are used: ' + by.now.join(', ') + '.']);
+  if (by.omci.length) out.push(['warn', 'Written, and in effect once OMCI is applied: ' + by.omci.join(', ') + '.']);
+  if (by.off.length && by.omci.length) out.push([null, 'Not reported to the OLT while the identity switch is off: ' + by.off.join(', ') + '.']);
+  if (by.boot.length) out.push(['warn', 'Written, and in effect at the next reboot: ' + by.boot.join(', ') + '.']);
+  if (by.stock.length) out.push([null, `${by.stock.length} of the written settings change nothing on this firmware.`]);
+  return out;
+}
+
 let PLAN = null;
 let BYTES = null;
 
@@ -425,6 +447,8 @@ function wireRestore() {
 
   go.disabled = true;
 
+  /* A browser says nothing when the file chosen again is the one it holds. */
+  file.onclick = () => { file.value = ''; };
   file.onchange = async () => {
     PLAN = null;
     BYTES = null;
@@ -455,6 +479,20 @@ function wireRestore() {
     if (text === null) return;
     PLAN = classify(parseBackup(text), parseSwitches(text));
     go.disabled = !renderPlan(PLAN, out);
+    /* What the file and the stick agree on was stored, not necessarily
+       applied: an apply that failed, or a page that was closed first. The
+       page cannot tell; omcid can, and what=omci-live only acts on what waits:
+       it asks for the full apply when that re-registers the ONU. Not where
+       writing the file ends in an Apply now of its own, which does the same. */
+    const omci = (name) => (settingOf(name) || {}).action === 'omci' || /^OMCI_CUSTOM_(ME|MCAST)$/.test(name);
+    const next = omciCost(PLAN.change.map(([k]) => k), S.VALUES, { ...S.VALUES, ...Object.fromEntries(PLAN.change) });
+    if (imageAware() && PLAN.same.some(omci) && next !== 'live' && next !== 'internet') {
+      const note = el('div');
+      note.append(line('help', 'If an OMCI key of this backup was stored before and never applied, apply it here. '
+        + 'Nothing happens when none waits, and a change that re-registers the ONU asks first.'),
+      line('warn', waitingVlanRisk(S.VALUES)));
+      offer(out, 'omci', 'live', 'Apply what is stored', () => applyOmci(out, false, true), note);
+    }
   };
 
   decrypt.onclick = async () => {
@@ -468,10 +506,11 @@ function wireRestore() {
   };
 
   go.onclick = async () => {
-    if (!PLAN) return;
-    const ids = ticked(PLAN.identity);
-    const sws = ticked(PLAN.switches);
-    const pairs = [...PLAN.change, ...ids];
+    const plan = PLAN;
+    if (!plan) return;
+    const ids = ticked(plan.identity);
+    const sws = ticked(plan.switches);
+    const pairs = [...plan.change, ...ids];
 
     if (!pairs.length && !sws.length) {
       /* Said once, however often the button is pressed. */
@@ -486,6 +525,7 @@ function wireRestore() {
     if ((ids.length || sws.length)
         && !(await ask(identityQuestion(ids.map(([k]) => k), sws.map(([k]) => k)),
           { action: 'Write identity items', danger: true }))) return;
+    const before = { ...S.VALUES };
     go.disabled = true;
     out.append(line(null, `Writing ${pairs.length + sws.length} setting(s)…`));
 
@@ -493,9 +533,17 @@ function wireRestore() {
        stick keeps the old ones beside the new, and stores them only when the
        new ones answer. */
     const net = netaddrActive() ? pairs.filter(([k]) => isNetKey(k)) : [];
-    const { results, fresh } = await applyAndRefresh(net.length ? pairs.filter(([k]) => !isNetKey(k)) : pairs,
-      new Set(ids.map(([k]) => k)));
+    let wrote;
+    try {
+      wrote = await applyAndRefresh(net.length ? pairs.filter(([k]) => !isNetKey(k)) : pairs, new Set(ids.map(([k]) => k)));
+    } catch (e) {
+      out.append(line('bad', String(e.message || e)), line('warn', 'The restore broke off, and some settings may be written '
+        + 'already. Reload the page and choose the file again: it shows what still differs.'));
+      return;
+    }
+    const { results, fresh } = wrote;
     const bad = results.filter((r) => !r.ok);
+    const written = pairs.filter(([k]) => results.some((r) => r.ok && r.name === k));
     if (!fresh) out.append(line('warn', 'The stored values could not be read back: reload the page to see them.'));
 
     /* Only the switch ticked: no key was sent, so no count to report. */
@@ -504,7 +552,7 @@ function wireRestore() {
         `${results.length - bad.length} written, ${bad.length} refused.`));
     for (const r of bad) out.append(line('bad', `${r.name}: ${r.error}`));
 
-    let switched = 0;
+    const set = [];
     for (const [name, want] of sws) {
       try {
         const r = await send('/api/switch', {
@@ -515,7 +563,7 @@ function wireRestore() {
         const j = await r.json();
 
         if (!j.ok) throw new Error(j.error || 'refused');
-        switched++;
+        set.push(name);
         S.FW.switches = { ...(S.FW.switches || {}), [name]: j.on };
         renderIdentitySwitch();
         renderAll();
@@ -525,8 +573,23 @@ function wireRestore() {
       }
     }
 
-    const left = [...PLAN.identity.filter(([k]) => !ids.some(([i]) => i === k)).map(([k]) => k),
-      ...PLAN.switches.filter(([k]) => !sws.some(([i]) => i === k)).map(([k]) => k)];
+    /* What is still to write, for a second press: the rows not ticked and what
+       the stick refused. The addresses are being tried, not refused. */
+    const isWritten = ([k]) => written.some(([w]) => w === k);
+    const next = {
+      ...plan,
+      change: plan.change.filter((p) => !isWritten(p) && !net.includes(p)),
+      identity: plan.identity.filter((p) => !isWritten(p)),
+      switches: plan.switches.filter(([k]) => !set.includes(k)),
+    };
+    /* Unless another file was chosen meanwhile. */
+    if (PLAN === plan) {
+      PLAN = next;
+      for (const k of [...written.map(([w]) => w), ...set]) if (PICK.has(k)) PICK.get(k).disabled = true;
+      go.disabled = !(next.change.length || next.identity.length || next.switches.length);
+    }
+    const left = [...plan.identity.filter(([k]) => !ids.some(([i]) => i === k)).map(([k]) => k),
+      ...plan.switches.filter(([k]) => !sws.some(([i]) => i === k)).map(([k]) => k)];
 
     if (left.length)
       out.append(line('warn', left.length + ' identity item(s) were left alone: ' + left.join(', ')
@@ -549,21 +612,24 @@ function wireRestore() {
     if (pairs.some(([k, v]) => k === 'SVLAN_TPID_8100' && v !== '1') && results.some((r) => r.ok && r.name === 'SVLAN_TPID_8100'))
       out.append(line('warn', 'SVLAN_TPID_8100 goes off: restart the stick for it, also after Apply now. Until then, if it has started '
         + 'with it, it drops what comes down with one VLAN tag.'));
-
-    out.append(line('warn', 'Written, not applied. Each restored key takes effect '
-      + 'the way its class on the Config tab says: the addresses are tried when '
-      + 'the image has the trial and applied when you save them again there when it does not, '
-      + 'the OMCI keys when OMCI is applied, the rest at '
-      + 'the next reboot. Keys only the stock firmware reads change nothing here, except OMCI_CUSTOM_ME (bit 64 makes the CTC capability entity, bit 256 decides whether the VEIP slot applies) and bit 1 of OMCI_CUSTOM_MCAST.'));
-    /* As after a save (followUp in save.js): a key omcid reports only while
-       the identity switch is on changes nothing on the line while it is off,
-       so there is nothing to apply for it. */
-    const omciKeys = results.filter((r) => r.ok && (settingOf(r.name) || {}).action === 'omci').map((r) => r.name);
-    if (imageAware() && (switched || omciKeys.some(reportedNow)))
-      out.append(applyButton('internet', 'Apply now', () => applyOmci(out, true)));
-    else if (imageAware() && omciKeys.length)
+    /* As after a save (followUp in save.js): keys rebuilt in place go as
+       live, so nothing drops and an identity change saved earlier is not taken
+       along unsaid. The switch re-registers the ONU. */
+    const after = { ...before, ...Object.fromEntries(written) };
+    for (const [cls, text] of whenText(written.map(([k]) => k), before, after)) out.append(line(cls, text));
+    const cost = set.length ? 'internet' : omciCost(written.map(([k]) => k), before, after);
+    if (!imageAware() || !cost) return;
+    if (cost === 'unreported') {
       out.append(line(null, 'The restored OMCI keys are not reported to the OLT while the identity switch is '
-        + 'off (Config, ONU identity), so nothing changes on the line and there is nothing to apply.'));
+        + 'off (Config, ONU identity), so restoring them changes nothing on the line.'));
+      return;
+    }
+    /* A save asks this before it writes, because it applies at once. */
+    const risk = vlanRisk(before, after, leavesOltRules(before, after) ? await installedRules() : null);
+    if (risk) out.append(line('warn', 'Once OMCI is applied: ' + risk));
+    /* It replaces Apply what is stored: it takes along what waited before, too. */
+    if (cost === 'internet') offer(out, 'omci', 'internet', 'Apply now', () => applyOmci(out, true));
+    else offer(out, 'omci', 'live', 'Apply now', () => applyOmci(out, false, true), risk ? null : line('warn', waitingVlanRisk(after)));
   };
 }
 
