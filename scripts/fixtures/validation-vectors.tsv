@@ -125,6 +125,10 @@ key	ONU_VENDOR_ID	ODI	bad	ascii4, empty clears
 key	ONU_VENDOR_ID	ODI01	bad	ascii4, empty clears
 key	ONU_VENDOR_ID	OD%22	bad	ascii4, empty clears
 key	ONU_VENDOR_ID	OD%0A1	bad	ascii4, empty clears
+key	OMCI_POTS_SLOT_ID		ok	int with a range, empty is the first free slot
+key	OMCI_POTS_SLOT_ID	9	ok	int, 2 to 254
+key	OMCI_POTS_SLOT_ID	0	bad	int, 2 to 254
+key	OMCI_VEIP_SLOT_ID		bad	int, a stock key: no empty
 key	ODI_DEVICE_NAME		ok	str32, empty clears
 key	ODI_DEVICE_NAME	Garage%20stick%202IY3	ok	str32: spaces are text
 key	ODI_DEVICE_NAME	aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa	ok	str32: 32 characters

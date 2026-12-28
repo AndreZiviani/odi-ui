@@ -6,6 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- Config, ONU identity: *Phone ports' slot* can be emptied, which takes the first free slot, as its help says. The stick
+  and the page refused it. Test: `scripts/fixtures/validation-vectors.tsv`.
+
 - System, Backup & reset: a backup that differs from the stick only in a setting that a restore does not write, such as
   `HOST_SERDES`, names that setting. The page said that the backup matches. Test: `scripts/web-check.mjs`.
 

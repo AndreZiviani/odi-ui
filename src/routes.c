@@ -599,7 +599,8 @@ static const char *key_refusal(const char *name, const char *value,
  * an empty value for a stock key; the stock flash refuses it, and the failed
  * write says so. GPON_SN is not here: a stick without a serial does not
  * range. ODI_DEVICE_NAME is odi-only and empty removes it, which shows the
- * fixed header again; it is a str32, which has no clear of its own.
+ * fixed header again; it is a str32, which has no clear of its own. So does
+ * OMCI_POTS_SLOT_ID, an int: empty is the first free slot.
  * POSIX_TZ_STRING is a stock key whose empty value is its default, UTC.
  * web/validate.js keeps the same list.
  */
@@ -608,7 +609,7 @@ static int empty_ok_key(const char *name)
 	return seq(name, "LOID") || seq(name, "LOID_PASSWD") ||
 	       seq(name, "LOID_OLD") || seq(name, "LOID_PASSWD_OLD") ||
 	       seq(name, "GPON_PLOAM_PASSWD") || seq(name, "ODI_DEVICE_NAME") ||
-	       seq(name, "POSIX_TZ_STRING");
+	       seq(name, "POSIX_TZ_STRING") || seq(name, "OMCI_POTS_SLOT_ID");
 }
 
 /*
@@ -907,7 +908,7 @@ static void handle_write(int conn, const char *body)
 			;
 		else if ((err = key_refusal(name, value, body)))
 			;
-		else
+		else if (value[0])
 			meta_ok(name, value, &err);   /* sets err, or clears it */
 
 		if (!first)
