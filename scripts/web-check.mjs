@@ -8828,6 +8828,29 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
   ok(sent.at(-1) === '/api/identity-trial action=try&confirm=1&GPON_SN=ABCD00000002' && /refused the last changes/.test(asked.at(-1)),
      'login trial: and saving it again confirms it');
 
+  /* Something typed while the stick is asked or tries: one save at a time. */
+  { const f = globalThis.fetch;
+    const off = [];
+    let inside = false;
+    reset(); now = st({}); after = run('applying', { seconds_left: '610' });
+    globalThis.fetch = async (p, o = {}) => {
+      if (String(p).startsWith('/api/identity-trial') && !inside) {
+        inside = true;
+        EDITS.set('NTP_SERVER', 'typed.example');
+        doc.dispatchEvent(new Event('edits-changed'));
+        off.push(doc.querySelector('#save').disabled && doc.querySelector('#discard').disabled);
+        await save();
+        inside = false;
+      }
+      return f(p, o);
+    };
+    await put({ GPON_SN: 'ABCD00000002' });
+    globalThis.fetch = f;
+    ok(off.length === 3 && off.every(Boolean) && sent.join('|') === '/api/identity-trial action=try&GPON_SN=ABCD00000002',
+       'login trial: Save and Discard stay off until the try is answered, whatever is typed: ' + off + ' ' + sent);
+    ok(!doc.querySelector('#save').disabled && EDITS.has('NTP_SERVER'), 'login trial: and come back after it');
+  }
+
   /* The other ends, from the status alone. */
   const text = (o, w) => { const v = it.trialView(st(o), w); return v ? `${v.head} ${v.text}|${['bad', 'keep', 'back', 'dismiss'].filter((k) => v[k])}` : null; };
   ok(text({}) === null, 'login trial: no trial since the boot, no bar');

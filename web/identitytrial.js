@@ -193,7 +193,6 @@ async function trySaved(pairs, out) {
   /* The script stores LOID_OLD and LOID_PASSWD_OLD with their key. */
   const rest = pairs.filter(([k]) => !KEYS.includes(k) && !KEYS.includes((settingOf(k) || {}).pair));
   const no = (cls, text) => { out.append(el('div', cls, text)); return rest; };
-  $('#save').disabled = true;
   /* Asked now: a trial may run from another browser. */
   try { await read(); } catch (e) {
     return no('bad', 'The ISP login was not saved: the stick did not say whether a trial runs. Try again.');
