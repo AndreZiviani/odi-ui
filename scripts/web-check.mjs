@@ -345,21 +345,23 @@ ok(true, 'renderStatus runs against a diag capture');
 {
   const { fail, clearFail } = await import(join(root, 'web', 'dom.js'));
   const box = doc.querySelector('#err');
-  const e = new Error('/api/status: no answer');
-  fail(e);
+  fail(new Error('/api/status: no answer'), 'poll');
   ok(!box.hidden, 'error box: a failed poll shows it');
-  clearFail(null);
-  ok(!box.hidden, 'error box: no poll failed, nothing to take off');
-  clearFail(e);
+  clearFail('firmware');
+  ok(!box.hidden, 'error box: another request that works does not take it off');
+  clearFail('poll');
   ok(box.hidden === true, 'error box: the next good poll takes it off');
-  fail(e);
-  fail(new Error('another'));
-  clearFail(e);
-  ok(!box.hidden && box.textContent === 'another', 'error box: an error that came after it stays');
-  fail(e);
-  fail(new Error('/api/status: no answer'));
-  clearFail(e);
-  ok(!box.hidden, 'error box: also one with the same words, from another request');
+  fail(new Error('no answer'));
+  fail(new Error('no answer'), 'poll');
+  clearFail('poll');
+  ok(!box.hidden && box.textContent === 'no answer', 'error box: an error of the page load stays, also one with the same words');
+  fail(new Error('another'), 'poll');
+  fail(new Error('another'), 'poll');
+  ok(box.textContent === 'another', 'error box: the newest error is the one shown');
+  clearFail('poll');
+  ok(!box.hidden && box.textContent === 'no answer', 'error box: and the one before it comes back, however often the poll failed');
+  clearFail('page');
+  ok(box.hidden === true, 'error box: hidden once none stands');
   box.hidden = true;
   box.textContent = '';
 }
@@ -6705,6 +6707,23 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
   globalThis.fetch = keepFetch;
   await refresh();
   ok(err.hidden === true && !rootData.stale, 'live: and the next good poll takes the red box off again');
+  /* /api/firmware fails, then a poll fails, then a poll works: the firmware
+     was not read again, so its error is still there. Reading it takes it off. */
+  {
+    const { renderFirmware } = await import(join(root, 'web', 'firmware.js'));
+    const keepFW3 = S.FW;
+    const down = async (path) => { throw new Error('Failed to fetch ' + path); };
+    globalThis.fetch = down;
+    await renderFirmware();
+    await refresh();
+    ok(/api\/status/.test(err.textContent), 'live: the poll that fails after the firmware read shows its error');
+    globalThis.fetch = keepFetch;
+    await refresh();
+    ok(err.hidden === false && /api\/firmware/.test(err.textContent), 'live: a good poll leaves the error of the firmware read: ' + err.textContent);
+    await renderFirmware();
+    ok(err.hidden === true, 'live: a firmware read that works takes it off');
+    S.FW = keepFW3;
+  }
   markFresh(performance.now());
   err.hidden = true;
   let fall;

@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- The red error box: a good poll hid it also when `/api/init` or `/api/firmware` had failed before
+  a poll did, though that request was never repeated. It now comes back with that error. The error
+  of the Firmware tab goes away once the tab is read again. Test: `scripts/web-check.mjs`.
+
 - Setup: the live view no longer shows the five steps as done in O6 and O7, as the Status tab
   since #200. Test: `scripts/web-check.mjs`.
 

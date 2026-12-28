@@ -580,7 +580,6 @@ async function linkStatus(st) {
  * The setup wizard's marker write
  * is not waited for: it has its own guard (wizard.js) and is advisory.
  */
-let pollError = null;
 export const refresh = oneAtATime(async () => {
   if (S.REBOOTING || S.BUNDLING) return;
   try {
@@ -596,14 +595,13 @@ export const refresh = oneAtATime(async () => {
     renderStatus(st.raw, st.chip_temp, st);
     markFresh(performance.now());
     await linkStatus(st);
-    clearFail(pollError);
-    pollError = null;
+    clearFail('poll');
     /* The setup wizard decides from the same read: open, mark, or leave alone. */
-    wizardSeen(lineFacts(st.raw)).catch(fail);
+    wizardSeen(lineFacts(st.raw)).then(() => clearFail('wizard'), (e) => fail(e, 'wizard'));
   } catch (e) {
     /* A poll that failed while the diagnostics bundle was being built is the
        stick being busy, not an error to put in the red box (tools.js). */
-    if (!S.BUNDLING) { fail(e); pollError = e; }
+    if (!S.BUNDLING) fail(e, 'poll');
   }
 });
 
