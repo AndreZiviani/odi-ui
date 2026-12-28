@@ -258,6 +258,22 @@ function oltRulesRisk(services, two = false) {
  * `services` the rules omcid installed, when they could be read.
  */
 function vlanRisk(before, after, services) {
+  return [serviceRisk(before, after, services), mgmtRisk(before, after)].filter(Boolean).join(' ') || null;
+}
+
+/* The management VLAN of the stick goes off while a rule of the line names its
+   VLAN, so a page opened over it is lost with the save. */
+function mgmtRisk(before, after) {
+  const m = Number(after.MGMT_VLAN);
+  const adds = (v) => {
+    const id = vlanChoice(v);
+    return [id === 'stick' || id === 'both' ? v.VLAN_MANU_TAG_VID : '', twoTags(id) ? v.VLAN_MANU_OUTER_VID : ''].some((x) => Number(x) === m);
+  };
+  return m >= 2 && adds(after) && !adds(before)
+    ? `VLAN ${m} is also the management VLAN of the stick, which goes off while the line uses it: the stick answers on its untagged address only.` : null;
+}
+
+function serviceRisk(before, after, services) {
   const from = vlanChoice(before);
   const to = vlanChoice(after);
   if (twoTags(to)) return outerRisk(before, after, services);

@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- Saving a VLAN the stick adds, the outer one or the inner one, that is also the management VLAN says
+  first that the management VLAN goes off. Refs AndreZiviani/odi-oss#520. Test:
+  `scripts/web-check.mjs`.
+
 - Config, VLAN asks again, with the status poll, while the OLT has not set up the line yet. After the
   restart for two tags the page kept saying that the saved choice is not in force. *The OLT set up no
   service on VLAN n* now waits until the line is in O5 for a minute, as a MIB the OLT is still writing

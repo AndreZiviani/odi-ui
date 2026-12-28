@@ -4436,6 +4436,11 @@ EDITS.clear();
   ok(/adds VLAN 4002 around VLAN 35 from now on/.test(vlanRisk(LINE.both, { ...LINE.both, VLAN_MANU_OUTER_VID: '4002' }))
      && vlanRisk(LINE.both, { ...LINE.both, VLAN_MANU_TAG_PRI: '3' }) === null && vlanRisk(LINE.both, LINE.both) === null, 'vlanRisk: another outer VLAN is named, another priority asks nothing');
 
+  const mgmt = (from, to, m) => /also the management VLAN/.test(vlanRisk({ ...from, MGMT_VLAN: m }, { ...to, MGMT_VLAN: m }) || '');
+  ok(mgmt(LINE.olt, LINE.stick, '35') && mgmt(LINE.router, LINE.outer, '4001') && mgmt(LINE.router, LINE.both, '4001') && mgmt(LINE.router, LINE.both, '35')
+     && !mgmt(LINE.olt, LINE.stick, '36') && !mgmt(LINE.olt, LINE.stick, '0') && !mgmt(LINE.both, LINE.stick, '35') && !mgmt(LINE.stick, LINE.router, '35')
+     && !mgmt(LINE.router, LINE.router, '4001'), 'vlanRisk: a VLAN that is also the management VLAN is said for either tag, when it starts');
+
   /* The card. */
   const keepV = S.VALUES; const keepF = S.FW;
   const nodes = (re, f) => { const out = []; walk(doc.querySelector('#set-vlan'), (x) => { if (f(x)) out.push(x); }); return out; };
