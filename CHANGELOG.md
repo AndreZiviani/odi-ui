@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- Config, VLAN asks again, with the status poll, while the OLT has not set up the line yet. After the
+  restart for two tags the page kept saying that the saved choice is not in force. *The OLT set up no
+  service on VLAN n* now waits until the line is in O5 for a minute, as a MIB the OLT is still writing
+  proved it wrongly for as long as the page was open, and goes when the forward operation override is
+  set. Refs AndreZiviani/odi-oss#520. Test: `scripts/web-check.mjs`.
+
 - Config, VLAN: after a change, a router that sends what the choice does not let out (it still tags
   where the stick adds the VLAN, or the other way round) is told as such, where the page went on
   waiting for the router to send. Refs AndreZiviani/odi-oss#520. Test: `scripts/web-check.mjs`.

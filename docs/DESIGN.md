@@ -490,11 +490,13 @@ that stages the value that fits.
 - The drawing of a choice is the frame on both sides of the stick, with the tag
   boxes of the service lanes, and follows the numbers while they are typed.
 - **In force** is what `omcicli vlan` says (`/api/omci?cmd=vlan`), never worked out
-  from the keys. It is read when the view opens, after an apply and on *Read
-  again*.
+  from the keys. It is read when the view opens, after an apply, on *Read
+  again*, and with the status poll (20 times at most) while the answer is from
+  before the OLT set up the line, as after a restart.
 - "The OLT set up no service on VLAN n" needs proof (`onlyVids()`): every bridge
   port to a GEM port (class 47) has a class 84 filter with a full list and a
-  forward operation that passes only what is listed. Anything else says nothing.
+  forward operation that passes only what is listed. Anything else says nothing, and so does
+  a line in O5 for less than a minute, where the OLT may still be writing the MIB.
 - After a saved change the tracker of the link check starts afresh on the frame
   counts the page polls anyway: waiting for the router to send, sent and answered,
   or sent and not answered for three minutes. A router that sends nothing is

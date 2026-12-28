@@ -10,7 +10,8 @@
  *
  * What runs now is what `omcicli vlan` says, never worked out from the keys:
  * a stored key can be refused, or wait for a restart. Read when the view
- * opens, after an apply and on Read again; the frame counts come from the poll
+ * opens, after an apply, on Read again, and with the polls while the OLT has
+ * not set up the line yet; the frame counts come from the poll
  * the page makes anyway.
  */
 
@@ -262,8 +263,30 @@ function sinceText(w) {
   return lead + 'waiting for your router to send.';
 }
 
+/* The line has been in O5 for a minute: before that the OLT may still be
+   writing the MIB, and what is not there yet is no proof. An image that does
+   not say how long is counted in polls. */
+let STEADY = false;
+let IN_O5 = 0;
+const STEADY_S = 60;
+const STEADY_POLLS = 5;
+/* An answer from before the OLT set up the line is asked again with the polls,
+   EARLY_TRIES times at most. */
+const EARLY = /no service yet|the rules in force were not built with it/;
+const EARLY_TRIES = 20;
+let TRIES = 0;
+
 /* One status poll (app.js), with what trackLink() takes. */
 function vlanPoll(p) {
+  const o5 = !!p.facts && p.facts.state === 'O5';
+  const age = String((p.st || {}).in_state_s ?? '').trim();
+  IN_O5 = o5 ? IN_O5 + 1 : 0;
+  STEADY = o5 && (/^\d+$/.test(age) ? Number(age) >= STEADY_S : IN_O5 >= STEADY_POLLS);
+  if (!o5) forgetFilterVids();
+  if (HOST && NOW.asked) {
+    if (o5 && NOW.r && EARLY.test(NOW.r.outer) && TRIES < EARLY_TRIES) { TRIES++; readVlan(); }
+    else if (STEADY && !FACTS) readFacts();
+  }
   if (RAN === null && imageAware()) {
     RAN = keysOf(S.VALUES);
     if (store((s) => s.getItem(AFTER_RESTART))) { store((s) => s.removeItem(AFTER_RESTART)); WAIT = { T: null, off: false }; }
@@ -306,15 +329,21 @@ async function readVlan() {
   const d = await fetchOmci({ cmd: 'vlan' }, { timeout: 10000 });
   NOW.r = d.ok ? parseVlan(d.raw) : null;
   NOW.error = d.ok ? '' : d.error;
-  /* A service on a VLAN is looked up here, not at every draw: two more reads
-     of the MIB, once. */
-  if (!FACTS) FACTS = { only: onlyVids(await fetchMe('47').catch(() => null), await filterDump(), S.VALUES) };
+  paint();
+  if (STEADY && !FACTS) await readFacts();
+}
+
+/* The VLANs of the OLT are looked up once, not at every draw: two more reads
+   of the MIB. The override of the filters can change after it, see paint(). */
+async function readFacts() {
+  const mine = FACTS = { only: null };
+  mine.only = onlyVids(await fetchMe('47').catch(() => null), await filterDump(), {});
   paint();
 }
 
 /* The view came on screen, on a page opened there before the first draw. */
 let WANTED = false;
-const showVlan = () => { WANTED = true; return HOST ? readVlan() : undefined; };
+const showVlan = () => { WANTED = true; TRIES = 0; return HOST ? readVlan() : undefined; };
 
 /* Why a choice cannot be taken, or ''. */
 const blocked = (id) => (twoTags(id) && !outerKnown() ? (S.FW.outer_vid === false
@@ -360,7 +389,8 @@ function paint() {
   for (const [c] of CHOICES) fill(PARTS[c], drawing(c));
   const vid = onFibre(id);
   const n = /^\d+$/.test(vid) ? Number(vid) : 0;
-  const only = FACTS && FACTS.only;
+  /* The owner replaced a forward operation: the filters are not what they say. */
+  const only = FACTS && !S.VALUES.RTK_DEVINFO_SPECVER && FACTS.only;
   say(PARTS.none, n && only && !only.includes(n)
     ? `The OLT set up no service on VLAN ${n}. It has VLAN ${only.sort((a, b) => a - b).join(', ')}.` : '');
   /* Why Save is off, in sight: these are not told under a field. */

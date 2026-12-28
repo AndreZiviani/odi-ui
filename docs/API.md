@@ -238,7 +238,9 @@ Refused regardless of schema: `LAN_SDS_MODE`, `LAN_SPEED_MODE`, `FIBER_MODE`.
                                           handling omcid runs, and why a stored key is
                                           not in force); odi-oss only, refused like
                                           `cmd=state`. Read by Config > VLAN when it
-                                          opens, after an apply and on Read again
+                                          opens, after an apply, on Read again, and with
+                                          the status poll, 20 times at most, while the
+                                          OLT has not set up the line yet
                                           `cmd=dump&what=conn|srvflow|qmap|tasks`:
                                           `omcicli dump <what>`, nothing else of
                                           `dump` is reachable; any other `what` is 400

@@ -200,7 +200,7 @@ globalThis.fetch = async (path) => {
     const p = new URLSearchParams(qs || '');
     const v = p.get('cmd') === 'me' ? (OMCI[p.get('me')] ?? '')
       : p.get('cmd') === 'services' ? (OMCI.services ?? '')
-        : p.get('cmd') === 'state' ? (OMCI.state ?? '') : p.get('what') === 'conn' ? (OMCI.conn ?? '') : '';
+        : p.get('cmd') === 'state' ? (OMCI.state ?? '') : p.get('cmd') === 'vlan' ? (OMCI.vlan ?? '') : p.get('what') === 'conn' ? (OMCI.conn ?? '') : '';
     OMCI_ASKED.push(p.get('me') || p.get('cmd'));
     /* A string is the dump; an object stands for the other answers of the
        route (a cut dump, an omcicli that timed out). */
@@ -4521,6 +4521,39 @@ EDITS.clear();
   doc.dispatchEvent(new Event('omci-applied'));
   ok(/Since the change: waiting for your router to send/.test(allText('#set-vlan')), 'since the change: a new VLAN waits for the router');
   await new Promise((r) => setTimeout(r, 5));
+
+  /* After a restart: the first answers are from before the OLT set up the line. */
+  {
+    const keep = { vlan: OMCI.vlan, 47: OMCI['47'], 84: OMCI['84'] };
+    const settle = () => new Promise((r) => setTimeout(r, 20));
+    const head = 'XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX\nX\nXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX\n';
+    const dump = (rows) => head + rows.map((r) => '=================================\n' + r.join('\n') + '\n=================================\n').join('') + rows.length + ' rows\n';
+    const at = (s) => d.vlanPoll({ facts: { state: 'O5' }, st: { in_state_s: String(s) }, ports: [], at: Date.now() });
+    const none = () => /set up no service on VLAN 4001\. It has VLAN 35\./.test(allText('#set-vlan'));
+    OMCI.vlan = said({ ...TAG, ...UP, 'outer tag': 'VLAN_MANU_OUTER_VID not applied: the OLT has set up no service yet' });
+    OMCI['47'] = dump([port(1, 1), port(4, 3)]);
+    OMCI['84'] = dump([filt(4, 35)]);
+    d.forgetFilterVids();
+    draw({ ...LINE.both, RTK_DEVINFO_SPECVER: '' });
+    d.vlanPoll({ facts: { state: 'O2' }, st: {}, ports: [], at: Date.now() });
+    await d.showVlan();
+    ok(/has set up no service yet/.test(allText('#set-vlan')), 'after a restart: the first answer is shown');
+    at(5);
+    await settle();
+    ok(!none(), 'after a restart: a MIB read while the OLT writes it proves no missing service');
+    OMCI.vlan = said({ ...TAG, ...UP, 'outer tag': 'applied: vid 4001 pri 0, in front of vid 35' });
+    at(20);
+    await settle();
+    ok(/The saved choice is in force/.test(allText('#set-vlan')), 'after a restart: and it is asked again with the poll until the OLT has set up the line');
+    at(65);
+    await settle();
+    ok(none(), 'after a restart: a line in O5 for a minute does prove it');
+    S.VALUES.RTK_DEVINFO_SPECVER = '0x0004:0x00';
+    doc.dispatchEvent(new Event('edits-changed'));
+    ok(!none(), 'services: an override saved after the read takes the proof away');
+    for (const [k, v] of Object.entries(keep)) if (v === undefined) delete OMCI[k]; else OMCI[k] = v;
+    d.forgetFilterVids();
+  }
   S.VALUES = keepV; S.FW = keepF; EDITS.clear(); S.VLAN_PICK = null; d.forgetFilterVids();
   renderAll();
 }
