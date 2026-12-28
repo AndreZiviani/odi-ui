@@ -77,7 +77,8 @@ const bare = (t) => t[0] === null && t[1] === null;
  * priority mapper spreads a service over.
  *
  * A lane: { kind, wan, pon, mcast, up, down (Sets of GEM ports), hasUp,
- * hasDown, rows, outerOnly, vid0, eapol, byPri, split, noQueue, limits }; kind 'unread'
+ * hasDown, rows, outerOnly, vid0, eapol, byPri, split, noQueue, limits,
+ * kbit (the limits may be in kbit/s) }; kind 'unread'
  * keeps the row.
  */
 function buildLanes(rows, ctx = {}) {
@@ -169,7 +170,10 @@ function buildLanes(rows, ctx = {}) {
   const clash = (a, b) => a !== b && a.kind !== 'unread' && b.kind !== 'unread' && !a.mcast && !b.mcast
     && ['tags', 'drop'].includes(a.kind) && ['tags', 'drop'].includes(b.kind)
     && ((a.hasUp && b.hasUp && same(a.wan, b.wan)) || (a.hasDown && b.hasDown && same(a.pon, b.pon)));
+  /* One limit too large to be in kbit/s shows that this OLT does not write them so. */
+  const kbit = !!ctx.limits && [...ctx.limits.values()].every((b) => b < KBIT_LIKE);
   for (const l of lanes) {
+    l.kbit = kbit;
     l.split = lanes.some((o) => clash(l, o));
     l.limits = ctx.limits && l.up && l.kind !== 'drop' ? [...l.up].filter((g) => ctx.limits.has(g)).map((g) => [g, ctx.limits.get(g)]) : [];
   }
@@ -223,7 +227,7 @@ const KBIT_LIKE = 2500000;
 function limitWords(l) {
   const known = l.limits.filter((x) => x[1] !== null);
   if (!known.length) return 'The OLT names an upload limit for this service, which could not be read.';
-  const say = (b) => mbit(b) + (b < KBIT_LIKE ? ' (or ' + mbit(b * 125) + ', if it wrote kbit/s)' : '');
+  const say = (b) => mbit(b) + (l.kbit ? ' (or ' + mbit(b * 125) + ', if it wrote kbit/s)' : '');
   const values = [...new Set(known.map((x) => x[1]))];
   return 'Upload limit set by the OLT: ' + (values.length === 1 && known.length === l.up.size ? say(values[0])
     : values.map((b) => say(b) + ' on GEM port ' + known.filter((x) => x[1] === b).map((x) => x[0]).join(', ')).join('; ')) + '.';
@@ -240,7 +244,7 @@ function limitNote(lanes, v) {
   const on = /^1/.test(v.OMCI_GEM_US_RATE || '');
   return [v.VLAN_CFG_TYPE === undefined ? '' : (on ? 'The stick applies the upload limit too: OMCI_GEM_US_RATE is on'
     : 'The stick does not apply the upload limit, only the OLT can: OMCI_GEM_US_RATE is off') + ' (a change counts from the next restart).',
-  all.some((b) => b < KBIT_LIKE) ? 'Some OLTs write kbit/s where bytes/s are expected: if your plan is faster than the small number, the large one is probably meant'
+  lanes.some((l) => l.kbit) ? 'Some OLTs write kbit/s where bytes/s are expected: if your plan is faster than the small number, the large one is probably meant'
     + (on ? ', and OMCI_GEM_US_RATE slows your upload: turn it off.' : '.') : ''].filter(Boolean).join(' ');
 }
 

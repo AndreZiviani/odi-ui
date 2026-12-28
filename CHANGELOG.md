@@ -7,8 +7,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## Unreleased
 
 - OMCI, Services: a service lane shows the upload limit the OLT set for it (class 280), in Mbit/s, and
-  whether the stick applies it (`OMCI_GEM_US_RATE`) or only the OLT can. Under 20 Mbit/s it adds that
-  some OLTs write kbit/s there, and what the limit would then be. One more read when the tab opens,
+  whether the stick applies it (`OMCI_GEM_US_RATE`) or only the OLT can. When all of them are
+  under 20 Mbit/s it adds that some OLTs write kbit/s there, and what the limit would then be. One more read when the tab opens,
   only on a line where the OLT names a limit. Test: `scripts/web-check.mjs`.
 
 - OMCI, Services has a card *What the OLT asked for*: the requests of the OLT the stick refused, with

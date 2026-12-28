@@ -2461,6 +2461,8 @@ Object.assign(OMCI, SAVED);
   ok(/: 10\.7 Mbit\/s \(or 1338 Mbit\/s, if it wrote kbit\/s\)\./.test(low) && /Some OLTs write kbit\/s .*the large one is probably meant\./.test(low) && !/turn it off/.test(low), 'limit: a very small one may be in kbit/s');
   ok(/turn it off/.test(await limit([ctp(1, 700, 5)], [td(5, 1337500)], undefined, { OMCI_GEM_US_RATE: '1' })), 'limit: and one the stick applies then slows the upload');
   ok(!/kbit/.test(await limit([ctp(1, 700, 5)], [td(5, 2500000)])) && /kbit/.test(await limit([ctp(1, 700, 5)], [td(5, 2499999)])), 'limit: small is under 20 Mbit/s');
+  ok(!/kbit/.test(await limit([ctp(1, 700, 5), ctp(2, 701, 6)], [td(5, 25000000), td(6, 125000)], [pass(1001, 700), pass(1002, 701)], { OMCI_GEM_US_RATE: '1' })),
+     'limit: a small one beside one that can only be bytes/s is small');
   ok(/: 0\.064 Mbit\/s \(or/.test(await limit([ctp(1, 700, 5)], [td(5, 8000)])), 'limit: one under 1 Mbit/s is not rounded to nothing');
   ok(!L.test(await limit([ctp(1, 700, 5)], [td(5, 0, 1000)])) && !L.test(await limit([ctp(1, 700, 5)], [td(5, 0xffffffff)])) && !L.test(await limit([ctp(1, 700, 5)], [td(6, 25000000)])),
      'limit: none named, one past the fibre, and a descriptor that does not exist say nothing');
