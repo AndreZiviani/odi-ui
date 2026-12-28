@@ -152,7 +152,10 @@ function inForce(r, V) {
   const id = vlanChoice(V);
   const tag = /^applied: vid (\d+) pri (\d+)/.exec(r.manual);
   const out = /^applied: vid (\d+) pri (\d+)/.exec(r.outer);
-  if (r.waiting) return { ok: false, text: `Saved and not applied yet: ${r.waiting.split(/[ ,]+/).join(', ')}.` };
+  /* The line names every VLAN key that waits; one that is no part of the
+     choice does not put it out of force. */
+  const waits = r.waiting.split(/[ ,]+/).filter((k) => VLAN_SET.includes(k));
+  if (waits.length) return { ok: false, text: `Saved and not applied yet: ${waits.join(', ')}.` };
   const runs = out ? `The stick adds VLAN ${out[1]}` + (tag ? ` around VLAN ${tag[1]}, both with priority ${out[2]}.` : ` around the tag of the router, with priority ${out[2]}.`)
     : tag ? `The stick adds VLAN ${tag[1]} with priority ${tag[2]}.`
     : /^OLT rules/.test(r.handling) ? 'The rules of the OLT decide.'

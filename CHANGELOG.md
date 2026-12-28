@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- Config, VLAN: *The saved choice is not in force* was also said when only another VLAN key waited to
+  be applied, the EAPOL one or the forward operation override. Refs AndreZiviani/odi-oss#520. Test:
+  `scripts/web-check.mjs`.
+
 - Config, VLAN: when the stick refused the rule of the outer VLAN the page says that nothing passes,
   and no longer adds that the stick adds the inner VLAN meanwhile. Refs AndreZiviani/odi-oss#520.
   Test: `scripts/web-check.mjs`.

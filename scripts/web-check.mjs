@@ -4355,6 +4355,9 @@ EDITS.clear();
     const f = no(LINE.both, 'no GEM port of its service takes VLAN_MANU_TAG_PRI, or the rule was refused; no frame of it passes');
     ok(f.ok === false && /Nothing passes\.$/.test(f.text), 'in force: a refused outer rule says nothing passes, and names no tag that runs meanwhile: ' + f.text);
   }
+  ok(runs(LINE.stick, { ...TAG, eapol: 'untagged both ways (VLAN_EAPOL_UNTAGGED)', 'not applied': 'VLAN_EAPOL_UNTAGGED (apply.sh omci)' }).ok === true
+     && /yet: VLAN_MANU_TAG_VID\./.test(runs(LINE.stick, { ...TAG, 'not applied': 'VLAN_MANU_TAG_VID,VLAN_EAPOL_UNTAGGED (apply.sh omci)' }).text),
+     'in force: the EAPOL key that waits does not put the choice out of force');
   ok(runs(LINE.stick, { ...TAG, 'not applied': 'VLAN_MANU_TAG_VID (apply.sh omci)' }).ok === false
      && runs({ ...LINE.stick, VLAN_MANU_TAG_VID: '36' }, TAG).ok === false && runs(LINE.olt, TAG).ok === false && runs(LINE.router, OLT).ok === false
      && runs({ ...LINE.stick, VLAN_MANU_TAG_VID: '' }, PASS).ok === false, 'in force: a stored value the stick does not run is not called in force');
