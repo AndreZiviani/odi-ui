@@ -2020,6 +2020,24 @@ ok(wide.invalid.length === 0, 'an address is judged under the mask the backup ca
       ok(!button(APPLY) && button(/^Apply what is stored/) && !/nothing to apply/.test(out.textContent),
          `restore: ${Object.keys(kv)[0]} without an apply of its own keeps the way to apply what waits`);
     }
+    /* The page cannot see that a VLAN change waits, so the button that would
+       apply it at once says what the stored one does, before the click. */
+    const WAITS = /If a VLAN change waits too, it is applied at once: /;
+    await restore({ ...TAG, ...OLDSN }, VID);
+    await pick(VID);
+    ok(button(/^Apply what is stored/) && WAITS.test(out.textContent) && /the stick then tags with VLAN 20\. If the OLT does not carry VLAN 20/.test(out.textContent),
+       'restore: the same file again, its VLAN not applied: Apply what is stored warns about it');
+    await button(/^Apply what is stored/).onclick();
+    ok(!WAITS.test(out.textContent) && /Applied/.test(out.textContent), 'restore: and the warning goes with the button');
+    for (const [kv, re] of [[{ VLAN_MANU_MODE: '0' }, /the stick then changes no tag/], [{ VLAN_CFG_TYPE: '0' }, /the VLAN rules of the OLT then apply/]]) {
+      await restore({ ...TAG, ...OLDSN }, kv);
+      await pick(kv);
+      ok(WAITS.test(out.textContent) && re.test(out.textContent), `restore: the same with ${Object.keys(kv)[0]} ${Object.values(kv)[0]}`);
+    }
+    await restore({ ...MASKS, ...TAG }, { OMCI_CUSTOM_MCAST: '1' });
+    ok(button(APPLY) && WAITS.test(out.textContent) && /tags with VLAN 10/.test(out.textContent), 'restore: so does a live Apply now for another key');
+    await restore({ ...TAG, ...OLDSN }, SN);
+    ok(button(APPLY) && !WAITS.test(out.textContent), 'restore: not beside one that asks first, and says that it takes all along');
     /* A second press writes the rows ticked since, and only those. */
     {
       const go = doc.querySelector('#restore-go');
@@ -7028,6 +7046,8 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
     await find(out)[0].onclick();
     return posts.map(([, b]) => b).join();
   };
+  await doc.querySelector('#reset-go').onclick();
+  ok(/If a VLAN change waits too, it is applied at once: /.test(out.textContent), 'reset: the live Apply now says that it takes a waiting VLAN change along');
   ok(await cost({}) === 'what=omci-live', 'reset: nothing omcid reads has changed: the live apply, no outage announced');
   ok(await cost({ LOID: 'myloid' }) === 'what=omci', 'reset: a LOID that was emptied: the full apply');
   ok(await cost({ OMCI_CUSTOM_ME: String(Number(keep[3].OMCI_CUSTOM_ME || 0) ^ 64) }) === 'what=omci', 'reset: bit 64 of OMCI_CUSTOM_ME cleared: the full apply');

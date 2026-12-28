@@ -7,7 +7,7 @@
  */
 
 import { $, el, fail, clearFail, get, oneAtATime, ask, once, wireTheme, wireHelp, send } from './dom.js';
-import { S, EDITS, pwGate, identityReported, imageAware } from './state.js';
+import { S, EDITS, pwGate, identityReported, imageAware, waitingVlanRisk } from './state.js';
 import { liveFibreRates } from './overview.js';
 import { markFresh, markFailed, checkStale, renderStatus, renderLinkCheck, renderPon, renderErrors, sections, lineFacts } from './status.js';
 import { parsePorts } from './flow.js';
@@ -523,7 +523,8 @@ async function resetConfig() {
     if (imageAware()) {
       const full = omciCost(Object.keys(S.VALUES).filter((k) => S.VALUES[k] !== before[k]),
         before, S.VALUES) === 'internet';
-      offer(out, 'omci', full ? 'internet' : 'live', 'Apply now', () => applyOmci(out, full, !full));
+      offer(out, 'omci', full ? 'internet' : 'live', 'Apply now', () => applyOmci(out, full, !full),
+        full ? null : el('div', 'warn', waitingVlanRisk(S.VALUES)));
     }
   } catch (e) {
     out.append(el('div', 'bad', String(e.message || e)));

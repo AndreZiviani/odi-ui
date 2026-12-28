@@ -1017,7 +1017,8 @@ already match are not rewritten, because a restore reporting 184 writes tells
 you nothing about what actually changed. They may still wait for an apply that
 failed or was never run, which the page cannot see: when the file holds OMCI keys
 that are stored already and writing the others would offer no apply, *Apply what
-is stored* sends `omci-live`, and omcid says what waits. Identity keys are listed in the same
+is stored* sends `omci-live`, and omcid says what waits. A VLAN change among it is applied at
+once, so the page says beside the button what the stored VLAN does. Identity keys are listed in the same
 table, each with its own tick box, unticked, and left alone unless ticked — a
 backup restored onto a *different* stick would otherwise overwrite the serial
 number and MAC key that line authenticates on, and copying one stick's serial to

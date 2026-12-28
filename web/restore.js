@@ -15,7 +15,7 @@
  */
 
 import { $, el, ask, get, send } from './dom.js';
-import { S, IDENTITY_SWITCH, imageAware, settingOf, vlanRisk, leavesOltRules } from './state.js';
+import { S, IDENTITY_SWITCH, imageAware, settingOf, vlanRisk, waitingVlanRisk, leavesOltRules } from './state.js';
 import { renderAll } from './config.js';
 import { renderIdentitySwitch, offer, applyOmci, omciCost } from './save.js';
 import { installedRules } from './services.js';
@@ -456,9 +456,11 @@ function wireRestore() {
     const omci = (name) => (settingOf(name) || {}).action === 'omci' || /^OMCI_CUSTOM_(ME|MCAST)$/.test(name);
     const next = omciCost(PLAN.change.map(([k]) => k), S.VALUES, { ...S.VALUES, ...Object.fromEntries(PLAN.change) });
     if (imageAware() && PLAN.same.some(omci) && next !== 'live' && next !== 'internet') {
-      offer(out, 'omci', 'live', 'Apply what is stored', () => applyOmci(out, false, true),
-        line('help', 'If an OMCI key of this backup was stored before and never applied, apply it here. '
-          + 'Nothing happens when none waits, and a change that re-registers the ONU asks first.'));
+      const note = el('div');
+      note.append(line('help', 'If an OMCI key of this backup was stored before and never applied, apply it here. '
+        + 'Nothing happens when none waits, and a change that re-registers the ONU asks first.'),
+      line('warn', waitingVlanRisk(S.VALUES)));
+      offer(out, 'omci', 'live', 'Apply what is stored', () => applyOmci(out, false, true), note);
     }
   };
 
@@ -592,7 +594,7 @@ function wireRestore() {
     if (risk) out.append(line('warn', 'Once OMCI is applied: ' + risk));
     /* It replaces Apply what is stored: it takes along what waited before, too. */
     if (cost === 'internet') offer(out, 'omci', 'internet', 'Apply now', () => applyOmci(out, true));
-    else offer(out, 'omci', 'live', 'Apply now', () => applyOmci(out, false, true));
+    else offer(out, 'omci', 'live', 'Apply now', () => applyOmci(out, false, true), risk ? null : line('warn', waitingVlanRisk(after)));
   };
 }
 
