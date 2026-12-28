@@ -145,16 +145,16 @@ ARIA tablists: arrow keys move between tabs, Home and End jump to the ends.
     `config-reseed.sh ack`). Under it, the **link mode**
     of the same port (odi-only `HOST_SERDES`, `writable=never` too): Fiber 1G (1000BASE-X,
     the default and the most compatible), 2.5G (2500BASE-X, which runs with
-    auto-negotiation off), HiSGMII or SGMII (1G, no negotiation), a trial of the same kind through `host-serdes.sh`
-    (the dialog is shared; its Keep and Revert run that script's `confirm` and `revert`).
-    The help says what a wrong mode costs: the stick is unreachable until the trial
-    reverts by itself, after 120 s. While the mode is not Fiber 1G the image refuses an
-    auto-negotiation trial, so that control is disabled and says it is not applicable.
-    The status rows show the host link as the image reports it and where it read it
-    (the port link in Fiber 1G, the link sync in the other modes), from the
-    script's `status`, which the page asks for after it is up because it forks. In SGMII
-    the auto-negotiation row says it is not applicable. A firmware that does not know the
-    picked mode changes nothing, and the page says to update it;
+    auto-negotiation off), HiSGMII or SGMII (1G, no negotiation), a trial of the same kind
+    through `host-serdes.sh` (the dialog is shared; its Keep and Revert run that script's
+    `confirm` and `revert`). The help says what a wrong mode costs: the stick is
+    unreachable until the trial reverts by itself, after 120 s. While the mode is not
+    Fiber 1G the image refuses an auto-negotiation trial, so that control is disabled and
+    says it is not applicable. The status rows show the host link as the image reports it
+    and where it read it (the port link in Fiber 1G, the link sync in the other modes),
+    from the script's `status`, which the page asks for after it is up because it forks.
+    In SGMII the auto-negotiation row says it is not applicable. A firmware that does not
+    know the picked mode changes nothing, and the page says to update it;
   - *Services* &mdash; `SYSLOG_SERVER`, `NTP_SERVER`, `POSIX_TZ_STRING`, `DNS_SERVERS`, the
     snooping keys `IGMP_SNOOPING`, `IGMP_PON_DROP` and `MLD_SNOOPING`, and `GPON_MCAST_DROP`.
     The device name `ODI_DEVICE_NAME` is on System &gt; Access, not here;
