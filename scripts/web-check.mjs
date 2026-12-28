@@ -4401,11 +4401,12 @@ EDITS.clear();
   {
     /* Polls of 15 s: [unicast in, broadcast out] of each. The host port hands on all that comes in. */
     const { trackLink } = await import(join(root, 'web', 'linkcheck.js'));
-    const follow = (polls) => {
+    const follow = (polls, asked = 0) => {
       let T = null; const c = { in: 0, out: 0 }; const said = [];
       polls.forEach(([i, o], n) => {
         c.in += i; c.out += o;
         T = trackLink(T, { facts: { state: 'O5' }, st: {}, at: 1e6 + n * 15000, ports: {
+          0: { ifInBroadcastPkts: n * asked },
           2: { ifInOctets: c.in * 100, ifOutOctets: c.out * 100, ifInUcastPkts: c.in, ifOutBroadcastPkts: c.out, ifOutUcastPkts: 0,
             ifOutMulticastPkts: 0, dot1dTpPortInDiscards: 0, ifInMulticastPkts: 0, ifInBroadcastPkts: 0 } } }).T;
         said.push(d.sinceText({ T, off: false }));
@@ -4414,6 +4415,8 @@ EDITS.clear();
     };
     const idle = follow(Array.from({ length: 20 }, (_, n) => [n % 3 ? 0 : 1, 0]));
     ok(idle.every((t) => /waiting for your router to send/.test(t)), 'since the change: unicast the OLT sends by itself is no answer to a router that sent nothing: ' + idle.at(-1));
+    const shut = follow(Array.from({ length: 20 }, () => [0, 0]), 1);
+    ok(/waiting/.test(shut[2]) && /the stick lets none of it out/.test(shut.at(-1)), 'since the change: a router that sends what the choice does not pass is not waited for: ' + shut.at(-1));
     const slow = follow(Array.from({ length: 40 }, (_, n) => [0, n % 5 === 1 ? 1 : 0]));
     ok(/sends little, and nothing has come back yet/.test(slow.at(-1)), 'since the change: a router that asks once a minute is not told to wait three minutes for ever: ' + slow.at(-1));
   }

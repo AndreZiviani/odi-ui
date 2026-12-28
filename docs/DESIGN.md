@@ -498,7 +498,8 @@ that stages the value that fits.
 - After a saved change the tracker of the link check starts afresh on the frame
   counts the page polls anyway: waiting for the router to send, sent and answered,
   or sent and not answered for three minutes. A router that sends nothing is
-  waited for. A change that takes a restart starts over with the page after it.
+  waited for; one whose broadcasts reach the stick while nothing leaves on the fibre is told that the choice does not
+  fit. A change that takes a restart starts over with the page after it.
 
 The keys are checked together on the page only (`vlanPickProblems()`): the daemon
 takes them one by one, as a restore in parts has to pass.

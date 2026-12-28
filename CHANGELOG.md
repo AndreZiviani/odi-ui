@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- Config, VLAN: after a change, a router that sends what the choice does not let out (it still tags
+  where the stick adds the VLAN, or the other way round) is told as such, where the page went on
+  waiting for the router to send. Refs AndreZiviani/odi-oss#520. Test: `scripts/web-check.mjs`.
+
 - Config, VLAN: *Since the change: your router sends, and answers come back* was said for a router that
   sent nothing, when the OLT sends a few unicast frames of its own; and a router that asks seldom was
   told to give it three minutes for ever. Refs AndreZiviani/odi-oss#520. Test:
