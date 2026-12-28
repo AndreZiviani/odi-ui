@@ -6,6 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- System, Backup & reset: a backup that differs from the stick only in a setting that a restore does not write, such as
+  `HOST_SERDES`, names that setting. The page said that the backup matches. Test: `scripts/web-check.mjs`.
+
 - Setup: no *Back* while the changes are applied. After it, an apply that failed or was held back left the wizard
   without its *Try again* or *Apply now*. Test: `scripts/web-check.mjs`.
 

@@ -1847,6 +1847,17 @@ ok(plan.change.some(([n]) => n === 'LAN_IP_ADDR'),
 ok(!plan.change.some(([n]) => n === 'GPON_SN'),
    'and identity keys are not in that list unless asked for');
 
+/* The only difference is a key that a restore never writes: named, not a match. */
+{
+  const keep = S.VALUES;
+  S.VALUES = { ...S.VALUES, HOST_SERDES: 'fiber1g' };
+  const said = (text) => { const host = doc.createElement('div'); return [renderPlan(classify(parseBackup(text)), host), host.textContent]; };
+  const [go, text] = said('<Value Name="HOST_SERDES" Value="hisgmii"/>');
+  ok(go === false && /Not restorable, and skipped: HOST_SERDES/.test(text) && !/matches/.test(text), 'restore: a backup that differs in HOST_SERDES alone is not a match: ' + text);
+  ok(/matches what the stick already holds/.test(said('<Value Name="HOST_SERDES" Value="fiber1g"/>')[1]), 'restore: and one that does not differ is');
+  S.VALUES = keep;
+}
+
 /* A key already holding the backup's value must not be rewritten: a restore
    that reports 184 writes tells you nothing about what actually changed. */
 const same = classify(parseBackup('<Value Name="LAN_IP_ADDR" Value="1"/>'));
