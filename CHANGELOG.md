@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- Config, VLAN: after a save that could not be applied, a changed outer VLAN, inner VLAN beside it or
+  priority is no longer called in force. Refs AndreZiviani/odi-oss#520. Test:
+  `scripts/web-check.mjs`.
+
 - Config, VLAN: *The saved choice is not in force* was also said when only another VLAN key waited to
   be applied, the EAPOL one or the forward operation override. Refs AndreZiviani/odi-oss#520. Test:
   `scripts/web-check.mjs`.

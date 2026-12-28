@@ -44,6 +44,8 @@ const CHOICES = [
 /* --- the choice and its keys ------------------------------------------------ */
 
 const isPri = (v) => /^[0-7]$/.test(v || '');
+/* The priority the stick sends for the stored one: 0 above 7. */
+const priOf = (V) => (Number(V[PRI]) <= 7 ? Number(V[PRI]) : 0);
 
 /*
  * The edits that make `id` the stored choice, as a Map of the keys that differ
@@ -161,14 +163,18 @@ function inForce(r, V) {
     : /^OLT rules/.test(r.handling) ? 'The rules of the OLT decide.'
     : r.handling ? 'The stick changes no tag.' : '';
   if (twoTags(id)) {
-    if (out) return { ok: true, text: runs };
+    if (out) {
+      const same = Number(out[1]) === Number(V[OUTER]) && Number(out[2]) === priOf(V)
+        && (id === 'both' ? !!tag && Number(tag[1]) === Number(V[VID]) : !tag);
+      return same ? { ok: true, text: runs } : { ok: false, text: 'The stick still does what was set before. ' + runs };
+    }
     if (!r.outer) return { ok: null, text: 'The stick does not say what it does with the outer VLAN.' };
     const said = r.outer.replace(/^.*?not applied: */, '');
     const w = WHY.find(([re]) => re.test(said));
     return { ok: false, text: 'The outer VLAN is not added: ' + (w ? w[1](V) : said + '.') + (runs && !(w && w[2]) ? ' Meanwhile: ' + runs[0].toLowerCase() + runs.slice(1) : '') };
   }
   if (id === 'stick' && /^not applied/.test(r.manual)) return { ok: false, text: 'No VLAN is added: it needs a VLAN ID and a priority.' };
-  if (out || (tag && (id !== 'stick' || Number(tag[1]) !== Number(V[VID])))
+  if (out || (tag && (id !== 'stick' || Number(tag[1]) !== Number(V[VID]) || Number(tag[2]) !== priOf(V)))
       || (r.handling && (id !== 'olt') === /^OLT rules/.test(r.handling))) {
     return { ok: false, text: 'The stick still does what was set before.' + (runs ? ' ' + runs : '') };
   }

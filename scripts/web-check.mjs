@@ -4342,7 +4342,7 @@ EDITS.clear();
   const UP = { 'svlan tpid': '0x8100 (SVLAN_TPID_8100)' };
   ok(runs(LINE.stick, TAG).ok === true && /adds VLAN 35 with priority 0/.test(runs(LINE.stick, TAG).text)
      && runs(LINE.olt, OLT).ok === true && runs(LINE.router, PASS).ok === true, 'in force: the three choices with one tag or none');
-  ok(runs(LINE.outer, { ...PASS, ...UP, 'outer tag': 'applied: vid 4001 pri 3, in front of the router tag' }).text === 'The stick adds VLAN 4001 around the tag of the router, with priority 3.'
+  ok(runs({ ...LINE.outer, VLAN_MANU_TAG_PRI: '3' }, { ...PASS, ...UP, 'outer tag': 'applied: vid 4001 pri 3, in front of the router tag' }).text === 'The stick adds VLAN 4001 around the tag of the router, with priority 3.'
      && runs(LINE.both, { ...TAG, ...UP, 'outer tag': 'applied: vid 4001 pri 0, in front of vid 35' }).text === 'The stick adds VLAN 4001 around VLAN 35, both with priority 0.',
      'in force: the two choices with an outer VLAN');
   const no = (V, why, o = TAG) => runs(V, { ...o, 'outer tag': 'VLAN_MANU_OUTER_VID not applied: ' + why });
@@ -4358,6 +4358,12 @@ EDITS.clear();
   ok(runs(LINE.stick, { ...TAG, eapol: 'untagged both ways (VLAN_EAPOL_UNTAGGED)', 'not applied': 'VLAN_EAPOL_UNTAGGED (apply.sh omci)' }).ok === true
      && /yet: VLAN_MANU_TAG_VID\./.test(runs(LINE.stick, { ...TAG, 'not applied': 'VLAN_MANU_TAG_VID,VLAN_EAPOL_UNTAGGED (apply.sh omci)' }).text),
      'in force: the EAPOL key that waits does not put the choice out of force');
+  /* An apply that failed: the last answer is about the numbers before the save. */
+  const OUT = { ...TAG, ...UP, 'outer tag': 'applied: vid 4001 pri 0, in front of vid 35' };
+  ok(runs(LINE.both, OUT).ok === true && runs({ ...LINE.both, VLAN_MANU_OUTER_VID: '04001', VLAN_MANU_TAG_PRI: '255' }, OUT).ok === true
+     && [{ VLAN_MANU_OUTER_VID: '4002' }, { VLAN_MANU_TAG_VID: '36' }, { VLAN_MANU_TAG_PRI: '3' }, { VLAN_MANU_MODE: '0' }]
+       .every((o) => runs({ ...LINE.both, ...o }, OUT).ok === false) && runs({ ...LINE.stick, VLAN_MANU_TAG_PRI: '3' }, TAG).ok === false,
+     'in force: another outer VLAN, inner VLAN or priority than the one that runs is not in force');
   ok(runs(LINE.stick, { ...TAG, 'not applied': 'VLAN_MANU_TAG_VID (apply.sh omci)' }).ok === false
      && runs({ ...LINE.stick, VLAN_MANU_TAG_VID: '36' }, TAG).ok === false && runs(LINE.olt, TAG).ok === false && runs(LINE.router, OLT).ok === false
      && runs({ ...LINE.stick, VLAN_MANU_TAG_VID: '' }, PASS).ok === false, 'in force: a stored value the stick does not run is not called in force');
