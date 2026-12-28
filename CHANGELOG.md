@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- Status, link check: the finding now says what it means, what was seen and the one thing to do, with
+  a link to the page for it. The wording is shorter. Two findings sent the reader to the log for lines
+  the page's log does not have (what the OLT asked before a MIB reset, which VLAN rule was not
+  applied): they name the file in the diagnostics bundle that does. Test: `scripts/web-check.mjs`.
+
 - Config, Network, Host port: a fourth link mode, SGMII (1G, no negotiation), for a router port set
   to SGMII at 1 Gbit/s. It is tried and kept like the others; Fiber 1G stays the default. The safe
   mode keeps it, and the help says how to drop it. A firmware without the mode changes nothing, and

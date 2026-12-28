@@ -1,7 +1,13 @@
 /*
  * The link check: five stages a line goes through, from light on the fibre to
- * traffic, and one finding for the first stage that fails, with the evidence
- * it rests on.
+ * traffic, and one finding for the first stage that fails:
+ *   stage   the stage it is about, null when the line works
+ *   cls     'bad', 'warn' or 'good'
+ *   what    what it means
+ *   todo    the one thing to do, or ''
+ *   links   the pages to do it on, keys of PAGES in status.js
+ *   seen    the evidence it rests on; '' where there is nothing to do or nothing is wrong
+ *   text    what and todo in one, for the setup wizard
  *
  * "Not in O5" covers very different faults. An OLT that does not know the
  * serial number leaves the ONU in O3 without an ONU-ID; one that refuses the
@@ -93,9 +99,9 @@ const PAUSE_MS = 60000;
 /* What was sent before a silence this long says nothing about what is sent
    after it: past twice the pause of a DHCP client between two bursts. */
 const ASKS_OLD_MS = 660000;
-const HELD_BACK = 'Operational. Something on the router side sends, but the stick lets none of it out on the fibre. '
-  + 'If the router is on, check the VLAN setting (the stick or the router tags) and that its WAN is the port the '
-  + 'stick is in.';
+const HELD_BACK = ['Operational. Something on the router side sends, but the stick lets none of it out on the fibre.',
+  'If the router is on, check the VLAN setting (the stick or the router tags) and that its WAN is the port the '
+  + 'stick is in.', 'config/vlan'];
 /* omcid's loop threshold (odi-oss events.c, MIBLOOP_RESETS). */
 const LOOP_RESETS = 3;
 
@@ -180,20 +186,20 @@ function linkCheck(f) {
   const out = STAGES.map(([key, name]) => ({ key, name, status: 'wait', evidence: '' }));
   const at = (k) => out.find((s) => s.key === k);
   const done = (k, status, evidence) => { Object.assign(at(k), { status, evidence }); };
-  const verdict = (k, cls, text) => ({ stages: out, finding: { stage: k, cls, text } });
+  const verdict = (k, cls, what, todo = '', ...links) => ({ stages: out, finding: {
+    stage: k, cls, what, todo, links, seen: todo && cls !== 'good' ? at(k).evidence : '', text: todo ? what + ' ' + todo : what } });
 
   if (!f) {
     for (const s of out) s.status = 'unknown';
-    return { stages: out, finding: { stage: null, cls: 'warn', text: 'No answer from the stick yet.' } };
+    return verdict(null, 'warn', 'No answer from the stick yet.');
   }
 
   /* 1. Light. */
   const rxText = f.rx === null || f.rx === undefined ? 'no receive reading' : `receive ${f.rx.toFixed(1)} dBm`;
   if (f.los) {
     done('light', 'fail', 'LOS or LOF asserted, ' + rxText);
-    return verdict('light', 'bad', 'No usable light on the fibre (loss of signal or framing). Check the '
-      + 'connector, that the fibre is in the right port, and that it is clean: the stick cannot '
-      + 'register without light.');
+    return verdict('light', 'bad', 'No usable light on the fibre (loss of signal or framing). The stick cannot register '
+      + 'without it.', 'Check that the fibre is in the right port, that the connector is all the way in, and that it is clean.');
   }
   done('light', 'ok', rxText);
 
@@ -203,8 +209,8 @@ function linkCheck(f) {
   if (f.state === 'O7') {
     done('registered', 'fail', 'O7' + (f.o7Held ? ', disable kept across restarts' : ''));
     return verdict('registered', 'bad', 'The OLT disabled this ONU (O7, emergency stop): the laser is off '
-      + 'until the OLT enables it again. That is the operator\'s decision, not a setting here; '
-      + (f.o7Held ? 'GPON_KEEP_DISABLE keeps it across restarts of the stick.' : 'ask them why.'));
+      + 'until the OLT enables it again.' + (f.o7Held ? ' GPON_KEEP_DISABLE keeps it across restarts of the stick.' : ''),
+      'That is your ISP\'s decision, not a setting here: ask them why.', ...(f.o7Held ? ['config/line'] : []));
   }
   const drops = f.drops || null;
   /* Every advice to check the identity: with the switch off no value set
@@ -221,7 +227,7 @@ function linkCheck(f) {
   if (f.noGrants) {
     done('registered', 'fail', (f.state || 'no state') + ', no upstream time from the OLT');
     return verdict('registered', 'bad', 'The OLT registered this stick but gives it no time to send, so nothing goes out '
-      + 'and the connection starts over from time to time. No setting here is known to cause that: ask your ISP to check '
+      + 'and the connection starts over from time to time.', 'No setting here is known to cause that: ask your ISP to check '
       + 'the line on the OLT.');
   }
   if (f.state !== 'O5' || loop || trying) {
@@ -246,30 +252,31 @@ function linkCheck(f) {
      */
     if (held < O5_ATONCE_MS) {
       return verdict('registered', 'bad', 'The OLT ranges this stick and drops it again in less than a second. '
-        + 'That usually means it refuses the PLOAM password (GPON_PLOAM_PASSWD): check it with your ISP. If the '
-        + 'password is right, check what the stick reports in Config, ONU identity, the OMCC version first.' + before + idOff);
+        + 'That usually means it refuses the PLOAM password (GPON_PLOAM_PASSWD).', 'Check the password with your ISP. If it '
+        + 'is right, check what the stick reports in Config, ONU identity, the OMCC version first.' + before + idOff,
+        'config/line', 'config/identity');
     }
     if (held >= O5_LATER_MS) {
       return verdict('registered', 'bad', `The OLT registers this stick and drops it again after about ${Math.round(held / 1000)} s. `
-        + 'A refused PLOAM password usually ends it at once, so check first what the stick reports: the vendor ID and '
-        + 'the software and hardware versions (Config, ONU identity).' + before + idOff);
+        + 'A refused PLOAM password usually ends it at once, so it more likely refuses something the stick reports.',
+        'Check the vendor ID and the software and hardware versions (Config, ONU identity).' + before + idOff, 'config/identity');
     }
     if (f.state === 'O4') {
       return verdict('registered', 'bad', 'The OLT assigned an ONU-ID but ranging does not complete (O4). '
-        + 'That is rarely a setting: look at the event=onu_state lines in the log for what ends each try.');
+        + 'That is rarely a setting.', 'Look at the event=onu_state lines in the log for what ends each try.', 'system/logs');
     }
     if (f.ranged === true) {
       return verdict('registered', 'bad', 'The OLT ranges this stick and then drops it again before it can '
         + 'stay registered. With light on the fibre that usually means it refuses the PLOAM password '
-        + '(GPON_PLOAM_PASSWD), or what the stick reports in Config, ONU identity (vendor ID, software and '
-        + 'hardware versions): check them with your ISP.' + before + idOff);
+        + '(GPON_PLOAM_PASSWD), or something the stick reports.', 'Check the password with your ISP, and what is in Config, '
+        + 'ONU identity (vendor ID, software and hardware versions).' + before + idOff, 'config/line', 'config/identity');
     }
     if (f.ranged === false && (f.state === 'O2' || f.state === 'O3')) {
       return verdict('registered', 'bad', 'The OLT has not assigned an ONU-ID since the line stalled: it most '
-        + 'likely does not know this serial number (GPON_SN). Check it with your ISP.' + before);
+        + 'likely does not know this serial number (GPON_SN).', 'Check it with your ISP.' + before, 'config/line');
     }
     return verdict('registered', 'bad', 'Still not operational. With light on the fibre, being stuck before '
-      + 'O5 usually means a wrong serial number or PLOAM password: check them with your ISP.');
+      + 'O5 usually means a wrong serial number or PLOAM password.', 'Check both with your ISP.', 'config/line');
   }
   done('registered', 'ok', 'O5' + (typeof id === 'number' ? `, ONU-ID ${id}` : '')
     + (f.alloc === null || f.alloc === undefined ? '' : `, ${f.alloc} Alloc-ID${f.alloc === 1 ? '' : 's'}`));
@@ -284,9 +291,9 @@ function linkCheck(f) {
   if (looping) {
     done('omci', 'fail', `${r.recent} MIB resets from the OLT in ${Math.round(r.windowS / 60)} min`);
     return verdict('omci', 'bad', 'MIB reset loop: the OLT keeps throwing away what it provisioned and '
-      + 'starting again. It usually does not accept something it reads: check Config, ONU identity (equipment '
-      + 'ID, vendor and product codes, software versions) and the unknown classes the stick reports, '
-      + 'and the before= field of the event=mib_reset lines in the log.' + idOff);
+      + 'starting again. It usually does not accept something it reads.', 'Check the equipment ID, the vendor and product '
+      + 'codes and the software versions (Config, ONU identity). What the OLT asked for just before each reset is in the '
+      + 'diagnostics bundle, in syslog.txt.' + idOff, 'config/identity');
   }
   if (!o) {
     done('omci', 'unknown', 'omcid state not available');
@@ -295,8 +302,8 @@ function linkCheck(f) {
       + (r ? `, ${r.olt} MIB reset${r.olt === 1 ? '' : 's'} from the OLT` : ''));
     if (!f.stalled) return verdict('omci', 'warn', 'Operational. Waiting for the OLT to provision over OMCI…');
     return verdict('omci', 'bad', 'Registered, but the OLT has not provisioned anything over OMCI. '
-      + 'Some OLTs do that only for an ONU whose identity they expect: check the equipment ID and '
-      + 'the vendor and product codes (Config, ONU identity) against what your ISP supports.' + idOff);
+      + 'Some OLTs do that only for an ONU whose identity they expect.', 'Check the equipment ID and '
+      + 'the vendor and product codes (Config, ONU identity) against what your ISP supports.' + idOff, 'config/identity');
   } else {
     done('omci', r && r.loop ? 'wait' : 'ok', `MIB data sync ${o.mibSync === null ? '?' : o.mibSync}`
       + (r ? `, ${r.recent} OLT reset${r.recent === 1 ? '' : 's'} in ${Math.round(r.windowS / 60)} min` : '')
@@ -311,7 +318,7 @@ function linkCheck(f) {
       + (f.alloc === null || f.alloc === undefined ? '' : `, ${f.alloc} Alloc-IDs`));
     if (!f.stalled) return verdict('services', 'warn', 'Operational. Waiting for the OLT to set up the services…');
     return verdict('services', 'bad', 'The OLT has not set up any service (no GEM port). Without one '
-      + 'nothing can pass: the order may not be active yet on the operator\'s side.');
+      + 'nothing can pass.', 'Ask your ISP: the order may not be active yet on their side.');
   } else {
     done('services', 'ok', `${f.gem} GEM port${f.gem === 1 ? '' : 's'}`);
   }
@@ -331,14 +338,14 @@ function linkCheck(f) {
   if (f.refused > 0 && f.way === 'unanswered') {
     done('traffic', 'fail', 'VLAN rules of the provider not applied');
     return verdict('traffic', 'warn', 'The stick could not apply the VLAN rules of your provider, so the frames pass '
-      + 'unchanged. If the internet does not work, choose the VLAN by hand (Config, VLAN). The log says which '
-      + 'rule and why.');
+      + 'unchanged.', 'If the internet does not work, choose the VLAN by hand (Config, VLAN). The diagnostics '
+      + 'bundle says which rule and why, in omcid.log.', 'config/vlan', 'system/logs');
   }
   if (f.way === 'unanswered') {
     done('traffic', 'fail', 'frames go out on the fibre, next to none comes back to the router');
     return verdict('traffic', 'warn', 'Your router sends, but for some minutes next to nothing has come back '
-      + 'to it from the fibre. If its internet does not work, check the VLAN setting (the stick or the router '
-      + 'tags) against what your ISP expects.');
+      + 'to it from the fibre.', 'If its internet does not work, check the VLAN setting (the stick or the router '
+      + 'tags) against what your ISP expects.', 'config/vlan');
   }
   const moved = (t.in || 0) + (t.out || 0);
   if (moved > 0) {
@@ -348,9 +355,9 @@ function linkCheck(f) {
     }
     if (f.way === 'in') {
       done('traffic', 'wait', 'frames come in from the fibre, none goes out');
-      if (f.held) return verdict('traffic', 'good', HELD_BACK);
+      if (f.held) return verdict('traffic', 'good', ...HELD_BACK);
       return verdict('traffic', 'good', 'Operational. Nothing goes out on the fibre, which is normal while the '
-        + 'router is off. If it is on, check the VLAN setting and that its WAN is the port the stick is in.');
+        + 'router is off.', 'If it is on, check the VLAN setting and that its WAN is the port the stick is in.', 'config/vlan');
     }
     done('traffic', 'wait', f.way === 'quiet' ? 'no traffic both ways lately' : 'measuring');
     return verdict('traffic', 'good', f.way === 'quiet' ? 'Operational. No traffic both ways in the last minutes, '
@@ -359,10 +366,10 @@ function linkCheck(f) {
   }
   done('traffic', 'wait', 'no byte on the fibre port since the last sample');
   if ((f.idle || 0) < IDLE_FAIL) return verdict('traffic', 'good', 'Operational. No traffic in the last sample.');
-  if (f.held) return verdict('traffic', 'good', HELD_BACK);
+  if (f.held) return verdict('traffic', 'good', ...HELD_BACK);
   return verdict('traffic', 'good', 'Operational. Nothing crosses the fibre port, which is normal while the router '
-    + 'is off. If it is on, check the VLAN setting (the stick or the router tags) and that its WAN is the port '
-    + 'the stick is in.');
+    + 'is off.', 'If it is on, check the VLAN setting (the stick or the router tags) and that its WAN is the port '
+    + 'the stick is in.', 'config/vlan');
 }
 
 /*

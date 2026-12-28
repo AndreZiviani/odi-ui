@@ -63,8 +63,10 @@ class El {
     PARENT.set(n, p);
     PARENT.delete(this);
   }
+  /* A string appended is a text node, as in a real DOM. */
   append(...n) {
-    for (const x of n) {
+    for (const y of n) {
+      const x = typeof y === 'string' ? doc.createTextNode(y) : y;
       const prev = x && typeof x === 'object' ? PARENT.get(x) : null;
       if (prev && prev.children.includes(x)) prev.children.splice(prev.children.indexOf(x), 1);
       this.children.push(x);
@@ -1104,6 +1106,59 @@ ok(!/^<\d>/.test(logbox.children[0].textContent), 'the priority prefix is not sh
        'refused rules: nothing without a refused table');
     ok(!LC.unanswered(null) && !LC.unanswered({ way: null }) && !LC.unanswered({ way: { way: 'both' } }) && !LC.unanswered({ way: { way: 'quiet' } })
        && LC.unanswered({ way: { way: 'unanswered' } }), 'refused rules: a line that passes traffic, or is idle, costs no extra read');
+  }
+
+  /* Each finding on its own: what it means, what was seen, one thing to do and
+     the page for it. */
+  {
+    const html = readFileSync(join(root, 'web', 'index.html'), 'utf8');
+    const st = await import(join(root, 'web', 'status.js'));
+    const faults = [
+      [{ los: true, state: 'O1' }],
+      [{ state: 'O7' }], [{ state: 'O7', o7Held: true }, 'config/line'],
+      [{ noGrants: true }],
+      [{ state: 'O3', drops: { n: 3, ms: 100, loop: true } }, 'config/line', 'config/identity'],
+      [{ state: 'O3', drops: { n: 3, ms: 12000, loop: true } }, 'config/identity'],
+      [{ state: 'O4', onuId: 5 }, 'system/logs'],
+      [{ state: 'O3', onuId: null, ranged: true }, 'config/line', 'config/identity'],
+      [{ state: 'O3', onuId: null, ranged: false }, 'config/line'],
+      [{ state: 'O3', onuId: null }, 'config/line'],
+      [{ omci: { mibSync: 4, resets: { olt: 3, recent: 3, windowS: 300, loop: true } } }, 'config/identity'],
+      [{ omci: { mibSync: 0, resets: null }, gem: 0 }, 'config/identity'],
+      [{ gem: 0 }],
+      [{ way: 'unanswered', refused: 1 }, 'config/vlan', 'system/logs'],
+      [{ way: 'unanswered' }, 'config/vlan'],
+    ];
+    ok(faults.every(([over, ...links]) => {
+      const { finding: x, stages } = run(over);
+      return x.what && x.todo && x.text === x.what + ' ' + x.todo && JSON.stringify(x.links) === JSON.stringify(links)
+        && x.seen && x.seen === stages.find((s) => s.key === x.stage).evidence;
+    }), 'findings: every fault has a meaning, the evidence of its stage, one thing to do, and its own pages');
+    ok(Object.keys(st.PAGES).every((k) => {
+      const [tab, sub] = k.split('/');
+      const name = new RegExp(`data-tab="${tab}">([^<]*)<`).exec(html)[1] + ', ' + new RegExp(`id="st-${tab}-${sub}"[^>]*>([^<]*)<`).exec(html)[1];
+      return st.PAGES[k] === name.replace('&amp;', '&');
+    }), 'findings: the linked pages exist, under the names the tabs show');
+    ok(run({}).finding.seen === '' && run({}).finding.todo === '' && !run({}).finding.links.length
+       && run({ traffic: { in: 0, out: 0 }, idle: 3 }).finding.seen === ''
+       && run({ state: 'O3', stalled: false }).finding.seen === '', 'findings: a line without a fault, or still registering, shows no evidence line');
+    ok(/syslog\.txt/.test(run(faults[10][0]).finding.todo) && /omcid\.log/.test(run(faults[13][0]).finding.todo)
+       && ![10, 13].some((i) => /\b[Tt]he log\b/.test(run(faults[i][0]).finding.todo)),
+       'findings: a reset loop and a refused VLAN rule point at the file of the bundle that has the lines, not at the kernel log');
+
+    const box = doc.querySelector('#lc-finding');
+    st.renderLinkCheck(run({ state: 'O3', onuId: null, ranged: true }));
+    const links = () => box.children.flatMap((c) => c.children).filter((c) => c.tagName === 'a');
+    ok(box.className === 'state-note bad' && box.children.length === 3 && /^Seen: O3, no ONU-ID\.$/.test(textOf(box.children[1]))
+       && links().map((a) => a.href + ' ' + textOf(a)).join('|') === '#config/line Open Config, Line|#config/identity Open Config, ONU identity',
+       'findings: the page shows meaning, evidence and action, with the links');
+    const first = links()[0];
+    st.renderLinkCheck(run({ state: 'O2', onuId: null, ranged: true }));
+    ok(links()[0] === first && /Seen: O2/.test(textOf(box)), 'findings: the next poll updates the evidence and keeps the link, so it keeps the focus');
+    st.renderLinkCheck(run({ way: 'unanswered' }));
+    ok(links().length === 1 && links()[0].href === '#config/vlan', 'findings: another finding has its own link, not the one before');
+    st.renderLinkCheck(run({}));
+    ok(!links().length && box.children.length === 1, 'findings: and a working line has none');
   }
 
   /* The switch that reports the stored identity: said only next to an advice
