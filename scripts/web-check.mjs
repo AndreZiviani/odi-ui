@@ -8105,7 +8105,7 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
   const TAG = { VLAN_CFG_TYPE: '1', VLAN_MANU_MODE: '1', VLAN_MANU_TAG_VID: '20', VLAN_MANU_TAG_PRI: '0', VLAN_MANU_OUTER_VID: '', SVLAN_TPID_8100: '0' };
   /* omcicli vlan: the last line names what is stored and does not run. */
   const says = (names) => ({ ok: true, raw: 'vlan mode   1 (manual tagging on)\nvlan type   1\n' + (names ? `not applied ${names} (apply.sh omci)\n` : '') });
-  let asked, sent, reads, yes, vlan, store, during;
+  let asked, sent, reads, yes, vlan, store, during, refuse;
   S.SETTINGS = Object.fromEntries(SETT.map((x) => [x.name, x]));
   globalThis.confirm = (t) => { asked.push(t); return yes; };
   globalThis.fetch = async (path, opts) => {
@@ -8113,17 +8113,19 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
     if (opts && opts.method === 'POST') {
       sent.push(path === '/api/config' ? 'write' : String(opts.body));
       if (path !== '/api/config') return ans({ ok: true, applied: true, output: '' });
-      const kv = [...new URLSearchParams(opts.body)];
+      const all = [...new URLSearchParams(opts.body)];
+      const kv = all.filter(([k]) => k !== refuse);
       store = { ...store, ...Object.fromEntries(kv) };
-      return ans({ results: kv.map(([name, value]) => ({ name, ok: true, value })), needs: [...new Set(kv.map(([k]) => S.SETTINGS[k].action))] });
+      return ans({ results: all.map(([name, value]) => (name === refuse ? { name, ok: false, error: 'no' } : { name, ok: true, value })),
+        needs: [...new Set(kv.map(([k]) => S.SETTINGS[k].action))] });
     }
     /* The card of Config, VLAN reads it again after the apply. */
     if (path === '/api/omci?cmd=vlan') { if (!sent.length) { reads++; if (during) during(); } if (vlan instanceof Error) throw vlan; return ans(vlan); }
     if (path === '/api/values') return ans({ ...store });
     return keep[1](path, opts);
   };
-  const run = async (edits, answer, { held = {}, page = {}, fw = { outer_vid: true }, accept = true, meanwhile = null } = {}) => {
-    during = meanwhile; asked = []; sent = []; reads = 0; yes = accept; vlan = answer;
+  const run = async (edits, answer, { held = {}, page = {}, fw = { outer_vid: true }, accept = true, meanwhile = null, no = '' } = {}) => {
+    during = meanwhile; refuse = no; asked = []; sent = []; reads = 0; yes = accept; vlan = answer;
     store = { ...keep[3], ...TAG, OMCI_MCAST_VID: '', RTK_DEVINFO_SPECVER: '', OMCI_UNKNOWN_ME_OK: '0', NTP_SERVER: '', ...held };
     S.VALUES = { ...store, ...page };
     S.FW = { switches: {}, ...fw };
@@ -8174,6 +8176,14 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
   ok(!asked.length && !reads, 'waiting VLAN: a save that omcid does not read asks neither the stick nor the user');
   await run({ OMCI_UNKNOWN_ME_OK: '1' }, says('VLAN_MANU_TAG_VID'));
   ok(!asked.length && !reads && sent.join() === 'write', 'waiting VLAN: nor one that only offers its Apply now, which asks');
+  /* The stick refuses the key that interrupts the internet: the rest is live, and nothing was asked. */
+  await run({ ...MC, OMCI_UNKNOWN_ME_OK: '1' }, says('VLAN_MANU_TAG_VID'), { no: 'OMCI_UNKNOWN_ME_OK' });
+  {
+    const b = out.children.filter((n) => n.tagName === 'button' && /^Apply now/.test(textOf(n)));
+    ok(sent.join() === 'write' && b.length === 1 && MAYBE.test(textOf(out)), 'waiting VLAN: the key that interrupts is refused: the rest is offered, not applied: ' + sent.join());
+    if (b.length) await b[0].onclick();
+    ok(sent.join() === WENT, 'waiting VLAN: and its Apply now is the live one: ' + sent.join());
+  }
   /* Not certain: said as such. */
   for (const [what, answer, opts] of [
     ['the stick does not answer', new TypeError('Failed to fetch')],

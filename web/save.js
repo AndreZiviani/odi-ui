@@ -20,7 +20,7 @@
 import { $, el, get, createHelpToggle, ask, send } from './dom.js';
 import {
   S, EDITS, CLASS_LABEL, CLASS_RANK, costBadge, imageAware, settingOf,
-  IDENTITY_SWITCH, identitySwitchOn, vlanRisk, leavesOltRules,
+  IDENTITY_SWITCH, identitySwitchOn, vlanRisk, waitingVlanRisk, leavesOltRules,
 } from './state.js';
 import { invalidEdits, onMgmtVlan, VLAN_KEYS } from './validate.js';
 import { renderAll, markPending } from './config.js';
@@ -158,13 +158,14 @@ async function writeEdits(out) {
   }
   if ($('#confirm').checked) pairs.push(['_confirm', 'identity']);
 
+  let live = false;
   /* The VLAN keys apply the moment they are saved, so this is the last
      point to say that a value can stop the traffic. So does a VLAN change
      saved earlier and not applied, with any key omcid takes live. */
   if (imageAware()) {
     const after = { ...S.VALUES, ...Object.fromEntries(pairs) };
     const leaves = leavesOltRules(S.VALUES, after);
-    const live = omciCost(pairs.map(([k]) => k)) === 'live';
+    live = omciCost(pairs.map(([k]) => k)) === 'live';
     /* One save at a time while the stick is asked; save() turns it on again. */
     if (leaves || live) holdSave(true);
     const own = vlanRisk(S.VALUES, after, leaves ? await installedRules() : null);
@@ -252,7 +253,7 @@ async function writeEdits(out) {
     await readBack(res, out);
 
     if (imageAware()) {
-      await followUp(res, written, out);
+      await followUp(res, written, out, live);
       await startNet();
       return;
     }
@@ -300,9 +301,10 @@ async function readBack(res, out) {
 
 /*
  * After a save on an image that says what each key costs: run the live
- * action, offer the other two. `written` is what actually stuck.
+ * action, offer the other two. `written` is what actually stuck. `asked` false:
+ * the save was not to apply OMCI at once, so a waiting VLAN change was not asked about.
  */
-async function followUp(res, written, out) {
+async function followUp(res, written, out, asked = true) {
   const needs = res.needs || [];
 
   if (res.stock) {
@@ -353,6 +355,9 @@ async function followUp(res, written, out) {
       out.append(el('div', 'warn', 'Saved. These keys take effect when omcid '
         + 're-registers the ONU and the OLT provisions it again.'));
       offer(out, 'omci', 'internet', 'Apply now', () => applyOmci(out, true));
+    } else if (!asked) {
+      /* The key that re-registers the ONU was refused, and the rest is live. */
+      offer(out, 'omci', 'live', 'Apply now', () => applyOmci(out, false, true), el('div', 'warn', waitingVlanRisk(S.VALUES)));
     } else {
       /* Only VLAN keys: omcid rebuilds the connections in place, nothing
          drops. Sent as live, so an identity change saved earlier and not

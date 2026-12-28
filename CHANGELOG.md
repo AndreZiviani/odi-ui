@@ -13,6 +13,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   *Apply what is stored* also names the outer VLAN, and reads a stored 01 as 1. The VLAN it names is the stored one, also when another page or `flash set` stored it after
   this page read the values. Test: `scripts/web-check.mjs`.
 
+- Config: when the stick refuses the one key of a save that interrupts the internet, the live OMCI keys saved with it
+  get an *Apply now* with the warning about a waiting VLAN change. They were applied at once, and it with
+  them, without a word. Test: `scripts/web-check.mjs`.
+
 - Config: *Save* stays off until a save is done, also when a field is changed while the stick is still asked. It came
   back on then, and a second click saved twice. *Discard* is off too: it did not stop the save. A value typed over the one being saved stays as a
   change to save. Test: `scripts/web-check.mjs`.

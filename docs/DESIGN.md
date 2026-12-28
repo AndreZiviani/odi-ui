@@ -426,6 +426,8 @@ answer counts when it is whole and the firmware has the outer VLAN: an omcid
 before odi-oss v1.19.0 has no such line, and the question itself made it load the
 store. What the change does is said from the values read again then, since another page or `flash set` may
 have stored it. Without a certain answer the page says *If a VLAN change waits too*.
+A save that was to interrupt the internet asks nothing first. When the stick refuses the key
+that does, the rest is live and gets an *Apply now* with the same text.
 The review of the setup wizard asks and says the same, and its *Apply* waits for the answer.
 Restore and Reset always say it that way: their text stands beside a button that
 may be pressed much later.
