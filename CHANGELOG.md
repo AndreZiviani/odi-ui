@@ -31,6 +31,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Setup: the live view no longer shows the five steps as done in O6 and O7, as the Status tab
   since #200. Test: `scripts/web-check.mjs`.
 
+- Config, Network, Host port: a fourth link mode, SGMII (1G, no negotiation), for a router port set
+  to SGMII at 1 Gbit/s. It is tried and kept like the others; Fiber 1G stays the default. The safe
+  mode keeps it, and the help says how to drop it. A firmware without the mode changes nothing, and
+  the page says to update it.
+  Tests: `scripts/smoke.sh`, `scripts/web-check.mjs`. Refs AndreZiviani/odi-oss#680.
+
 - Advice that was wrong or stayed too long:
   - Services: on a stick that runs from partition 1 the software version card named
     `OMCI_SW_VER2`. The OLT reads `OMCI_SW_VER1` there too, so the card follows the image the OLT
