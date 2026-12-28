@@ -133,13 +133,14 @@ function parseVlan(raw) {
 }
 
 /* The reasons of omcid for leaving the outer VLAN out that need other words
-   here; any other is shown as it says it. */
+   here; any other is shown as it says it. The last field: no other rule runs
+   meanwhile. */
 const WHY = [
   [/S-VLAN TPID is not 0x8100/, (V) => (V[TPID] === '1'
     ? 'the stick has to restart first, as it takes up two tags only when it starts.' : 'SVLAN_TPID_8100 is off.')],
   [/no service of the line carries it/, (V) => `the OLT set up no service on VLAN ${vidOf(V[OUTER] || '')}.`],
   [/no service yet/, () => 'the OLT has set up no service yet.'],
-  [/takes VLAN_MANU_TAG_PRI/, (V) => `the service on VLAN ${vidOf(V[OUTER] || '')} does not take this priority, or the rule was refused. Nothing passes.`],
+  [/takes VLAN_MANU_TAG_PRI/, (V) => `the service on VLAN ${vidOf(V[OUTER] || '')} does not take this priority, or the rule was refused. Nothing passes.`, true],
 ];
 
 /*
@@ -161,7 +162,7 @@ function inForce(r, V) {
     if (!r.outer) return { ok: null, text: 'The stick does not say what it does with the outer VLAN.' };
     const said = r.outer.replace(/^.*?not applied: */, '');
     const w = WHY.find(([re]) => re.test(said));
-    return { ok: false, text: 'The outer VLAN is not added: ' + (w ? w[1](V) : said + '.') + (runs ? ' Meanwhile: ' + runs[0].toLowerCase() + runs.slice(1) : '') };
+    return { ok: false, text: 'The outer VLAN is not added: ' + (w ? w[1](V) : said + '.') + (runs && !(w && w[2]) ? ' Meanwhile: ' + runs[0].toLowerCase() + runs.slice(1) : '') };
   }
   if (id === 'stick' && /^not applied/.test(r.manual)) return { ok: false, text: 'No VLAN is added: it needs a VLAN ID and a priority.' };
   if (out || (tag && (id !== 'stick' || Number(tag[1]) !== Number(V[VID])))

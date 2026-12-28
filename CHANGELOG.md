@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- Config, VLAN: when the stick refused the rule of the outer VLAN the page says that nothing passes,
+  and no longer adds that the stick adds the inner VLAN meanwhile. Refs AndreZiviani/odi-oss#520.
+  Test: `scripts/web-check.mjs`.
+
 - Config, VLAN no longer calls a VLAN choice in force while the stick runs with `SVLAN_TPID_8100` and
   no outer VLAN, which drops everything that comes down with one tag: it says so, with a button to
   turn the key off. Turning the key on by its own row said the text for turning it off, and saving it

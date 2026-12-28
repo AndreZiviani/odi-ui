@@ -4351,6 +4351,10 @@ EDITS.clear();
      && /SVLAN_TPID_8100 is off/.test(no({ ...LINE.both, SVLAN_TPID_8100: '0' }, TPIDWHY).text), 'in force: an outer VLAN that waits for the restart, or for its key, says which');
   ok(/no service on VLAN 4001/.test(no(LINE.both, 'no service of the line carries it (the class 84 VLAN filters)').text)
      && /not added: a reason of a later firmware\./.test(no(LINE.both, 'a reason of a later firmware').text), 'in force: the reason of omcid is told, one this page does not know as it is');
+  {
+    const f = no(LINE.both, 'no GEM port of its service takes VLAN_MANU_TAG_PRI, or the rule was refused; no frame of it passes');
+    ok(f.ok === false && /Nothing passes\.$/.test(f.text), 'in force: a refused outer rule says nothing passes, and names no tag that runs meanwhile: ' + f.text);
+  }
   ok(runs(LINE.stick, { ...TAG, 'not applied': 'VLAN_MANU_TAG_VID (apply.sh omci)' }).ok === false
      && runs({ ...LINE.stick, VLAN_MANU_TAG_VID: '36' }, TAG).ok === false && runs(LINE.olt, TAG).ok === false && runs(LINE.router, OLT).ok === false
      && runs({ ...LINE.stick, VLAN_MANU_TAG_VID: '' }, PASS).ok === false, 'in force: a stored value the stick does not run is not called in force');
