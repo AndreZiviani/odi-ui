@@ -1899,6 +1899,9 @@ ok(wide.invalid.length === 0, 'an address is judged under the mask the backup ca
     ok((await restored(VID, { cfg: ['VLAN_MANU_TAG_VID'] })).apply === 1, 'restore: a restored OMCI key brings the Apply now button');
     ok((await restored(VID)).apply === 0, 'restore: not when the key was refused');
     ok((await restored('<Value Name="NTP_SERVER" Value="192.0.2.1"/>', { cfg: ['NTP_SERVER'] })).apply === 0, 'restore: nor a key that OMCI does not read');
+    const TPID = '<Value Name="SVLAN_TPID_8100" Value="0"/>';
+    ok(/restart the stick for it, also after Apply now/.test((await restored(VID + TPID, { cfg: ['VLAN_MANU_TAG_VID', 'SVLAN_TPID_8100'] })).text), 'restore: a TPID that went off asks for the restart');
+    ok(!/restart the stick for it/.test((await restored(VID + TPID, { cfg: ['VLAN_MANU_TAG_VID'] })).text), 'restore: not when it was refused');
     const refused = await restored(SWITCH, { sw: false });
     ok(/omci-identity\.on: refused/.test(refused.text) && refused.apply === 0, 'restore: nor a switch that the stick refused');
     ok((await restored(SWITCH)).apply === 1, 'restore: a switch that was set does');
