@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- An apply that ran out of time in the web server came back as *see above* with nothing above. The page
+  now says that `apply.sh` gave no answer and that the change may still take effect.
+  Test: `scripts/web-check.mjs`.
+
 - Keyboard and screen reader: Apply now, Try again and Reboot go away when they have run, and the focus
   went with them, to the top of the page. It moves to the answer, with a new Try again as the next stop,
   unless something else took it. Test: `scripts/web-check.mjs`.

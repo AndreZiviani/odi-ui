@@ -425,13 +425,19 @@ function rebootWarning() {
     + ' Continue?';
 }
 
+/* Why /api/apply says no. Without an error or any output apply.sh was most
+   likely cut off at the time confd gives it (it prints a line for its own failures),
+   and what it started may still finish. */
+const why = (res, seen = 'see above') => res.error || (String(res.output || '').trim() ? seen
+  : 'apply.sh gave no answer, and it may still take effect');
+
 async function applyNetwork(out, moves) {
   try {
     const r = await send('/api/apply', form({ what: 'network' }));
     const res = await r.json();
     if (res.output) out.append(el('pre', null, String(res.output).trim()));
     out.append(el('div', res.ok ? 'good' : 'bad', res.ok
-      ? 'Addresses applied.' : 'Not applied: ' + (res.error || 'see above')));
+      ? 'Addresses applied.' : 'Not applied: ' + why(res)));
     if (!res.ok) out.append(applyButton('live', 'Try again', () => applyNetwork(out, moves)));
     if (res.ok && moves && S.VALUES.LAN_IP_ADDR && S.VALUES.LAN_IP_ADDR !== location.hostname) {
       const a = el('a', 'fwbtn', `Continue on ${originOf(S.VALUES.LAN_IP_ADDR)}`);
@@ -463,7 +469,7 @@ async function applyLive(out, what, done, failed = 'Saved, but it was not applie
     const r = await send('/api/apply', form({ what }));
     res = await r.json();
     if (res.output) out.append(el('pre', null, String(res.output).trim()));
-    out.append(el('div', res.ok ? 'good' : 'bad', res.ok ? done : failed + ': ' + (res.error || 'see above')));
+    out.append(el('div', res.ok ? 'good' : 'bad', res.ok ? done : failed + ': ' + why(res)));
   } catch (e) {
     out.append(el('div', 'bad', String(e.message || e)));
   }
@@ -546,7 +552,7 @@ async function applyOmci(out, interrupts, live, opts = {}) {
           ? 'Applied, and the ONU re-registers: the last apply left it off the line, '
             + 'so this one registers it again. ' + done
           : 'Applied without a re-registration.')
-      : 'Apply failed: ' + (res.error || (raw ? 'see above' : 'apply.sh reported an error'))));
+      : 'Apply failed: ' + why(res, raw ? 'see above' : 'apply.sh reported an error')));
     if (!res.ok) { offer(!live); return 'failed'; }
     return live && res.reregistered ? 'reregistered' : 'ok';
   } catch (e) {

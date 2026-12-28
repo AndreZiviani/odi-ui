@@ -4896,6 +4896,16 @@ EDITS.clear();
          `followUp: a failed ${needs[0]} apply is offered again, and the offer goes once it worked`);
       sent.length = from;
     }
+    /* confd cuts apply.sh off at its time limit and answers with no output. */
+    for (const [needs, key] of [['mcast', 'GPON_MCAST_DROP'], ['network', 'LAN_ENABLE_IP2'], ['omci', 'VLAN_MANU_TAG_VID']]) {
+      for (const [output, re] of [['', /apply\.sh gave no answer, and it may still take effect/], ['apply: no omcid is running', /see above/]]) {
+        const o = new El('div');
+        answer = { ok: false, applied: false, output };
+        await followUp({ needs: [needs], interrupts: false }, [key], o);
+        ok(re.test(textOf(o)) && (output || !/see above/.test(textOf(o))), `followUp: a failed ${needs} apply ${output ? 'with' : 'without'} output: ${textOf(o)}`);
+        sent.pop();
+      }
+    }
     /* The button that ran goes, and the focus with it: it moves to the answer,
        unless it was not on the button or something else has it by then. */
     {
