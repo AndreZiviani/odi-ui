@@ -2432,12 +2432,43 @@ Object.assign(OMCI, SAVED);
   OMCI[268] = 'GemPortCtp\n=================================\nEntityID: 0x0007\nPortID: 4094\n=================================\n';
   OMCI.conn = [0, 1].map((i) => `SERVID ${i}: Used: 1, (DIR=1, USFID=0, DSFID=0, SERVID=${i}, UNIMASK=1)\n    rule_gen 4  stagMode 1  ctagMode 24  tag_count 1  out_tag (pri 8, vid 1001)\n`).join('');
   await read([pass(1001, 700)]);
-  ok(OMCI_ASKED.join() === 'services,state,7,131,84,171,47,262,268', 'lanes: one plain service costs the list and the state');
+  ok(OMCI_ASKED.join() === 'services,state,268,7,131,84,171,47,262', 'lanes: one plain service costs the list and the state, and ME 268 is read once');
   ok(/Multicast/.test(await read([mc({ pon_inner: 1900, wan_inner: 1900 })])) && OMCI_ASKED.join() === 'services,state,281,268,7,131,84,171,47,262',
      'lanes: multicast is proven from ME 281 and 268, and 268 is read once');
-  ok(/priority of a frame picks/.test(await read(split)) && OMCI_ASKED.join().startsWith('services,state,dump,7'), 'lanes: a split is proven from the rule dump');
+  ok(/priority of a frame picks/.test(await read(split)) && OMCI_ASKED.join().startsWith('services,state,268,dump,7'), 'lanes: a split is proven from the rule dump');
   OMCI.conn = OMCI.conn.replace(/ctagMode 24/g, 'ctagMode 8');
   ok(/does not say how a frame picks/.test(await read(split)), 'lanes: and not claimed when the dump shows no priority compared');
+
+  /* The upload limit of the OLT. SYNTHETIC, in the shape omcid prints any class
+     without a stock one (cli_row() in odi-oss src/omci/respond/show.c). */
+  const hex = (n, w) => n.toString(16).padStart(w, '0');
+  const ctp = (id, gem, td, dir = 3) => `268 GemPortCtp ${id}\n    PortID                   ${hex(gem, 4)}\n    Direction                ${hex(dir, 2)}\n    UsTraffDescPtr           ${hex(td, 4)}\n`;
+  const td = (id, pir, cir = 0) => `280 TrafficDescriptor ${id}\n    CIR                      ${hex(cir, 8)}\n    PIR                      ${hex(pir, 8)}\n    MeterType                00\n`;
+  const limit = async (gems, tds, rows = [pass(1001, 700)], v = {}) => {
+    OMCI[268] = gems.join('') + gems.length + ' rows\n';
+    OMCI[280] = Array.isArray(tds) ? tds.join('') + tds.length + ' rows\n' : tds;
+    S.VALUES = { VLAN_CFG_TYPE: '0', ...v };
+    return read(rows);
+  };
+  const L = /Upload limit set by the OLT/;
+  const l1 = await limit([ctp(1, 700, 5)], [td(5, 25000000, 1000)]);
+  ok(/Upload limit set by the OLT: 200 Mbit\/s\.[^]*The stick does not apply the upload limit, only the OLT can: OMCI_GEM_US_RATE is off/.test(l1) && !/kbit/.test(l1),
+     'limit: the peak rate of the descriptor in Mbit/s, not applied by the stick by default');
+  ok(OMCI_ASKED.join() === 'services,state,268,280,7,131,84,171,47,262', 'limit: ME 280 is one more read, ME 268 none');
+  ok(!L.test(await limit([ctp(1, 700, 0)], [td(5, 25000000)])) && !OMCI_ASKED.includes('280'), 'limit: a GEM port that names none costs no read');
+  ok(/The stick applies the upload limit too: OMCI_GEM_US_RATE is on/.test(await limit([ctp(1, 700, 5)], [td(5, 25000000)], undefined, { OMCI_GEM_US_RATE: '1' })), 'limit: applied by the stick with OMCI_GEM_US_RATE on');
+  const low = await limit([ctp(1, 700, 5)], [td(5, 1337500)]);
+  ok(/: 10\.7 Mbit\/s \(or 1338 Mbit\/s, if it wrote kbit\/s\)\./.test(low) && /Some OLTs write kbit\/s .*the large one is probably meant\./.test(low) && !/turn it off/.test(low), 'limit: a very small one may be in kbit/s');
+  ok(/turn it off/.test(await limit([ctp(1, 700, 5)], [td(5, 1337500)], undefined, { OMCI_GEM_US_RATE: '1' })), 'limit: and one the stick applies then slows the upload');
+  ok(!/kbit/.test(await limit([ctp(1, 700, 5)], [td(5, 2500000)])) && /kbit/.test(await limit([ctp(1, 700, 5)], [td(5, 2499999)])), 'limit: small is under 20 Mbit/s');
+  ok(/: 0\.064 Mbit\/s \(or/.test(await limit([ctp(1, 700, 5)], [td(5, 8000)])), 'limit: one under 1 Mbit/s is not rounded to nothing');
+  ok(!L.test(await limit([ctp(1, 700, 5)], [td(5, 0, 1000)])) && !L.test(await limit([ctp(1, 700, 5)], [td(5, 0xffffffff)])) && !L.test(await limit([ctp(1, 700, 5)], [td(6, 25000000)])),
+     'limit: none named, one past the fibre, and a descriptor that does not exist say nothing');
+  ok(/upload limit for this service, which could not be read/.test(await limit([ctp(1, 700, 5)], { raw: '', ok: false, error: 'omcicli timed out' }))
+     && /could not be read/.test(await limit([ctp(1, 700, 5)], { raw: td(6, 1), truncated: true })), 'limit: one that could not be read is said, not left out');
+  ok(!L.test(await limit([ctp(1, 700, 0), ctp(2, 700, 5, 2), ctp(3, 701, 5)], [td(5, 25000000)])), 'limit: the port of another service, or for the way down, is not this one');
+  ok(/: 200 Mbit\/s on GEM port 700; 400 Mbit\/s on GEM port 701\./.test(await limit([ctp(1, 700, 5), ctp(2, 701, 6)], [td(5, 25000000), td(6, 50000000)], split)), 'limit: two GEM ports with their own');
+  ok(!/OMCI_GEM_US_RATE/.test(await limit([ctp(1, 700, 5)], [td(5, 25000000)], undefined, { VLAN_CFG_TYPE: undefined })), 'limit: who applies it is not said while the settings are not read');
   for (const k of Object.keys(OMCI)) if (!(k in KEPT)) delete OMCI[k];
   Object.assign(OMCI, KEPT);
   S.VALUES = KEEP;

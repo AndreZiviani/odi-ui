@@ -499,6 +499,36 @@ function mcastGems(iw, gem) {
   return new Set(iw.instances.map((i) => port.get(Number(attr(i, 'GemCtpPtr')))).filter(Number.isFinite).map(String));
 }
 
+/* The traffic descriptor (ME 280) the OLT names for the way up of each GEM port
+   the rules send on, by port: attribute 5 of ME 268, 0 for none. Direction 2 is
+   down only. */
+function usDescriptors(rows, gem) {
+  const up = new Set(rows.filter((r) => r.dir !== '2' && r.kind !== 'drop').map((r) => r.us_gem));
+  const out = new Map();
+  for (const i of gem && !unavailable(gem) ? gem.instances : []) {
+    const port = String(Number(attr(i, 'PortID')));
+    if (up.has(port) && Number(attr(i, 'Direction')) !== 2 && Number(attr(i, 'UsTraffDescPtr')) > 0)
+      out.set(port, Number(attr(i, 'UsTraffDescPtr')));
+  }
+  return out;
+}
+
+/* What those descriptors allow at most (PIR, G.988 9.2.12), in bytes/s by GEM
+   port; null for one that could not be read. Left out: a descriptor the OLT
+   did not create, which omcid ignores too, a peak of 0, which names none, and
+   one no slower than the fibre itself (1244.16 Mbit/s up). */
+function usLimits(named, td) {
+  const out = new Map();
+  const bad = unavailable(td);
+  for (const [port, id] of named) {
+    const d = bad ? null : td.instances.find((i) => Number(i.id) === id);
+    const pir = d ? Number(attr(d, 'PIR')) : 0;
+    if (d ? attr(d, 'PIR') === null : bad || td.truncated) out.set(port, null);
+    else if (pir > 0 && pir < 155520000) out.set(port, pir);
+  }
+  return out;
+}
+
 /* The rules that compare a priority, from `omcicli dump conn`: bit 4 of the
    mode of either tag. The list of services does not print it. */
 function priRules(raw) {
@@ -511,23 +541,24 @@ function priRules(raw) {
 /*
  * What the lanes are drawn from. The rules first, and nothing more when they
  * cannot be read; then the ONU state, and only when a rule calls for it the
- * two tables that name the multicast GEM ports and the list that says which
- * rules compare a priority. One read after the other, on demand only.
+ * tables that name the multicast GEM ports and the upload limits and the list
+ * that says which rules compare a priority. One read after the other, on demand only.
  */
 async function readLanes() {
   const dump = await fetchOmci({ cmd: 'services' });
-  const out = { dump, state: null, asked: '', mcast: null, pri: null, me268: null };
+  const out = { dump, state: null, asked: '', mcast: null, pri: null, limits: null, me268: null };
   const s = readRules(dump);
   if (!s) return out;
   const st = await fetchOmci({ cmd: 'state' });
   out.state = (omciState(st.raw) || {}).state;
   /* A cut answer may stop inside a number. */
   out.asked = st.truncated ? st.raw.slice(0, st.raw.lastIndexOf('\n') + 1) : st.raw;
-  if (s.rows.some((r) => r.dir === '2')) {
-    const iw = await fetchMe('281');
-    out.me268 = await fetchMe('268');
-    out.mcast = mcastGems(iw, out.me268);
-  }
+  const iw = s.rows.some((r) => r.dir === '2') ? await fetchMe('281') : null;
+  /* The GEM port card below shows this same answer. */
+  if (s.rows.length) out.me268 = await fetchMe('268');
+  if (iw) out.mcast = mcastGems(iw, out.me268);
+  const named = usDescriptors(s.rows, out.me268);
+  if (named.size) out.limits = usLimits(named, await fetchMe('280'));
   if (buildLanes(s.rows, { mcast: out.mcast, values: S.VALUES }).some((l) => l.up && l.up.size > 1))
     out.pri = priRules((await fetchOmci({ cmd: 'dump', what: 'conn' })).raw);
   return out;
@@ -591,7 +622,7 @@ function servicesCard(dump, ctx = {}) {
   } else {
     if (off) body.append(note('The stick is not registered now (' + off + '). These rules are from before, and carry nothing until it is back in O5.', 'bad'));
     if (s.cut) body.append(note('The list was longer than the web server can hold, so the services at its end are missing.', 'bad'));
-    body.append(drawLanes(buildLanes(s.rows, { mcast: ctx.mcast, pri: ctx.pri, values: S.VALUES }), S.VALUES, !s.cut));
+    body.append(drawLanes(buildLanes(s.rows, { mcast: ctx.mcast, pri: ctx.pri, limits: ctx.limits, values: S.VALUES }), S.VALUES, !s.cut));
     if (!ctx.mcast && s.rows.some((r) => r.dir === '2'))
       body.append(note('The table of multicast GEM ports could not be read, so a multicast lane is not named as one.'));
   }

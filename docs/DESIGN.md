@@ -533,6 +533,13 @@ and `laneWords()` are pure.
   that split compares a priority in `omcicli dump conn`. Both are read only when
   a rule calls for them, after the list and `omcicli state`, when the tab opens
   or on *Read again*. Nothing is polled.
+- **The upload limit** is the peak rate (PIR, bytes/s) of the traffic descriptor
+  (class 280) that the GEM port CTP of the lane names for the way up. ME 268 is
+  read before the lanes and not again for its card, so the cost is one request
+  for ME 280, and only when a GEM port names one. No limit is said for a peak of 0
+  or one past the fibre (1244 Mbit/s). Whether the stick applies it is the stored
+  `OMCI_GEM_US_RATE`, said once under the lanes. Under 20 Mbit/s the lane adds the same number read as
+  kbit/s: up to 2.5 Gbit/s, it is a rate a GPON OLT would set.
 - **What no lane names** ("the router has to tag what it sends") is said only
   when the whole list was read and every rule in it was understood.
 - **States**: not in O5 (with rules left from before, or none); in O5 with
