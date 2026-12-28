@@ -8926,7 +8926,8 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
   for (const [what, o, re] of [
     ['refused, and back up', { outcome: 'reverted', reason: 'refused', revert_result: 'ok' }, /went back.*OLT refused.*not stored\. The line came back up\.\|dismiss$/],
     ['no light', { outcome: 'reverted', reason: 'no_light', revert_result: 'no_light' }, /no light from the OLT.*stayed down\.\|dismiss$/],
-    ['no line with either', { outcome: 'reverted', reason: 'timeout', revert_result: 'timeout' }, /did not reach O5.*did not come up with that one either/],
+    ['no line with either', { outcome: 'reverted', reason: 'timeout', revert_result: 'timeout' }, /did not reach O5.*did not come up with the stored one\./],
+    ['asked for on a line that was up, then down', { outcome: 'reverted', reason: 'asked', revert_result: 'timeout' }, /not stored\. The line did not come up with the stored one\.\|dismiss$/],
     ['asked for', { outcome: 'reverted', reason: 'asked', revert_result: 'ok' }, /^The stick went back to the stored ISP login\. The new one was not stored/],
     ['a reason it does not know', { outcome: 'reverted', reason: 'sunspots', revert_result: 'ok' }, /The change failed \(sunspots\)/],
     ['going back', { phase: 'reverting', watcher: '9', reason: 'refused' }, /Going back.*OLT refused.*down while the stick registers\.\|$/],

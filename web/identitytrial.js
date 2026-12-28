@@ -92,7 +92,7 @@ function trialView(st, want = null) {
   if (st.outcome === 'reverted') {
     const line = st.revert_result === 'ok' ? ' The line came back up.'
       : st.revert_result === 'no_light' || st.revert_result === 'activated' ? ' The line had no light then, so it stayed down.'
-        : ' The line did not come up with that one either.';
+        : ' The line did not come up with the stored one.';
     return v('The stick went back to the stored ISP login.', (why(st) + ' The new one was not stored.' + line).trim(), end);
   }
   if (st.outcome === 'held') {
