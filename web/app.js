@@ -14,6 +14,7 @@ import { parsePorts } from './flow.js';
 import { linkCheck, trackLink, omciState, unanswered, heldNow, deadEnd } from './linkcheck.js';
 import { parseOmci, fetchMe } from './omci.js';
 import { renderAll, renderDeviceNameFallback } from './config.js';
+import { showVlan, vlanPoll } from './delivery.js';
 import { save, refreshSaveBar, saveoutIdle, renderIdentitySwitch, offer, clearAnswers, applyOmci, omciCost } from './save.js';
 import { renderFirmware, wireFirmware, renderTrial } from './firmware.js';
 import { renderServices, parseServices, refusedRules } from './services.js';
@@ -55,6 +56,7 @@ const ON_SHOW = {
   'omci/phone': () => renderPhone(),
   'system/firmware': () => { renderFirmware(); renderUpdateSwitch(); },
   'config/identity': () => renderIdentitySnapshot(),
+  'config/vlan': () => showVlan(),
   'system/access': () => { renderSshKeys(); renderHosts(); },
   'system/logs': () => renderTools(),
 };
@@ -605,6 +607,7 @@ async function linkStatus(st) {
   const { T, f } = trackLink(LINK.T, { facts, st, ports, omci: LINK.omci, gem: LINK.gem, at: Date.now(),
     refused: LINK.refused, dead: LINK.dead, identity: identityReported() });
   LINK.T = T;
+  vlanPoll({ facts, st, ports, at: Date.now() });
   renderLinkCheck(f ? linkCheck(f) : null);
 }
 

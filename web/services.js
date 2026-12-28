@@ -339,12 +339,11 @@ function renderExtVlan(box, dump) {
   if (translated) {
     box.append(el('p', 'me-lead', 'The OLT expects VLAN ' + translated.to
       + ' on the fibre and calls it VLAN ' + translated.from + ' on your side.'));
-    box.append(note('Which VLAN your router should tag depends on VLAN config mode '
-      + '(Config page). With any value but 1 the stick applies these rules: your router '
+    box.append(note('Which VLAN your router should tag depends on the choice in Config, VLAN. '
+      + 'With What the OLT set up the stick applies these rules: your router '
       + 'tags VLAN ' + translated.from + ' and the stick sends it as VLAN ' + translated.to
-      + ' on the fibre. With 1 the rules are not applied: with Stick tags (and a VLAN ID and priority set) your router '
-      + 'sends untagged frames, and with Router tags (transparent) it tags VLAN '
-      + translated.to + '.'));
+      + ' on the fibre. With the others the rules are not applied: your router sends untagged frames where the stick adds the VLAN, '
+      + 'and tags VLAN ' + translated.to + ' where the stick passes it on.'));
   }
 }
 
@@ -732,4 +731,4 @@ function ruleWords(g) {
   return m.what + ' → ' + act.text + (act.pri ? ', ' + act.pri : '');
 }
 
-export { renderServices, ruleWords, filterVids, parseServices, installedRules, refusedRules, servicesCard };
+export { renderServices, ruleWords, filterVids, fields, parseServices, installedRules, refusedRules, servicesCard };

@@ -6,6 +6,91 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- Restoring a backup made with one VLAN tag, onto a stick set for two, takes the outer VLAN and
+  `SVLAN_TPID_8100` off, the TPID first, and says that it needs a restart; both stayed on before. On a firmware that cannot add an outer VLAN a backup
+  with one skips both keys: the TPID alone stops the downstream traffic. Where the OLT sets the VLAN rules, before
+  and after, `SVLAN_TPID_8100` stays as it is, with a note: a line whose OLT sends rules with two tags needs it,
+  and a backup from an older or the stock firmware cannot say so. Refs
+  AndreZiviani/odi-oss#520. Test: `scripts/web-check.mjs`.
+
+- Config, VLAN and the VLAN warnings read a stored number with a leading zero as the firmware does: a
+  priority 03 became 0 with a new choice, and a config mode 01 was shown as the rules of the OLT. Refs
+  AndreZiviani/odi-oss#520. Test: `scripts/web-check.mjs`.
+
+- Saving a VLAN the stick adds, the outer one or the inner one, that is also the management VLAN says
+  first that the management VLAN goes off. Refs AndreZiviani/odi-oss#520. Test:
+  `scripts/web-check.mjs`.
+
+- Config, VLAN asks again, with the status poll, while the OLT has not set up the line yet. After the
+  restart for two tags the page kept saying that the saved choice is not in force. *The OLT set up no
+  service on VLAN n* now waits until the line is in O5 for a minute, as a MIB the OLT is still writing
+  proved it wrongly for as long as the page was open, and goes when the forward operation override is
+  set. Refs AndreZiviani/odi-oss#520. Test: `scripts/web-check.mjs`.
+
+- Config, VLAN: after a change, a router that sends what the choice does not let out (it still tags
+  where the stick adds the VLAN, or the other way round) is told as such, where the page went on
+  waiting for the router to send. Refs AndreZiviani/odi-oss#520. Test: `scripts/web-check.mjs`.
+
+- Config, VLAN: *Since the change: your router sends, and answers come back* was said for a router that
+  sent nothing, when the OLT sends a few unicast frames of its own; and a router that asks seldom was
+  told to give it three minutes for ever. Refs AndreZiviani/odi-oss#520. Test:
+  `scripts/web-check.mjs`.
+
+- Config, VLAN: after a save that could not be applied, a changed outer VLAN, inner VLAN beside it or
+  priority is no longer called in force. Refs AndreZiviani/odi-oss#520. Test:
+  `scripts/web-check.mjs`.
+
+- Config, VLAN: *The saved choice is not in force* was also said when only another VLAN key waited to
+  be applied, the EAPOL one or the forward operation override. Refs AndreZiviani/odi-oss#520. Test:
+  `scripts/web-check.mjs`.
+
+- Config, VLAN: when the stick refused the rule of the outer VLAN the page says that nothing passes,
+  and no longer adds that the stick adds the inner VLAN meanwhile. Refs AndreZiviani/odi-oss#520.
+  Test: `scripts/web-check.mjs`.
+
+- Config, VLAN no longer calls a VLAN choice in force while the stick runs with `SVLAN_TPID_8100` and
+  no outer VLAN, which drops everything that comes down with one tag: it says so, with a button to
+  turn the key off. Turning the key on by its own row said the text for turning it off, and saving it
+  asked nothing. Refs AndreZiviani/odi-oss#520. Test: `scripts/web-check.mjs`.
+
+- *Tagged with the VLAN, the stick passes it on*, and the two manual choices of the setup wizard, turn
+  `SVLAN_TPID_8100` off. They left it on after the rules of the OLT, and with it nothing comes down on
+  a line with one tag. Refs AndreZiviani/odi-oss#520. Test: `scripts/web-check.mjs`.
+
+- Config, VLAN says under the numbers what a choice still needs before it can be saved. The reason was
+  only in the tooltip of the disabled Save. Refs AndreZiviani/odi-oss#520. Test:
+  `scripts/web-check.mjs`.
+
+- Config, VLAN does not save a choice where the stick adds a VLAN while the stored number is none: the
+  factory store holds VLAN 65535, and picking *Untagged, the stick adds the VLAN* and Save put it on
+  the line. Refs AndreZiviani/odi-oss#520. Test: `scripts/web-check.mjs`.
+
+- The setup wizard keeps two VLANs set on Config, VLAN as they are, and its manual VLAN choices remove
+  an outer VLAN left stored under the rules of the OLT, which they would have brought back. Refs
+  AndreZiviani/odi-oss#520. Test: `scripts/web-check.mjs`.
+
+- Config, VLAN follows a saved VLAN change: waiting for the router to send, sent and answered, or sent
+  and not answered for three minutes, from the frame counts the page already polls. A router that
+  sends nothing is waited for, never called a failure. After a change that takes a restart it starts
+  over with the page. Refs AndreZiviani/odi-oss#520. Test: `scripts/web-check.mjs`.
+
+- Config, VLAN asks one question, "What does your router send?", in place of the rows of the keys
+  that answer it: what the OLT set up; untagged, the stick adds the VLAN; tagged, the stick passes it
+  on; and, on a line with two VLANs, the stick adds the outer VLAN, or both. Each choice draws the
+  frame on both sides of the stick, with the numbers as typed. The two with an outer VLAN are
+  experimental (both VLANs added by the stick works on one line so far, the outer one alone has not
+  been tried on a line), need a restart of the stick and say what stops while they run; they are off, with the
+  reason, on a firmware without the key. Beside the choice the page says whether it is in force and
+  why not, that the OLT set up no service on the VLAN typed when that is certain. The warning before a save covers the new choices.
+  Refs AndreZiviani/odi-oss#520. Test:
+  `scripts/web-check.mjs`.
+
+- `VLAN_MANU_OUTER_VID`, the outer VLAN the stick adds on a line with two tags, is a key the page
+  knows, so a backup and a restore carry it; a restore skipped it. `/api/firmware` says in
+  `outer_vid` whether the firmware has it, and `/api/omci?cmd=vlan` answers `omcicli vlan`, the VLAN
+  handling in force. Refs AndreZiviani/odi-oss#520. Tests: `scripts/smoke.sh`,
+  `scripts/pon-state-test.sh`, `scripts/web-check.mjs`.
+
 - Diagnostics bundle: once it is downloaded, a link opens the bug form of odi-oss on GitHub with the
   versions, the ONU state and the link check filled in, and nothing that names the line or its owner.
   Nothing is posted until the user sends the form there, and the bundle is attached by hand. Test: `scripts/web-check.mjs`.

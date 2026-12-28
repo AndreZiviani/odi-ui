@@ -26,6 +26,8 @@ const S = {
   /* Set while the diagnostics bundle is being built (tools.js): confd answers
      nothing else meanwhile, so the polls pause and a failed one is no outage. */
   BUNDLING: false,
+  /* What was picked on Config > VLAN, see vlanPicked(). */
+  VLAN_PICK: null,
 };
 
 /*
@@ -133,9 +135,12 @@ function applyOf(row) {
 function dependsUnmet(row) {
   const m = S.META[row.name];
   if (!m || !m.depends) return null;
+  /* The priority goes in the outer tag too, whichever side adds the inner one. */
+  if (row.name === 'VLAN_MANU_TAG_PRI' && twoTags(vlanPicked())) return null;
   const unmet = m.depends.split('&').filter((c) => {
     const [k, v] = c.split('=');
-    return (EDITS.has(k) ? EDITS.get(k) : S.VALUES[k]) !== v;
+    const now = EDITS.has(k) ? EDITS.get(k) : S.VALUES[k];
+    return now !== v && !(/^\d+$/.test(now || '') && Number(now) === Number(v));
   });
   return unmet.length ? unmet : null;
 }
@@ -160,33 +165,59 @@ function dropIgnoredEdits() {
 
 
 /*
+ * The VLAN handling of the line as one choice, from the stored keys (odi-oss
+ * docs/SETTINGS.md, VLAN handling): the rules of the OLT with any type but 1,
+ * else the router tags and the stick passes it on (router), the stick adds the
+ * VLAN (stick), or it adds the outer VLAN around the tag of the router (outer)
+ * or both (both). An outer VLAN is read with type 1 only.
+ */
+const VLAN_SET = ['VLAN_CFG_TYPE', 'VLAN_MANU_MODE', 'VLAN_MANU_TAG_VID', 'VLAN_MANU_TAG_PRI', 'VLAN_MANU_OUTER_VID', 'SVLAN_TPID_8100'];
+/* A number as omcid reads the store: the leading digits, so 01 is 1; -1 without any. */
+const cfgNum = (v) => { const m = /^\d+/.exec(v || ''); return m ? Number(m[0]) : -1; };
+function vlanChoice(v) {
+  if (cfgNum(v.VLAN_CFG_TYPE) !== 1) return 'olt';
+  const tags = cfgNum(v.VLAN_MANU_MODE) === 1;
+  return v.VLAN_MANU_OUTER_VID ? (tags ? 'both' : 'outer') : (tags ? 'stick' : 'router');
+}
+const twoTags = (id) => id === 'outer' || id === 'both';
+/* The values a Save would leave. */
+const vlanNow = () => ({ ...S.VALUES, ...Object.fromEntries(EDITS) });
+/* The choice on the page: the one taken on Config > VLAN (delivery.js) while
+   its edits wait, as a number still to be typed does not show in the values. */
+const vlanPicked = () => S.VLAN_PICK || vlanChoice(vlanNow());
+/* Whether this firmware has the key of the outer VLAN. */
+const outerKnown = () => !!(S.FW.outer_vid || S.VALUES.VLAN_MANU_OUTER_VID);
+
+/*
  * The VLAN the stick tags upstream with, or null when it adds no tag: omcid
  * builds the manual tag only with VLAN_CFG_TYPE=1, VLAN_MANU_MODE=1 and both a
  * VLAN ID and a priority, as omci_app does on the stock firmware.
  */
 function vlanTag(v) {
   const set = (k) => v[k] !== undefined && v[k] !== '';
-  return v.VLAN_CFG_TYPE === '1' && v.VLAN_MANU_MODE === '1'
+  return cfgNum(v.VLAN_CFG_TYPE) === 1 && cfgNum(v.VLAN_MANU_MODE) === 1
     && set('VLAN_MANU_TAG_VID') && set('VLAN_MANU_TAG_PRI') ? v.VLAN_MANU_TAG_VID : null;
 }
 
-/* Whether a change goes from the VLAN rules of the OLT to router tags: no tag
-   of the stick before or after, so only the rules of the OLT are lost. */
+/* Whether a change goes from the VLAN rules of the OLT to one that has to be
+   compared with them: router tags, where only those rules are lost, or two
+   tags, where they name the VLANs to type. */
 function leavesOltRules(before, after) {
-  return before.VLAN_CFG_TYPE !== '1' && after.VLAN_CFG_TYPE === '1' && vlanTag(after) === null;
+  return vlanChoice(before) === 'olt' && vlanChoice(after) !== 'olt' && (vlanTag(after) === null || twoTags(vlanChoice(after)));
 }
 
 /*
  * What the router must tag once the rules of the OLT are gone: read from the
  * upstream rules omcid has live (parseServices), each a pair of tags on the
  * router side and on the fibre side, or must no longer tag, where they take a
- * tag off. Null when they change no tag. A lone tag is the inner one.
+ * tag off. Null when they change no tag. A lone tag is the inner one. With
+ * `two` the stick adds what they put on the fibre, so it is only to compare.
  */
-function oltRulesRisk(services) {
-  const lead = 'The VLAN rules of the OLT stop: the stick changes no tag any more. ';
+function oltRulesRisk(services, two = false) {
+  const lead = two ? 'The VLAN rules of the OLT stop. ' : 'The VLAN rules of the OLT stop: the stick changes no tag any more. ';
   const ask = 'the router may now need the VLAN used on the fibre';
   const up = ((services || {}).rows || []).filter((r) => r.state === 'live' && r.kind === 'forward' && (r.dir === '1' || r.dir === '3'));
-  if (!up.length) return `${lead}If they added or changed the VLAN, ${ask}, and the service stops until it tags it.`;
+  if (!up.length) return two ? lead : `${lead}If they added or changed the VLAN, ${ask}, and the service stops until it tags it.`;
   /* An outer tag that the row does not know on either side, and does not
      change, takes nothing from what the inner one says. */
   const same = (r) => r.wan_outer === '?' && r.pon_outer === '?' && (r.outer_action === 'pass' || r.outer_action === '?')
@@ -206,6 +237,7 @@ function oltRulesRisk(services) {
       if (pon.length && pon.join() !== wan.join()) vlans.add(pon.join(' outside VLAN '));
     } else if (pon.join() !== wan.join() || pon.includes('?')) unread = true;
   }
+  if (two) return lead + (vlans.size ? `They put VLAN ${[...vlans].join(' or VLAN ')} on the fibre: compare it with the VLANs here. ` : '');
   if (!vlans.size && !off.size) {
     return unread ? `${lead}If they added or changed the VLAN, ${ask}, and the service stops until it tags it.` : null;
   }
@@ -229,9 +261,66 @@ function oltRulesRisk(services) {
  * `services` the rules omcid installed, when they could be read.
  */
 function vlanRisk(before, after, services) {
+  return [serviceRisk(before, after, services), mgmtRisk(before, after)].filter(Boolean).join(' ') || null;
+}
+
+/* The management VLAN of the stick goes off while a rule of the line names its
+   VLAN, so a page opened over it is lost with the save. */
+function mgmtRisk(before, after) {
+  const m = Number(after.MGMT_VLAN);
+  const adds = (v) => {
+    const id = vlanChoice(v);
+    return [id === 'stick' || id === 'both' ? v.VLAN_MANU_TAG_VID : '', twoTags(id) ? v.VLAN_MANU_OUTER_VID : ''].some((x) => Number(x) === m);
+  };
+  return m >= 2 && adds(after) && !adds(before)
+    ? `VLAN ${m} is also the management VLAN of the stick, which goes off while the line uses it: the stick answers on its untagged address only.` : null;
+}
+
+function serviceRisk(before, after, services) {
+  const from = vlanChoice(before);
+  const to = vlanChoice(after);
+  if (twoTags(to)) return outerRisk(before, after, services);
+  const rest = tagRisk(before, after, services);
+  if (!twoTags(from)) {
+    const [was, now] = [before, after].map((v) => v.SVLAN_TPID_8100 === '1');
+    if (was === now) return rest;
+    return (rest ? rest + ' ' : '') + (now
+      ? 'SVLAN_TPID_8100 goes on: after the next restart the stick drops everything that comes down with one VLAN tag. Only a line '
+        + 'whose OLT sends rules with two tags needs it.'
+      : 'SVLAN_TPID_8100 goes off: restart the stick right after the save. Until then, if it has started with it, it drops what '
+        + 'comes down with one VLAN tag.');
+  }
+  /* The key goes at once, the TPID of the switch only with a restart. */
+  return `The stick stops adding the outer VLAN ${before.VLAN_MANU_OUTER_VID} at once. Restart it right after the save: until then, `
+    + `if it has started for two tags, it drops what comes down with one.${rest ? ' ' + rest : ''}`;
+}
+
+/* The same for a change to two tags, or of one with them. */
+function outerRisk(before, after, services) {
+  const id = vlanChoice(after);
+  const o = after.VLAN_MANU_OUTER_VID;
+  const i = after.VLAN_MANU_TAG_VID;
+  const same = (k) => Number(before[k] || 0) === Number(after[k] || 0);
+  const wait = before.SVLAN_TPID_8100 !== '1' && after.SVLAN_TPID_8100 === '1';
+  if (id === vlanChoice(before) && !wait) {
+    if (same('VLAN_MANU_OUTER_VID') && (id === 'outer' || same('VLAN_MANU_TAG_VID'))) return null;
+    return `The stick adds VLAN ${o}${id === 'both' ? ` around VLAN ${i}` : ' around the tag of the router'} from now on. If the OLT `
+      + 'does not carry it the service stops at once, even with the ONU in O5.';
+  }
+  return (leavesOltRules(before, after) ? oltRulesRisk(services, true) : '')
+    + `The stick adds VLAN ${o} ` + (id === 'both' ? `around VLAN ${i}: the router has to send untagged frames, so remove the VLAN from its WAN. `
+      : 'around the VLAN the router sends: the router has to tag the inner one. ')
+    + (wait ? 'This needs a restart of the stick. Until then ' + (id === 'both' ? `it adds VLAN ${i} alone` : 'what the router sends passes as is')
+      + ', and the service may be down. ' : '')
+    + 'While it runs, every other service of the line stops, TV and phone too, IGMP snooping does not run, and the stick is reached on '
+    + 'its untagged address only. ' + (id === 'both' ? 'This works on one line so far.' : 'This has not been tried on a real line yet.');
+}
+
+/* The same for the choices with one tag or none, the outer VLAN left out. */
+function tagRisk(before, after, services) {
   const was = vlanTag(before);
   const now = vlanTag(after);
-  if (before.VLAN_CFG_TYPE === '1' && after.VLAN_CFG_TYPE !== '1') {
+  if (vlanChoice(before) !== 'olt' && vlanChoice(after) === 'olt') {
     return (was === null ? '' : `The stick stops tagging VLAN ${was}. `) + 'The VLAN rules of the OLT apply again: frames of the '
       + 'router that no rule names may be dropped, so the router may have to tag another VLAN, or none. If the rules do not fit '
       + 'what the router sends, the service stops, even with the ONU in O5.';
@@ -320,5 +409,6 @@ function pwGate(fw = S.FW) {
 
 export {
   S, EDITS, pwGate, provenance, applyOf, dependsUnmet, gatesOthers, dropIgnoredEdits, decodeMask, vlanTag, vlanRisk, waitingVlanRisk, leavesOltRules,
+  VLAN_SET, vlanChoice, vlanPicked, vlanNow, twoTags, outerKnown, cfgNum,
   CLASS_LABEL, CLASS_RANK, CLASS_MEANS, CLASS_CONFIRMS, costBadge, imageAware, settingOf, IDENTITY_SWITCH, identitySwitchOn, identityReported,
 };

@@ -70,7 +70,7 @@ so the daemon judges a server against the stored ones and the page does too
 `DNS_SERVERS` is judged as it will be after the request, so a name saved beside
 a `DNS_SERVERS` value that is itself refused does not count on it. `vlanid` (the odi-only
 `MGMT_VLAN`) is 2 to 4094 with no leading zero, or 0 or empty for off; `mcastvid`
-(`OMCI_MCAST_VID`) is 2 to 4094 in digits only, leading zeros allowed, at most 7
+(`OMCI_MCAST_VID`, `VLAN_MANU_OUTER_VID`) is 2 to 4094 in digits only, leading zeros allowed, at most 7
 characters, or empty for off, as omcid reads it (`mcast_vid_parse()` in `src/mib.c`,
 `mcastVid()` in `web/validate.js`);
 `cidr4host` (`MGMT_VLAN_ADDR`) is `a.b.c.d/len` with the first octet 1 to 223 and
@@ -106,7 +106,7 @@ ARIA tablists: arrow keys move between tabs, Home and End jump to the ends.
   not by the schema section a key lives in:
   - *Line* &mdash; `GPON_SN`, the PLOAM password, the four LOID keys, and the odi-only
     `GPON_KEEP_DISABLE`, `GPON_DYING_GASP` and `ODI_LASER_UNVERIFIED`;
-  - *VLAN* &mdash; the five `VLAN_*` keys and `RTK_DEVINFO_SPECVER`
+  - *VLAN* &mdash; the six `VLAN_*` keys, `RTK_DEVINFO_SPECVER`, `OMCI_MCAST_VID` and `SVLAN_TPID_8100`
     (`web/config.js`, `GROUPS`);
   - *ONU identity* &mdash; the identity switch, the seven keys it gates (the ones
     whose reader in `settings.tsv` names `omci-identity.on`), and the odi-only
@@ -377,7 +377,7 @@ in odi-oss is the prose version and the source of truth.
 
 | class | meaning | action | keys |
 |---|---|---|---|
-| **LIVE** | takes effect at once | `apply.sh network`, run straight after the save; `apply.sh omci-live` for the VLAN keys and `RTK_DEVINFO_SPECVER`, also run straight after the save (omcid rereads the store on SIGHUP and rebuilds the connections in place, the ONU stays in O5; with an identity change saved and not applied it applies nothing, and the page offers *Apply now* for both); `apply.sh sfp`, `pause`, `mcast`, `tz` and `mgmt-vlan`, each straight after the save; `none` where the daemon reads the key each time it uses it | `LAN_IP_ADDR`, `LAN_SUBNET`, `LAN_ENABLE_IP2`, `LAN_IP_ADDR2`, `LAN_SUBNET2`, `LAN_ROUTES`; the five `VLAN_*` keys; `RTK_DEVINFO_SPECVER`; `OMCI_MCAST_VID`; `SFP_HOST_DDM`; `HOST_PAUSE`; `GPON_MCAST_DROP`; `POSIX_TZ_STRING`; `MGMT_VLAN`, `MGMT_VLAN_ADDR`; and, with action `none`, `OLT_SW_DOWNLOAD`, `OMCI_ACCEPT_REBOOT`, `OMCI_UNI_LOCK`, `OMCI_TCONT_ALLOC_UNSET`, `OMCI_VOIP_LINE_REPORT`, `ODI_DEVICE_NAME` |
+| **LIVE** | takes effect at once | `apply.sh network`, run straight after the save; `apply.sh omci-live` for the VLAN keys and `RTK_DEVINFO_SPECVER`, also run straight after the save (omcid rereads the store on SIGHUP and rebuilds the connections in place, the ONU stays in O5; with an identity change saved and not applied it applies nothing, and the page offers *Apply now* for both); `apply.sh sfp`, `pause`, `mcast`, `tz` and `mgmt-vlan`, each straight after the save; `none` where the daemon reads the key each time it uses it | `LAN_IP_ADDR`, `LAN_SUBNET`, `LAN_ENABLE_IP2`, `LAN_IP_ADDR2`, `LAN_SUBNET2`, `LAN_ROUTES`; the six `VLAN_*` keys; `RTK_DEVINFO_SPECVER`; `OMCI_MCAST_VID`; `SFP_HOST_DDM`; `HOST_PAUSE`; `GPON_MCAST_DROP`; `POSIX_TZ_STRING`; `MGMT_VLAN`, `MGMT_VLAN_ADDR`; and, with action `none`, `OLT_SW_DOWNLOAD`, `OMCI_ACCEPT_REBOOT`, `OMCI_UNI_LOCK`, `OMCI_TCONT_ALLOC_UNSET`, `OMCI_VOIP_LINE_REPORT`, `ODI_DEVICE_NAME` |
 | **SERVICE RESTART** | a daemon restarts, internet stays up | `apply.sh syslog` / `apply.sh ntp` / `apply.sh dns` / `apply.sh igmp`, run straight after the save (apply.sh kills the daemon, busybox init respawns it, bounded by `APPLY_TIMEOUT_MS`) | `SYSLOG_SERVER`, `NTP_SERVER`, `DNS_SERVERS`, `IGMP_SNOOPING`, `IGMP_PON_DROP`, `MLD_SNOOPING` |
 | **INTERRUPTS INTERNET** | applied without a reboot, the fibre service drops meanwhile | `apply.sh omci`, offered as *Apply now* behind a confirmation (omcid deactivates the ONU, clears its MIB and ranges it again, in the same process) | `GPON_SN`, `GPON_PLOAM_PASSWD`, the four `LOID*`, `OMCI_SW_VER1/2`, `GPON_ONU_MODEL`, `OMCC_VER`, `OMCI_VENDOR_PRODUCT_CODE`, `ONU_HW_VERSION`, `ONU_VENDOR_ID`, `OMCI_UNKNOWN_ME_OK`, `OMCI_FIXED_ME`, `OMCI_VEIP`, `OMCI_VEIP_SLOT_ID`, `OMCI_PRIVATE_ME`, `OMCI_POTS_PORTS`, `OMCI_POTS_SLOT_ID` |
 | **REBOOT** | read only at boot | *Reboot now*, behind a confirmation that names the slot it comes back on | `ELAN_MAC_ADDR`, `GPON_KEEP_DISABLE`, `GPON_DYING_GASP`, `ODI_LASER_UNVERIFIED`, `OMCI_GEM_US_RATE`, `SVLAN_TPID_8100` |
@@ -462,6 +462,53 @@ What the page does differently there:
   valid` the stock diag does, under the stock header words; its rows also say
   whether they are a learned address or a multicast group (`Type`, `Ports`),
   and the page shows a group with its member ports.
+
+## What does your router send
+
+Config > VLAN asks one question in place of the rows of `VLAN_CFG_TYPE`,
+`VLAN_MANU_MODE`, `VLAN_MANU_TAG_VID`, `VLAN_MANU_TAG_PRI`, `VLAN_MANU_OUTER_VID`
+and, with two tags, `SVLAN_TPID_8100`. It is for the whole line: the firmware has
+no key for one service. The code is `web/delivery.js`; the choice of a set of
+values is `vlanChoice()` in `web/state.js`.
+
+| choice | type | mode | VLAN ID | outer VLAN | `SVLAN_TPID_8100` |
+| --- | --- | --- | --- | --- | --- |
+| What the OLT set up | 0, or what is stored when not 1 | kept | kept | empty | 0 when it leaves two tags, else kept |
+| Untagged, the stick adds the VLAN | 1 | 1 | typed | empty | 0 |
+| Tagged with the VLAN, the stick passes it on | 1 | 0 | kept | empty | 0 |
+| Tagged, and the stick adds an outer VLAN | 1 | 0 | kept | typed | 1 |
+| Untagged, the stick adds both VLANs | 1 | 1 | typed | typed | 1 |
+
+The priority goes in every tag the stick adds; one above 7, or none, is stored
+as 0, as the image reads it. A choice is a set of edits like any other: only the
+keys that differ are staged, nothing is written before Save, and going back to
+the stored choice drops them. Numbers typed under one choice come back with the
+next one that uses them. Values no choice writes still read as one: any type but
+1 is the rules of the OLT, any mode but 1 is the router. Two tags stored without
+`SVLAN_TPID_8100`, or type 1 with it and no outer VLAN, say so, with a button
+that stages the value that fits.
+
+- The two choices with an outer VLAN are off, with the reason, on a firmware
+  without the key (`outer_vid` of `/api/firmware`). They are marked experimental: the one where the stick
+  adds both VLANs works on one line so far, the other has not been tried on a line.
+- The drawing of a choice is the frame on both sides of the stick, with the tag
+  boxes of the service lanes, and follows the numbers while they are typed.
+- **In force** is what `omcicli vlan` says (`/api/omci?cmd=vlan`), never worked out
+  from the keys. It is read when the view opens, after an apply, on *Read
+  again*, and with the status poll (20 times at most) while the answer is from
+  before the OLT set up the line, as after a restart.
+- "The OLT set up no service on VLAN n" needs proof (`onlyVids()`): every bridge
+  port to a GEM port (class 47) has a class 84 filter with a full list and a
+  forward operation that passes only what is listed. Anything else says nothing, and so does
+  a line in O5 for less than a minute, where the OLT may still be writing the MIB.
+- After a saved change the tracker of the link check starts afresh on the frame
+  counts the page polls anyway: waiting for the router to send, sent and answered,
+  or sent and not answered for three minutes. A router that sends nothing is
+  waited for; one whose broadcasts reach the stick while nothing leaves on the fibre is told that the choice does not
+  fit. A change that takes a restart starts over with the page after it.
+
+The keys are checked together on the page only (`vlanPickProblems()`): the daemon
+takes them one by one, as a restore in parts has to pass.
 
 ## The service lanes
 
@@ -809,6 +856,9 @@ holds does nothing; the stored value is under Details), and says why in place:
 
     Not editable now: the firmware ignores this key unless VLAN_CFG_TYPE=1 and VLAN_MANU_MODE=1. Change that first.
 
+On Config > VLAN the choice above the numbers takes the place of that text (next
+section); an image that does not say what it reads still shows it.
+
 The condition is judged on the values a Save would leave, so choosing mode 1
 unlocks the VLAN ID at once, and setting it back drops an edit already typed
 there. Save refuses any such edit left over. The daemon still accepts these
@@ -1066,6 +1116,12 @@ another while keeping the other's MAC key is a choice the page lets you make key
 by key. The confirmation names exactly the ticked ones, and `_confirm=identity`
 goes only with a request that carries a ticked key.
 
+A backup leaves out the odi-only keys that were unset, and those of a newer firmware, so a
+restore leaves them alone, with one exception: a file that has `VLAN_CFG_TYPE` and
+`VLAN_MANU_MODE` holds the whole VLAN choice, and takes `VLAN_MANU_OUTER_VID` and
+`SVLAN_TPID_8100` off when it does not list them. `SVLAN_TPID_8100` stays, with a note, when the
+OLT sets the rules both before and after: some lines need it on its own.
+
 The ONU identity switch (`omci-identity.on`) is a file, not a key, so the backup
 records it as its own comment line, `<!-- odi-switch omci-identity.on=on -->`.
 A comment, because `parseBackup` and anything reading the `flash` output only
@@ -1100,7 +1156,7 @@ Clearing a key is rejected with a message saying why, except two groups. The
 odi-only keys of types `hostport`, `ascii14`, `ascii4`, `fixedme`, `routes`,
 `ipv4list3`, `vlanid`, `mcastvid` and `cidr4host` (`SYSLOG_SERVER`, `NTP_SERVER`,
 `ONU_HW_VERSION`, `ONU_VENDOR_ID`, `OMCI_FIXED_ME`, `LAN_ROUTES`, `DNS_SERVERS`,
-`MGMT_VLAN`, `OMCI_MCAST_VID`, `MGMT_VLAN_ADDR`), and `ODI_DEVICE_NAME` (a `str32`, listed by name beside the
+`MGMT_VLAN`, `OMCI_MCAST_VID`, `VLAN_MANU_OUTER_VID`, `MGMT_VLAN_ADDR`), and `ODI_DEVICE_NAME` (a `str32`, listed by name beside the
 LOID keys in `empty_ok_key`), which odi-oss `flash` keeps in its own file and
 removes on an empty value; and the stock keys whose empty value is their default or off
 state: `RTK_DEVINFO_SPECVER`, `LOID`, `LOID_PASSWD`, `LOID_OLD`,
@@ -1640,6 +1696,11 @@ and *Skip, I'll use Config* is on every step):
    7; *Let the OLT decide* is `VLAN_CFG_TYPE` 0 (any type but 1 leaves the OLT
    class 171 rule in charge), and writes nothing when the stick is not in manual
    mode already. A stored priority above 7 counts as 0, as the image reads it.
+   With two tags stored the step only keeps them (*Keep the two VLANs*, which
+   writes nothing): Config > VLAN changes them, and tells of the restart. An
+   outer VLAN left stored under the rules of the OLT is removed by the two
+   manual choices, which would bring it back to life, and SVLAN_TPID_8100 is
+   turned off by them, with the restart it takes in the warning.
 4. **Review**: every key that differs, old to new, secrets as dots, the cost
    badge of each, the internet-drop warning for the identity keys and `vlanRisk`
    for the VLAN ones. Apply writes through the Config path (`withPairs` for the

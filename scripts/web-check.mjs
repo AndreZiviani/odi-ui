@@ -109,8 +109,9 @@ const doc = {
     return byId.get(sel);
   },
   querySelectorAll: () => [],
-  addEventListener: () => {},
-  dispatchEvent: () => true,
+  on: {},
+  addEventListener(t, f) { (this.on[t] ||= []).push(f); },
+  dispatchEvent(e) { for (const f of this.on[e.type] || []) f(e); return true; },
 };
 doc.documentElement = { dataset: {} };
 doc.body = new El('body');
@@ -140,6 +141,9 @@ const CONS = tsv('consumers.tsv', ['name', 'apply', 'readers']);
 const FEAT = tsv('features.tsv', ['mask', 'bit', 'feature', 'module']);
 const SETT = tsv('settings.tsv', ['name', 'apply', 'action', 'pair', 'reader', 'note', 'unset']);
 const VALUES = Object.fromEntries(SCHEMA.map((r) => [r.name, '1']));
+/* Not a line with two tags: the stick tags VLAN 1. */
+delete VALUES.VLAN_MANU_OUTER_VID;
+delete VALUES.SVLAN_TPID_8100;
 
 const API = {
   '/api/schema': SCHEMA, '/api/meta': META, '/api/consumers': CONS,
@@ -152,7 +156,7 @@ const API = {
   '/api/status': { raw: 'RTK.0> gpon get onu-state\n  Operation State(O5)\n' },
   '/api/firmware': {
     running: 'ODI-260910-6861b53', confd: 'test', mem: '26 MB', build: {},
-    defaultauth: false, switches: { 'omci-identity.on': false }, lanip_override: false, mgmt_vlan: true,
+    defaultauth: false, switches: { 'omci-identity.on': false }, lanip_override: false, mgmt_vlan: true, outer_vid: true,
     env: { sw_active: '0', sw_commit: '0', sw_tryactive: '2',
            sw_version0: 'ODI-260910-6861b53', sw_version1: 'V1.0-220923' },
   },
@@ -199,7 +203,7 @@ globalThis.fetch = async (path) => {
     const p = new URLSearchParams(qs || '');
     const v = p.get('cmd') === 'me' ? (OMCI[p.get('me')] ?? '')
       : p.get('cmd') === 'services' ? (OMCI.services ?? '')
-        : p.get('cmd') === 'state' ? (OMCI.state ?? '') : p.get('what') === 'conn' ? (OMCI.conn ?? '') : '';
+        : p.get('cmd') === 'state' ? (OMCI.state ?? '') : p.get('cmd') === 'vlan' ? (OMCI.vlan ?? '') : p.get('what') === 'conn' ? (OMCI.conn ?? '') : '';
     OMCI_ASKED.push(p.get('me') || p.get('cmd'));
     /* A string is the dump; an object stands for the other answers of the
        route (a cut dump, an omcicli that timed out). */
@@ -1853,6 +1857,43 @@ ok(inv.invalid.map(([n]) => n).sort().join() === 'DNS1,LAN_IP_ADDR,LAN_SUBNET,SN
    'values the daemon would refuse are listed as skipped, not queued: ' + JSON.stringify(inv.invalid));
 ok(inv.change.some(([n]) => n === 'VLAN_MANU_TAG_VID') && !inv.change.some(([n]) => n === 'DNS1'),
    'and the rest of the backup still restores');
+{
+  const plan = classify(parseBackup('<Value Name="VLAN_MANU_OUTER_VID" Value="4001"/><Value Name="SVLAN_TPID_8100" Value="1"/>'));
+  ok(plan.change.some(([n, v]) => n === 'VLAN_MANU_OUTER_VID' && v === '4001'),
+     'a backup with the outer VLAN of the stick restores it: ' + JSON.stringify(plan.change));
+}
+{
+  const keep = { ...S.VALUES };
+  const fw = S.FW;
+  const one = '<Value Name="VLAN_CFG_TYPE" Value="1"/><Value Name="VLAN_MANU_MODE" Value="1"/>';
+  const two = '<Value Name="VLAN_MANU_OUTER_VID" Value="4001"/><Value Name="SVLAN_TPID_8100" Value="1"/>';
+  const vlan = (p) => p.change.filter(([k]) => /OUTER|TPID/.test(k)).join(' ');
+
+  Object.assign(S.VALUES, { VLAN_MANU_OUTER_VID: '4001', SVLAN_TPID_8100: '1' });
+  ok(vlan(classify(parseBackup(one))) === 'SVLAN_TPID_8100,0 VLAN_MANU_OUTER_VID,', 'restore: a one-tag backup takes the two-tag keys off, the TPID first');
+  ok(vlan(classify(parseBackup(one + two))) === '', 'restore: a two-tag backup keeps them');
+  ok(vlan(classify(parseBackup('<Value Name="VLAN_MANU_TAG_PRI" Value="1"/>'))) === '', 'restore: a file without the VLAN choice leaves them');
+  Object.assign(S.VALUES, { VLAN_MANU_OUTER_VID: '', SVLAN_TPID_8100: '0' });
+  ok(vlan(classify(parseBackup(one))) === '', 'restore: nothing to take off, nothing planned');
+  S.FW = { ...fw, outer_vid: false };
+  const old = classify(parseBackup(one + two));
+  ok(vlan(old) === '' && old.invalid.map(([k]) => k).join() === 'VLAN_MANU_OUTER_VID,SVLAN_TPID_8100', 'restore: no TPID without the outer VLAN on an older firmware');
+  ok(vlan(classify(parseBackup(one + '<Value Name="SVLAN_TPID_8100" Value="1"/>'))) === 'SVLAN_TPID_8100,1', 'restore: a TPID with no outer VLAN in the file is still restored');
+  /* The OLT rules with two tags need the TPID alone, and no outer VLAN. */
+  const byOlt = '<Value Name="VLAN_CFG_TYPE" Value="0"/><Value Name="VLAN_MANU_MODE" Value="0"/>';
+  ok(vlan(classify(parseBackup(byOlt + two))) === 'SVLAN_TPID_8100,1', 'restore: with the rules of the OLT the TPID is restored without the outer VLAN');
+  S.FW = fw;
+  Object.assign(S.VALUES, { VLAN_CFG_TYPE: '0', VLAN_MANU_OUTER_VID: '', SVLAN_TPID_8100: '1' });
+  const kept = classify(parseBackup(byOlt));
+  ok(vlan(kept) === '' && /SVLAN_TPID_8100 is on and not in the file/.test(kept.notes.join()), 'restore: a file without the TPID does not take it off a line with the rules of the OLT, and says so');
+  const said = doc.createElement('div');
+  ok(renderPlan(kept, said) === (kept.change.length > 0) && /so it stays on/.test(textOf(said)), 'restore: the page shows that note');
+  ok(vlan(classify(parseBackup(one))) === 'SVLAN_TPID_8100,0', 'restore: it goes when the file has the stick add one tag');
+  Object.assign(S.VALUES, { VLAN_CFG_TYPE: '1', VLAN_MANU_OUTER_VID: '4001' });
+  ok(vlan(classify(parseBackup(byOlt))) === 'SVLAN_TPID_8100,0 VLAN_MANU_OUTER_VID,', 'restore: and with the two tags of the stick');
+  if (keep.VLAN_CFG_TYPE === undefined) delete S.VALUES.VLAN_CFG_TYPE; else S.VALUES.VLAN_CFG_TYPE = keep.VLAN_CFG_TYPE;
+  for (const k of ['VLAN_MANU_OUTER_VID', 'SVLAN_TPID_8100']) if (k in keep) S.VALUES[k] = keep[k]; else delete S.VALUES[k];
+}
 const wide = classify(parseBackup('<Value Name="LAN_IP_ADDR" Value="192.168.1.0"/><Value Name="LAN_SUBNET" Value="255.255.0.0"/>'));
 ok(wide.invalid.length === 0, 'an address is judged under the mask the backup carries (192.168.1.0 is a host on a /16): ' + JSON.stringify(wide.invalid));
 
@@ -2031,6 +2072,9 @@ ok(wide.invalid.length === 0, 'an address is judged under the mask the backup ca
     ok((await restored(VID, { cfg: ['VLAN_MANU_TAG_VID'] })).apply === 1, 'restore: a restored OMCI key brings the Apply now button');
     ok((await restored(VID)).apply === 0, 'restore: not when the key was refused');
     ok((await restored('<Value Name="NTP_SERVER" Value="192.0.2.1"/>', { cfg: ['NTP_SERVER'] })).apply === 0, 'restore: nor a key that OMCI does not read');
+    const TPID = '<Value Name="SVLAN_TPID_8100" Value="0"/>';
+    ok(/restart the stick for it, also after Apply now/.test((await restored(VID + TPID, { cfg: ['VLAN_MANU_TAG_VID', 'SVLAN_TPID_8100'] })).text), 'restore: a TPID that went off asks for the restart');
+    ok(!/restart the stick for it/.test((await restored(VID + TPID, { cfg: ['VLAN_MANU_TAG_VID'] })).text), 'restore: not when it was refused');
     const refused = await restored(SWITCH, { sw: false });
     ok(/omci-identity\.on: refused/.test(refused.text) && refused.apply === 0, 'restore: nor a switch that the stick refused');
     ok((await restored(SWITCH)).apply === 1, 'restore: a switch that was set does');
@@ -2415,9 +2459,9 @@ ok(JSON.stringify(rw) === JSON.stringify(wantRw), 'ME 171 rewrite rows: double-t
 if (JSON.stringify(rw) !== JSON.stringify(wantRw)) console.log(rw);
 const rwText = textOf(doc.querySelector('#services-cards'));
 ok(/calls it VLAN 7 on your side/.test(rwText), 'the rewrite still leads with the translation');
-ok(/VLAN config mode/.test(rwText) && /your router tags VLAN 7 and the stick sends it as VLAN 196 on the fibre/.test(rwText)
-   && /with Stick tags \(and a VLAN ID and priority set\) your router sends untagged frames/.test(rwText) && /Router tags \(transparent\) it tags VLAN 196\./.test(rwText),
-   'the translation note explains VLAN config mode and Manual VLAN mode');
+ok(/With What the OLT set up the stick applies these rules: your router tags VLAN 7 and the stick sends it as VLAN 196 on the fibre/.test(rwText)
+   && /sends untagged frames where the stick adds the VLAN, and tags VLAN 196 where the stick passes it on\./.test(rwText),
+   'the translation note names the choices of Config, VLAN');
 ok(!/Realtek|most common thing to get wrong|try the other/.test(rwText), 'the stale chipset note is gone');
 ok(!rw.some((l) => /adds/.test(l)), 'a rewrite never says adds');
 
@@ -4050,15 +4094,18 @@ S.FW = API['/api/firmware'];
 ok(state.imageAware(), 'the settings table makes the page image-aware');
 renderAll();
 const common = '#common';
-ok(rowsOf(common).length === SETT.length,
-   `Config shows exactly the ${SETT.length} keys this image reads`);
+/* Three keys have no row on a line with one VLAN: two are the choice on the VLAN
+   subtab, and the outer VLAN is drawn in the choices that use it. */
+const NO_ROW = ['VLAN_CFG_TYPE', 'VLAN_MANU_MODE', 'VLAN_MANU_OUTER_VID'];
+ok(rowsOf(common).length === SETT.length - NO_ROW.length && !rowsOf(common).some((r) => NO_ROW.includes(r.dataset.name)),
+   `Config shows the ${SETT.length} keys this image reads, less the ${NO_ROW.length} of the VLAN choice`);
 const classTags = tagsOf(common).filter((t) => Object.values(state.CLASS_LABEL).includes(t));
-ok(classTags.length === SETT.filter((r) => !r.pair).length,
+ok(classTags.length === SETT.filter((r) => !r.pair).length - NO_ROW.length,
    'and every one of them carries its apply class, but a key written with its pair');
 ok(tagsOf(common).includes('Interrupts internet') && tagsOf(common).includes('Live')
    && tagsOf(common).includes('Reboot'), 'the classes are the ones SETTINGS.md names');
 const pairs = SETT.filter((r) => r.pair).length;
-ok(inputsOf(common) === SETT.length - pairs,
+ok(inputsOf(common) === SETT.length - pairs - NO_ROW.length + 5,
    'every key is editable except the ones written with another (LOID_OLD)');
 const stock = '#sections';
 const { OWN_CONTROL } = await import(join(root, 'web', 'config.js'));
@@ -4666,6 +4713,290 @@ ok(pw.some(([k, v]) => k === 'LOID_OLD' && v === 'someone'),
    'saving LOID writes LOID_OLD too, since the OLD value wins');
 EDITS.clear();
 
+/* --- What does your router send (web/delivery.js) ------------------------- */
+{
+  const d = await import(join(root, 'web', 'delivery.js'));
+  const { vlanChoice, vlanRisk, leavesOltRules, VLAN_SET } = state;
+  const { invalidEdits } = await import(join(root, 'web', 'validate.js'));
+  const only = (o) => JSON.stringify(Object.fromEntries(Object.entries(o).sort()));
+  const LINE = {
+    olt: { VLAN_CFG_TYPE: '0' },
+    stick: { VLAN_CFG_TYPE: '1', VLAN_MANU_MODE: '1', VLAN_MANU_TAG_VID: '35', VLAN_MANU_TAG_PRI: '0' },
+    router: { VLAN_CFG_TYPE: '1', VLAN_MANU_MODE: '0' },
+    outer: { VLAN_CFG_TYPE: '1', VLAN_MANU_MODE: '0', VLAN_MANU_OUTER_VID: '4001', VLAN_MANU_TAG_PRI: '0', SVLAN_TPID_8100: '1' },
+    both: { VLAN_CFG_TYPE: '1', VLAN_MANU_MODE: '1', VLAN_MANU_TAG_VID: '35', VLAN_MANU_OUTER_VID: '4001', VLAN_MANU_TAG_PRI: '0', SVLAN_TPID_8100: '1' },
+  };
+  const typed = { VLAN_MANU_TAG_VID: '35', VLAN_MANU_TAG_PRI: '0', VLAN_MANU_OUTER_VID: '4001' };
+  const saved = (V, keys) => { const n = { ...V }; for (const [k, v] of keys) if (v === '') delete n[k]; else n[k] = v; return n; };
+
+  /* Every choice from every other one, to the keys and back. */
+  const wrong = [];
+  for (const from of Object.keys(LINE)) {
+    for (const to of Object.keys(LINE)) {
+      const got = saved(LINE[from], d.choiceKeys(to, LINE[from], (k) => typed[k]));
+      const want = LINE[to];
+      if (vlanChoice(got) !== to || (to !== 'olt' && to !== 'router' && Object.keys(want).some((k) => (got[k] || '0') !== want[k]))) wrong.push([from, to, only(got)]);
+      if (!['outer', 'both'].includes(to) && (got.VLAN_MANU_OUTER_VID || got.SVLAN_TPID_8100 === '1')) wrong.push([from, to, 'two tags left over', only(got)]);
+      if (from === to && d.choiceKeys(to, LINE[from], (k) => typed[k]).size) wrong.push([from, 'writes when stored']);
+    }
+  }
+  ok(!wrong.length, 'VLAN choice: every choice from every other one gives its keys, reads back as itself, and leaves no outer VLAN or TPID behind: ' + JSON.stringify(wrong));
+  ok(only(Object.fromEntries(d.choiceKeys('outer', LINE.stick, (k) => ({ ...LINE.stick, ...typed })[k])))
+     === '{"SVLAN_TPID_8100":"1","VLAN_MANU_MODE":"0","VLAN_MANU_OUTER_VID":"4001"}', 'VLAN choice: only the keys that differ are written');
+  /* Values no choice writes. */
+  ok(vlanChoice({}) === 'olt' && vlanChoice({ VLAN_CFG_TYPE: '7', VLAN_MANU_MODE: '1', VLAN_MANU_OUTER_VID: '9' }) === 'olt'
+     && vlanChoice({ VLAN_CFG_TYPE: '1' }) === 'router' && vlanChoice({ VLAN_CFG_TYPE: '1', VLAN_MANU_MODE: '5' }) === 'router'
+     && vlanChoice({ VLAN_CFG_TYPE: '1', VLAN_MANU_OUTER_VID: 'x' }) === 'outer', 'VLAN choice: any other stored value reads as the firmware reads it');
+  ok(d.choiceKeys('stick', { VLAN_CFG_TYPE: '0', VLAN_MANU_TAG_PRI: '255' }, (k) => ({ VLAN_MANU_TAG_VID: '35', VLAN_MANU_TAG_PRI: '255' })[k]).get('VLAN_MANU_TAG_PRI') === '0',
+     'VLAN choice: the factory priority 255 is stored as 0');
+  ok(d.choiceKeys('olt', { VLAN_CFG_TYPE: '7' }).size === 0 && d.choiceKeys('olt', { ...LINE.router, SVLAN_TPID_8100: '1' }).has('SVLAN_TPID_8100') === false,
+     'VLAN choice: a TPID set for the rules of the OLT is left alone');
+  ok(['stick', 'router'].every((id) => d.choiceKeys(id, { VLAN_CFG_TYPE: '0', SVLAN_TPID_8100: '1' }, (k) => typed[k]).get('SVLAN_TPID_8100') === '0')
+     && /restart the stick right after the save/.test(vlanRisk({ VLAN_CFG_TYPE: '0', SVLAN_TPID_8100: '1' }, { ...LINE.router, SVLAN_TPID_8100: '0' }, null)),
+     'VLAN choice: the choices without an outer VLAN turn it off, and the warning asks for the restart');
+  ok(vlanChoice({ VLAN_CFG_TYPE: '01', VLAN_MANU_MODE: '01', VLAN_MANU_TAG_VID: '0100', VLAN_MANU_TAG_PRI: '03' }) === 'stick'
+     && d.choiceKeys('olt', { ...LINE.stick, VLAN_CFG_TYPE: '01' }).get('VLAN_CFG_TYPE') === '0'
+     && d.choiceKeys('both', { ...LINE.stick, VLAN_MANU_TAG_PRI: '03' }, (k) => ({ ...typed, VLAN_MANU_TAG_PRI: '03' })[k]).get('VLAN_MANU_TAG_PRI') === '3',
+     'VLAN choice: numbers stored with a leading zero read as the firmware reads them, and a priority 03 stays 3');
+  ok(d.missingKey({ ...LINE.outer, SVLAN_TPID_8100: '0' })[0] === 'SVLAN_TPID_8100' && d.missingKey(LINE.outer) === null && d.missingKey(LINE.stick) === null
+     && d.missingKey({ ...LINE.router, SVLAN_TPID_8100: '1' })[1] === '0' && d.missingKey({ ...LINE.olt, SVLAN_TPID_8100: '1' }) === null,
+     'VLAN choice: two tags stored without the TPID, or one with it, say which key does not fit');
+
+  /* What runs. The lines are those of `omcicli vlan`. */
+  const said = (o) => 'vlan mode   1 (x)\nvlan type   1\n' + Object.entries(o).map(([k, v]) => k.padEnd(12) + v).join('\n') + '\n';
+  const runs = (V, o) => d.inForce(d.parseVlan(said(o)), V);
+  const TAG = { 'manual tag': 'applied: vid 35 pri 0', handling: 'stick tags: vid 35 added to untagged frames' };
+  const NOTAG = { 'manual tag': 'not applied (needs type 1, mode 1, a vid and a pri)' };
+  const OLT = { ...NOTAG, handling: 'OLT rules: class 171' };
+  const PASS = { ...NOTAG, handling: 'transparent: no tag added or removed, the router tags' };
+  const UP = { 'svlan tpid': '0x8100 (SVLAN_TPID_8100)' };
+  ok(runs(LINE.stick, TAG).ok === true && /adds VLAN 35 with priority 0/.test(runs(LINE.stick, TAG).text)
+     && runs(LINE.olt, OLT).ok === true && runs(LINE.router, PASS).ok === true, 'in force: the three choices with one tag or none');
+  ok(runs({ ...LINE.outer, VLAN_MANU_TAG_PRI: '3' }, { ...PASS, ...UP, 'outer tag': 'applied: vid 4001 pri 3, in front of the router tag' }).text === 'The stick adds VLAN 4001 around the tag of the router, with priority 3.'
+     && runs(LINE.both, { ...TAG, ...UP, 'outer tag': 'applied: vid 4001 pri 0, in front of vid 35' }).text === 'The stick adds VLAN 4001 around VLAN 35, both with priority 0.',
+     'in force: the two choices with an outer VLAN');
+  const no = (V, why, o = TAG) => runs(V, { ...o, 'outer tag': 'VLAN_MANU_OUTER_VID not applied: ' + why });
+  const TPIDWHY = 'the switch S-VLAN TPID is not 0x8100 (SVLAN_TPID_8100=1 and a reboot)';
+  ok(no(LINE.both, TPIDWHY).ok === false && /has to restart first/.test(no(LINE.both, TPIDWHY).text) && /Meanwhile: the stick adds VLAN 35/.test(no(LINE.both, TPIDWHY).text)
+     && /SVLAN_TPID_8100 is off/.test(no({ ...LINE.both, SVLAN_TPID_8100: '0' }, TPIDWHY).text), 'in force: an outer VLAN that waits for the restart, or for its key, says which');
+  ok(/no service on VLAN 4001/.test(no(LINE.both, 'no service of the line carries it (the class 84 VLAN filters)').text)
+     && /not added: a reason of a later firmware\./.test(no(LINE.both, 'a reason of a later firmware').text), 'in force: the reason of omcid is told, one this page does not know as it is');
+  {
+    const f = no(LINE.both, 'no GEM port of its service takes VLAN_MANU_TAG_PRI, or the rule was refused; no frame of it passes');
+    ok(f.ok === false && /Nothing passes\.$/.test(f.text), 'in force: a refused outer rule says nothing passes, and names no tag that runs meanwhile: ' + f.text);
+  }
+  ok(runs(LINE.stick, { ...TAG, eapol: 'untagged both ways (VLAN_EAPOL_UNTAGGED)', 'not applied': 'VLAN_EAPOL_UNTAGGED (apply.sh omci)' }).ok === true
+     && /yet: VLAN_MANU_TAG_VID\./.test(runs(LINE.stick, { ...TAG, 'not applied': 'VLAN_MANU_TAG_VID,VLAN_EAPOL_UNTAGGED (apply.sh omci)' }).text),
+     'in force: the EAPOL key that waits does not put the choice out of force');
+  /* An apply that failed: the last answer is about the numbers before the save. */
+  const OUT = { ...TAG, ...UP, 'outer tag': 'applied: vid 4001 pri 0, in front of vid 35' };
+  ok(runs(LINE.both, OUT).ok === true && runs({ ...LINE.both, VLAN_MANU_OUTER_VID: '04001', VLAN_MANU_TAG_PRI: '255' }, OUT).ok === true
+     && [{ VLAN_MANU_OUTER_VID: '4002' }, { VLAN_MANU_TAG_VID: '36' }, { VLAN_MANU_TAG_PRI: '3' }, { VLAN_MANU_MODE: '0' }]
+       .every((o) => runs({ ...LINE.both, ...o }, OUT).ok === false) && runs({ ...LINE.stick, VLAN_MANU_TAG_PRI: '3' }, TAG).ok === false,
+     'in force: another outer VLAN, inner VLAN or priority than the one that runs is not in force');
+  ok(runs(LINE.stick, { ...TAG, 'not applied': 'VLAN_MANU_TAG_VID (apply.sh omci)' }).ok === false
+     && runs({ ...LINE.stick, VLAN_MANU_TAG_VID: '36' }, TAG).ok === false && runs(LINE.olt, TAG).ok === false && runs(LINE.router, OLT).ok === false
+     && runs({ ...LINE.stick, VLAN_MANU_TAG_VID: '' }, PASS).ok === false, 'in force: a stored value the stick does not run is not called in force');
+  ok(runs(LINE.stick, { ...TAG, ...UP }).ok === false && ['stick', 'router'].every((id) => {
+    const f = runs({ ...LINE[id], SVLAN_TPID_8100: '1' }, { ...(id === 'stick' ? TAG : PASS), ...UP });
+    return f.ok === false && /on with no outer VLAN/.test(f.text);
+  }) && runs({ ...LINE.olt, SVLAN_TPID_8100: '1' }, { ...OLT, ...UP }).ok === true,
+     'in force: a stick started for two tags with one tag set drops what comes down, but for the rules of the OLT');
+  ok(d.inForce(d.parseVlan('unknown command\n'), LINE.stick).ok === null && runs(LINE.olt, {}).ok === null && runs(LINE.stick, {}).ok === null && runs(LINE.outer, PASS).ok === null,
+     'in force: a firmware that does not say is not known, neither yes nor no');
+
+  /* The VLANs of the OLT, only with proof. */
+  const { parseOmci } = await import(join(root, 'web', 'omci.js'));
+  const table = (rows) => ({ ok: true, raw: 'x', ...parseOmci('XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX\nX\nXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX\n'
+    + rows.map((r) => '=================================\n' + r.join('\n') + '\n=================================\n').join('') + rows.length + ' rows\n') });
+  const port = (id, type) => ['EntityID: 0x000' + id, 'TPType: ' + type, 'TPPointer: 0x0101'];
+  const filt = (id, vid, op = '0x10', n = 1) => ['EntityID: 0x000' + id, `FilterTbl[0]: PRI 0,CFI 0, VID ${vid}`, 'FwdOp:  ' + op, 'NumOfEntries: ' + n];
+  const PORTS = [port(1, 1), port(4, 3), port(5, 5), port(6, 6)];
+  const vids = (p, f, V = {}) => JSON.stringify(d.onlyVids(table(p), table(f), V));
+  ok(vids(PORTS, [filt(4, 35), filt(5, 4001)]) === '[35,4001]', 'services: a full filter on every GEM port proves the VLANs');
+  ok(vids(PORTS, [filt(4, 35)]) === 'null' && vids(PORTS, [filt(4, 35), filt(5, 4001, '0x0f')]) === 'null'
+     && vids(PORTS, [filt(4, 35), filt(5, 4001, '0x10', 2)]) === 'null' && vids([...PORTS, port(7, 9)], [filt(4, 35), filt(5, 4001)]) === 'null'
+     && vids(PORTS, [filt(4, 35), filt(5, 4001)], { RTK_DEVINFO_SPECVER: '0x1102:0x00' }) === 'null' && vids([port(1, 1)], []) === 'null'
+     && d.onlyVids({ ok: false, instances: [] }, table([]), {}) === null && d.onlyVids(null, null, {}) === null,
+     'services: a port without filter, a code that passes more, a list cut short, an unknown port or no answer prove nothing');
+
+  /* After a change. */
+  const way = (w) => d.sinceText({ T: { way: w }, off: false });
+  ok(d.sinceText(null) === '' && /waiting for your router to send/.test(d.sinceText({ T: null })) && /waiting/.test(way({ way: 'measuring', asks: 0, sawIn: false }))
+     && /waiting/.test(way({ way: 'quiet', asks: 0, sawIn: false })), 'since the change: a silent router is waited for');
+  ok(/sends\. No answer yet/.test(way({ way: 'measuring', asks: 4, sawIn: false })) && /answers come back/.test(way({ way: 'both', asks: 0, sawIn: true, outUcast: 5, start: 0, asked: 5 }))
+     && /nothing comes back/.test(way({ way: 'unanswered', asks: 40, sawIn: false })) && /not registered/.test(d.sinceText({ off: true })),
+     'since the change: sent, answered, not answered, and off the line');
+
+  {
+    /* Polls of 15 s: [unicast in, broadcast out] of each. The host port hands on all that comes in. */
+    const { trackLink } = await import(join(root, 'web', 'linkcheck.js'));
+    const follow = (polls, asked = 0) => {
+      let T = null; const c = { in: 0, out: 0 }; const said = [];
+      polls.forEach(([i, o], n) => {
+        c.in += i; c.out += o;
+        T = trackLink(T, { facts: { state: 'O5' }, st: {}, at: 1e6 + n * 15000, ports: {
+          0: { ifInBroadcastPkts: n * asked },
+          2: { ifInOctets: c.in * 100, ifOutOctets: c.out * 100, ifInUcastPkts: c.in, ifOutBroadcastPkts: c.out, ifOutUcastPkts: 0,
+            ifOutMulticastPkts: 0, dot1dTpPortInDiscards: 0, ifInMulticastPkts: 0, ifInBroadcastPkts: 0 } } }).T;
+        said.push(d.sinceText({ T, off: false }));
+      });
+      return said;
+    };
+    const idle = follow(Array.from({ length: 20 }, (_, n) => [n % 3 ? 0 : 1, 0]));
+    ok(idle.every((t) => /waiting for your router to send/.test(t)), 'since the change: unicast the OLT sends by itself is no answer to a router that sent nothing: ' + idle.at(-1));
+    const shut = follow(Array.from({ length: 20 }, () => [0, 0]), 1);
+    ok(/waiting/.test(shut[2]) && /the stick lets none of it out/.test(shut.at(-1)), 'since the change: a router that sends what the choice does not pass is not waited for: ' + shut.at(-1));
+    const slow = follow(Array.from({ length: 40 }, (_, n) => [0, n % 5 === 1 ? 1 : 0]));
+    ok(/sends little, and nothing has come back yet/.test(slow.at(-1)), 'since the change: a router that asks once a minute is not told to wait three minutes for ever: ' + slow.at(-1));
+  }
+
+  /* The warnings before a save. */
+  const enter = vlanRisk(LINE.olt, LINE.outer, null);
+  ok(/rules of the OLT stop/.test(enter) && /VLAN 4001 around the VLAN the router sends/.test(enter) && /needs a restart/.test(enter) && /passes as is/.test(enter)
+     && /every other service of the line stops/.test(enter) && /IGMP snooping/.test(enter) && /untagged address only/.test(enter) && /not been tried on a real line yet/.test(enter)
+     && /works on one line so far/.test(vlanRisk(LINE.olt, LINE.both, null)) && !/not been tried/.test(vlanRisk(LINE.olt, LINE.both, null)),
+     'vlanRisk: an outer VLAN from the rules of the OLT says all it stops, and the restart');
+  ok(leavesOltRules(LINE.olt, LINE.outer) && leavesOltRules(LINE.olt, LINE.both) && !leavesOltRules(LINE.stick, LINE.both),
+     'vlanRisk: two tags after the rules of the OLT are compared with them');
+  ok(/around VLAN 35: the router has to send untagged frames/.test(vlanRisk(LINE.stick, LINE.both)) && /adds VLAN 35 alone/.test(vlanRisk(LINE.stick, LINE.both))
+     && !/restart/.test(vlanRisk({ ...LINE.stick, SVLAN_TPID_8100: '1' }, LINE.both)), 'vlanRisk: both VLANs, with no restart where the stick has the TPID already');
+  const leave = vlanRisk(LINE.both, { ...LINE.stick, SVLAN_TPID_8100: '0' });
+  ok(/stops adding the outer VLAN 4001 at once\. Restart it right after the save/.test(leave), 'vlanRisk: leaving two tags asks for the restart');
+  ok(/adds VLAN 4002 around VLAN 35 from now on/.test(vlanRisk(LINE.both, { ...LINE.both, VLAN_MANU_OUTER_VID: '4002' }))
+     && vlanRisk(LINE.both, { ...LINE.both, VLAN_MANU_TAG_PRI: '3' }) === null && vlanRisk(LINE.both, LINE.both) === null, 'vlanRisk: another outer VLAN is named, another priority asks nothing');
+
+  const mgmt = (from, to, m) => /also the management VLAN/.test(vlanRisk({ ...from, MGMT_VLAN: m }, { ...to, MGMT_VLAN: m }) || '');
+  ok(mgmt(LINE.olt, LINE.stick, '35') && mgmt(LINE.router, LINE.outer, '4001') && mgmt(LINE.router, LINE.both, '4001') && mgmt(LINE.router, LINE.both, '35')
+     && !mgmt(LINE.olt, LINE.stick, '36') && !mgmt(LINE.olt, LINE.stick, '0') && !mgmt(LINE.both, LINE.stick, '35') && !mgmt(LINE.stick, LINE.router, '35')
+     && !mgmt(LINE.router, LINE.router, '4001'), 'vlanRisk: a VLAN that is also the management VLAN is said for either tag, when it starts');
+
+  /* The card. */
+  const keepV = S.VALUES; const keepF = S.FW;
+  const nodes = (re, f) => { const out = []; walk(doc.querySelector('#set-vlan'), (x) => { if (f(x)) out.push(x); }); return out; };
+  const radio = (id) => nodes(0, (x) => x.type === 'radio' && x.value === id)[0];
+  const names = () => rowsOf('#set-vlan').map((r) => r.dataset.name).filter((n) => VLAN_SET.includes(n)).join();
+  const drawn = () => nodes(0, (x) => x.getAttribute && x.getAttribute('role') === 'img').map((x) => x.getAttribute('aria-label'));
+  const draw = (V, fw = {}) => { EDITS.clear(); S.VLAN_PICK = null; S.VALUES = { ...Object.fromEntries(Object.entries(keepV).filter(([k]) => !VLAN_SET.includes(k))), ...V }; S.FW = { ...keepF, outer_vid: true, ...fw }; renderAll(); };
+  draw(LINE.stick);
+  ok(names() === 'VLAN_MANU_TAG_VID,VLAN_MANU_TAG_PRI,SVLAN_TPID_8100' && radio('stick').checked, 'VLAN choice: the stored one is picked, with its own numbers');
+  radio('both').onchange();
+  ok(names() === 'VLAN_MANU_OUTER_VID,VLAN_MANU_TAG_VID,VLAN_MANU_TAG_PRI' && EDITS.get('SVLAN_TPID_8100') === '1' && radio('both').checked,
+     'VLAN choice: both VLANs show the three numbers and stage the TPID');
+  ok(invalidEdits().some(([k, w]) => k === 'VLAN_MANU_OUTER_VID' && /type the outer VLAN/.test(w)), 'VLAN choice: Save asks for the outer VLAN still to be typed');
+  EDITS.set('VLAN_MANU_OUTER_VID', '35');
+  ok(invalidEdits().some(([k, w]) => k === 'VLAN_MANU_OUTER_VID' && /has to differ/.test(w)), 'VLAN choice: Save refuses two VLANs with one number');
+  EDITS.set('VLAN_MANU_OUTER_VID', '4001');
+  doc.dispatchEvent(new Event('edits-changed'));
+  ok(!invalidEdits().length && drawn().some((t) => /VLAN 4001 outside VLAN 35/.test(t)), 'VLAN choice: and the drawing says both VLANs for a screen reader as they are typed: ' + drawn().join(' / '));
+  ok(/Works only after a restart/.test(allText('#set-vlan')) && /every other service of the line stops/.test(allText('#set-vlan')) && /untagged address only/.test(allText('#set-vlan'))
+     && /Experimental: it works on one line so far\..*/.test(allText('#set-vlan')) && allText('#set-vlan').split('not tried on a real line yet').length === 2, 'VLAN choice: the cost and what stops are on the page before the save');
+  radio('olt').onchange(); radio('outer').onchange();
+  ok(EDITS.get('VLAN_MANU_OUTER_VID') === '4001', 'VLAN choice: a number typed is there again after a look at another choice');
+  radio('stick').onchange();
+  ok(EDITS.size === 0, 'VLAN choice: back at the stored choice nothing is pending');
+  draw(LINE.stick, { outer_vid: false });
+  ok(radio('outer').disabled && radio('both').disabled && !radio('router').disabled && /This firmware has no setting for it/.test(allText('#set-vlan')),
+     'VLAN choice: a firmware without the key shows the two choices off, with the reason');
+  draw({ ...LINE.both, SVLAN_TPID_8100: '0' });
+  ok(/SVLAN_TPID_8100 is off/.test(allText('#set-vlan')) && EDITS.size === 0, 'VLAN choice: a mixed set of keys is shown as it is, nothing staged by itself');
+  nodes(0, (x) => x.tagName === 'button' && textOf(x) === 'Turn it on')[0].onclick();
+  ok(EDITS.get('SVLAN_TPID_8100') === '1' && EDITS.size === 1, 'VLAN choice: and the missing key is one press away');
+
+  /* The factory store holds VLAN 65535, which is no edit when the choice is made. */
+  draw({ VLAN_CFG_TYPE: '0', VLAN_MANU_MODE: '0', VLAN_MANU_TAG_VID: '65535', VLAN_MANU_TAG_PRI: '255' });
+  radio('stick').onchange();
+  ok(invalidEdits().some(([k, w]) => k === 'VLAN_MANU_TAG_VID' && /1 to 4094/.test(w)), 'VLAN choice: the factory VLAN 65535 is not saved as the VLAN of the line');
+  EDITS.set('VLAN_MANU_TAG_VID', '35');
+  ok(!invalidEdits().length, 'VLAN choice: and a VLAN typed over it is');
+  draw({ ...LINE.outer, VLAN_MANU_OUTER_VID: '4095' });
+  EDITS.set('VLAN_MANU_TAG_PRI', '3');
+  ok(invalidEdits().some(([k]) => k === 'VLAN_MANU_OUTER_VID'), 'VLAN choice: an outer VLAN stored by hand that the firmware ignores is asked for');
+
+  draw(LINE.stick);
+  radio('both').onchange();
+  ok(/Not ready to save: type the outer VLAN/.test(allText('#set-vlan')), 'VLAN choice: why Save is off is on the page, not only in its tooltip');
+  EDITS.set('VLAN_MANU_OUTER_VID', '4001');
+  doc.dispatchEvent(new Event('edits-changed'));
+  ok(!nodes(0, (x) => !x.hidden && /Not ready to save/.test(x.textContent) && !x.children.length).length, 'VLAN choice: and it goes once the number is typed');
+
+  /* SVLAN_TPID_8100 on its own row, and stored with one tag. */
+  draw(LINE.stick);
+  EDITS.set('SVLAN_TPID_8100', '1');
+  doc.dispatchEvent(new Event('edits-changed'));
+  ok(/After the next restart the stick drops everything/.test(allText('#set-vlan')) && !/until then it still works for two tags/.test(allText('#set-vlan'))
+     && /goes on: after the next restart/.test(vlanRisk(LINE.stick, { ...LINE.stick, SVLAN_TPID_8100: '1' })),
+     'VLAN choice: turning the TPID on with one tag says what it stops, not to restart');
+  draw({ ...LINE.stick, SVLAN_TPID_8100: '1' });
+  nodes(0, (x) => x.tagName === 'button' && textOf(x) === 'Turn it off')[0].onclick();
+  ok(EDITS.get('SVLAN_TPID_8100') === '0', 'VLAN choice: stored with one tag it is one press to turn off');
+
+  /* Two tags with the router adding the inner one: the priority is editable,
+     and the VLANs of the OLT are offered for the outer number. */
+  {
+    const keep84 = OMCI['84'];
+    OMCI['84'] = readFileSync(join(root, 'scripts', 'fixtures', 'omci', '84-VlanTagFilterData.txt'), 'utf8');
+    d.forgetFilterVids();
+    draw(LINE.outer);
+    await new Promise((r) => setTimeout(r, 5));
+    const by = Object.fromEntries(rowsOf('#set-vlan').map((r) => [r.dataset.name, textOf(r)]));
+    ok(names() === 'VLAN_MANU_OUTER_VID,VLAN_MANU_TAG_PRI' && !/Not editable/.test(by.VLAN_MANU_TAG_PRI), 'VLAN choice: the outer VLAN has its number and its priority, both editable');
+    ok(/The OLT allows VLAN/.test(by.VLAN_MANU_OUTER_VID), 'VLAN choice: the filters of the OLT are offered for the outer VLAN');
+    OMCI['84'] = keep84;
+    d.forgetFilterVids();
+  }
+
+  /* A saved change starts the count again, an apply of anything else does not. */
+  draw(LINE.stick);
+  const poll = () => d.vlanPoll({ facts: { state: 'O5' }, st: {}, ports: [], at: Date.now() });
+  poll();
+  /* The tests before this one applied other values. */
+  doc.dispatchEvent(new Event('omci-applied'));
+  const sinceNow = () => (/Since the change[^.]*/.exec(allText('#set-vlan')) || [''])[0];
+  const wasSince = sinceNow();
+  doc.dispatchEvent(new Event('omci-applied'));
+  ok(sinceNow() === wasSince, 'since the change: an apply that leaves the VLAN alone starts nothing');
+  S.VALUES = { ...S.VALUES, VLAN_MANU_TAG_VID: '36' };
+  doc.dispatchEvent(new Event('omci-applied'));
+  ok(/Since the change: waiting for your router to send/.test(allText('#set-vlan')), 'since the change: a new VLAN waits for the router');
+  await new Promise((r) => setTimeout(r, 5));
+
+  /* After a restart: the first answers are from before the OLT set up the line. */
+  {
+    const keep = { vlan: OMCI.vlan, 47: OMCI['47'], 84: OMCI['84'] };
+    const settle = () => new Promise((r) => setTimeout(r, 20));
+    const head = 'XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX\nX\nXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX\n';
+    const dump = (rows) => head + rows.map((r) => '=================================\n' + r.join('\n') + '\n=================================\n').join('') + rows.length + ' rows\n';
+    const at = (s) => d.vlanPoll({ facts: { state: 'O5' }, st: { in_state_s: String(s) }, ports: [], at: Date.now() });
+    const none = () => /set up no service on VLAN 4001\. It has VLAN 35\./.test(allText('#set-vlan'));
+    OMCI.vlan = said({ ...TAG, ...UP, 'outer tag': 'VLAN_MANU_OUTER_VID not applied: the OLT has set up no service yet' });
+    OMCI['47'] = dump([port(1, 1), port(4, 3)]);
+    OMCI['84'] = dump([filt(4, 35)]);
+    d.forgetFilterVids();
+    draw({ ...LINE.both, RTK_DEVINFO_SPECVER: '' });
+    d.vlanPoll({ facts: { state: 'O2' }, st: {}, ports: [], at: Date.now() });
+    await d.showVlan();
+    ok(/has set up no service yet/.test(allText('#set-vlan')), 'after a restart: the first answer is shown');
+    at(5);
+    await settle();
+    ok(!none(), 'after a restart: a MIB read while the OLT writes it proves no missing service');
+    OMCI.vlan = said({ ...TAG, ...UP, 'outer tag': 'applied: vid 4001 pri 0, in front of vid 35' });
+    at(20);
+    await settle();
+    ok(/The saved choice is in force/.test(allText('#set-vlan')), 'after a restart: and it is asked again with the poll until the OLT has set up the line');
+    at(65);
+    await settle();
+    ok(none(), 'after a restart: a line in O5 for a minute does prove it');
+    S.VALUES.RTK_DEVINFO_SPECVER = '0x0004:0x00';
+    doc.dispatchEvent(new Event('edits-changed'));
+    ok(!none(), 'services: an override saved after the read takes the proof away');
+    for (const [k, v] of Object.entries(keep)) if (v === undefined) delete OMCI[k]; else OMCI[k] = v;
+    d.forgetFilterVids();
+  }
+  S.VALUES = keepV; S.FW = keepF; EDITS.clear(); S.VLAN_PICK = null; d.forgetFilterVids();
+  renderAll();
+}
+
 /* The VLAN keys are LIVE, so a value that stops the traffic is asked about
    before the save, not after it: the ONU stays in O5 and nothing else would
    say so. */
@@ -4766,6 +5097,11 @@ EDITS.clear();
     ok(asked.length === 1 && /put VLAN 100 on the fibre/.test(asked[0]) && posts.length === 0,
        'save: leaving the rules of the OLT asks first, with the VLAN they used on the fibre');
     ok(doc.querySelector('#save').disabled === false, 'save: and Save is on again after that');
+    asked.length = 0;
+    for (const [k, v] of [['VLAN_MANU_OUTER_VID', '4001'], ['SVLAN_TPID_8100', '1']]) EDITS.set(k, v);
+    await save();
+    ok(asked.length === 1 && /They put VLAN 100 on the fibre/.test(asked[0]) && /Reboot/.test(asked[0].split('\n')[0]) && posts.length === 0,
+       'save: an outer VLAN from the rules of the OLT asks as a change that needs a reboot, with the VLAN they used: ' + asked[0]);
     EDITS.clear();
     S.VALUES = keepV; OMCI.services = keepS;
   }
@@ -5007,6 +5343,10 @@ EDITS.clear();
       sn.oninput();
       ok(!EDITS.has('GPON_SN'), 'serial field: back to the stored value, nothing is pending');
     }
+    /* An image that does not say what it reads keeps the rows of the two keys. */
+    const keptSettings = S.SETTINGS;
+    S.SETTINGS = {};
+    renderAll();
     ok(field('VLAN_MANU_TAG_VID') !== null, 'gated: the VLAN ID is editable in manual mode');
     EDITS.set('VLAN_MANU_TAG_VID', '100');
     const mode = field('VLAN_CFG_TYPE');
@@ -5018,6 +5358,24 @@ EDITS.clear();
     ok(/Not used in this mode/.test(textOf(vidRow())) && /Stored/.test(textOf(vidRow())),
        'gated: and shows no value in the field, only under Details');
     ok(!EDITS.has('VLAN_MANU_TAG_VID'), 'gated: and drops the VLAN ID edit made before');
+    field('VLAN_CFG_TYPE').value = '1';
+    field('VLAN_CFG_TYPE').oninput();
+    ok(field('VLAN_MANU_TAG_VID') !== null && !EDITS.has('VLAN_CFG_TYPE'),
+       'gated: setting mode 1 back unlocks it, with nothing pending');
+    S.SETTINGS = keptSettings;
+    renderAll();
+    const radio = (id) => {
+      let r = null;
+      walk(doc.querySelector('#set-vlan'), (x) => { if (x.tagName === 'input' && x.type === 'radio' && x.value === id) r = x; });
+      return r;
+    };
+    const pick = (id) => radio(id).onchange();
+    ok(field('VLAN_CFG_TYPE') === null && radio('stick').checked && field('VLAN_MANU_TAG_VID') !== null,
+       'VLAN choice: takes the place of the two rows on an image that says what it reads, with the VLAN ID inside');
+    EDITS.set('VLAN_MANU_TAG_VID', '100');
+    pick('olt');
+    ok(EDITS.get('VLAN_CFG_TYPE') === '0' && !EDITS.has('VLAN_MANU_TAG_VID') && !vidRow(),
+       'VLAN choice: the rules of the OLT leave no VLAN ID, and drop the one typed');
     {
       /* The firmware applies the key with the OLT rules (mode 0) as well as
          with the manual tag, so mode 0 leaves the switch editable and keeps
@@ -5056,10 +5414,8 @@ EDITS.clear();
          && valueProblem(svRow, '2') !== null && valueProblem(svRow, '1') === null,
          'SVLAN_TPID_8100: only 0 and 1');
     }
-    field('VLAN_CFG_TYPE').value = '1';
-    field('VLAN_CFG_TYPE').oninput();
-    ok(field('VLAN_MANU_TAG_VID') !== null && !EDITS.has('VLAN_CFG_TYPE'),
-       'gated: setting mode 1 back unlocks it, with nothing pending');
+    pick('stick');
+    ok(field('VLAN_MANU_TAG_VID') !== null && EDITS.size === 0, 'VLAN choice: back to the stored one, with nothing pending');
     ok(field('VLAN_EAPOL_UNTAGGED') !== null && field('VLAN_EAPOL_UNTAGGED').tagName === 'select',
        'gated: and the EAPOL switch is a choice again');
     {
@@ -5079,8 +5435,7 @@ EDITS.clear();
       const turnManualOn = async () => {
         S.VALUES.VLAN_CFG_TYPE = '0';
         renderAll();
-        field('VLAN_CFG_TYPE').value = '1';
-        field('VLAN_CFG_TYPE').oninput();
+        pick('stick');
         await settle();
       };
       forgetFilterVids();
@@ -6167,6 +6522,7 @@ ok(inputsOf('#sections') > 100,
      'VLAN: "the stick tags" is type 1, mode 1, the VID and the priority');
   ok(keys({ vlan: 'olt' }, { VLAN_CFG_TYPE: '1', VLAN_MANU_MODE: '1' }) === '{"VLAN_CFG_TYPE":"0"}',
      'VLAN: "let the OLT decide" is VLAN_CFG_TYPE 0 and touches nothing else');
+  ok(keys({ vlan: 'olt' }, { VLAN_CFG_TYPE: '01' }) === '{"VLAN_CFG_TYPE":"0"}', 'VLAN: a config mode 01, which the firmware reads as 1, is set back too');
   ok(keys({ vlan: 'olt' }, { VLAN_CFG_TYPE: '2' }) === '{}' && keys({ vlan: 'olt' }, {}) === '{}',
      'VLAN: the OLT rule already in force (any type but 1) writes nothing');
   ok(keys({ vlan: 'stick', vid: '110', pri: '3' }, HELD) === '{}', 'VLAN: the same tag as stored writes nothing');
@@ -6176,6 +6532,13 @@ ok(inputsOf('#sections') > 100,
   ok(wz.choiceOf({ VLAN_CFG_TYPE: '1', VLAN_MANU_MODE: '0' }) === 'router' && wz.choiceOf({ VLAN_CFG_TYPE: '1', VLAN_MANU_MODE: '1' }) === 'stick'
      && wz.choiceOf({ VLAN_CFG_TYPE: '0' }) === 'olt' && wz.choiceOf({}) === 'olt' && wz.choiceOf({ VLAN_CFG_TYPE: '7', VLAN_MANU_MODE: '1' }) === 'olt',
      'VLAN: the stored keys read back as the question the wizard asks');
+  const TWO = { ...HELD, VLAN_CFG_TYPE: '1', VLAN_MANU_OUTER_VID: '4001' };
+  ok(wz.choiceOf(TWO) === 'keep' && keys({ vlan: 'keep' }, TWO) === '{}', 'VLAN: two VLANs stored are kept, and nothing is written');
+  ok(keys({ vlan: 'router' }, { VLAN_CFG_TYPE: '0', VLAN_MANU_OUTER_VID: '4001' }).includes('"VLAN_MANU_OUTER_VID":""'),
+     'VLAN: an outer VLAN left stored under the rules of the OLT does not come back with a manual choice');
+  ok(['router', 'stick'].every((vlan) => keys({ vlan }, { VLAN_CFG_TYPE: '0', SVLAN_TPID_8100: '1' }).includes('"SVLAN_TPID_8100":"0"'))
+     && keys({ vlan: 'olt' }, { VLAN_CFG_TYPE: '1', SVLAN_TPID_8100: '1' }) === '{"VLAN_CFG_TYPE":"0"}',
+     'VLAN: a manual choice turns off the TPID for two tags, the rules of the OLT keep it');
 
   /* pre-filled from the stick, untouched secrets are not rewritten */
   reset();
@@ -7273,6 +7636,8 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
   ok(!bare.length, 'limit: every request to the stick goes through get() or send(): ' + bare);
   ok(/xhr\.timeout = \d+;/.test(web('firmware.js')) && /xhr\.ontimeout = /.test(web('firmware.js')),
      'limit: the image upload has one too, and says so when it is hit');
+  ok(/vlanPoll\(\{ facts, st, ports, at: Date\.now\(\) \}\)/.test(web('app.js')) && /dispatchEvent\(new Event\('omci-applied'\)\)/.test(web('save.js')),
+     'since the change: the poll and a VLAN apply reach the VLAN card');
   ok(/get\('\/api\/firmware', \{ timeout: \d+ \}\)/.test(web('app.js'))
      && /get\('\/api\/netaddr', \{ timeout: acting \? \d+ : 10000 \}\)/.test(web('netaddr.js'))
      && /get\('\/api\/hostlink', \{ timeout: acting \? \d+ : 10000 \}\)/.test(web('hostlink.js')),

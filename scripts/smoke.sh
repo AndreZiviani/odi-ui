@@ -103,7 +103,7 @@ XML
 	;;
 get)
 	# The stored value of one key, as `flash get` prints it: from the same XML.
-	# Prints nothing for a key the store does not hold.
+	# A key the store does not hold is GET fail. and exit 1, as on the stick.
 	# A key in /etc/config/getfake ("K=V" lines) wins: a test stores one there.
 	# /etc/config/getfail names a key whose get fails the way a flash that
 	# could not run does: a line with an = of its own on stderr, exit 1.
@@ -112,7 +112,9 @@ get)
 		exit 1
 	fi
 	grep "^$2=" /etc/config/getfake 2>/dev/null && exit 0
-	"$0" all cs | sed -n "s/.*Name=\"$2\" Value=\"\([^\"]*\)\".*/$2=\1/p" | head -n 1
+	v=$("$0" all cs | sed -n "s/.*Name=\"$2\" Value=\"\([^\"]*\)\".*/$2=\1/p" | head -n 1)
+	[ -n "$v" ] || { echo "GET fail." >&2; exit 1; }
+	echo "$v"
 	;;
 set)
 	# /etc/config/setfail names a key whose write fails, as the real flash
@@ -1641,6 +1643,12 @@ check "OMCI_MCAST_VID past 4094 is refused" yes \
 	"$(err "$(post 'OMCI_MCAST_VID=4095')" 'not valid for its type')"
 check "OMCI_MCAST_VID empty is a clear, not a refusal" yes \
 	"$(err "$(post 'OMCI_MCAST_VID=')" '"ok":true')"
+check "VLAN_MANU_OUTER_VID is written as typed and applied live by omci" yes \
+	"$(err "$(post 'VLAN_MANU_OUTER_VID=0210')" '"value":"0210"}],"apply":"restart:omci","untraced":false,"needs":["omci"],"stock":false,"interrupts":false')"
+check "VLAN_MANU_OUTER_VID 1 is refused" yes \
+	"$(err "$(post 'VLAN_MANU_OUTER_VID=1')" 'not valid for its type')"
+check "VLAN_MANU_OUTER_VID empty is a clear, not a refusal" yes \
+	"$(err "$(post 'VLAN_MANU_OUTER_VID=')" '"ok":true')"
 check "SVLAN_TPID_8100 needs a reboot only" yes \
 	"$(err "$(post 'SVLAN_TPID_8100=1')" '"needs":["reboot"]')"
 check "SVLAN_TPID_8100 outside 0 and 1 is refused" yes \
@@ -2921,6 +2929,12 @@ check "services is refused without the odi-oss driver" 400 \
 check "and says why" yes \
 	"$(err "$(curl -s -u "$AUTH" "http://127.0.0.1:$PORT/api/omci?cmd=services")" 'services needs the odi-oss omcid')"
 
+# So is `omcicli vlan`, for Config > VLAN.
+check "vlan is refused without the odi-oss driver" 400 \
+	"$(code -u "$AUTH" "http://127.0.0.1:$PORT/api/omci?cmd=vlan")"
+check "and says why" yes \
+	"$(err "$(curl -s -u "$AUTH" "http://127.0.0.1:$PORT/api/omci?cmd=vlan")" 'vlan needs the odi-oss omcid')"
+
 for bad in 'cmd=me&me=84;reboot' 'cmd=me&me=../../etc/passwd' 'cmd=me&me=-rf' \
            'cmd=me&me=84%20171' 'cmd=me' 'cmd=dump&what=conn;id' 'cmd=dump' \
            'cmd=set&me=84' ''; do
@@ -3997,6 +4011,12 @@ store_set MGMT_VLAN_ADDR ''
 store_set LAN_ROUTES ''
 check "management VLAN: /api/firmware says whether the image has the switch parameter" yes \
 	"$(err "$(curl -s -u "$AUTH" "http://127.0.0.1:$PORT/api/firmware")" "\"mgmt_vlan\":$([ -e /sys/module/odi_switch/parameters/mgmt_vlan ] && echo true || echo false)")"
+# The same answer says whether the image has VLAN_MANU_OUTER_VID, from flash get.
+# One answer is kept, so the second daemon below is the one that sees the key.
+check "outer VLAN: a firmware without the key is told as such" yes \
+	"$(err "$(curl -s -u "$AUTH" "http://127.0.0.1:$PORT/api/firmware")" '"outer_vid":false')"
+echo 'VLAN_MANU_OUTER_VID=' >> /etc/config/getfake
+echo VLAN_MANU_OUTER_VID > /etc/config/getfail
 # A VLAN the OLT uses for a service is refused. The switch driver reports the
 # list in a file this build reads from /tmp (build/confd-svcvids-test, the same
 # daemon with two paths changed), and the same daemon says it in /api/firmware.
@@ -4013,6 +4033,12 @@ for _ in $(seq 40); do
 	sleep 0.25
 done
 svpost() { curl -s -u "$AUTH" -X POST --data "$1" "$SV/api/config"; }
+check "outer VLAN: a flash that does not answer leaves it out" yes \
+	"$(err "$(curl -s -u "$AUTH" "$SV/api/firmware")" '"mgmt_vlan_clash":0,"defaultauth"')"
+rm -f /etc/config/getfail
+check "outer VLAN: and is asked again, the key there but not set" yes \
+	"$(err "$(curl -s -u "$AUTH" "$SV/api/firmware")" '"outer_vid":true')"
+store_set VLAN_MANU_OUTER_VID ''
 # /api/ntp "tz" is the first line of the file the zone is applied in (this
 # build reads /tmp/confd-tz instead of /etc/TZ): "" without the file, the line
 # as it is, escaped, and "" for a line longer than the 64 characters tz.sh allows.

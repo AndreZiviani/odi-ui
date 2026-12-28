@@ -1045,6 +1045,27 @@ int read_key(const char *addr, char *out, unsigned long cap)
 }
 
 /*
+ * Whether this image has a key at all: `flash get` prints "KEY=" for one it
+ * has, set or not, and "GET fail." with exit 1 for a name it does not know.
+ * -1 when the call itself did not end that way, so nothing is known.
+ */
+int key_known(const char *addr)
+{
+	char *argv[4];
+	char buf[512];
+	long got, code;
+
+	argv[0] = "flash";
+	argv[1] = "get";
+	argv[2] = (char *)addr;
+	argv[3] = 0;
+	got = run_to_buf_ex(FLASH_PATH, argv, buf, sizeof(buf), &code, FLASH_TIMEOUT_MS);
+	if (got > 0 && code == 0)
+		return key_line(buf, addr);
+	return got > 0 && code == 1 && spre(buf, "GET fail") ? 0 : -1;
+}
+
+/*
  * The value of an odi-only key straight from the file `flash` keeps them in
  * (ODI_CONF_PATH, plain KEY=value lines), with no child process: for the
  * routes that need no session and so must not wait on `flash`. The first line
