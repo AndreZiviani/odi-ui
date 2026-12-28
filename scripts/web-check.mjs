@@ -2516,15 +2516,15 @@ reregister : none
   const READ = now('op=get class=256 inst=0 result=success gap_s=2', 'get=serial,equipment_id upload=vendor_id,hw_version', 'onu_g=none ctc=success');
   const r = text(READ);
   ok(/refused no request/.test(r) && !/harmless/.test(r) && fold(READ).open === false, 'asked: nothing refused is one quiet line, the rest folded');
-  ok(/by name since the last MIB reset: serial number, equipment ID\./.test(r) && /\(MIB upload\): vendor ID, hardware version\./.test(r),
-     'asked: the identity the OLT read, by name and in the upload');
+  ok(/by name since the last MIB reset: serial, equipment ID\. .*may still be checked/.test(r) && !/hw version|vendor/.test(r),
+     'asked: the identity the OLT read by name; the upload has the same items for every OLT');
   ok(/\(2 s before\): Read ONU-G \(class 256\)\. The stick answered it\./.test(r) && /accepted the LOID/.test(r), 'asked: the last request before the reset, and the LOID');
   ok(!/TEST|0000002A/.test(r), 'asked: the serial number in the same answer is not shown');
 
-  const q = text(now('?', 'get=serial,? upload=?', 'onu_g=none ctc=none'));
-  ok(/by name since the last MIB reset: serial number, and maybe more/.test(q) && /\(MIB upload\): not known/.test(q)
-     && /last request before the last MIB reset of the OLT is not known/.test(q) && !/none|LOID/.test(q), 'asked: ? is not known, never none');
-  ok(/by name since the last MIB reset: none\./.test(text(now('none', 'get=none upload=serial'))), 'asked: none is said as none');
+  const q = text(now('?', 'get=serial,? upload=?'));
+  ok(/by name since the last MIB reset: serial, and maybe more \(omcid restarted since\)\./.test(q) && !/The last request|none|LOID/.test(q)
+     && text(now('?', 'get=? upload=?')) === null, 'asked: after a restart of omcid, what it does not know is left out, never told as none');
+  ok(text(now('none', 'get=none upload=serial,vendor_id')) === null, 'asked: an OLT that only took the upload gives nothing to say');
   ok(/get counters/.test(text(now('none', 'get=get_counters upload=none'))) && !/restarted/.test(text(now('none', 'get=get_counters upload=none'))),
      'asked: an item of a later firmware is named, not taken for a restart');
 

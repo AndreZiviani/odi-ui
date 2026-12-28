@@ -677,23 +677,20 @@ function servicesCard(dump, ctx = {}) {
 
 const OPS = { create: 'Create', delete: 'Delete', set: 'Change', get: 'Read', get_next: 'Read more of',
   get_cur: 'Read the counters of', get_current_data: 'Read the counters of', test: 'Test' };
-/* Requests that name no class worth saying. */
+/* Requests that name no class worth saying; a refused restart comes as its number. */
 const WHOLE = { upload: 'Read everything (MIB upload)', upload_next: 'Read everything (MIB upload)', alarms: 'List the alarms',
-  alarms_next: 'List the alarms', reboot: 'Restart the stick', sync_time: 'Set the clock' };
-/* omcid prints a type without a name as its number, `25` in a refusal and `mt19` in pre-reset. */
-const TYPES = { 11: 'alarms', 12: 'alarms', 13: 'upload', 14: 'upload', 24: 'sync_time', 25: 'reboot' };
+  alarms_next: 'List the alarms', reboot: 'Restart the stick', 25: 'Restart the stick', sync_time: 'Set the clock' };
 const REFUSALS = { processing_error: 'could not be done', not_supported: 'the stick does not do this', parameter_error: 'a value is not valid',
   unknown_me: 'the stick does not have this', unknown_instance: 'no such entry', device_busy: 'busy', instance_exists: 'it exists already',
   attr_failed: 'some of the values are not supported' };
-const IDENTITY = { serial: 'serial number', vendor_id: 'vendor ID', equipment_id: 'equipment ID', product_code: 'product code',
-  hw_version: 'hardware version', sw_version: 'software version', omcc_version: 'OMCC version', loid: 'LOID', loid_password: 'LOID password' };
 const LOID_BAD = { loid_error: 'The OLT says the LOID is wrong.', password_error: 'The OLT says the LOID password is wrong.',
   duplicate_loid: 'The OLT says another ONU has the same LOID.' };
 const LOID_ELSE = { undetermined: 'The OLT has not decided on the LOID yet.', success: 'The OLT accepted the LOID.' };
 
 function requestWords(op, cls) {
+  /* A type without a name is `25` in a refusal and `mt25` before a reset. */
   const type = Number(op.replace(/\D/g, ''));
-  const whole = WHOLE[op] || WHOLE[TYPES[type]] || (type >= 19 && type <= 23 && 'Install a new firmware (software download)');
+  const whole = WHOLE[op] || (type >= 19 && type <= 23 && 'Install a new firmware (software download)');
   if (whole) return whole;
   const c = CATALOG.find((x) => x.classId === Number(cls));
   return (OPS[op] || 'Message type ' + type + ' on') + ' ' + (c ? c.title + ' (class ' + cls + ')' : 'class ' + cls);
@@ -706,8 +703,8 @@ const refusalWords = (r) => REFUSALS[r] || 'result code ' + r.replace(/\D/g, '')
  * not know since the stick started, and from a newer omcid the last request
  * before the last MIB reset (`pre-reset`), the identity attributes the OLT was
  * given (`olt read`) and the LOID result (`loid status`). A line that is not
- * there is null, and `?` in one is not known, which is never "no". The same
- * answer holds the serial number, so nothing is kept but the fields named here.
+ * there, or holds only `?` (omcid restarted and does not know), gives nothing: it
+ * is never told as "no". The same answer holds the serial number, so nothing is kept but the fields named here.
  */
 function parseAsked(raw) {
   const text = String(raw || '');
@@ -715,14 +712,9 @@ function parseAsked(raw) {
   const n = m(/^rejected\s*: (\d+)/m);
   const u = m(/^unknowns\s*: me (\d+)\s+msg (\d+)/m);
   const more = m(/^ +(\d+) more in /m);
-  const pre = m(/^pre-reset\s*: (?:(\?)|op=(\w+) class=(\d+) inst=\d+ result=(\w+) gap_s=(\d+))\s*$/m);
-  const read = m(/^olt read\s*: get=(\S+) upload=(\S+)/m);
+  const pre = m(/^pre-reset\s*: op=(\w+) class=(\d+) inst=\d+ result=(\w+) gap_s=(\d+)\s*$/m);
+  const read = m(/^olt read\s*: get=(\S+)/m);
   const loid = m(/^loid status\s*: onu_g=(\S+) ctc=(\S+)/m);
-  const names = (v) => {
-    const all = v.split(',');
-    return { unsure: all.includes('?'),
-      items: all.filter((x) => /^\w+$/.test(x) && x !== 'none').map((x) => IDENTITY[x] || x.replace(/_/g, ' ')) };
-  };
   return {
     refused: n ? Number(n[1]) : null,
     /* The third count, `no instance`, is of requests that got a normal answer. */
@@ -730,16 +722,11 @@ function parseAsked(raw) {
     list: [...text.matchAll(/^ +rejected class=(\d+) op=(\w+) .*?\bresult=(\w+).*? count=(\d+)/gm)]
       .map(([, cls, op, result, count]) => ({ cls, op, result, count: Number(count) })),
     more: more ? Number(more[1]) : 0,
-    pre: pre && (pre[1] ? '?' : { op: pre[2], cls: pre[3], result: pre[4], gap: Number(pre[5]) }),
-    read: read && { get: names(read[1]), upload: names(read[2]) },
+    pre: pre && { op: pre[1], cls: pre[2], result: pre[3], gap: Number(pre[4]) },
+    /* The names omcid prints, as words. */
+    read: read && !/^(none|\?)$/.test(read[1]) ? read[1].replace(/_/g, ' ').replace(/loid|\bid\b|omcc/g, (x) => x.toUpperCase()).split(',') : [],
     loid: loid ? [...new Set([loid[1], loid[2]])].filter((x) => x !== 'none') : [],
   };
-}
-
-/* The items one way of reading gave the OLT, as the end of a sentence. */
-function itemWords({ items, unsure }) {
-  if (!unsure) return (items.join(', ') || 'none') + '.';
-  return (items.length ? items.join(', ') + ', and maybe more' : 'not known') + ': omcid restarted and does not know what came before.';
 }
 
 function gapWords(s) {
@@ -760,13 +747,12 @@ function askedCard(raw) {
   const more = [];
   const bad = a.loid.filter((x) => LOID_BAD[x]);
 
-  if (a.read && [a.read.get, a.read.upload].some((r) => r.items.length || r.unsure)) {
-    more.push('Identity the OLT asked for by name since the last MIB reset: ' + itemWords(a.read.get),
-      'Identity in the full list the OLT takes (MIB upload): ' + itemWords(a.read.upload) + ' It is in there whether the OLT looks at it or not.',
-      'The serial number and the PLOAM password can also go to the OLT when the stick registers, which is not counted here.');
+  if (a.read.length) {
+    more.push('Identity the OLT read by name since the last MIB reset: '
+      + a.read.join(', ').replace('?', 'and maybe more (omcid restarted since)')
+      + '. It gets the serial number and most of the others in other ways too, so one that is not here may still be checked.');
   }
-  if (a.pre === '?') more.push('The last request before the last MIB reset of the OLT is not known: omcid restarted since.');
-  else if (a.pre) {
+  if (a.pre) {
     const res = a.pre.result;
     more.push('The last request before the last MIB reset of the OLT (' + gapWords(a.pre.gap) + ' before): ' + requestWords(a.pre.op, a.pre.cls) + '. '
       + (res === 'success' ? 'The stick answered it.' : res === 'partial' ? 'The stick answered part of it, as not everything fits in one answer.'
