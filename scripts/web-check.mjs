@@ -152,6 +152,7 @@ const API = {
   '/api/hostlink': { supported: true, state: { setting: 'on', running: 'on', phase: 'steady', fallback: '0' },
                      safemode: null, link: '1', uptime: '300' },
   '/api/netaddr': { supported: false, state: {}, via: '192.168.0.1', peer: '192.168.0.50', uptime: '300' },
+  '/api/identity-trial': { supported: false, status: {} },
   '/api/ntp': { now: 1760773930, ntp: null },
   '/api/status': { raw: 'RTK.0> gpon get onu-state\n  Operation State(O5)\n' },
   '/api/firmware': {
@@ -239,7 +240,7 @@ const ok = (cond, what) => {
 };
 
 const mods = ['dom', 'state', 'status', 'flow', 'overview', 'validate', 'expert', 'config', 'save', 'firmware',
-              'omci', 'services', 'lanes', 'topology', 'mebrowser', 'phone', 'restore', 'crypto', 'l2', 'tools', 'hostlink', 'netaddr', 'updates', 'wizard'];
+              'omci', 'services', 'lanes', 'topology', 'mebrowser', 'phone', 'restore', 'crypto', 'l2', 'tools', 'hostlink', 'netaddr', 'identitytrial', 'updates', 'wizard'];
 for (const m of mods) {
   const mod = await import(join(root, 'web', `${m}.js`));
   ok(Object.keys(mod).length > 0, `${m}.js loads and exports something`);
@@ -929,8 +930,8 @@ ok(true, 'renderStatus runs against a diag capture');
   const head = html.slice(html.indexOf('<header'), html.indexOf('</header>'));
   const bars = [...head.matchAll(/<div id="(\w+)" class="trial([^"]*)"/g)]
     .map((m) => ({ id: m[1], rank: /\bhot\b/.test(m[2]) ? 0 : /\bupdate\b/.test(m[2]) ? 2 : 1 }));
-  ok(bars.map((b) => b.id).join() === 'stalenote,chipbanner,trialbanner,safebanner,reseedbanner,fallbackbanner,updatebanner',
-     'bars: no answer, critical chip bar, then trial boot, safe mode, recreated settings, fallback, then the release notice');
+  ok(bars.map((b) => b.id).join() === 'stalenote,chipbanner,trialbanner,idtrial,safebanner,reseedbanner,fallbackbanner,updatebanner',
+     'bars: no answer, critical chip bar, then trial boot, ISP login trial, safe mode, recreated settings, fallback, then the release notice');
   ok(bars.every((b, i) => i === 0 || bars[i - 1].rank <= b.rank),
      'bars: red first, then the yellow stripes, then the blue notice, never the other way round');
   ok((head.match(/class="trial/g) || []).length === bars.length, 'bars: every header bar is in that list');
@@ -8671,6 +8672,324 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
   [globalThis.fetch, S.VALUES, Date.now] = keep;
   Object.assign(app.LINK, keep[3]);
   ok(/dead: LINK\.dead/.test(readFileSync(join(root, 'web', 'app.js'), 'utf8')), 'nothing goes out: the status poll passes it on');
+}
+
+/* --- the ISP login as a trial ------------------------------------------- */
+{
+  const it = await import(join(root, 'web', 'identitytrial.js'));
+  const { save } = await import(join(root, 'web', 'save.js'));
+  const keep = [globalThis.confirm, globalThis.fetch, S.SETTINGS, S.VALUES, S.FW, globalThis.setTimeout, globalThis.localStorage, S.REBOOTING];
+  const out = doc.querySelector('#saveout'), box = doc.querySelector('#idtrial');
+  const btn = (n) => doc.querySelector('#idtrial-' + n);
+  const band = () => (box.hidden ? '' : textOf(doc.querySelector('#idtrial-text')));
+  const shown = () => ['keep', 'back', 'dismiss'].filter((n) => !btn(n).hidden).join();
+  /* As identity-trial.sh status prints it: always the same keys. */
+  const st = (o) => ({ phase: 'steady', trial_deadline: '', uptime: '900', seconds_left: '', outcome: '', reason: '', result: '',
+    revert_result: '', keys: '', started: '', watcher: 'none', warning: '', trial_file: 'absent', light: 'yes', event_uptime: '', safe_mode_boot: '0', ...o });
+  const run = (phase, o) => st({ phase, watcher: '321', keys: 'GPON_SN', started: '800', trial_file: 'present', ...o });
+  const store = new Map();
+  let now, sent = [], polls = [], asked = [], yes = true, answer = { ok: true, output: 'identity-trial: started\n' };
+  let after = null;   /* the status once a POST was taken */
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, writable: true,
+    value: { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) } });
+  S.SETTINGS = Object.fromEntries(SETT.map((x) => [x.name, x]));
+  S.REBOOTING = false;
+  S.FW = { switches: {} };
+  const before = { ...S.VALUES, GPON_SN: 'ABCD00000001', GPON_PLOAM_PASSWD: '', LOID: '', LOID_OLD: '', NTP_SERVER: '' };
+  let values = { ...before };
+  S.VALUES = { ...before };
+  globalThis.confirm = (t) => { asked.push(t); return yes; };
+  globalThis.setTimeout = (f, ms) => { if (ms === 5000) polls.push(f); return 0; };
+  globalThis.fetch = async (path, o = {}) => {
+    const ans = (j, status = 200) => ({ ok: status < 400, status, json: async () => j });
+    if (path === '/api/values') return ans({ ...values });
+    if (path === '/api/config') {
+      const kv = [...new URLSearchParams(o.body)].filter(([k]) => k !== '_confirm');
+      sent.push('config ' + kv.map(([k, v]) => k + '=' + v).join(' '));
+      values = { ...values, ...Object.fromEntries(kv) };
+      return ans({ results: kv.map(([name, value]) => ({ name, ok: true, value })), needs: [...new Set(kv.map(([k]) => (S.SETTINGS[k] || {}).action))] });
+    }
+    if (path === '/api/apply') { sent.push('apply'); return ans({ ok: true, output: '' }); }
+    if (String(path).startsWith('/api/identity-trial')) {
+      if (o.method !== 'POST') { if (now === 404) return ans({}, 404); return ans(now instanceof Error ? { error: now.message } : now ? { supported: true, status: now } : { supported: false, status: {} }); }
+      sent.push(path + ' ' + o.body);
+      if (answer.ok && after) now = after;
+      return ans(answer);
+    }
+    return keep[1](path, o);
+  };
+  doc.querySelector('#confirm').checked = true;
+  const reset = () => { EDITS.clear(); out.textContent = ''; sent = []; asked = []; polls = []; values = { ...before }; S.VALUES = { ...before }; };
+  const put = async (kv) => { for (const [k, v] of Object.entries(kv)) EDITS.set(k, v); await save(); };
+
+  /* Images without it: as before. */
+  for (const [what, v] of [['no script, or an older one', null], ['an older confd', 404], ['a safe-mode boot', st({ safe_mode_boot: '1' })],
+                           ['a way back that failed', st({ phase: 'revert_failed', outcome: 'revert_failed' })]]) {
+    reset(); now = v;
+    await put({ GPON_SN: 'ABCD00000002' });
+    ok(sent.join('|') === 'config GPON_SN=ABCD00000002' && !asked.length, `login trial: ${what}: the login is stored as before`);
+  }
+  reset(); now = st({}); S.SETTINGS = {};
+  await put({ GPON_SN: 'ABCD00000002' });
+  ok(sent.join('|') === 'config GPON_SN=ABCD00000002' && !asked.length, 'login trial: a stock-based image never asks for it');
+  S.SETTINGS = Object.fromEntries(SETT.map((x) => [x.name, x]));
+
+  /* In the dark a trial could only go back, so a stick set up before its fibre is plugged in stores it. */
+  reset(); now = st({ light: 'no' });
+  await put({ GPON_SN: 'ABCD00000002', NTP_SERVER: '192.0.2.1' });
+  ok(sent[0] === 'config GPON_SN=ABCD00000002 NTP_SERVER=192.0.2.1' && !sent.some((x) => /identity-trial/.test(x)) && !asked.length
+     && /no light from the OLT, so the ISP login cannot be tried/.test(textOf(out)), 'login trial: without light the login is stored with the rest, and the page says it was not tried: ' + sent);
+  reset(); yes = false;
+  await put({ GPON_SN: 'ABCD00000002', VLAN_CFG_TYPE: '1', VLAN_MANU_MODE: '1', VLAN_MANU_TAG_VID: '35' });
+  ok(!sent.length && asked.length === 1 && /Not saved\./.test(textOf(out)) && !/is saved/.test(textOf(out)), 'login trial: nor does it call it saved when the VLAN question of the same save is answered no: ' + textOf(out));
+  yes = true;
+
+  /* No answer is not "no trial". */
+  reset(); now = new Error('did not answer');
+  await put({ GPON_SN: 'ABCD00000002' });
+  ok(!sent.length && EDITS.has('GPON_SN') && /was not saved: the stick did not say/.test(textOf(out)), 'login trial: when the stick does not say whether it has one, nothing is stored');
+
+  /* A save of the login alone. */
+  reset(); now = st({}); yes = false;
+  await put({ GPON_SN: 'ABCD00000002' });
+  ok(!sent.length && EDITS.has('GPON_SN') && /Not saved/.test(textOf(out)) && /Interrupts internet/.test(asked[0])
+     && /internet drops/.test(asked[0]) && /goes back by itself/.test(asked[0]) && /about 13 when there is no light/.test(asked[0]),
+     'login trial: it asks first, with the drop, the way back and the 13 minutes without light');
+  reset(); yes = true; now = st({}); after = run('applying', { seconds_left: '610', light: 'no', keys: 'GPON_SN,LOID' });
+  await put({ GPON_SN: 'ABCD00000002', LOID: 'user@isp' });
+  ok(sent.join('|') === '/api/identity-trial action=try&GPON_SN=ABCD00000002&LOID=user%40isp' && !EDITS.size,
+     'login trial: a save of the login is a try, in the body, without the OLD keys, and stores nothing: ' + sent);
+  ok(/new ONU serial number and LOID\. /.test(asked[0]), 'login trial: and the question names what is tried');
+  ok(/^Trying the new ISP login\./.test(band()) && /by itself in about 13 minutes/.test(band()) && shown() === 'back' && !/user@isp|ABCD0/.test(band()),
+     'login trial: the bar says it is trying, and how long it takes in the dark: ' + band());
+  ok(polls.length === 1, 'login trial: and asks again in 5 s');
+
+  /* Watching, the two buttons, and the poll that stops. */
+  const tick = async () => { const f = polls.pop(); polls = []; await f(); };
+  now = run('watching', { seconds_left: '421' });
+  await tick();
+  ok(/^The line came up with the new ISP login\./.test(band()) && /for 7 minutes more/.test(band()) && shown() === 'keep,back',
+     'login trial: while the stick watches the line both buttons are there: ' + band());
+  after = null; answer = { ok: false, output: 'identity-trial: not now: the ONU is not in O5 with services\n' };
+  await btn('keep').onclick();
+  ok(sent.at(-1) === '/api/identity-trial action=keep' && /Not kept: not now: the ONU/.test(textOf(btn('out'))) && shown() === 'keep,back',
+     'login trial: a keep the stick refuses says why, and can be pressed again');
+  now = run('reverting', { reason: 'line_down' });
+  await it.renderIdentityTrial();
+  ok(/^Going back/.test(band()) && !textOf(btn('out')), 'login trial: and that answer goes with the words it was about: ' + textOf(btn('out')));
+  now = run('watching', { seconds_left: '421' });
+  await it.renderIdentityTrial();
+  answer = { ok: true, output: '' };
+  await btn('keep').onclick();
+  ok(textOf(btn('out')) === '' && /^Storing/.test(band()) && shown() === '', 'login trial: one it takes says so until the stick gets there');
+  now = st({ outcome: 'kept', keys: 'GPON_SN', started: '800', event_uptime: '1200' });
+  values = { ...before, GPON_SN: 'ABCD00000002' };
+  await tick();
+  ok(/^The new ISP login is stored\./.test(band()) && shown() === 'dismiss' && !polls.length && S.VALUES.GPON_SN === 'ABCD00000002',
+     'login trial: at the end the stored values are read again and nothing is polled');
+  btn('dismiss').onclick();
+  await it.renderIdentityTrial();
+  ok(box.hidden, 'login trial: a dismissed result stays away');
+  now = { ...now, event_uptime: '1300' };
+  await it.renderIdentityTrial();
+  ok(!box.hidden, 'login trial: the next one shows');
+
+  /* Another browser, or a reload: the status alone draws it. */
+  now = run('applying', { seconds_left: '300' });
+  await it.renderIdentityTrial();
+  ok(/^Trying/.test(band()) && polls.length === 1, 'login trial: a page that finds one running shows and follows it');
+  after = null;
+  await btn('back').onclick();
+  ok(sent.at(-1) === '/api/identity-trial action=revert' && /first ends the registration that runs, in 5 minutes at most/.test(band()) && shown() === '',
+     'login trial: going back during the registration says that it waits for it');
+  doc.hidden = true; polls = [];
+  await it.renderIdentityTrial();
+  ok(!polls.length, 'login trial: a hidden page does not ask');
+  doc.hidden = false; sent = [];
+  const reads = [];
+  { const f = globalThis.fetch; globalThis.fetch = async (p, o) => { reads.push(p); return f(p, o); };
+    for (const f2 of doc.on.visibilitychange) f2();
+    await new Promise((r) => setImmediate(r));
+    globalThis.fetch = f; }
+  ok(reads.includes('/api/identity-trial'), 'login trial: and asks at once when it is seen again');
+
+  /* Nothing writes the login over a running trial. */
+  reset(); now = run('watching', { seconds_left: '100' });
+  await put({ GPON_SN: 'ABCD00000003' });
+  ok(!sent.length && EDITS.has('GPON_SN') && /a trial of one is not over/.test(textOf(out)), 'login trial: a save during one writes no login');
+
+  /* Together with other changes: those first, the login stays an edit. */
+  reset(); now = st({});
+  await put({ GPON_SN: 'ABCD00000002', LOID: 'x', NTP_SERVER: 'pool.example' });
+  ok(sent[0] === 'config NTP_SERVER=pool.example' && !sent.some((s) => /identity-trial|GPON_SN|LOID/.test(s)) && [...EDITS.keys()].join() === 'GPON_SN,LOID'
+     && /Press Save again/.test(textOf(out)), 'login trial: other changes of the same save are stored first, and the login waits for the next Save: ' + sent);
+
+  /* Refused by the stick, and held back. */
+  reset(); now = st({}); after = null; answer = { ok: false, output: 'identity-trial: omcid still applies the last change\n' };
+  await put({ GPON_SN: 'ABCD00000002' });
+  ok(EDITS.has('GPON_SN') && /was not tried: omcid still applies/.test(textOf(out)), 'login trial: one the stick refuses stays in the field, with the reason');
+  { const f = globalThis.fetch;
+    globalThis.fetch = async (p, o = {}) => { if (o.method === 'POST' && p === '/api/identity-trial') throw new Error('no route'); return f(p, o); };
+    reset(); now = st({});
+    await put({ GPON_SN: 'ABCD00000002' });
+    ok(EDITS.has('GPON_SN') && /did not say whether it tries/.test(textOf(out)), 'login trial: a try without an answer is not called refused');
+    globalThis.fetch = f; }
+  reset(); answer = { ok: true, output: '' }; now = st({}); after = run('applying', { seconds_left: '610' });
+  await put({ GPON_SN: 'ABCD00000002' });
+  now = st({ outcome: 'held', keys: 'GPON_SN', started: '800', event_uptime: '805' });
+  await tick();
+  ok(/was not tried/.test(band()) && EDITS.get('GPON_SN') === 'ABCD00000002', 'login trial: one held back is in the field again');
+  await save();
+  ok(sent.at(-1) === '/api/identity-trial action=try&confirm=1&GPON_SN=ABCD00000002' && /refused the last changes/.test(asked.at(-1)),
+     'login trial: and saving it again confirms it');
+  for (const [what, o, back] of [['refused by the OLT', { outcome: 'reverted', reason: 'refused' }, true], ['the store would not take', { outcome: 'store_failed' }, true],
+                                 ['the owner took back', { outcome: 'reverted', reason: 'asked' }, false], ['that lost to one saved elsewhere', { outcome: 'reverted', reason: 'store_changed' }, false]]) {
+    reset(); now = st({}); after = run('applying', { seconds_left: '610' });
+    await put({ LOID: 'user@isp' });
+    now = st({ keys: 'LOID', ...o });
+    await tick();
+    ok(EDITS.has('LOID') === back, `login trial: one ${what} is ${back ? 'in the field again' : 'not put back'}`);
+  }
+
+  /* Something typed while the stick is asked or tries: one save at a time. */
+  { const f = globalThis.fetch;
+    const off = [];
+    let inside = false;
+    reset(); now = st({}); after = run('applying', { seconds_left: '610' });
+    globalThis.fetch = async (p, o = {}) => {
+      if (String(p).startsWith('/api/identity-trial') && !inside) {
+        inside = true;
+        EDITS.set('NTP_SERVER', 'typed.example');
+        doc.dispatchEvent(new Event('edits-changed'));
+        off.push(doc.querySelector('#save').disabled && doc.querySelector('#discard').disabled);
+        await save();
+        inside = false;
+      }
+      return f(p, o);
+    };
+    await put({ GPON_SN: 'ABCD00000002' });
+    globalThis.fetch = f;
+    ok(off.length === 3 && off.every(Boolean) && sent.join('|') === '/api/identity-trial action=try&GPON_SN=ABCD00000002',
+       'login trial: Save and Discard stay off until the try is answered, whatever is typed: ' + off + ' ' + sent);
+    ok(!doc.querySelector('#save').disabled && EDITS.has('NTP_SERVER'), 'login trial: and come back after it');
+    reset(); now = st({}); after = run('applying', { seconds_left: '610' });
+    globalThis.fetch = async (p, o = {}) => { if (o.method === 'POST') EDITS.set('GPON_SN', 'ABCD00000009'); return f(p, o); };
+    await put({ GPON_SN: 'ABCD00000002', LOID: 'x' });
+    globalThis.fetch = f;
+    ok([...EDITS].join() === 'GPON_SN,ABCD00000009', 'login trial: what was typed over a value while it was sent stays an edit: ' + [...EDITS]);
+  }
+
+  /* Refused, for a trial another browser started in between; and an answer that came too late. */
+  reset(); now = st({}); answer = { ok: false, output: 'identity-trial: a trial is already running (applying, keys GPON_SN); keep or revert it first\n' };
+  { const f = globalThis.fetch;
+    globalThis.fetch = async (p, o = {}) => { const r = await f(p, o); if (o.method === 'POST') now = run('applying', { seconds_left: '600' }); return r; };
+    await put({ GPON_SN: 'ABCD00000002' });
+    ok(EDITS.has('GPON_SN') && /was not tried: a trial is already running/.test(textOf(out)), 'login trial: a refusal is no try, also when another browser tries the same key');
+    reset(); now = st({}); answer = { ok: false, output: '', error: 'the script did not answer in time' };
+    globalThis.fetch = async (p, o = {}) => { const r = await f(p, o); if (o.method === 'POST') now = run('applying', { seconds_left: '600', keys: 'GPON_SN,LOID' }); return r; };
+    await put({ LOID: 'x', GPON_SN: 'ABCD00000002' });
+    ok(!EDITS.size && !textOf(out) && /^Trying/.test(band()), 'login trial: one that runs after all is followed, in whatever order it was typed: ' + textOf(out));
+    globalThis.fetch = f; }
+  answer = { ok: true, output: '' };
+
+  /* The end of one comes by itself, and draws the fields again under who types. */
+  { const keepFocus = El.prototype.focus, qs = doc.querySelector;
+    El.prototype.focus = function focus() { doc.activeElement = this; };
+    reset(); now = run('watching', { seconds_left: '5' });
+    await it.renderIdentityTrial();
+    const old = new El('input'), drawn = new El('input');
+    let sel = null;
+    old.id = 'f-NTP_SERVER'; old.selectionStart = 2; old.selectionEnd = 4;
+    old.setSelectionRange = () => {}; drawn.setSelectionRange = (...a) => { sel = a; };
+    doc.querySelector = (s) => (s === '#f-NTP_SERVER' ? drawn : qs(s));
+    doc.activeElement = old;
+    now = st({ outcome: 'kept', keys: 'GPON_SN', started: '800', event_uptime: '1500' });
+    await tick();
+    ok(doc.activeElement === drawn && String(sel) === '2,4', 'login trial: its end keeps the focus and the caret in the field typed in');
+    reset(); now = st({}); after = run('applying', { seconds_left: '610' }); sel = null;
+    { const f = globalThis.fetch;
+      globalThis.fetch = async (p, o = {}) => { if (o.method === 'POST') doc.activeElement = old; return f(p, o); };
+      await put({ GPON_SN: 'ABCD00000002' });
+      globalThis.fetch = f; }
+    ok(doc.activeElement === drawn && String(sel) === '2,4', 'login trial: and so does its start, for who typed on while it was sent');
+    El.prototype.focus = keepFocus; doc.querySelector = qs;
+    delete doc.activeElement; }
+
+  /* What was pressed goes away: the focus goes to the words of the bar. */
+  { const keepFocus = El.prototype.focus;
+    El.prototype.focus = function focus() { doc.activeElement = this; };
+    const words = doc.querySelector('#idtrial-text'), f = globalThis.fetch;
+    /* As a browser does with the focus of a button that is turned off. */
+    globalThis.fetch = async (p, o = {}) => { if (o.method === 'POST' && doc.activeElement && doc.activeElement.disabled) doc.activeElement = doc.body; return f(p, o); };
+    reset(); now = st({}); after = run('applying', { seconds_left: '610' });
+    doc.activeElement = doc.querySelector('#save');
+    await put({ GPON_SN: 'ABCD00000002' });
+    ok(doc.activeElement === words && words.tabIndex === -1, 'login trial: after the Save the focus is on the bar');
+    after = null; now = run('watching', { seconds_left: '300' });
+    await it.renderIdentityTrial();
+    answer = { ok: false, output: 'identity-trial: not now\n' }; doc.activeElement = btn('keep');
+    await btn('keep').onclick();
+    ok(doc.activeElement === btn('keep'), 'login trial: a keep that is refused keeps the focus on its button');
+    answer = { ok: true, output: '' };
+    await btn('keep').onclick();
+    ok(doc.activeElement === words, 'login trial: one that is taken gives it to the bar');
+    doc.activeElement = doc.body;
+    now = run('reverting', { reason: 'line_down' });
+    await it.renderIdentityTrial();
+    ok(doc.activeElement === doc.body, 'login trial: and a change of phase takes it from nowhere else');
+    globalThis.fetch = f; El.prototype.focus = keepFocus;
+    delete doc.activeElement; }
+
+  /* A minute less is shown and not read out. */
+  { reset(); now = run('watching', { seconds_left: '421' });
+    await it.renderIdentityTrial();
+    const words = doc.querySelector('#idtrial-text'), first = [...words.childNodes];
+    now = run('watching', { seconds_left: '361' });
+    await it.renderIdentityTrial();
+    ok(/for 6 minutes more and then/.test(band()) && words.childNodes.length === first.length && words.childNodes.every((c, i) => c === first[i])
+       && first.find((c) => textOf(c) === '6 minutes').getAttribute('aria-live') === 'off', 'login trial: the time left changes alone, in a part that is not live: ' + band()); }
+
+  /* What the wizard points to. */
+  now = st({}); await it.renderIdentityTrial();
+  const plain = it.identityTrialActive();
+  now = st({ safe_mode_boot: '1' }); await it.renderIdentityTrial();
+  ok(plain && !it.identityTrialActive(), 'login trial: the wizard does not send there in a safe-mode boot, which stores the login');
+
+  /* The other ends, from the status alone. */
+  const text = (o, w) => { const v = it.trialView(st(o), w); return v ? `${v.head} ${v.text}|${['bad', 'keep', 'back', 'dismiss'].filter((k) => v[k])}` : null; };
+  ok(text({}) === null, 'login trial: no trial since the boot, no bar');
+  for (const [what, o, re] of [
+    ['refused, and back up', { outcome: 'reverted', reason: 'refused', revert_result: 'ok' }, /went back.*OLT refused.*not stored\. The line came back up\.\|dismiss$/],
+    ['no light', { outcome: 'reverted', reason: 'no_light', revert_result: 'no_light' }, /no light from the OLT.*stayed down\.\|dismiss$/],
+    ['no line with either', { outcome: 'reverted', reason: 'timeout', revert_result: 'timeout' }, /did not reach O5.*did not come up with the stored one\./],
+    ['asked for on a line that was up, then down', { outcome: 'reverted', reason: 'asked', revert_result: 'timeout' }, /not stored\. The line did not come up with the stored one\.\|dismiss$/],
+    ['asked for', { outcome: 'reverted', reason: 'asked', revert_result: 'ok' }, /^The stick went back to the stored ISP login\. The new one was not stored/],
+    ['a reason it does not know', { outcome: 'reverted', reason: 'sunspots', revert_result: 'ok' }, /The change failed \(sunspots\)/],
+    ['going back', { phase: 'reverting', watcher: '9', reason: 'refused' }, /Going back.*OLT refused.*down while the stick registers\.\|$/],
+    ['back failed', { phase: 'revert_failed', outcome: 'revert_failed' }, /could not go back.*\|bad,back$/],
+    ['storing', { phase: 'storing', watcher: '9' }, /^Storing the new ISP login\. \|$/],
+    ['not stored', { outcome: 'store_failed' }, /could not be stored.*\|bad,dismiss$/],
+    ['stored in part', { outcome: 'store_mixed' }, /Only a part.*\|bad,dismiss$/],
+    ['the watcher gone, registering', { phase: 'applying' }, /stopped.*\|bad,back$/],
+    ['the watcher gone, watching', { phase: 'watching' }, /stopped.*\|bad,keep,back$/],
+    ['the watcher gone, storing', { phase: 'storing' }, /in part.*\|bad,back$/],
+    ['the watcher gone, going back', { phase: 'reverting' }, /stopped.*\|bad,back$/]]) {
+    ok(re.test(text(o)), `login trial: ${what}: ${text(o)}`);
+  }
+  polls = []; now = st({ phase: 'revert_failed', outcome: 'revert_failed' });
+  await it.renderIdentityTrial();
+  ok(!polls.length && box.classList.contains('hot'), 'login trial: when nothing on the stick goes on, nothing is polled');
+
+  ok(/^\s*renderIdentityTrial\(\);/m.test(readFileSync(join(root, 'web', 'app.js'), 'utf8')) && /^wireIdentityTrial\(\);/m.test(readFileSync(join(root, 'web', 'app.js'), 'utf8')),
+     'login trial: the page asks once when it opens');
+  ok(/identityTrialActive\(\) \? 'On a line that works, change the login in Config, Line/.test(readFileSync(join(root, 'web', 'wizard.js'), 'utf8')),
+     'login trial: the wizard says where it is');
+  const html = readFileSync(join(root, 'web', 'index.html'), 'utf8');
+  for (const id of ['idtrial', 'idtrial-text', 'idtrial-keep', 'idtrial-back', 'idtrial-dismiss', 'idtrial-out']) {
+    ok(html.includes(`id="${id}"`), `login trial: index.html has #${id}`);
+  }
+  EDITS.clear(); out.textContent = '';
+  [globalThis.confirm, globalThis.fetch, S.SETTINGS, S.VALUES, S.FW, globalThis.setTimeout, , S.REBOOTING] = keep;
 }
 
 console.log(failed ? `\n${failed} failed` : '\nweb modules ok');

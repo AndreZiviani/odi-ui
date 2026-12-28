@@ -25,6 +25,7 @@ import {
 import { invalidEdits, onMgmtVlan, VLAN_KEYS } from './validate.js';
 import { renderAll, markPending } from './config.js';
 import { isNetKey, netaddrActive, startTrial, originOf, followAddresses } from './netaddr.js';
+import { trySaved } from './identitytrial.js';
 import { followReboot } from './firmware.js';
 import { installedRules } from './services.js';
 import { waitingRisk } from './delivery.js';
@@ -135,7 +136,7 @@ async function save() {
 async function writeEdits(out) {
   const edited = [...EDITS.entries()];
   if (!edited.length) return;
-  const pairs = withPairs(edited);
+  let pairs = withPairs(edited);
   /* What was typed over a value while the save ran is still to be saved. */
   const typed = new Map(edited);
   const saved = (k) => { if (EDITS.get(k) === typed.get(k)) EDITS.delete(k); };
@@ -156,6 +157,11 @@ async function writeEdits(out) {
     }
     return;
   }
+  /* The ISP login is tried and not stored, where the image can do that. Held
+     from here: it asks the stick, and typing would turn Save on again. */
+  holdSave(true);
+  pairs = await trySaved(pairs, out, saved);
+  if (!pairs.length) return;
   if ($('#confirm').checked) pairs.push(['_confirm', 'identity']);
 
   let live = false;

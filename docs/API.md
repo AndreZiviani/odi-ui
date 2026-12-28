@@ -34,7 +34,8 @@ every other request until it answers, up to the bound it is given (in
 `omcicli` (2 s); `/api/values`, `/api/init`, `/api/backup`, `/api/config` and
 `/api/reset` run `flash` (5 s each run; a read is two runs, `cs` then `hs`);
 `/api/apply` runs `apply.sh` (25 s); `/api/hostlink` runs its scripts (20 s);
-`/api/netaddr` runs `mgmt-addr.sh` (30 s); `/api/diag` runs the bundle script
+`/api/netaddr` runs `mgmt-addr.sh` (30 s); `/api/identity-trial` runs `identity-trial.sh`
+(10 s for its status, which a `POST` asks for first, then 30 s); `/api/diag` runs the bundle script
 (180 s, then up to 8 s to clean up); `/api/identity-snapshot` runs `identity.sh` (5 s to show, 20 s to
 restore or keep); `/api/firmware` and the `firmware` part of `/api/init` run
 `nv` twice (`env`, `fallback`, 2 s each) and, until it has answered once,
@@ -662,6 +663,29 @@ it is on.
                                           `/api/config` refuses these five keys (outside a
                                           safe-mode boot), so a trial value is never in the
                                           store before it was confirmed
+
+## ISP login trial (odi-oss)
+
+    GET  /api/identity-trial              {"supported":true,"status":{...}}: what
+                                          `identity-trial.sh status` prints, as strings:
+                                          `phase`, `seconds_left`, `outcome`, `reason`,
+                                          `revert_result`, `keys` (names), `light`, `watcher`
+                                          and the rest. Never a value. `supported` is false
+                                          without the script and with an older one, whose
+                                          status has no `seconds_left`. {"error":...} when
+                                          the script did not answer
+    POST /api/identity-trial action=try[&confirm=1]&GPON_SN=...
+                        action=keep | revert
+                                          `try` takes any of `GPON_SN`, `GPON_PLOAM_PASSWD`,
+                                          `LOID` and `LOID_PASSWD`, each checked like a write
+                                          to `/api/config` and passed as one argument. It
+                                          stores nothing and answers at once; the script
+                                          stores them when the line held, or goes back.
+                                          `confirm=1` tries again after two refused changes.
+                                          {"ok":...,"output":...} with the words of the
+                                          script; 400 for a value that does not fit. While a
+                                          trial runs `/api/config` refuses these four keys,
+                                          `LOID_OLD` and `LOID_PASSWD_OLD`
 
 There is no route for the redirect. The page on the old address looks for the
 new one with a `no-cors` `fetch` of `/` (`credentials: omit`, a throwaway query),

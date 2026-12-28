@@ -3670,6 +3670,78 @@ check "safe-mode boot: an empty LAN_ROUTES clears the key" yes \
 check "safe-mode boot: LAN_ROUTES asks for the network action" yes \
 	"$(err "$(curl -s -u admin:admin -X POST --data "LAN_ROUTES=$R1" "http://127.0.0.1:$PORT/api/config")" '"needs":["network"]')"
 rm -f /var/run/safe-mode
+
+# odi-oss identity-trial.sh tries a new ISP login and stores it once the line
+# held. GET passes its status on, only when it is the one that says the seconds
+# left; POST runs try, keep or revert; and /api/config refuses the login while
+# a trial runs. The stub prints what it was given.
+it() { curl -s -u "$AUTH" "http://127.0.0.1:$PORT/api/identity-trial"; }
+itpost() { curl -s -u "$AUTH" -X POST --data "$1" "http://127.0.0.1:$PORT/api/identity-trial"; }
+rm -f /etc/scripts/identity-trial.sh /var/run/identity-trial /tmp/idt-*
+check "login trial, no script: not supported" '{"supported":false,"status":{}}' "$(it)"
+check "login trial, no script: try is refused" yes "$(err "$(itpost 'action=try&LOID=x')" 'cannot try an ISP login')"
+cat > /etc/scripts/identity-trial.sh <<'IDTRIAL'
+#!/bin/sh
+if [ "$1" = status ]; then
+	[ -f /tmp/idt-hang ] && sleep 30
+	cat /tmp/idt-status
+	exit 0
+fi
+printf 'ran:'
+for a in "$@"; do printf ' [%s]' "$a"; done
+echo "$1" >> /tmp/idt-ran
+[ -f /tmp/idt-refuse ] && { echo "identity-trial: a trial runs already" >&2; exit 1; }
+exit 0
+IDTRIAL
+chmod +x /etc/scripts/identity-trial.sh
+printf '%s\n' trial_file=absent phase=steady watcher=none > /tmp/idt-status
+check "login trial, an older script: not supported" '{"supported":false,"status":{}}' "$(it)"
+check "login trial, an older script: try is refused" yes "$(err "$(itpost 'action=try&LOID=x')" 'cannot try an ISP login')"
+check "login trial, an older script: and never run" no "$([ -f /tmp/idt-ran ] && echo yes || echo no)"
+printf '%s\n' phase=watching seconds_left=420 outcome= keys=GPON_SN,LOID light=yes > /tmp/idt-status
+check "login trial: the status reaches the page" \
+	'{"supported":true,"status":{"phase":"watching","seconds_left":"420","outcome":"","keys":"GPON_SN,LOID","light":"yes"}}' "$(it)"
+check "login trial: each value is one word of its own, only the four keys go" yes \
+	"$(err "$(itpost 'action=try&GPON_SN=ABCD00000002&GPON_PLOAM_PASSWD=&LOID=a%20b%3B%24(id)&LOID_PASSWD=x&VLAN_MANU_MODE=1')" \
+	'{"ok":true,"output":"ran: [try] [GPON_SN=ABCD00000002] [GPON_PLOAM_PASSWD=] [LOID=a b;$(id)] [LOID_PASSWD=x]"}')"
+check "login trial: --confirm only when asked for" yes "$(err "$(itpost 'action=try&confirm=1&LOID=x')" 'ran: [try] [--confirm] [LOID=x]"')"
+rm -f /tmp/idt-ran
+for bad in GPON_SN= GPON_SN=ABCD0000000 GPON_SN=ABCD0000000G GPON_PLOAM_PASSWD=xyz 'LOID=a%22b' 'LOID=a%0Ab' LOID=1234567890123456789012345 LOID_PASSWD=1234567890123; do
+	check "login trial: refused, naming no value: $bad" '{"ok":false,"error":"a value is not valid for its key"}' "$(itpost "action=try&$bad&LOID_PASSWD=ok")"
+done
+check "login trial: try without a key is refused" 400 \
+	"$(code -u "$AUTH" -X POST --data 'action=try&VLAN_MANU_MODE=1' "http://127.0.0.1:$PORT/api/identity-trial")"
+check "login trial: an unknown action is refused" 400 \
+	"$(code -u "$AUTH" -X POST --data 'action=status' "http://127.0.0.1:$PORT/api/identity-trial")"
+check "login trial: a cross-site POST is refused" 403 \
+	"$(code -u "$AUTH" -H 'Origin: http://evil.example' -X POST --data 'action=keep' "http://127.0.0.1:$PORT/api/identity-trial")"
+check "login trial: no login, no status" 401 "$(code "http://127.0.0.1:$PORT/api/identity-trial")"
+check "login trial: none of those ran anything" no "$([ -f /tmp/idt-ran ] && echo yes || echo no)"
+check "login trial: keep" '{"ok":true,"output":"ran: [keep]"}' "$(itpost action=keep)"
+check "login trial: revert" '{"ok":true,"output":"ran: [revert]"}' "$(itpost action=revert)"
+: > /tmp/idt-refuse
+check "login trial: a refusal of the script, with its words" yes \
+	"$(err "$(itpost action=keep)" '{"ok":false,"output":"ran: [keep]identity-trial: a trial runs already')"
+: > /tmp/idt-hang
+check "login trial: a status that hangs is an error, not an image without it" yes "$(err "$(it)" '{"error":"/etc/scripts/identity-trial.sh did not answer"}')"
+rm -f /tmp/idt-hang /tmp/idt-refuse
+# The store, while a trial runs: decided from the state file, with no fork.
+idstate() { printf '%s\n' "$@" > /var/run/identity-trial; }
+LIVE=$$
+idstate phase=watching trial_deadline=900 "watcher=$LIVE"
+for kv in GPON_SN=ABCD00000002 GPON_PLOAM_PASSWD= LOID=x LOID_PASSWD=x LOID_OLD=x LOID_PASSWD_OLD=x; do
+	check "login trial running: /api/config refuses ${kv%%=*}" yes "$(err "$(pti "${kv%%=*}" "${kv#*=}")" 'a trial of the ISP login is running')"
+done
+check "login trial running: another key is written" yes "$(err "$(post 'VLAN_MANU_TAG_VID=100')" '"name":"VLAN_MANU_TAG_VID","ok":true')"
+for s in "phase=steady trial_deadline= watcher=$LIVE" "phase=watching trial_deadline=900 watcher=" \
+	"phase=storing trial_deadline=900 watcher=4194300" "phase=watching watcher=$LIVE"; do
+	# shellcheck disable=SC2086  # one line per word
+	idstate $s
+	check "login stored as before: $s" yes "$(err "$(pti GPON_SN ABCD00000002)" '"name":"GPON_SN","ok":true')"
+done
+check "the login trial module is served" 200 "$(code -u "$AUTH" "http://127.0.0.1:$PORT/identitytrial.js")"
+rm -f /etc/scripts/identity-trial.sh /var/run/identity-trial /tmp/idt-*
+
 check "the netaddr page module is served" 200 "$(code -u "$AUTH" "http://127.0.0.1:$PORT/netaddr.js")"
 check "the static routes editor module is served" 200 "$(code -u "$AUTH" "http://127.0.0.1:$PORT/lanroutes.js")"
 check "the service lanes module is served" 200 "$(code -u "$AUTH" "http://127.0.0.1:$PORT/lanes.js")"
