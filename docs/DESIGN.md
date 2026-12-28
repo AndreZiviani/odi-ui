@@ -388,7 +388,8 @@ omci-live`, the second `apply.sh omci`: both signal omcid, which compares the
 store with what it runs and rebuilds in place or re-registers, and omci-live
 does not re-register for a changed identity. It does re-register an ONU the
 apply before left off the line (a failed activation), and says so
-(`reregistered`).
+(`reregistered`). An apply that fails offers itself again: the value is stored
+by then, so a second save would write nothing and offer nothing.
 
 The class is what APPLYING costs. What a VALUE does to the service is a second
 question, and a live key is where it bites: a VLAN save applies at once, the
@@ -1008,7 +1009,10 @@ key that takes ssh, telnet and this page with it at once.
 It also makes a restore reviewable: the file is diffed against what the device
 holds and nothing is written until the differences are on screen. Keys that
 already match are not rewritten, because a restore reporting 184 writes tells
-you nothing about what actually changed. Identity keys are listed in the same
+you nothing about what actually changed. They may still wait for an apply that
+failed or was never run, which the page cannot see: when the file holds OMCI keys
+and none of them would be written, *Apply what is stored* sends `omci-live`, and
+omcid says what waits. Identity keys are listed in the same
 table, each with its own tick box, unticked, and left alone unless ticked — a
 backup restored onto a *different* stick would otherwise overwrite the serial
 number and MAC key that line authenticates on, and copying one stick's serial to

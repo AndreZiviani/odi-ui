@@ -1872,6 +1872,80 @@ ok(wide.invalid.length === 0, 'an address is judged under the mask the backup ca
     ok((await restored(VER + VID, { cfg: ['OMCI_SW_VER1', 'VLAN_MANU_TAG_VID'] })).apply === 1, 'restore: or with a key that is reported whatever the switch');
   }
 
+  /* What applying a restore runs and says. The stub holds a store, as the
+     stick does; `answers` are what /api/apply says, in turn, then a success. */
+  {
+    const keep = [globalThis.confirm, globalThis.fetch, S.FW, S.VALUES, S.SETTINGS];
+    const asked = [];
+    const applied = [];
+    let answers = [];
+    let store = {};
+    S.SETTINGS = Object.fromEntries(API['/api/settings'].map((x) => [x.name, x]));
+    globalThis.confirm = (t) => { asked.push(t); return true; };
+    globalThis.fetch = async (path, opts) => {
+      const ans = (j, status = 200) => ({ ok: status === 200, status, json: async () => j });
+      if (opts && opts.method === 'POST') {
+        const f = new URLSearchParams(opts.body);
+        if (path === '/api/apply') {
+          applied.push(String(opts.body));
+          const a = answers.shift() || { ok: true, applied: true, output: '' };
+          return ans(a, a.status);
+        }
+        const kv = [...f].filter(([k]) => k !== '_confirm');
+        if (path === '/api/switch') return ans({ ok: true, on: f.get('on') === '1' });
+        store = { ...store, ...Object.fromEntries(kv) };
+        return ans({ results: kv.map(([name, value]) => ({ name, ok: true, value })) });
+      }
+      if (String(path).startsWith('/api/values')) return ans({ ...store });
+      return keep[1](path, opts);
+    };
+    const out = doc.querySelector('#restore-out');
+    const all = (n, tag) => [...(n.tagName === tag ? [n] : []), ...(n.children || []).flatMap((c) => all(c, tag))];
+    const button = (re) => all(out, 'button').find((b) => re.test(textOf(b)));
+    const APPLY = /^Apply now/;
+    const pick = async (kv, sw = '') => {
+      const text = Object.entries(kv).map(([k, v]) => `<Value Name="${k}" Value="${v}"/>`).join('') + sw;
+      const bytes = new TextEncoder().encode(text);
+      wireRestore();
+      const fileEl = doc.querySelector('#restore-file');
+      fileEl.files = [{ size: bytes.length, arrayBuffer: async () => bytes.buffer }];
+      await fileEl.onchange();
+    };
+    const restore = async (held, kv, { on = false, sw = '' } = {}) => {
+      store = { ...keep[3], ...held };
+      S.VALUES = { ...store };
+      S.FW = { switches: { 'omci-identity.on': on } };
+      answers = [];
+      await pick(kv, sw);
+      for (const box of all(out, 'input')) box.checked = true;
+      await doc.querySelector('#restore-go').onclick();
+      asked.length = applied.length = 0;
+    };
+    const TAG = { VLAN_CFG_TYPE: '1', VLAN_MANU_MODE: '1', VLAN_MANU_TAG_VID: '10', VLAN_MANU_TAG_PRI: '0' };
+
+    /* A failed apply: the values are stored, so the button is the only way on. */
+    await restore({ ...TAG, OMCI_SW_VER1: 'OLD' }, { OMCI_SW_VER1: 'NEW' }, { on: true });
+    answers = [{ ok: false, applied: false, error: 'omcid did not answer' }];
+    await button(APPLY).onclick();
+    ok(/Apply failed: omcid did not answer/.test(out.textContent) && button(APPLY),
+       'restore: an Apply now that failed is offered again');
+    await button(APPLY).onclick();
+    ok(applied.join() === 'what=omci,what=omci' && !button(APPLY), 'restore: and goes once it worked: ' + applied.join());
+    /* The same file again: nothing differs, and the stick says what waits. */
+    applied.length = 0;
+    await pick({ OMCI_SW_VER1: 'NEW' });
+    ok(/Nothing to restore/.test(out.textContent) && !button(APPLY) && button(/^Apply what is stored/),
+       'restore: the same file again offers to apply what is stored');
+    answers = [{ ok: false, applied: false, deferred: true, output: '' }];
+    await button(/^Apply what is stored/).onclick();
+    ok(applied.join() === 'what=omci-live' && /identity change saved earlier is waiting/.test(out.textContent) && button(APPLY),
+       'restore: live first; a change that re-registers the ONU gets the Apply now that asks');
+    await pick({ NTP_SERVER: store.NTP_SERVER || '' });
+    ok(!button(/^Apply what is stored/), 'restore: not for a file without an OMCI key');
+    [globalThis.confirm, globalThis.fetch, S.FW, S.VALUES, S.SETTINGS] = keep;
+    out.textContent = '';
+  }
+
   /* The plain download button hands the browser a download link to /api/backup
      (the daemon names the file), and leaves no stray link in the page. */
   {
@@ -4665,6 +4739,55 @@ EDITS.clear();
     const outF = new El('div');
     await followUp({ needs: ['mcast'], interrupts: false }, ['GPON_MCAST_DROP'], outF);
     ok(sent.length === 8 && /not applied/.test(textOf(outF)), 'followUp: a failed mcast apply is reported as not applied');
+    /* The value is stored, so the save cannot be repeated: every failed apply
+       comes with its own way to run it again. */
+    for (const [needs, keys, label, daemon] of [
+      [['mcast'], ['GPON_MCAST_DROP'], /^Try again/], [['sfp'], ['SFP_HOST_DDM'], /^Try again/],
+      [['ntp'], ['NTP_SERVER'], /^Try again/, 'ntpd'], [['network'], ['LAN_ENABLE_IP2'], /^Try again/],
+      [['omci'], ['VLAN_MANU_TAG_VID'], /^Try again/]]) {
+      const o = new El('div');
+      const from = sent.length;
+      const btn = () => o.children.find((n) => n.tagName === 'button' && label.test(textOf(n)));
+      answer = { ok: false, applied: false, output: '' };
+      await followUp({ needs, interrupts: false }, keys, o);
+      const first = btn();
+      answer = { ok: true, applied: true, output: '' };
+      if (first) await first.onclick();
+      ok(first && !btn() && sent.length === from + 2 && sent[from] === sent[from + 1]
+         && (!daemon || new RegExp(daemon + ' restarted with').test(textOf(o))),
+         `followUp: a failed ${needs[0]} apply is offered again, and the offer goes once it worked`);
+      sent.length = from;
+    }
+    {
+      const stub = globalThis.fetch;
+      const keepC = globalThis.confirm;
+      const o = new El('div');
+      const btns = () => o.children.filter((n) => n.tagName === 'button' && /^Reboot/.test(textOf(n)));
+      globalThis.confirm = () => true;
+      globalThis.fetch = async () => ({ ok: true, status: 200, json: async () => ({ ok: false, error: 'a write is running' }) });
+      await followUp({ needs: ['reboot'], interrupts: false }, ['ELAN_MAC_ADDR'], o);
+      await btns()[0].onclick();
+      ok(/a write is running/.test(textOf(o)) && btns().length === 1, 'followUp: a refused reboot is offered again');
+      globalThis.fetch = stub;
+      globalThis.confirm = keepC;
+    }
+    {
+      const { doApply } = await import(join(root, 'web', 'save.js'));
+      const b = new El('button');
+      b.textContent = 'Apply now: restarts OMCI';
+      const host = new El('div');
+      host.append(b);
+      const from = sent.length;
+      answer = { ok: false, applied: false, error: 'omci_app did not come back' };
+      await doApply({ target: b }, 'omci');
+      ok(host.children.length === 1 && b.disabled === false && b.textContent === 'Apply now: restarts OMCI',
+         'stock-based image: a failed apply keeps its button');
+      answer = { ok: true, applied: true };
+      await doApply({ target: b }, 'omci');
+      ok(host.children.length === 0, 'stock-based image: one that worked takes it off');
+      doc.querySelector('#saveout').textContent = '';
+      sent.length = from;
+    }
     /* DNS_SERVERS: the dns action runs before the services that resolve with it. */
     answer = { ok: true, applied: true, output: 'applied' };
     const outD = new El('div');

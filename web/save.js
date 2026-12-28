@@ -303,7 +303,7 @@ async function followUp(res, written, out) {
   for (const [what, daemon] of [['syslog', 'syslogd'], ['ntp', 'ntpd'], ['igmp', 'igmpd']]) {
     if (needs.includes(what) && !restarted.includes(daemon)) await applyService(out, what, daemon);
   }
-  if (needs.includes('sfp')) await applySfp(out);
+  if (needs.includes('sfp')) await applyLive(out, 'sfp', 'Applied. The router sees the new setting at its next read of the module.');
   if (needs.includes('mgmt-vlan')) {
     await applyLive(out, 'mgmt-vlan', 'Applied. The management VLAN is set in a moment; the untagged address is not touched.');
   }
@@ -389,6 +389,7 @@ async function applyNetwork(out, moves) {
     if (res.output) out.append(el('pre', null, String(res.output).trim()));
     out.append(el('div', res.ok ? 'good' : 'bad', res.ok
       ? 'Addresses applied.' : 'Not applied: ' + (res.error || 'see above')));
+    if (!res.ok) out.append(applyButton('live', 'Try again', () => applyNetwork(out, moves)));
     if (res.ok && moves && S.VALUES.LAN_IP_ADDR && S.VALUES.LAN_IP_ADDR !== location.hostname) {
       const a = el('a', 'fwbtn', `Continue on ${originOf(S.VALUES.LAN_IP_ADDR)}`);
       a.href = originOf(S.VALUES.LAN_IP_ADDR);
@@ -405,54 +406,28 @@ async function applyNetwork(out, moves) {
   }
 }
 
-/* SERVICE RESTART: apply.sh kills the daemon, init respawns it with the new
-   setting. Nothing to confirm, the fibre service is not touched. */
-async function applyService(out, what, daemon) {
+/* One action of /api/apply that asks nothing first. LIVE: apply.sh rereads the
+   key and writes the kernel, the GPON MAC or a file at once (sfp, pause, mcast,
+   tz, dns, mgmt-vlan). SERVICE RESTART (`cls` restart): it kills the daemon and
+   init respawns it with the new setting. The fibre service is not touched, and
+   apply.sh exits 1 when it did not take. The value is stored by then, so saving
+   it again is not offered: a failed one offers itself again. */
+async function applyLive(out, what, done, failed = 'Saved, but it was not applied', cls = 'live') {
+  let res = null;
   try {
     const r = await send('/api/apply', form({ what }));
-    const res = await r.json();
+    res = await r.json();
     if (res.output) out.append(el('pre', null, String(res.output).trim()));
-    out.append(el('div', res.ok ? 'good' : 'bad', res.ok
-      ? `${daemon} restarted with the new setting.`
-      : `Saved, but ${daemon} was not restarted: ` + (res.error || 'see above')));
+    out.append(el('div', res.ok ? 'good' : 'bad', res.ok ? done : failed + ': ' + (res.error || 'see above')));
   } catch (e) {
     out.append(el('div', 'bad', String(e.message || e)));
   }
+  if (!res || !res.ok) out.append(applyButton(cls, 'Try again', () => applyLive(out, what, done, failed, cls)));
+  return res;
 }
 
-/* LIVE: apply.sh sfp re-reads SFP_HOST_DDM and turns the host-side SFP EEPROM
-   on or off. The fibre service is not touched; apply.sh exits 1 when the
-   kernel did not take it. */
-async function applySfp(out) {
-  try {
-    const r = await send('/api/apply', form({ what: 'sfp' }));
-    const res = await r.json();
-    if (res.output) out.append(el('pre', null, String(res.output).trim()));
-    out.append(el('div', res.ok ? 'good' : 'bad', res.ok
-      ? 'Applied. The router sees the new setting at its next read of the module.'
-      : 'Saved, but it was not applied: ' + (res.error || 'see above')));
-  } catch (e) {
-    out.append(el('div', 'bad', String(e.message || e)));
-  }
-}
-
-/* LIVE: apply.sh pause re-reads HOST_PAUSE, apply.sh mcast re-reads
-   GPON_MCAST_DROP and apply.sh tz re-reads POSIX_TZ_STRING; each writes the kernel or the GPON MAC at once, with no
-   restart, and exits 1 when the write did not take (mcast also when the fibre
-   service has not finished its boot replay). */
-async function applyLive(out, what, done) {
-  try {
-    const r = await send('/api/apply', form({ what }));
-    const res = await r.json();
-    if (res.output) out.append(el('pre', null, String(res.output).trim()));
-    out.append(el('div', res.ok ? 'good' : 'bad', res.ok
-      ? done : 'Saved, but it was not applied: ' + (res.error || 'see above')));
-    return res;
-  } catch (e) {
-    out.append(el('div', 'bad', String(e.message || e)));
-    return null;
-  }
-}
+const applyService = (out, what, daemon) => applyLive(out, what, `${daemon} restarted with the new setting.`,
+  `Saved, but ${daemon} was not restarted`, 'restart');
 
 /* The daemons `apply.sh dns` says it restarted, from its output: the line
    "apply: dns restarted: ntpd syslogd" (or "...: nothing"). Empty when the
@@ -476,9 +451,9 @@ function dnsRestarted(output) {
    'unsupported' or 'failed', for the wizard. `opts.raw` false leaves the script output out (the wizard shows
    the status lines only); `opts.then` runs once an offered apply worked,
    with true when the ONU re-registers: the full one, or a live retry that
-   re-registered all the same. With `opts.retry`, a failed apply
-   offers itself again, and `opts.hold` gets every button offered, before
-   it is shown. */
+   re-registered all the same. A failed apply offers itself again: the values
+   are stored, so saving or restoring them again would not. `opts.hold` gets
+   every button offered, before it is shown. */
 async function applyOmci(out, interrupts, live, opts = {}) {
   const raw = opts.raw !== false;
   /* The full apply behind its confirmation, or the live one again. */
@@ -507,8 +482,8 @@ async function applyOmci(out, interrupts, live, opts = {}) {
     const unsupported = live && (res.unsupported || r.status === 400);
     if (live && (res.deferred || unsupported)) {
       out.append(el('div', 'warn', res.deferred
-        ? 'Saved, not applied: an identity change saved earlier is waiting too, and '
-          + 'applying it re-registers the ONU. Both take effect together.'
+        ? 'Saved, not applied: an identity change saved earlier is waiting, and applying '
+          + 'it re-registers the ONU. Apply now applies everything that waits, together.'
         : 'Saved, not applied: this image cannot apply VLAN keys on their own. '
           + 'Apply now applies all pending OMCI changes and re-registers the ONU.'));
       offer(true);
@@ -523,12 +498,11 @@ async function applyOmci(out, interrupts, live, opts = {}) {
             + 'so this one registers it again. ' + done
           : 'Applied without a re-registration.')
       : 'Apply failed: ' + (res.error || (raw ? 'see above' : 'apply.sh reported an error'))));
-    if (!res.ok && opts.retry) offer(!live);
-    if (!res.ok) return 'failed';
+    if (!res.ok) { offer(!live); return 'failed'; }
     return live && res.reregistered ? 'reregistered' : 'ok';
   } catch (e) {
     out.append(el('div', 'bad', String(e.message || e)));
-    if (opts.retry) offer(!live);
+    offer(!live);
     return 'failed';
   }
 }
@@ -537,11 +511,12 @@ async function reboot(out) {
   try {
     const r = await send('/api/firmware', form({ action: 'reboot' }));
     const res = await r.json();
-    if (!res.ok) { out.append(el('div', 'bad', res.error || 'The reboot was refused.')); return; }
-    followReboot();
+    if (res.ok) { followReboot(); return; }
+    out.append(el('div', 'bad', res.error || 'The reboot was refused.'));
   } catch (e) {
     out.append(el('div', 'bad', String(e.message || e)));
   }
+  out.append(applyButton('reboot', 'Reboot', () => reboot(out)));
 }
 
 /* The legacy apply, kept for a stock-based image. */
@@ -551,19 +526,25 @@ async function doApply(ev, what) {
 
 async function legacyApply(ev, what) {
   const out = $('#saveout');
-  ev.target.disabled = true;
-  ev.target.textContent = 'Restarting OMCI…';
+  const b = ev.target;
+  const label = b.textContent;
+  let applied = false;
+  b.disabled = true;
+  b.textContent = 'Restarting OMCI…';
   try {
     const r = await send('/api/apply', form({ what }));
     const res = await r.json();
+    applied = res.applied === true;
     out.append(el('div', res.applied ? 'good' : 'bad',
       res.applied ? 'Applied: the OMCI daemon restarted and the ONU is re-registering.'
                   : 'Apply failed: ' + (res.error || 'unknown')));
   } catch (e) {
     out.append(el('div', 'bad', String(e.message || e)));
-  } finally {
-    ev.target.remove();
   }
+  /* A failed one stays: the values are stored, so nothing else brings it back. */
+  b.disabled = false;
+  b.textContent = label;
+  if (applied) b.remove();
 }
 
 /*

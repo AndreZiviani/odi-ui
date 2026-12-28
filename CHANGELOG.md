@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- An apply that fails is offered again, after a restore, a reset, a save and the identity switch:
+  the values are stored by then, so saving or restoring them again did not bring the button back.
+  The same goes for the live settings, the services, the addresses, a refused reboot and the
+  stock-based image. Restore: a file whose OMCI keys are already stored offers *Apply what is
+  stored*. It applies only what waits, and asks before a change that re-registers the ONU.
+  Test: `scripts/web-check.mjs`.
+
 - The red error box: a good poll hid it also when `/api/init` or `/api/firmware` had failed before
   a poll did, though that request was never repeated. It now comes back with that error. The error
   of the Firmware tab goes away once the tab is read again. Test: `scripts/web-check.mjs`.

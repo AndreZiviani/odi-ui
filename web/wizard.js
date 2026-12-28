@@ -614,7 +614,6 @@ async function apply(pairs) {
            offers itself again, so there is always a way on. */
         const done = await applyOmci(out, Boolean(res.interrupts), res.interrupts === false, {
           raw: false,
-          retry: true,
           hold: (b) => { if (W.phase !== 'pending') { b.disabled = true; W.held.push(b); } },
           then: (full) => { if (W.open && W.phase === 'pending') { W.rereg = full; startLive(); } },
         });

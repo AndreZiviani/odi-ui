@@ -424,6 +424,16 @@ function wireRestore() {
     if (text === null) return;
     PLAN = classify(parseBackup(text), parseSwitches(text));
     go.disabled = !renderPlan(PLAN, out);
+    /* What the file and the stick agree on was stored, not necessarily
+       applied: an apply that failed, or a page that was closed first. The
+       page cannot tell; omcid can, and what=omci-live only acts on what waits:
+       it asks for the full apply when that re-registers the ONU. */
+    const omci = (name) => (settingOf(name) || {}).action === 'omci';
+    if (imageAware() && PLAN.same.some(omci) && !PLAN.change.some(([k]) => omci(k))) {
+      out.append(line('help', 'If an OMCI key of this backup was stored before and never applied, apply it here. '
+        + 'Nothing happens when none waits, and a change that re-registers the ONU asks first.'),
+      applyButton('live', 'Apply what is stored', () => applyOmci(out, false, true)));
+    }
   };
 
   decrypt.onclick = async () => {
