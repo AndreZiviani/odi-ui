@@ -8825,6 +8825,34 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
   ok(/dead: LINK\.dead/.test(readFileSync(join(root, 'web', 'app.js'), 'utf8')), 'nothing goes out: the status poll passes it on');
 }
 
+/* --- the first password, with the values lost right after it --------------- */
+{
+  const { readBack } = await import(join(root, 'web', 'save.js'));
+  const keep = [globalThis.fetch, S.FW, S.VALUES];
+  const box = doc.querySelector('#err'), out = doc.querySelector('#pw-out');
+  let lost = true;
+  S.FW = { switches: {}, defaultauth: true };
+  S.VALUES = { ...S.VALUES, GPON_SN: '' };
+  globalThis.fetch = async (path, opts) => {
+    const ans = (j) => ({ ok: true, status: 200, json: async () => j });
+    if (path === '/api/password') return ans({ ok: true });
+    if (path === '/api/firmware') return ans({ switches: {}, defaultauth: false });
+    if (path === '/api/values') { if (lost) throw new TypeError('Failed to fetch'); return ans({ ...keep[2] }); }
+    return keep[0](path, opts);
+  };
+  for (const [id, v] of [['user', 'admin'], ['pass', 'secret12'], ['pass2', 'secret12'], ['cur', '']]) doc.querySelector('#pw-' + id).value = v;
+  await doc.querySelector('#pw-save').onclick();
+  /* #pw-out is on System, Access, which the page leaves when the gate lifts. */
+  ok(S.FW.defaultauth === false && !box.hidden && /look empty here\. Reload the page/.test(textOf(box)),
+     'first password: values that could not be read are said above every view: ' + textOf(box));
+  lost = false;
+  await readBack({}, doc.createElement('div'));
+  ok(!/look empty here/.test(textOf(box)), 'first password: and no longer once they were read');
+  out.textContent = '';
+  [globalThis.fetch, S.FW, S.VALUES] = keep;
+  renderAll();
+}
+
 /* --- the ISP login as a trial ------------------------------------------- */
 {
   const it = await import(join(root, 'web', 'identitytrial.js'));

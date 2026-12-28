@@ -276,8 +276,10 @@ async function savePasswordOnce() {
       S.VALUES = await get('/api/values', { timeout: 10000 });
       renderAll();
     } catch (e) {
-      /* The password is saved: a failed read must not leave the page locked. */
-      out.append(el('div', 'warn', 'The settings could not be read again. Reload the page before you change them.'));
+      /* The password is saved: a failed read must not leave the page locked.
+         Said above every view: this one goes away with the gate. */
+      fail('The settings could not be read again, so the serial number, the passwords and the LOID look empty here. '
+        + 'Reload the page before you change them.', 'values');
     }
     /* The safe-mode bar says whether a password is saved (defaultauth), so
        it is drawn again from the answer checkAuth just read. */

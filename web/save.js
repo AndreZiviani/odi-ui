@@ -17,7 +17,7 @@
  * restarting omci_app and a reboot.
  */
 
-import { $, el, get, createHelpToggle, ask, send } from './dom.js';
+import { $, el, get, clearFail, createHelpToggle, ask, send } from './dom.js';
 import {
   S, EDITS, CLASS_LABEL, CLASS_RANK, costBadge, imageAware, settingOf,
   IDENTITY_SWITCH, identitySwitchOn, vlanRisk, waitingVlanRisk, leavesOltRules, dropIgnoredEdits,
@@ -310,6 +310,7 @@ const UNREAD = 'The stored values could not be read back. Reload the page to see
 async function readBack(res, out) {
   try {
     S.VALUES = await get('/api/values');
+    clearFail('values');
   } catch (e) {
     const stored = (res.results || []).filter((x) => x.ok).map((x) => [x.name, x.value]);
     S.VALUES = { ...S.VALUES, ...Object.fromEntries(stored) };

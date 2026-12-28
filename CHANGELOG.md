@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- When the settings cannot be read right after the first password is saved, the page says so in the red box above
+  every view, and that the serial number, passwords and LOID only look empty. The line was on the view that closes at
+  that moment. Test: `scripts/web-check.mjs`.
+
 - Config, ONU identity: *Phone ports' slot* can be emptied, which takes the first free slot, as its help says. The stick
   and the page refused it. Test: `scripts/fixtures/validation-vectors.tsv`.
 
