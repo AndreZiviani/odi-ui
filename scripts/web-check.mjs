@@ -6115,6 +6115,50 @@ ok(inputsOf('#sections') > 100,
       globalThis.fetch = stub;
       ok(!wz.isOpen() && late().length === n, `closing: while the write runs, and the apply ${what}: ${late().length} in the save bar`);
     }
+    /* Closed while the Apply now it offered still ran: not offered a second time meanwhile, and the answer decides. */
+    for (const [what, full, n] of [['failed', { ok: false, applied: false, error: 'busy' }, 1], ['worked', null, 0]]) {
+      start();
+      APPLY.live = { ok: false, applied: false, deferred: true, output: '' };
+      APPLY.full = full;
+      await vlanToReview();
+      const stub = globalThis.fetch;
+      let release;
+      globalThis.fetch = async (path, init) => {
+        if (path === '/api/apply') await new Promise((r) => { release = r; });
+        return stub(path, init);
+      };
+      const busy = wizButton(/Apply now/).onclick();
+      for (let i = 0; i < 5; i++) await tick();
+      await wz.exitWizard();
+      ok(!wz.isOpen() && late().length === 0, `closing: nothing in the save bar while the Apply now of the setup runs: ${late().length}`);
+      release();
+      await busy;
+      globalThis.fetch = stub;
+      ok(late().length === n && (!n || kept('Interrupts internet')), `closing: and once it ${what}: ${late().length} in the save bar`);
+    }
+    /* Closed and opened again before the write was answered: still handed over at the next close. */
+    start();
+    {
+      const stub = globalThis.fetch;
+      let release;
+      globalThis.fetch = async (path, init) => {
+        if (path === '/api/config') {
+          return { ok: true, status: 200, json: async () => ({ results: [{ name: 'GPON_SN', ok: true, value: 'ODIX00000002' }, { name: 'VLAN_MANU_TAG_VID', ok: false, error: 'no' }],
+            needs: ['omci'], interrupts: true }) };
+        }
+        if (path === '/api/values') await new Promise((r) => { release = r; });
+        return stub(path, init);
+      };
+      const busy = vlanToReview();
+      for (let i = 0; i < 9 && !release; i++) await tick();
+      await wz.exitWizard();
+      wz.openWizard(false);
+      release();
+      await busy;
+      globalThis.fetch = stub;
+      await wz.exitWizard();
+      ok(kept('Interrupts internet'), 'closing: opened again while the first write still ran: its Apply now is not lost: ' + textOf(bar));
+    }
     /* One key stored, the other refused: nothing was applied. */
     start();
     {

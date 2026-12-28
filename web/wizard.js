@@ -58,6 +58,7 @@ const W = {
   timer: 0, polls: 0, autoTried: false, marking: false,
   live: null, out: null, msgs: {}, keysEl: null, held: [], rereg: false,
   waits: '',           /* the apply that what it stored still needs: 'full', 'live' or none */
+  busy: 0,             /* writes and applies of the setup still running; both outlive the dialog */
 };
 
 /* ------------------------------------------------------------ validation */
@@ -248,7 +249,7 @@ function openWizard(auto) {
   clearInterval(W.timer);
   Object.assign(W, {
     open: true, auto: !!auto, phase: 'edit', f: initForm(),
-    polls: 0, live: null, out: null, key: '', keys: [], keysErr: '', keysEl: null, waits: '',
+    polls: 0, live: null, out: null, key: '', keys: [], keysErr: '', keysEl: null,
     steps: ['access', 'isp', 'vlan', 'review'],
   });
   showDialog(true);
@@ -265,15 +266,25 @@ async function exitWizard() {
   W.open = false;
   W.live = null;
   showDialog(false);
-  /* One that still runs decides by its answer (next). */
-  if (W.phase !== 'applying') handOver();
+  handOver();
 }
 
 /* What was stored and not applied goes to the save bar with its Apply now:
-   nothing else on the page would offer it again. */
+   nothing else on the page would offer it again. While something still runs,
+   its answer decides (running). */
 function handOver() {
+  if (W.busy) return;
   if (W.waits) offerLater(W.waits === 'full');
   W.waits = '';
+}
+
+/* A write or an apply of the setup, which may be closed before the answer. */
+async function running(run) {
+  W.busy++;
+  try { await run(); } finally {
+    W.busy--;
+    if (!W.open) handOver();
+  }
 }
 
 /* Escape: the browser would close the dialog by itself and skip the marker. */
@@ -567,8 +578,7 @@ async function next() {
   if (W.step !== 'review') { go(W.steps[W.steps.indexOf(W.step) + 1]); return; }
   const { pairs } = planChanges(W.f);
   if (!pairs.length && !W.key) { await exitWizard(); return; }
-  await apply(pairs);
-  if (!W.open) handOver();
+  await running(() => apply(pairs));
 }
 
 /*
@@ -625,7 +635,12 @@ async function apply(pairs) {
            offers itself again, so there is always a way on. */
         const done = await applyOmci(out, Boolean(res.interrupts), res.interrupts === false, {
           raw: false,
-          hold: (b, full) => { W.waits = full ? 'full' : 'live'; if (W.phase !== 'pending') { b.disabled = true; W.held.push(b); } },
+          hold: (b, full) => {
+            const run = b.onclick;
+            b.onclick = () => running(run);
+            W.waits = full ? 'full' : 'live';
+            if (W.phase !== 'pending') { b.disabled = true; W.held.push(b); }
+          },
           then: (full) => { W.waits = ''; if (W.open && W.phase === 'pending') { W.rereg = full; startLive(); } },
         });
         if (done === 'ok' || done === 'reregistered') W.waits = '';
