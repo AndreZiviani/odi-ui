@@ -6,6 +6,27 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- Diagnostics bundle: once it is downloaded, a link opens the bug form of odi-oss on GitHub with the
+  versions, the ONU state and the link check filled in, and nothing that names the line or its owner.
+  Nothing is posted until the user sends the form there, and the bundle is attached by hand. Test: `scripts/web-check.mjs`.
+
+- Status, link check: more faults are told apart, each only where the stick reports the facts for it.
+  - Light outside -27 to -8 dBm: named when there is no signal or no registration, and as a warning on
+    a line that works. A reading that cannot be true, such as -40 dBm on a line in O5, is not used.
+  - The OLT has not begun to set the stick up, apart from an OLT that began and then set nothing up.
+    Neither is said once the stick has emptied its MIB itself, as after new settings that register again.
+  - The OLT set the service up on a port the stick does not have, for example a VEIP that is turned off.
+  - The stick tags with a priority that no GEM port of the OLT carries.
+  - Requests of the OLT that the stick did not know or refused are shown beside a fault of the OMCI
+    setup, never as a fault: lines that work have some too.
+  While the router sends and nothing goes out, the check reads up to five MIB tables, once until the
+  OLT changes its MIB. Test: `scripts/web-check.mjs`.
+
+- Status, link check: the finding now says what it means, what was seen and the one thing to do, with
+  a link to the page for it. The wording is shorter. Two findings sent the reader to the log for lines
+  the page's log does not have (what the OLT asked before a MIB reset, which VLAN rule was not
+  applied): they name the file in the diagnostics bundle that does. Test: `scripts/web-check.mjs`.
+
 - Setup: closed on *Saved, not applied*, or after a refused key that left the others stored, it took its
   Apply now along, and nothing else offered it. The save bar has it then: once the answer is there, when
   Setup was closed while an apply still ran. Test: `scripts/web-check.mjs`.

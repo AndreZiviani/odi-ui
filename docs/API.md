@@ -223,7 +223,12 @@ Refused regardless of schema: `LAN_SDS_MODE`, `LAN_SPEED_MODE`, `FIBER_MODE`.
                                           window, whether that is a loop). odi-oss
                                           only: 400 without /proc/odi_gpon/status,
                                           nothing run. The Status tab's link check
-                                          reads it at most once a minute in O5
+                                          reads it at most once a minute in O5,
+                                          with `cmd=services` while the router gets
+                                          no answer or nothing of it goes out; in
+                                          the second case also the classes 47, 11,
+                                          329 (and 130, 266 when the stick tags),
+                                          once until the MIB changes
                                           `cmd=services`: `omcicli services` (the
                                           VLAN rules omcid installed, one line per
                                           service, and a summary line); odi-oss

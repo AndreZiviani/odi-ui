@@ -64,8 +64,10 @@ class El {
     PARENT.set(n, p);
     PARENT.delete(this);
   }
+  /* A string appended is a text node, as in a real DOM. */
   append(...n) {
-    for (const x of n) {
+    for (const y of n) {
+      const x = typeof y === 'string' ? doc.createTextNode(y) : y;
       const prev = x && typeof x === 'object' ? PARENT.get(x) : null;
       if (prev && prev.children.includes(x)) prev.children.splice(prev.children.indexOf(x), 1);
       this.children.push(x);
@@ -1108,6 +1110,174 @@ ok(!/^<\d>/.test(logbox.children[0].textContent), 'the priority prefix is not sh
        'refused rules: nothing without a refused table');
     ok(!LC.unanswered(null) && !LC.unanswered({ way: null }) && !LC.unanswered({ way: { way: 'both' } }) && !LC.unanswered({ way: { way: 'quiet' } })
        && LC.unanswered({ way: { way: 'unanswered' } }), 'refused rules: a line that passes traffic, or is idle, costs no extra read');
+  }
+
+  /* Light outside what the receiver is made for. */
+  {
+    const said = /light on the fibre is (too )?(weak|strong)/;
+    const f = (over) => run(over).finding;
+    ok([-27, -26.9, -23, -18.2, -8].every((rx) => !said.test(f({ rx }).text) && f({ rx }).cls === 'good' && !/weak|strong/.test(run({ rx }).stages[0].evidence)),
+       'light: nothing from -27 to -8 dBm');
+    ok(f({ rx: -27.1 }).cls === 'warn' && /is weak/.test(f({ rx: -27.1 }).text) && f({ rx: -27.1 }).seen === 'receive -27.1 dBm, weak'
+       && /carrying traffic/.test(f({ rx: -27.1 }).text) && /is strong/.test(f({ rx: -7.9 }).text) && /attenuator/.test(f({ rx: -7.9 }).todo),
+       'light: outside it a working line gets a warning, with the figure');
+    ok(f({ rx: -28, gem: 0 }).stage === 'services' && f({ rx: -28, way: 'unanswered' }).stage === 'traffic', 'light: on a line with another fault, that one is told');
+    const no3 = { state: 'O3', onuId: null, ranged: false };
+    ok(f({ ...no3, rx: -28 }).stage === 'light' && /too weak, which can keep/.test(f({ ...no3, rx: -28 }).text) && !/serial/.test(f({ ...no3, rx: -28 }).text)
+       && /too strong, which can keep/.test(f({ ...no3, rx: -5 }).text), 'light: a line that does not register is told the light before the serial number');
+    ok(/does not know this serial/.test(f({ ...no3, rx: -23 }).text) && /does not know this serial/.test(f({ ...no3, rx: null }).text)
+       && /^Registering/.test(f({ ...no3, rx: -28, stalled: false }).text), 'light: not with good light, with none read, or while it is still registering');
+    ok(/PLOAM password/.test(f({ state: 'O3', rx: -28, drops: { n: 5, ms: 150, loop: true } }).text), 'light: an OLT that cuts each O5 at once is still the password');
+    ok(/too weak to use/.test(f({ los: true, state: 'O1', rx: -29 }).text) && /too strong to use/.test(f({ los: true, state: 'O1', rx: -6 }).text)
+       && [null, -40, -18].every((rx) => /^No usable light/.test(f({ los: true, state: 'O1', rx }).text)), 'light: loss of signal says weak or strong only for a reading that shows it');
+    ok([-27.04, -7.96].every((rx) => f({ rx }).cls === 'good' && !/weak|strong/.test(run({ rx }).stages[0].evidence)), 'light: judged by the figure shown, so -27.0 is not called weak');
+    ok([-40, 8.164799].every((rx) => f({ rx }).cls === 'good') && f({ rx: -34 }).cls === 'warn' && f({ rx: 3 }).cls === 'warn'
+       && /does not know this serial/.test(f({ ...no3, rx: 8.164799 }).text) && /too weak/.test(f({ ...no3, rx: -40 }).text), 'light: a reading that cannot be true says nothing about a line');
+    ok(f({ rx: null }).cls === 'good' && f({ rx: undefined }).cls === 'good', 'light: no reading, nothing said');
+  }
+
+  /* What the OLT asked and did over OMCI. */
+  {
+    const st = (lines) => LC.omciState('onu state  : O5\nmib sync   : 0\n' + lines);
+    ok(JSON.stringify(st('').asks) === '{"unknown":0,"refused":0}' && st('').resets === null, 'omci requests: an omcid without the lines reports none');
+    const o = st('mib resets : olt 2  local 0  olt in last 600 s 0  loop no  (loops 0)\n'
+      + 'unknowns   : me 3  msg 1  no instance 5  (/var/log/omcid-unknown.txt)\nrejected   : 9  not_supported 9\n'
+      + '  rejected class=256 op=25 mt=25 result=not_supported count=1\n  rejected class=350 op=8 mt=8 result=not_supported count=8\n  4 more in /var/log/omcid-unknown.txt\n');
+    ok(o.asks.unknown === 4 && o.asks.refused === 6, 'omci requests: kinds not known and kinds refused are counted, not the requests for a missing instance');
+    const shown = /Kinds of request of the OLT: 4 not known and 6 refused/;
+    const f = (over) => run({ gem: 0, omci: o, ...over }).finding;
+    ok(shown.test(f({}).seen) && /working lines have some too/.test(f({}).seen) && shown.test(f({ omci: { ...o, mibSync: 9 } }).seen)
+       && shown.test(f({ omci: { ...o, resets: { ...o.resets, loop: true, recent: 4 } } }).seen) && !shown.test(f({}).text),
+       'omci requests: shown as evidence beside a fault of the OMCI setup');
+    ok(run({ omci: { ...o, mibSync: 9 } }).finding.seen === '' && run({ omci: { ...o, mibSync: 9 } }).finding.cls === 'good'
+       && !shown.test(run({ omci: { ...o, mibSync: 9 }, way: 'unanswered' }).finding.seen), 'omci requests: nothing on a working line, nor beside a traffic fault');
+    ok(!/Kinds of request/.test(run({ gem: 0, omci: { ...o, asks: { unknown: 0, refused: 0 } } }).finding.seen) && !/Kinds of request/.test(run({ gem: 0 }).finding.seen),
+       'omci requests: nothing without any, or not reported');
+    const none = f({ omci: { ...o, resets: { ...o.resets, olt: 0 } } });
+    ok(/has not begun to provision/.test(none.text) && /Ask your ISP/.test(none.todo) && !none.links.length, 'omci setup: an OLT that never reset the MIB has not begun');
+    ok(/It began, and then set nothing up/.test(f({}).text) && f({}).links[0] === 'config/identity', 'omci setup: one that did began and stopped, and the identity is the suspect');
+    ok([0, 2].every((olt) => { const x = f({ omci: { ...o, resets: { ...o.resets, olt, local: 1 } } }); return !/began|begun/.test(x.text) && x.links[0] === 'config/identity'; }),
+       'omci setup: nor after a reset made on the stick, as the count is older than that');
+    ok(!/began|begun/.test(f({ omci: { ...o, resets: null } }).text) && /ONU identity/.test(f({ omci: { ...o, resets: null } }).text), 'omci setup: without the count neither is claimed');
+  }
+
+  /* Nothing goes out: a port that is not there, a priority nobody carries. */
+  {
+    const { parseOmci: parseOmciT } = await import(join(root, 'web', 'omci.js'));
+    const me = (cls, ...rows) => {
+      const src = rows.map(([id, at]) => `${cls} Name ${id}\n` + Object.entries(at).map(([k, v]) => `    ${k}   ${v}\n`).join('')).join('')
+        + `${rows.length} row${rows.length === 1 ? '' : 's'}\n`;
+      return { ok: true, ...parseOmciT(src) };
+    };
+    const none = { rows: [], summary: { live: '0', pending: '0', dry_run: '0', rebuild_pending: '0', refused: '0' } };
+    const svc = (...rows) => ({ ...none, rows: rows.map((x) => ({ state: 'live', kind: 'forward', dir: '1', inner_action: 'pass', outer_action: 'pass', ...x })) });
+    const bp = (id, TPType, TPPointer) => [id, { TPType, TPPointer }];
+    const mapper = (id, to) => [id, Object.fromEntries(to.map((v, p) => ['IwTpPtrPbit' + p, v]))];
+    const iw = (id, IwOpt = '05') => [id, { IwOpt }];
+    const X = 'ffff';
+    const eth = me(11, [257, { AdminState: '00' }]);
+    const base2 = { 47: me(47, bp(1, '01', '0101'), bp(2, '03', '1102')), 11: eth, 329: me(329),
+      130: me(130, mapper(0x1102, ['8001', X, X, '8002', X, X, X, X])), 266: me(266, iw(0x8001), iw(0x8002)) };
+    const D = (over, s = none, pri = null) => LC.deadEnd(s, { ...base2, ...over }, pri);
+
+    ok(D({}) === null && D({}, svc({})) === null, 'wrong port: nothing when the port exists, also without a VEIP');
+    const veip = me(47, bp(1, '0b', '0601'), bp(2, '03', '1102'));
+    let d = D({ 47: veip });
+    ok(d && d.why === 'port' && d.veip === true && d.to[0] === 0x601 && d.have[0] === 0x101, 'wrong port: the OLT uses a VEIP and the stick has none');
+    d = D({ 47: veip, 329: me(329, [0x0e01, { AdminState: '00' }]) });
+    ok(d && d.why === 'port' && d.veip === false, 'wrong port: a VEIP under another number is not one that is turned off');
+    ok(D({ 47: me(47, bp(1, '01', '0101'), bp(2, '01', '0102'), bp(3, '01', '0103')) }) === null, 'wrong port: ports that do not exist beside one that does are normal');
+    ok(D({ 47: veip }, svc({})) === null && D({ 47: veip }, svc({ dir: '3' })) === null && D({ 47: veip }, svc({ dir: '2' })) !== null, 'wrong port: not with a live upstream rule');
+    ok([{ rebuild_pending: '1' }, { pending: '2' }, { dry_run: '1' }].every((x) => D({ 47: veip }, { ...none, summary: { ...none.summary, ...x } }) === null)
+       && D({ 47: veip }, null) === null, 'wrong port: not while the rules are being built, switched off or not read');
+    ok([{ 47: { ...veip, ok: false } }, { 47: veip, 11: undefined }, { 47: veip, 329: { ...me(329), rows: 1 } }, { 47: veip, 11: { ...eth, truncated: true } },
+        { 47: veip, 329: { ok: true, ...parseOmciT('') } }, { 47: me(47, bp(2, '03', '1102')) }].every((x) => D(x) === null),
+       'wrong port: not when a table was not read whole, or no port of the router is set up');
+
+    ok(JSON.stringify(D({}, none, 5)) === '{"why":"priority","pri":5}', 'priority: the tag has one that no GEM port carries');
+    ok(D({}, none, 3) === null && D({}, none, 0) === null, 'priority: not one that is carried');
+    ok(D({}, none, null) === null, 'priority: not when the stick adds no tag');
+    ok(D({}, svc({ inner_action: 'push' }), 5) === null && D({}, svc({}), 5) !== null, 'priority: not when the rule that adds the tag is in');
+    ok(D({ 130: me(130, mapper(0x1102, ['8001', X, X, X, X, X, X, X])) }, none, 5) === null
+       && D({ 130: me(130, mapper(0x1102, ['8001', '7777', X, X, X, X, X, X])) }, none, 5) === null, 'priority: a mapper with one GEM port carries them all');
+    ok(D({ 47: me(47, bp(1, '01', '0101'), bp(2, '03', '1102'), bp(3, '05', '8001')) }, none, 5) === null
+       && D({ 47: me(47, bp(1, '01', '0101'), bp(2, '03', '1102'), bp(3, '05', '07fe'), bp(4, '06', '0001')), 266: me(266, iw(0x8001), iw(0x8002), iw(0x7fe, '06')) }, none, 5) !== null,
+       'priority: a GEM port without a mapper carries them all, the broadcast and multicast ones carry none');
+    ok([{ 130: undefined }, { 266: { ...base2[266], ok: false } }, { 130: me(130) }, { 47: me(47, bp(1, '01', '0101')) }, { 47: me(47, bp(1, '01', '0101'), bp(2, '04', '1102')) }]
+      .every((x) => D(x, none, 5) === null), 'priority: not when a table is missing or a port is of a kind the page does not know');
+
+    const f = (dead, over) => run({ way: 'in', held: true, dead, ...over }).finding;
+    const p = f({ why: 'port', veip: true, to: [0x601], have: [0x101] });
+    ok(p.cls === 'bad' && /port this stick does not have/.test(p.what) && /0x0601.*0x0101/.test(p.seen) && /"Create a VEIP"/.test(p.todo) && p.links[0] === 'config/identity',
+       'wrong port: said with both ports and the setting');
+    ok(!/VEIP/.test(f({ why: 'port', veip: false, to: [0x601], have: [0x101, 0xe01] }).todo), 'wrong port: no advice to turn on what is on');
+    const q = f({ why: 'priority', pri: 5 });
+    ok(q.cls === 'bad' && /priority 5/.test(q.what) && q.links[0] === 'config/vlan', 'priority: said with the setting');
+    ok(!/does not have|carries that/.test(f(null).text) && !/does not have|carries that/.test(run({}).finding.text), 'nothing goes out: without either cause the old advice stays');
+
+    let T = null, x = null;
+    const dead = { why: 'port', veip: true, to: [0x601], have: [0x101] };
+    for (let i = 0; i < 20; i++) {
+      x = LC.trackLink(T, { facts: { state: 'O5', los: false, rx: -20 }, st: { onu_id: '1' }, at: i * 15000, gem: 6, dead,
+        ports: { 0: { ifInBroadcastPkts: String(3 * i) }, 2: { ifInOctets: String(100 * i), ifOutOctets: i < 19 ? '700' : '900' } } });
+      T = x.T;
+      if (i === 5) ok(x.f.dead === null, 'nothing goes out: not before three minutes of it');
+      if (i === 18) ok(x.f.dead === dead, 'nothing goes out: then it is passed on');
+    }
+    ok(x.f.dead === null, 'nothing goes out: and a frame that leaves ends it at once');
+  }
+
+  /* Each finding on its own: what it means, what was seen, one thing to do and
+     the page for it. */
+  {
+    const html = readFileSync(join(root, 'web', 'index.html'), 'utf8');
+    const st = await import(join(root, 'web', 'status.js'));
+    const faults = [
+      [{ los: true, state: 'O1' }],
+      [{ state: 'O7' }], [{ state: 'O7', o7Held: true }, 'config/line'],
+      [{ noGrants: true }],
+      [{ state: 'O3', drops: { n: 3, ms: 100, loop: true } }, 'config/line', 'config/identity'],
+      [{ state: 'O3', drops: { n: 3, ms: 12000, loop: true } }, 'config/identity'],
+      [{ state: 'O4', onuId: 5 }, 'system/logs'],
+      [{ state: 'O3', onuId: null, ranged: true }, 'config/line', 'config/identity'],
+      [{ state: 'O3', onuId: null, ranged: false }, 'config/line'],
+      [{ state: 'O3', onuId: null }, 'config/line'],
+      [{ omci: { mibSync: 4, resets: { olt: 3, recent: 3, windowS: 300, loop: true } } }, 'config/identity'],
+      [{ omci: { mibSync: 0, resets: null }, gem: 0 }, 'config/identity'],
+      [{ gem: 0 }],
+      [{ way: 'unanswered', refused: 1 }, 'config/vlan', 'system/logs'],
+      [{ way: 'unanswered' }, 'config/vlan'],
+    ];
+    ok(faults.every(([over, ...links]) => {
+      const { finding: x, stages } = run(over);
+      return x.what && x.todo && x.text === x.what + ' ' + x.todo && JSON.stringify(x.links) === JSON.stringify(links)
+        && x.seen && x.seen === stages.find((s) => s.key === x.stage).evidence;
+    }), 'findings: every fault has a meaning, the evidence of its stage, one thing to do, and its own pages');
+    ok(Object.keys(st.PAGES).every((k) => {
+      const [tab, sub] = k.split('/');
+      const name = new RegExp(`data-tab="${tab}">([^<]*)<`).exec(html)[1] + ', ' + new RegExp(`id="st-${tab}-${sub}"[^>]*>([^<]*)<`).exec(html)[1];
+      return st.PAGES[k] === name.replace('&amp;', '&');
+    }), 'findings: the linked pages exist, under the names the tabs show');
+    ok(run({}).finding.seen === '' && run({}).finding.todo === '' && !run({}).finding.links.length
+       && run({ traffic: { in: 0, out: 0 }, idle: 3 }).finding.seen === ''
+       && run({ state: 'O3', stalled: false }).finding.seen === '', 'findings: a line without a fault, or still registering, shows no evidence line');
+    ok(/syslog\.txt/.test(run(faults[10][0]).finding.todo) && /omcid\.log/.test(run(faults[13][0]).finding.todo)
+       && ![10, 13].some((i) => /\b[Tt]he log\b/.test(run(faults[i][0]).finding.todo)),
+       'findings: a reset loop and a refused VLAN rule point at the file of the bundle that has the lines, not at the kernel log');
+
+    const box = doc.querySelector('#lc-finding');
+    st.renderLinkCheck(run({ state: 'O3', onuId: null, ranged: true }));
+    const links = () => box.children.flatMap((c) => c.children).filter((c) => c.tagName === 'a');
+    ok(box.className === 'state-note bad' && box.children.length === 3 && /^Seen: O3, no ONU-ID\.$/.test(textOf(box.children[1]))
+       && links().map((a) => a.href + ' ' + textOf(a)).join('|') === '#config/line Open Config, Line|#config/identity Open Config, ONU identity',
+       'findings: the page shows meaning, evidence and action, with the links');
+    const first = links()[0];
+    st.renderLinkCheck(run({ state: 'O2', onuId: null, ranged: true }));
+    ok(links()[0] === first && /Seen: O2/.test(textOf(box)), 'findings: the next poll updates the evidence and keeps the link, so it keeps the focus');
+    st.renderLinkCheck(run({ way: 'unanswered' }));
+    ok(links().length === 1 && links()[0].href === '#config/vlan', 'findings: another finding has its own link, not the one before');
+    st.renderLinkCheck(run({}));
+    ok(!links().length && box.children.length === 1, 'findings: and a working line has none');
   }
 
   /* The switch that reports the stored identity: said only next to an advice
@@ -7358,7 +7528,7 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
 
 /* --- the diagnostics bundle: a counter, paused polls, a clear failure ------ */
 {
-  const { downloadBundle, renderTools, BUNDLE_WAIT_MS, BUNDLE_SSH, BUNDLE_DOC, BUNDLE_FILE, BUNDLE_CLOSE_MS } = await import(join(root, 'web', 'tools.js'));
+  const { downloadBundle, renderTools, reportUrl, BUNDLE_WAIT_MS, BUNDLE_SSH, BUNDLE_DOC, BUNDLE_FILE, BUNDLE_CLOSE_MS } = await import(join(root, 'web', 'tools.js'));
   const { markFresh, markFailed, checkStale, holdLive, STALE_MS } = await import(join(root, 'web', 'status.js'));
   const { refresh } = await import(join(root, 'web', 'app.js'));
   const btn = doc.querySelector('#diag-go');
@@ -7454,6 +7624,62 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
      && dClose.hidden === false && dActs.hidden === false && focused.at(-1) === 'close',
      'bundle: on success the dialog names the file, stops the bar and offers Close, with the focus on it');
   ok(laters.at(-1)[1] === BUNDLE_CLOSE_MS && BUNDLE_CLOSE_MS >= 5000, 'bundle: a good bundle closes the dialog by itself after a moment');
+  /* The bug report: offered in both places, only after a good bundle. */
+  {
+    const aOf = (n) => (n.tagName === 'a' ? [n] : (n.children || []).flatMap(aOf));
+    const a = aOf(out)[0];
+    ok(aOf(out).length === 1 && aOf(dBody).length === 1 && aOf(dBody)[0].href === a.href
+       && a.target === '_blank' && a.rel === 'noreferrer noopener' && textOf(a) === 'Open a bug report on GitHub',
+       'report: a good bundle offers the form, in a new tab that learns nothing of this page');
+    ok(/Nothing is posted until you send it there/.test(text()) && /Drag odi-diag\.tar\.gz into it yourself/.test(text()), 'report: it says that nothing is sent and that the bundle is attached by hand');
+    const LC = await import(join(root, 'web', 'linkcheck.js'));
+    const { renderLinkCheck } = await import(join(root, 'web', 'status.js'));
+    const facts = { state: 'O5', los: false, rx: -23.4, onuId: 77, alloc: 3, stalled: true, gem: 6, traffic: { in: 1, out: 1 }, idle: 0, way: 'both',
+      omci: { state: 'O5', mibSync: 184, resets: null } };
+    const q = (u) => Object.fromEntries(new URL(u).searchParams);
+    const u = reportUrl({ image: 'v1.24.0', confd: 'v1.28.0' }, LC.linkCheck({ ...facts, way: 'unanswered' }));
+    ok(new URL(u).origin + new URL(u).pathname === 'https://github.com/AndreZiviani/odi-oss/issues/new'
+       && Object.keys(q(u)).join() === 'template,version,what' && q(u).template === 'bug.yml' && q(u).version === 'v1.24.0',
+       'report: only the fields of the form this page can fill');
+    ok(q(u).what === '\n\nFrom the web page of the stick:\n- Web UI: v1.28.0\n- ONU state: O5\n- Link check: Light ok, Registered ok, '
+       + 'OMCI with the OLT ok, Services set up ok, Traffic failed\n- Finding: Your router sends, but for some minutes next to nothing has come back to it from the fibre.',
+       'report: the versions, the state and the finding, and room above them for what happened');
+    const v = (image) => q(reportUrl({ image }, null)).version;
+    ok(v('v1.21.0-beta.7') === 'v1.21.0-beta.7' && v('odi-oss-261227') === 'odi-oss-261227' && v('odi-oss-261227-nogit') === 'odi-oss-261227 (own build)'
+       && v('v1.24.0-somebody') === 'v1.24.0 (own build)' && v('somebody') === 'own build' && v(undefined) === undefined,
+       'report: the name given to a local build stays out');
+    ok(Object.keys(q(reportUrl({}, null))).join() === 'template', 'report: with nothing known the form opens empty');
+    /* Every finding, with telling values in each fact. */
+    const keep = [S.VALUES, S.FW];
+    const secret = { onuId: 77, alloc: 91, rx: -20.7 };
+    const cases = [{}, { rx: -28.7 }, { los: true }, { state: 'O7', o7Held: true }, { noGrants: true }, { state: 'O4' }, { state: 'O3', ranged: true }, { state: 'O3', ranged: false },
+      { state: 'O3', settled: true, identity: false, drops: { n: 3, ms: 150, loop: true } }, { state: 'O3', settled: true, drops: { n: 3, ms: 9000, loop: true } }, { gem: 0 },
+      { gem: 0, omci: { mibSync: 0, resets: { olt: 91, recent: 0, windowS: 600 }, asks: { unknown: 91, refused: 77 } } },
+      { omci: { mibSync: 0, resets: { olt: 91, recent: 91, windowS: 600, loop: true } } }, { way: 'unanswered' }, { way: 'unanswered', refused: 91 },
+      { dead: { why: 'port', veip: true, to: [0x601], have: [0x101] } }, { dead: { why: 'priority', pri: 5 } }];
+    const urls = cases.map((c) => reportUrl({ image: 'v1.24.0-beta.10', confd: 'v1.28.0-beta.10' }, LC.linkCheck({ ...facts, ...secret, ...c })));
+    ok(urls.every((x) => x.length < 1500) && new Set(urls).size === cases.length, 'report: each finding makes its own address, and none is long');
+    ok(urls.every((x) => !/77|91|\.7|0x0/.test(q(x).what)), 'report: the ids and figures of the evidence stay out');
+    S.VALUES = { GPON_SN: 'TEST01234567', LOID: 'loid-secret', GPON_PLOAM_PASSWD: 'pw-secret', ELAN_MAC_ADDR: '020304050607', LAN_IP_ADDR: '192.0.2.77' };
+    S.FW = { build: { image: 'v1.24.0', confd: 'v1.28.0' }, env: { sw_version0: 'x-secret' } };
+    renderLinkCheck(LC.linkCheck({ ...facts, gem: 0 }));
+    const b = build();
+    b.end({ ok: true, status: 200, blob: async () => ({ size: 1024 }) });
+    await b.run;
+    const got = decodeURIComponent(aOf(out)[0].href);
+    ok(/version=v1\.24\.0&/.test(got) && /has\+not\+set\+up\+any\+service/.test(got) && !/TEST0|secret|0203|192\.0/.test(got), 'report: the page passes its versions and last link check, and no setting');
+    const n = unlaters.length;
+    aOf(dBody)[0].onfocus();
+    ok(unlaters.length === n + 1, 'report: at the link, the dialog does not close by itself');
+    dClose.onclick();
+    [S.VALUES, S.FW] = keep;
+    renderLinkCheck(null);
+    /* The state the checks after this one expect: a good bundle just made. */
+    dlg.open = false;
+    const again = build();
+    again.end({ ok: true, status: 200, blob: async () => ({ size: 2048 }) });
+    await again.run;
+  }
   const focusN = focused.length;
   laters.at(-1)[0]();
   ok(dlg.open === false && focused.length === focusN + 1 && focused.at(-1) === 'button' && dlg.oncancel === null && dlg.onclose === null,
@@ -7639,6 +7865,50 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
      'identity snapshot: keep posts only the fixed body');
   ok(/async function keepIdentitySnapshot[\s\S]*await renderIdentitySnapshot\(\)/.test(app),
      'identity snapshot: keep re-renders the rows afterwards');
+}
+
+/* --- the link check: what it reads while nothing goes out ------------------ */
+{
+  /* Only while nothing goes out, and the tables once for each MIB. */
+  const app = await import(join(root, 'web', 'app.js'));
+  const { S } = await import(join(root, 'web', 'state.js'));
+  const keep = [globalThis.fetch, S.VALUES, Date.now, { ...app.LINK }];
+  let asked = [], sync = 7, fail = '', clock = 1e9;
+  const table = {
+    47: '47 P 1\n    TPType   0b\n    TPPointer   0601\n47 P 2\n    TPType   03\n    TPPointer   1102\n2 rows\n',
+    11: '11 E 257\n    AdminState   00\n1 row\n', 329: '0 rows\n', 130: '0 rows\n', 266: '0 rows\n' };
+  Date.now = () => clock;
+  globalThis.fetch = async (path) => {
+    const q2 = /me=(\d+)/.exec(path);
+    asked.push(q2 ? q2[1] : /cmd=(\w+)/.exec(path)[1]);
+    const raw = q2 ? (q2[1] === '268' ? '268 GemPortCtp 1\n    PortID   0001\n1 row\n' : table[q2[1]])
+      : /state/.test(path) ? `onu state  : O5\nmib sync   : ${sync}\n` : 'summary live=0 pending=0 dry_run=0 rebuild_pending=0 refused=0\n';
+    return { ok: true, status: 200, json: async () => ({ ok: !(q2 && q2[1] === fail), raw }) };
+  };
+  const poll = async (T) => { asked = []; clock += 61000; app.LINK.T = T; await app.linkOmci({ onu_id: '1' }, { state: 'O5' }); return asked.join(' '); };
+  const out = { held: { held: false }, way: { way: 'both' } }, stuck = { held: { held: true }, way: { way: 'in' } };
+  S.VALUES = {};
+  ok(await poll({ held: { held: false }, way: { way: 'unanswered' } }) === 'state 268 services', 'nothing goes out: a router that gets no answer costs the rules and no table');
+  ok(await poll(out) === 'state 268' && app.LINK.dead === null, 'nothing goes out: a working line costs no extra read');
+  fail = '11';
+  ok(await poll(stuck) === 'state 268 services 47 11' && app.LINK.dead === null, 'nothing goes out: a table that does not answer stops the reads, and nothing is said');
+  fail = '';
+  const whole = table[11];
+  table[11] = '';
+  ok(await poll(stuck) === 'state 268 services 11' && app.LINK.dead === null, 'nothing goes out: an empty answer is not a table read');
+  table[11] = whole;
+  ok(await poll(stuck) === 'state 268 services 11 329' && app.LINK.dead.why === 'port', 'nothing goes out: the next minute goes on from there');
+  ok(await poll(stuck) === 'state 268 services' && app.LINK.dead.why === 'port', 'nothing goes out: the tables are read once');
+  sync = 8;
+  ok(await poll(stuck) === 'state 268 services 47 11 329', 'nothing goes out: and again when the OLT changed the MIB');
+  S.VALUES = { VLAN_CFG_TYPE: '1', VLAN_MANU_MODE: '1', VLAN_MANU_TAG_VID: '10', VLAN_MANU_TAG_PRI: '5' };
+  ok(await poll(stuck) === 'state 268 services 130 266', 'nothing goes out: the priority tables only when the stick tags');
+  ok(await poll(out) === 'state 268' && app.LINK.dead === null, 'nothing goes out: and it ends with the fault');
+  asked = []; await app.linkOmci({ onu_id: '1' }, { state: 'O3' });
+  ok(!asked.length && app.LINK.mib === null, 'nothing goes out: outside O5 nothing is read and the tables are dropped');
+  [globalThis.fetch, S.VALUES, Date.now] = keep;
+  Object.assign(app.LINK, keep[3]);
+  ok(/dead: LINK\.dead/.test(readFileSync(join(root, 'web', 'app.js'), 'utf8')), 'nothing goes out: the status poll passes it on');
 }
 
 console.log(failed ? `\n${failed} failed` : '\nweb modules ok');

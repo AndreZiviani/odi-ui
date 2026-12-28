@@ -7,12 +7,12 @@
  */
 
 import { $, el, fail, clearFail, get, oneAtATime, ask, once, wireTheme, wireHelp, send } from './dom.js';
-import { S, EDITS, pwGate, identityReported, imageAware, waitingVlanRisk } from './state.js';
+import { S, EDITS, pwGate, identityReported, imageAware, vlanTag, waitingVlanRisk } from './state.js';
 import { liveFibreRates } from './overview.js';
 import { markFresh, markFailed, checkStale, renderStatus, renderLinkCheck, renderPon, renderErrors, sections, lineFacts } from './status.js';
 import { parsePorts } from './flow.js';
-import { linkCheck, trackLink, omciState, unanswered } from './linkcheck.js';
-import { parseOmci } from './omci.js';
+import { linkCheck, trackLink, omciState, unanswered, heldNow, deadEnd } from './linkcheck.js';
+import { parseOmci, fetchMe } from './omci.js';
 import { renderAll, renderDeviceNameFallback } from './config.js';
 import { save, refreshSaveBar, saveoutIdle, renderIdentitySwitch, offer, clearAnswers, applyOmci, omciCost } from './save.js';
 import { renderFirmware, wireFirmware, renderTrial } from './firmware.js';
@@ -538,22 +538,25 @@ async function resetConfig() {
 /*
  * The link check's inputs beyond /api/status: what omcid says of itself and
  * how many GEM ports the MIB holds. Two omcicli runs, and a third while the
- * router gets no answer, so at most once a minute and only where they answer:
- * the odi-oss image (its /api/status has onu_id) in O5, the only state the
- * stages that need them are checked in.
+ * router gets no answer or nothing of it goes out, so at most once a minute and
+ * only where they answer: the odi-oss image (its /api/status has onu_id) in O5,
+ * the only state the stages that need them are checked in. While nothing goes
+ * out, `mib` has the tables deadEnd() needs, read once for each MIB (`sync`: its
+ * resets and its data sync count, which every change by the OLT moves).
  */
-const LINK = { T: null, omci: null, gem: undefined, refused: 0, at: 0 };
+export const LINK = { T: null, omci: null, gem: undefined, refused: 0, dead: null, mib: null, sync: null, at: 0 };
 const LINK_OMCI_MS = 60000;
 /* What a read of the status poll may take before it is given up (see refresh). */
 const POLL_READ_MS = 60000;
 
-async function linkOmci(st, facts) {
+export async function linkOmci(st, facts) {
   if (st.onu_id === undefined || !facts || facts.state !== 'O5') {
     /* LINK.at is kept: a line that flaps in and out of O5 still costs
        the two omcicli runs at most once a minute. */
     LINK.omci = null;
     LINK.gem = undefined;
     LINK.refused = 0;
+    LINK.dead = LINK.mib = null;
     return;
   }
   if (Date.now() - LINK.at < LINK_OMCI_MS) return;
@@ -568,11 +571,31 @@ async function linkOmci(st, facts) {
     LINK.gem = undefined;
   }
   LINK.refused = 0;
-  if (!unanswered(LINK.T)) return;
+  LINK.dead = null;
+  const held = heldNow(LINK.T);
+  if (!unanswered(LINK.T) && !held) return;
   /* An image without the verb refuses it: that is no answer about the line. */
   try {
-    LINK.refused = refusedRules(parseServices((await get('/api/omci?cmd=services', { timeout: POLL_READ_MS })).raw));
+    const s = parseServices((await get('/api/omci?cmd=services', { timeout: POLL_READ_MS })).raw);
+    LINK.refused = refusedRules(s);
+    if (held && s) LINK.dead = await linkDead(s);
   } catch (e) { /* unknown, so nothing is said */ }
+}
+
+async function linkDead(services) {
+  const pri = vlanTag(S.VALUES) !== null && /^[0-7]$/.test(S.VALUES.VLAN_MANU_TAG_PRI) ? Number(S.VALUES.VLAN_MANU_TAG_PRI) : null;
+  const o = LINK.omci || {};
+  const sync = JSON.stringify([o.mibSync, o.resets && [o.resets.olt, o.resets.local]]);
+  if (!LINK.mib || LINK.sync !== sync) { LINK.mib = {}; LINK.sync = sync; }
+  for (const me of ['47', '11', '329', ...(pri === null ? [] : ['130', '266'])]) {
+    if (LINK.mib[me]) continue;
+    const d = await fetchMe(me, undefined, { timeout: POLL_READ_MS });
+    /* No answer, or one without the row count that ends each table: the others
+       are not asked either, and the next minute tries again. */
+    if (!d.ok || (d.rows === null && !d.truncated)) return null;
+    LINK.mib[me] = d;
+  }
+  return deadEnd(services, LINK.mib, pri);
 }
 
 async function linkStatus(st) {
@@ -580,7 +603,7 @@ async function linkStatus(st) {
   await linkOmci(st, facts);
   const ports = parsePorts(sections(st.raw)['mib dump counter port all'] || '');
   const { T, f } = trackLink(LINK.T, { facts, st, ports, omci: LINK.omci, gem: LINK.gem, at: Date.now(),
-    refused: LINK.refused, identity: identityReported() });
+    refused: LINK.refused, dead: LINK.dead, identity: identityReported() });
   LINK.T = T;
   renderLinkCheck(f ? linkCheck(f) : null);
 }
