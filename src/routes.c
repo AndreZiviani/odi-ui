@@ -638,6 +638,86 @@ static int netaddr_trial(void)
 	return file_exists(NETADDR_SCRIPT) && !file_exists(SAFEMODE_FLAG);
 }
 
+/*
+ * The four keys of the ISP login, which identity-trial.sh tries (confd.h,
+ * LOGINTRIAL_*), with their types.
+ */
+static const char *const login_keys[][2] = {
+	{ "GPON_SN", "gponsn" }, { "GPON_PLOAM_PASSWD", "hex20" },
+	{ "LOID", "str24" }, { "LOID_PASSWD", "str12" }, { 0, 0 }
+};
+
+/* The value of the line `key` (with its =) in key=value lines, or NULL. */
+static const char *kv_line(const char *text, const char *key)
+{
+	for (;;) {
+		if (spre(text, key))
+			return text + slen(key);
+		while (*text && *text != '\n')
+			text++;
+		if (!*text++)
+			return 0;
+	}
+}
+
+/*
+ * The state of the login trial, from the script, in `status`: 1, 0 when this
+ * image has no trial the page can follow (no script, or an older one, whose
+ * status does not say the seconds left), -1 when the script did not answer,
+ * which must not read as an image without it.
+ */
+static int login_status(void)
+{
+	static char *const argv[] = { "identity-trial.sh", "status", 0 };
+	long code = -1;
+
+	if (!file_exists(LOGINTRIAL_SCRIPT))
+		return 0;
+	if (run_to_buf_ex(LOGINTRIAL_SCRIPT, argv, status, sizeof(status), &code,
+			  LOGINTRIAL_STATUS_TIMEOUT_MS) < 0 || code != 0)
+		return -1;
+	return kv_line(status, "seconds_left=") ? 1 : 0;
+}
+
+/*
+ * Whether a trial of the ISP login runs, from its state file: a phase that is
+ * not steady, with the watcher that ends it alive. Without one nothing ends
+ * the trial, and a login stored by hand is a way out. A state file of an older
+ * script, which has no deadline line, is not looked at.
+ */
+static int login_trial_running(void)
+{
+	char buf[1024], proc[32] = "/proc/";
+	const char *v;
+	unsigned long i = 0, n = 6;
+
+	if (read_file(LOGINTRIAL_STATE, buf, sizeof(buf)) <= 0 ||
+	    !kv_line(buf, "trial_deadline="))
+		return 0;
+	v = kv_line(buf, "phase=");
+	if (!v || spre(v, "steady\n"))
+		return 0;
+	v = kv_line(buf, "watcher=");
+	while (v && v[i] >= '0' && v[i] <= '9' && i < 10)
+		proc[n++] = v[i++];
+	if (!i)
+		return 0;
+	str_copy(proc + n, "/stat", sizeof(proc) - n);
+	return file_exists(proc);
+}
+
+/* The keys a running trial must be alone with: the four, and the two it
+ * writes with them. */
+static int login_key(const char *name)
+{
+	int i;
+
+	for (i = 0; login_keys[i][0]; i++)
+		if (seq(name, login_keys[i][0]))
+			return 1;
+	return seq(name, "LOID_OLD") || seq(name, "LOID_PASSWD_OLD");
+}
+
 /* One end of a connection as dotted decimal in `out` (16 bytes at least):
  * the address the request was sent to (peer 0) or the client's (peer 1).
  * Empty when the kernel does not say or it is not IPv4. A struct sockaddr_in
@@ -801,6 +881,9 @@ static void handle_write(int conn, const char *body)
 			err = "a management address is changed through the address trial "
 			      "(POST /api/netaddr), which stores it only when confirmed "
 			      "over the new address";
+		/* The trial would go back to this value, or lose to it. */
+		else if (login_key(name) && login_trial_running())
+			err = "a trial of the ISP login is running: keep it or go back first";
 		/* Only the odi-only hostport, ascii14, ascii4, fixedme, routes,
 		 * ipv4list3, vlanid, mcastvid and cidr4host keys (SYSLOG_SERVER,
 		 * NTP_SERVER, ONU_HW_VERSION, ONU_VENDOR_ID, OMCI_FIXED_ME,
@@ -3413,6 +3496,94 @@ void serve(int conn)
 			}
 			got = run_to_buf_ex(NETADDR_SCRIPT, argv, status, sizeof(status), &code,
 					   NETADDR_TIMEOUT_MS);
+			respond(conn, "200 OK", "application/json", 0);
+			put_fd(conn, "{\"ok\":");
+			put_fd(conn, (got >= 0 && code == 0) ? "true" : "false");
+			put_fd(conn, ",\"output\":\"");
+			if (got > 0)
+				put_json_cstr(conn, status);
+			put_fd(conn, got == -2 ? "\",\"error\":\"the script did not answer in time\"}" : "\"}");
+			return;
+		}
+	}
+
+	/*
+	 * The ISP login, as a trial (confd.h, LOGINTRIAL_*). GET runs the
+	 * script's status and passes its lines on: key names, never a value.
+	 * POST runs try with the keys the page changed, keep or revert. Each
+	 * value is one argv word, no shell, and is never in an answer.
+	 */
+	if (seq(path, "/api/identity-trial")) {
+		if (seq(method, "GET")) {
+			int have = login_status();
+
+			respond(conn, "200 OK", "application/json", 0);
+			if (have < 0) {
+				put_fd(conn, "{\"error\":\"" LOGINTRIAL_SCRIPT " did not answer\"}");
+				return;
+			}
+			put_fd(conn, have ? "{\"supported\":true,\"status\":{" : "{\"supported\":false,\"status\":{");
+			if (have)
+				put_kv_members(conn, status);
+			put_fd(conn, "}}");
+			return;
+		}
+		if (seq(method, "POST")) {
+			char action[16], yes[4], val[64], kv[4][96];
+			char *argv[8];
+			const char *err = 0;
+			unsigned long argc = 0, nk = 0;
+			long code = -1, got;
+			int i, have;
+
+			if (!form_get(body, "action", action, sizeof(action)))
+				action[0] = 0;
+			argv[argc++] = "identity-trial.sh";
+			if (seq(action, "try")) {
+				argv[argc++] = "try";
+				if (form_get(body, "confirm", yes, sizeof(yes)) && seq(yes, "1"))
+					argv[argc++] = "--confirm";
+				for (i = 0; !err && login_keys[i][0]; i++) {
+					const char *key = login_keys[i][0];
+
+					if (!form_has(body, key))
+						continue;
+					/* A value that does not fit is refused, not skipped:
+					 * the others would be tried without it. */
+					if (!form_get(body, key, val, sizeof(val)) ||
+					    !((!val[0] && empty_ok_key(key)) || type_ok(login_keys[i][1], val))) {
+						err = "a value is not valid for its key";
+						break;
+					}
+					str_copy(kv[nk], key, sizeof(kv[nk]));
+					str_copy(kv[nk] + slen(key), "=", 2);
+					str_copy(kv[nk] + slen(key) + 1, val, sizeof(val));
+					argv[argc++] = kv[nk++];
+				}
+				if (!err && !nk)
+					err = "no ISP login key to try";
+			} else if (seq(action, "keep") || seq(action, "revert")) {
+				argv[argc++] = action;
+			} else {
+				err = "action must be try (with the keys), keep or revert";
+			}
+			if (err) {
+				respond(conn, "400 Bad Request", "application/json", 0);
+				put_fd(conn, "{\"ok\":false,\"error\":\"");
+				put_json_cstr(conn, err);
+				put_fd(conn, "\"}");
+				return;
+			}
+			argv[argc] = 0;
+			have = login_status();
+			if (have <= 0) {
+				respond(conn, "200 OK", "application/json", 0);
+				put_fd(conn, have ? "{\"ok\":false,\"error\":\"" LOGINTRIAL_SCRIPT " did not answer\"}" :
+					     "{\"ok\":false,\"error\":\"this image cannot try an ISP login\"}");
+				return;
+			}
+			got = run_to_buf_ex(LOGINTRIAL_SCRIPT, argv, status, sizeof(status), &code,
+					   LOGINTRIAL_TIMEOUT_MS);
 			respond(conn, "200 OK", "application/json", 0);
 			put_fd(conn, "{\"ok\":");
 			put_fd(conn, (got >= 0 && code == 0) ? "true" : "false");

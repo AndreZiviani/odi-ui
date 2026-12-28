@@ -25,6 +25,7 @@ import {
 import { invalidEdits, onMgmtVlan, VLAN_KEYS } from './validate.js';
 import { renderAll, markPending } from './config.js';
 import { isNetKey, netaddrActive, startTrial, originOf, followAddresses } from './netaddr.js';
+import { trySaved } from './identitytrial.js';
 import { followReboot } from './firmware.js';
 import { installedRules } from './services.js';
 
@@ -128,7 +129,7 @@ async function save() {
 async function writeEdits(out) {
   const edited = [...EDITS.entries()];
   if (!edited.length) return;
-  const pairs = withPairs(edited);
+  let pairs = withPairs(edited);
 
   if (!$('#confirmwrap').hidden && !$('#confirm').checked) {
     out.append(el('div', 'bad', 'Identity keys need the confirmation ticked.'));
@@ -146,6 +147,9 @@ async function writeEdits(out) {
     }
     return;
   }
+  /* The ISP login is tried and not stored, where the image can do that. */
+  pairs = await trySaved(pairs, out);
+  if (!pairs.length) return;
   if ($('#confirm').checked) pairs.push(['_confirm', 'identity']);
 
   /* The VLAN keys apply the moment they are saved, so this is the last

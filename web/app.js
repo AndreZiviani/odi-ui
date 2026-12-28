@@ -27,6 +27,7 @@ import { renderHosts, wireHosts, lockHosts } from './hosts.js';
 import { renderTools } from './tools.js';
 import { renderHostlink, renderBanner, wireHostlink, safeModeDefaultLogin, passwordSavedText, hostlinkNow } from './hostlink.js';
 import { renderNetaddr, wireNetaddr } from './netaddr.js';
+import { renderIdentityTrial, wireIdentityTrial } from './identitytrial.js';
 import { checkForUpdate, wireUpdates, renderUpdateSwitch } from './updates.js';
 import { passwordProblem, sshKeyProblem } from './validate.js';
 import { wireWizard, wizardSeen, renderSetupEntry } from './wizard.js';
@@ -190,6 +191,7 @@ wireHelp();
 wireFirmware();
 wireHostlink();
 wireNetaddr();
+wireIdentityTrial();
 wireWizard();
 wireUpdates();
 /* On demand, not on the poll: it is another diag fork and most visits to the
@@ -742,6 +744,8 @@ let INIT_HOSTLINK = null;
   /* The address trial: whether the image has it (Save and Restore then go through it) and a trial that
      is already running, which raises its dialog. Before the form is used. */
   await renderNetaddr();
+  /* A trial of the ISP login, or how the last one ended. */
+  renderIdentityTrial();
   /* Not awaited: a browser that cannot reach GitHub must not delay the page. */
   checkForUpdate();
   await refresh();

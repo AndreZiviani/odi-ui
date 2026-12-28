@@ -1712,6 +1712,36 @@ protection is not enough for that.
 Identity keys (`GPON_SN`, `MAC_KEY`, PLOAM, …) are marked `identity`: lose them
 and the OLT stops authenticating the ONU.
 
+## Changing the ISP login
+
+A wrong serial number, PLOAM password or LOID leaves the line down until someone sets the old
+one back. So on an odi-oss image with the trial (`identity-trial.sh`) a Save of these four
+keys in Config, Line stores nothing: the stick registers with the new values, watches the
+line for ten minutes, and then stores them itself, or goes back to the stored ones by itself
+(`web/identitytrial.js`, `/api/identity-trial`).
+
+- **A band, not a dialog.** The address trial counts 90 seconds down in a dialog. This one can
+  take a quarter of an hour, and the Status page is what one wants to see meanwhile. The band
+  is in the header on every view, says what the stick does and for how long, and has *Keep now*
+  (only when the line is up) and *Go back now*. Once it is over the band says how it ended until
+  *Dismiss*.
+- **The stick knows, the page asks.** All of it comes from the status of the script, so a reload
+  or another browser shows the same. The page reads it once when it opens and before a save, and
+  every 5 s only while a trial runs and the page is in view.
+- **Which firmware has it.** The script is in older releases too, and its trial there could end
+  on the new login on a dark line. Only the new one prints `seconds_left`, so that line decides.
+  Without it, on a stock-based image and in a safe-mode boot (fibre off), the login is stored
+  and applied as before. A status that does not come is an error: nothing is saved.
+- **The login alone.** Saved with other keys, the others are stored as always and the login
+  stays in the fields until the next Save: a trial that goes back has no other change to undo.
+  OMCI changes saved before and never applied are applied by the trial, and the question says so.
+- **One writer.** While a trial runs `/api/config` refuses the login keys, from the state file
+  and without a fork. When the process that ends the trial is gone, they can be stored again: that
+  is the way out when nothing else ends it.
+- **The wizard and a restore store the login directly.** A new stick has no login that works to go
+  back to, and a restore asks for each identity key. Both are refused while a trial runs, and the
+  last step of the wizard says where the trial is.
+
 ## The setup wizard
 
 A stick fresh from a flash has the vendor serial and no one has told it what
@@ -1850,7 +1880,7 @@ src/sha256.c        SHA-256, HMAC, PBKDF2: the hash in the credential file
 src/buffers.c       every static buffer, in one place
 src/util.h          base64, JSON escaping, small string helpers
 src/syscall.h       started as odi-sfp-exporter's; a fix to the shared parts belongs in both
-web/                the UI: twenty-eight ES modules, two pages (the UI, the sign-in page), one stylesheet
+web/                the UI: twenty-nine ES modules, two pages (the UI, the sign-in page), one stylesheet
 schema/keys.tsv     the keyspace, generated from a device
 schema/meta.tsv     curated help: labels, options, ranges, dependencies
 scripts/fixtures/   captured device output the checks run against

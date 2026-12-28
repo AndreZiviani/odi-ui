@@ -2266,6 +2266,7 @@ const struct web_asset web_assets[] = {
 	{ "/hostlink.js",   "hostlink.js", "application/javascript" },
 	{ "/hosts.js",      "hosts.js",    "application/javascript" },
 	{ "/netaddr.js",    "netaddr.js",  "application/javascript" },
+	{ "/identitytrial.js", "identitytrial.js", "application/javascript" },
 	{ "/wizard.js",     "wizard.js",   "application/javascript" },
 	{ "/linkcheck.js",  "linkcheck.js", "application/javascript" },
 	{ "/updates.js",    "updates.js",  "application/javascript" },

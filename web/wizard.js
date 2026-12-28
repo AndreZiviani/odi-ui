@@ -40,6 +40,7 @@ import { valueProblem, sshKeyProblem, snFromHex } from './validate.js';
 import { withPairs, encode, applyOmci, offerLater, readBack, ALL_WAITING } from './save.js';
 import { OPTICS, STATES, drawLadder, lineFacts } from './status.js';
 import { parseOmci } from './omci.js';
+import { identityTrialActive } from './identitytrial.js';
 import { installedRules } from './services.js';
 import { linkCheck, onuIdOf } from './linkcheck.js';
 
@@ -504,7 +505,10 @@ function stepReview(body) {
   if (pairs.some(([k]) => (settingOf(k) || {}).apply === 'internet')) {
     body.append(el('p', 'callout warn', 'The internet drops while the stick registers again with the OLT: '
       + 'about ten seconds, then however long the OLT takes (typically under a minute). With a wrong serial '
-      + 'or PLOAM password it stays down until you correct it. ' + ALL_WAITING));
+      + 'or PLOAM password it stays down until you correct it. '
+      /* The wizard stores the login: a new stick has none to go back to. */
+      + (identityTrialActive() ? 'On a line that works, change the login in Config, Line: it goes back by itself there. ' : '')
+      + ALL_WAITING));
   }
   const after = { ...S.VALUES, ...Object.fromEntries(pairs) };
   const risk = vlanRisk(S.VALUES, after);

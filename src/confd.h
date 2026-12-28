@@ -236,6 +236,22 @@
 				   * each back. try returns at once */
 
 /*
+ * The ISP login (GPON_SN, GPON_PLOAM_PASSWD, LOID, LOID_PASSWD) as a trial
+ * (odi-oss identity-trial.sh): the ONU registers with values held in RAM, and
+ * the script stores them once the line held, or goes back by itself. try, keep
+ * and revert return at once. The script is in older releases too, whose
+ * status has no seconds left and whose trial could end on the new login on a
+ * line with no light: those count as an image without it (login_status in
+ * routes.c). The state file is read, without a fork, to refuse a write of the
+ * same keys while a trial runs.
+ */
+#define LOGINTRIAL_SCRIPT "/etc/scripts/identity-trial.sh"
+#define LOGINTRIAL_STATE  "/var/run/identity-trial"
+#define LOGINTRIAL_STATUS_TIMEOUT_MS 10000 /* status: file reads, one of 5 s at worst */
+#define LOGINTRIAL_TIMEOUT_MS 30000 /* try, keep, revert: up to 10 s for the lock,
+				   * then the flash and omcli reads */
+
+/*
  * The diagnostics bundle (odi-oss /etc/scripts/diag-bundle.sh): the image
  * collects it, redacts every secret and writes one tar.gz; GET /api/diag only
  * runs the script and streams what it wrote. The collection lives in the
