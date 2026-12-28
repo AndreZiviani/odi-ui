@@ -4326,10 +4326,11 @@ EDITS.clear();
   ok(d.choiceKeys('olt', { VLAN_CFG_TYPE: '7' }).size === 0 && d.choiceKeys('olt', { ...LINE.router, SVLAN_TPID_8100: '1' }).has('SVLAN_TPID_8100') === false,
      'VLAN choice: a TPID set for the rules of the OLT is left alone');
   ok(['stick', 'router'].every((id) => d.choiceKeys(id, { VLAN_CFG_TYPE: '0', SVLAN_TPID_8100: '1' }, (k) => typed[k]).get('SVLAN_TPID_8100') === '0')
-     && /Restart the stick right after the save/.test(vlanRisk({ VLAN_CFG_TYPE: '0', SVLAN_TPID_8100: '1' }, { ...LINE.router, SVLAN_TPID_8100: '0' }, null)),
+     && /restart the stick right after the save/.test(vlanRisk({ VLAN_CFG_TYPE: '0', SVLAN_TPID_8100: '1' }, { ...LINE.router, SVLAN_TPID_8100: '0' }, null)),
      'VLAN choice: the choices without an outer VLAN turn it off, and the warning asks for the restart');
-  ok(d.missingKey({ ...LINE.outer, SVLAN_TPID_8100: '0' })[0] === 'SVLAN_TPID_8100' && d.missingKey(LINE.outer) === null && d.missingKey(LINE.stick) === null,
-     'VLAN choice: two tags stored without the TPID say which key is missing');
+  ok(d.missingKey({ ...LINE.outer, SVLAN_TPID_8100: '0' })[0] === 'SVLAN_TPID_8100' && d.missingKey(LINE.outer) === null && d.missingKey(LINE.stick) === null
+     && d.missingKey({ ...LINE.router, SVLAN_TPID_8100: '1' })[1] === '0' && d.missingKey({ ...LINE.olt, SVLAN_TPID_8100: '1' }) === null,
+     'VLAN choice: two tags stored without the TPID, or one with it, say which key does not fit');
 
   /* What runs. The lines are those of `omcicli vlan`. */
   const said = (o) => 'vlan mode   1 (x)\nvlan type   1\n' + Object.entries(o).map(([k, v]) => k.padEnd(12) + v).join('\n') + '\n';
@@ -4353,8 +4354,11 @@ EDITS.clear();
   ok(runs(LINE.stick, { ...TAG, 'not applied': 'VLAN_MANU_TAG_VID (apply.sh omci)' }).ok === false
      && runs({ ...LINE.stick, VLAN_MANU_TAG_VID: '36' }, TAG).ok === false && runs(LINE.olt, TAG).ok === false && runs(LINE.router, OLT).ok === false
      && runs({ ...LINE.stick, VLAN_MANU_TAG_VID: '' }, PASS).ok === false, 'in force: a stored value the stick does not run is not called in force');
-  ok(runs(LINE.stick, { ...TAG, ...UP }).ok === false && runs({ ...LINE.router, SVLAN_TPID_8100: '1' }, { ...PASS, ...UP }).ok === true,
-     'in force: a stick still started for two tags has to restart, unless that is what is stored');
+  ok(runs(LINE.stick, { ...TAG, ...UP }).ok === false && ['stick', 'router'].every((id) => {
+    const f = runs({ ...LINE[id], SVLAN_TPID_8100: '1' }, { ...(id === 'stick' ? TAG : PASS), ...UP });
+    return f.ok === false && /on with no outer VLAN/.test(f.text);
+  }) && runs({ ...LINE.olt, SVLAN_TPID_8100: '1' }, { ...OLT, ...UP }).ok === true,
+     'in force: a stick started for two tags with one tag set drops what comes down, but for the rules of the OLT');
   ok(d.inForce(d.parseVlan('unknown command\n'), LINE.stick).ok === null && runs(LINE.olt, {}).ok === null && runs(LINE.stick, {}).ok === null && runs(LINE.outer, PASS).ok === null,
      'in force: a firmware that does not say is not known, neither yes nor no');
 
@@ -4444,6 +4448,17 @@ EDITS.clear();
   EDITS.set('VLAN_MANU_OUTER_VID', '4001');
   doc.dispatchEvent(new Event('edits-changed'));
   ok(!nodes(0, (x) => !x.hidden && /Not ready to save/.test(x.textContent) && !x.children.length).length, 'VLAN choice: and it goes once the number is typed');
+
+  /* SVLAN_TPID_8100 on its own row, and stored with one tag. */
+  draw(LINE.stick);
+  EDITS.set('SVLAN_TPID_8100', '1');
+  doc.dispatchEvent(new Event('edits-changed'));
+  ok(/After the next restart the stick drops everything/.test(allText('#set-vlan')) && !/until then it still works for two tags/.test(allText('#set-vlan'))
+     && /goes on: after the next restart/.test(vlanRisk(LINE.stick, { ...LINE.stick, SVLAN_TPID_8100: '1' })),
+     'VLAN choice: turning the TPID on with one tag says what it stops, not to restart');
+  draw({ ...LINE.stick, SVLAN_TPID_8100: '1' });
+  nodes(0, (x) => x.tagName === 'button' && textOf(x) === 'Turn it off')[0].onclick();
+  ok(EDITS.get('SVLAN_TPID_8100') === '0', 'VLAN choice: stored with one tag it is one press to turn off');
 
   /* Two tags with the router adding the inner one: the priority is editable,
      and the VLANs of the OLT are offered for the outer number. */

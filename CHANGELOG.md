@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- Config, VLAN no longer calls a VLAN choice in force while the stick runs with `SVLAN_TPID_8100` and
+  no outer VLAN, which drops everything that comes down with one tag: it says so, with a button to
+  turn the key off. Turning the key on by its own row said the text for turning it off, and saving it
+  asked nothing. Refs AndreZiviani/odi-oss#520. Test: `scripts/web-check.mjs`.
+
 - *Tagged with the VLAN, the stick passes it on*, and the two manual choices of the setup wizard, turn
   `SVLAN_TPID_8100` off. They left it on after the rules of the OLT, and with it nothing comes down on
   a line with one tag. Refs AndreZiviani/odi-oss#520. Test: `scripts/web-check.mjs`.

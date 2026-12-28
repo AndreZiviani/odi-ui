@@ -73,10 +73,12 @@ function choiceKeys(id, V, num = (k) => V[k]) {
   return out;
 }
 
-/* The key a stored choice still lacks: put there by hand, or by a restore of
-   part of a backup. [key, value], or null. */
+/* The key that does not fit a stored choice: put there by hand, or by a restore
+   of part of a backup. [key, value that fits], or null. */
 function missingKey(V) {
-  return twoTags(vlanChoice(V)) && V[TPID] !== '1' ? [TPID, '1'] : null;
+  const id = vlanChoice(V);
+  if (twoTags(id)) return V[TPID] !== '1' ? [TPID, '1'] : null;
+  return id !== 'olt' && V[TPID] === '1' ? [TPID, '0'] : null;
 }
 
 /* The numbers typed under a choice that is no longer the one picked, so going
@@ -166,6 +168,7 @@ function inForce(r, V) {
       || (r.handling && (id !== 'olt') === /^OLT rules/.test(r.handling))) {
     return { ok: false, text: 'The stick still does what was set before.' + (runs ? ' ' + runs : '') };
   }
+  if (id !== 'olt' && r.tpid && V[TPID] === '1') return { ok: false, text: 'SVLAN_TPID_8100 is on with no outer VLAN, so the stick drops what comes down with one tag.' };
   if (vlanHeld(V, r)) return { ok: false, text: 'The stick has to restart: it still works for two tags, and drops what comes down with one.' };
   if (!runs) return { ok: null, text: 'The stick does not say what runs now.' };
   return { ok: true, text: runs };
@@ -326,7 +329,10 @@ function costOf(id) {
       + (id === 'both' ? 'Until then the stick adds the inner VLAN alone.' : 'Until then what the router sends passes as is.')]
       : ['live', 'Works at once: the stick has started for two tags.'];
   }
-  return (S.VALUES[TPID] === '1') !== (after[TPID] === '1')
+  const [was, now] = [S.VALUES, after].map((v) => v[TPID] === '1');
+  if (now && !was) return ['reboot', 'After the next restart the stick drops everything that comes down with one VLAN tag. Only a line whose OLT sends rules with two tags needs SVLAN_TPID_8100.'];
+  /* Never started with it, so nothing is dropped and nothing waits. */
+  return was && !now && !(NOW.r && !NOW.r.tpid)
     ? ['reboot', 'Restart the stick right after the save: until then it still works for two tags, and drops what comes down with one.'] : null;
 }
 
@@ -424,15 +430,17 @@ function picked(id, keys, row) {
   if (twoTags(id)) {
     box.append(el('p', 's-help', 'While it runs, only the service on the outer VLAN works: every other service of the line stops, TV and phone '
       + 'too, and IGMP snooping does not run. The page of the stick answers on its untagged address only, not inside a VLAN of the line.'));
-    const lacks = !EDITS.has(TPID) && missingKey(S.VALUES);
-    if (lacks) {
-      const p = el('p', 's-warn deliver-lacks', 'SVLAN_TPID_8100 is off, and the outer VLAN needs it. ');
-      const b = el('button', 'chip', 'Turn it on');
-      b.type = 'button';
-      b.onclick = () => { EDITS.set(lacks[0], lacks[1]); REDRAW(false); document.dispatchEvent(new Event('edits-changed')); };
-      p.append(b);
-      box.append(p);
-    }
+  }
+  const lacks = !EDITS.has(TPID) && id === vlanChoice(S.VALUES) && missingKey(S.VALUES);
+  if (lacks) {
+    const on = lacks[1] === '1';
+    const p = el('p', 's-warn deliver-lacks', on ? 'SVLAN_TPID_8100 is off, and the outer VLAN needs it. '
+      : 'SVLAN_TPID_8100 is on with no outer VLAN: once the stick has started with it, nothing comes down with one tag. ');
+    const b = el('button', 'chip', on ? 'Turn it on' : 'Turn it off');
+    b.type = 'button';
+    b.onclick = () => { EDITS.set(lacks[0], lacks[1]); REDRAW(false); document.dispatchEvent(new Event('edits-changed')); };
+    p.append(b);
+    box.append(p);
   }
   return box;
 }

@@ -263,13 +263,17 @@ function vlanRisk(before, after, services) {
   if (twoTags(to)) return outerRisk(before, after, services);
   const rest = tagRisk(before, after, services);
   if (!twoTags(from)) {
-    if (before.SVLAN_TPID_8100 !== '1' || after.SVLAN_TPID_8100 === '1') return rest;
-    return `${rest ? rest + ' ' : ''}SVLAN_TPID_8100 goes off with it. Restart the stick right after the save: until then it still works for `
-      + 'two tags, and drops what comes down with one.';
+    const [was, now] = [before, after].map((v) => v.SVLAN_TPID_8100 === '1');
+    if (was === now) return rest;
+    return (rest ? rest + ' ' : '') + (now
+      ? 'SVLAN_TPID_8100 goes on: after the next restart the stick drops everything that comes down with one VLAN tag. Only a line '
+        + 'whose OLT sends rules with two tags needs it.'
+      : 'SVLAN_TPID_8100 goes off: restart the stick right after the save. Until then, if it has started with it, it drops what '
+        + 'comes down with one VLAN tag.');
   }
   /* The key goes at once, the TPID of the switch only with a restart. */
-  return `The stick stops adding the outer VLAN ${before.VLAN_MANU_OUTER_VID} at once. Restart it right after the save: until then it `
-    + `still works for two tags, and drops what comes down with one.${rest ? ' ' + rest : ''}`;
+  return `The stick stops adding the outer VLAN ${before.VLAN_MANU_OUTER_VID} at once. Restart it right after the save: until then, `
+    + `if it has started for two tags, it drops what comes down with one.${rest ? ' ' + rest : ''}`;
 }
 
 /* The same for a change to two tags, or of one with them. */

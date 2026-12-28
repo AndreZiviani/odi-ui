@@ -481,7 +481,8 @@ keys that differ are staged, nothing is written before Save, and going back to
 the stored choice drops them. Numbers typed under one choice come back with the
 next one that uses them. Values no choice writes still read as one: any type but
 1 is the rules of the OLT, any mode but 1 is the router. Two tags stored without
-`SVLAN_TPID_8100` say so, with a button that stages it.
+`SVLAN_TPID_8100`, or type 1 with it and no outer VLAN, say so, with a button
+that stages the value that fits.
 
 - The two choices with an outer VLAN are off, with the reason, on a firmware
   without the key (`outer_vid` of `/api/firmware`). They are marked experimental: the one where the stick
