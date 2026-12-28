@@ -329,6 +329,8 @@ main { padding: 24px 24px 120px; }
 .block-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; }
 .block-head h2, .block-head .lede { margin: 0; margin-right: auto; }
 .lede { font-size: 16px; color: var(--ink); margin: 4px 0 18px; max-width: 70ch; }
+/* A link that goes to the next line in one piece when it fits there. */
+.whole { display: inline-block; }
 .help { color: var(--ink-2); font-size: 14px; max-width: 72ch; }
 .hint { color: var(--ink-3); font-size: 14px; }
 .state-note { font-size: 14px; color: var(--ink-2); }
