@@ -40,7 +40,7 @@ From the qemu preview (`scripts/preview.sh`) with recorded fixtures; identifiers
 |---|---|
 | ![Status: a headline that says the line is up and what to set on the router, receive and transmit levels on the class B+ window, registration, and the stick drawn from fibre to router](docs/screenshots/ui-status.png) | ![Config, VLAN subtab: what does your router send, one answer picked, what each answer puts on the fibre and at the router, and the save bar](docs/screenshots/ui-config.png) |
 | **Learned addresses** | **OMCI services** |
-| ![Forwarding rates and the MAC table the switch learned, with a multicast group](docs/screenshots/ui-mactable.png) | ![OMCI services: each service drawn from the fibre to the router, with what the stick does to its VLAN](docs/screenshots/ui-services.png) |
+| ![Error counters, forwarding rates and the MAC table the switch learned, with a multicast group](docs/screenshots/ui-mactable.png) | ![OMCI services: each service drawn from the fibre to the router, with what the stick does to its VLAN](docs/screenshots/ui-services.png) |
 | **Firmware** | **Trial boot** |
 | ![Firmware: both partitions, what each holds, and the stock-firmware warning](docs/screenshots/ui-firmware.png) | ![A trial boot: the banner on every page, with Commit to this image](docs/screenshots/ui-trial.png) |
 | **What committing means** | **Light theme** |
