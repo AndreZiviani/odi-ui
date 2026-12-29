@@ -12,6 +12,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `#config/LOID` in the address, with the name of any setting, opens the tab and the fold it is in and puts the cursor
   in its field. The search on *Stock keys* finds the settings of the other tabs too, and the Phone page links to the
   settings it names.
+- A value that the stick holds back until the reboot is no longer shown as *(empty)*, for example *LOID (in force)* in
+  safe mode.
 - An empty field says what the stick does without a value, where that is known. The cost legend is one line. On a
   phone the *?* and the folds are easier to hit. *Download encrypted backup* is the main button. Tests:
   `scripts/web-check.mjs`.

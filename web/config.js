@@ -392,7 +392,7 @@ function renderValue(row, raw, readonly = false) {
     return box;
   }
   if (row.writable === 'never' || readonly || (set && set.pair)) {
-    box.append(el('span', 's-ro mono', shown === undefined ? '(not set)'
+    box.append(withheld(row.name) ? el('span', 's-ro', 'not shown until the reboot') : el('span', 's-ro mono', shown === undefined ? '(not set)'
       : shown === '' ? '(empty)' : shown));
     return box;
   }

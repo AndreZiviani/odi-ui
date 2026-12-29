@@ -9344,6 +9344,8 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
      && field('SYSLOG_SERVER').placeholder === 'empty: off', 'empty: a withheld value is not called empty');
   reset({ LOID_OLD: '' }, { defaultauth: true });
   ok(place('LOID_OLD') === 'out', 'rare: a withheld value may be set, so its row is in sight');
+  ok(/not shown until the reboot/.test(textOf(doc.querySelector('#set-line'))) && !/\(empty\)/.test(textOf(doc.querySelector('#set-line'))),
+     'empty: nor is a withheld value that has no field of its own');
   {
     const c = readFileSync(join(root, 'src', 'routes.c'), 'utf8');
     const page = readFileSync(join(root, 'web', 'config.js'), 'utf8');
