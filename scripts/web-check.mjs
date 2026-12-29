@@ -524,7 +524,10 @@ ok(true, 'renderStatus runs against a diag capture');
        'pill: green in O5, yellow in O5 with light outside the window, red outside O5');
     ok(/\.ladder li\.here:not\(:last-child\) \{ background: var\(--yellow\)/.test(readFileSync(join(root, 'web', 'style.css'), 'utf8')),
        'ladder: only O5 is green');
+    pill('-28.10');
+    ok(/outside the window$/.test(doc.querySelector('#linepill').title), 'pill: its tooltip does not say in window then');
     pill('-18.42');
+    ok(/in window$/.test(doc.querySelector('#linepill').title), 'pill: and does with good light');
   }
   renderStatus(raw, { celsius: 52.4 }, st('100 0 100 800 0 0 0 0 0 0'));
   ok(/Fibre−18\.4dBm/.test(ov()) && /Laser 2\.15 dBm/.test(ov()) && /Module 45\.5 °C/.test(ov())

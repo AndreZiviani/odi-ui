@@ -776,7 +776,7 @@ function renderStatus(raw, chip, st) {
   pill.className = 'linepill ' + (ok ? (/warn|bad/.test(rx.verdict) ? 'warn' : 'ok') : 'bad');
   reconcile(pill, el('i', 'dot'), el('span', null, state || 'No state'),
     ...(rx.value !== null ? [el('span', 'num', signed(rx.value, 1) + ' dBm')] : []));
-  pill.title = ok ? 'Registered, receive level in window' : 'Not healthy: see Status';
+  pill.title = !ok ? 'Not healthy: see Status' : 'Registered, receive level ' + (rx.verdict === 'bad' ? 'outside the window' : 'in window');
 
   renderFlow(s['mib dump counter port all'] || '');
   renderPon(st, state);
