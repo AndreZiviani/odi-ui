@@ -553,7 +553,7 @@ async function resetConfig() {
  * resets and its data sync count, which every change by the OLT moves).
  */
 export const LINK = { T: null, omci: null, gem: undefined, refused: 0, dead: null, mib: null, sync: null, at: 0,
-  say: { key: '', at: 0, text: '' }, applies: 0 };
+  say: { key: '', at: 0, read: 0, text: '' }, applies: 0 };
 const LINK_OMCI_MS = 60000;
 /* An apply can change the rules with no change of the MIB. */
 document.addEventListener('omci-applied', () => { LINK.applies++; });
@@ -598,7 +598,7 @@ export async function linkOmci(st, facts) {
 
 /*
  * The router line of the answer: what the VLAN rules in force ask of the router.
- * They change with the MIB and with an apply, so one `services` run for each,
+ * They change with the MIB, a restart and an apply, so one `services` run for each,
  * or none where linkOmci() has just made it. Only for a Status view somebody
  * sees, and not while a view reads. A failed run is not repeated; rules that
  * are being rebuilt are read again with the next linkOmci(), a minute later.
@@ -606,9 +606,13 @@ export async function linkOmci(st, facts) {
 const sayKey = () => (LINK.omci && LINK.gem
   ? JSON.stringify([LINK.omci.mibSync, LINK.omci.resets && [LINK.omci.resets.olt, LINK.omci.resets.local], LINK.applies]) : '');
 function keepSay(s, key = sayKey()) {
-  LINK.say = { key: s && s.summary.rebuild_pending === '1' ? '' : key, at: LINK.at, text: s ? routerSay(s, S.VALUES) : '' };
+  LINK.say = { key: s && s.summary.rebuild_pending === '1' ? '' : key, at: LINK.at, read: Date.now(), text: s ? routerSay(s, S.VALUES) : '' };
 }
-export async function linkRouter() {
+export async function linkRouter(st = {}) {
+  /* Rules read before this O5 began: the stick may have restarted since, with
+     other settings and the MIB as it was. */
+  const inO5 = /^\s*\d+\s*$/.test(String(st.in_state_s ?? '')) ? Number(st.in_state_s) * 1000 : Infinity;
+  if (LINK.say.read < Date.now() - inO5) LINK.say.key = '';
   const key = sayKey();
   if (key && key !== LINK.say.key && LINK.at !== LINK.say.at && VIEW === 'status' && !document.hidden && !omciBusy()) {
     let s = null;
@@ -638,7 +642,7 @@ async function linkStatus(st) {
   const facts = lineFacts(st.raw);
   await linkOmci(st, facts);
   const ports = parsePorts(sections(st.raw)['mib dump counter port all'] || '');
-  const say = await linkRouter();
+  const say = await linkRouter(st);
   const { T, f } = trackLink(LINK.T, { facts, st, ports, omci: LINK.omci, gem: LINK.gem, at: Date.now(),
     refused: LINK.refused, dead: LINK.dead, identity: identityReported(), safe: safeModeNow(), trial: identityTrialPhase() });
   LINK.T = T;

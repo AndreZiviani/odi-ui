@@ -228,8 +228,8 @@ Refused regardless of schema: `LAN_SDS_MODE`, `LAN_SPEED_MODE`, `FIBER_MODE`.
                                           reads it at most once a minute in O5,
                                           with `cmd=services` while the router gets
                                           no answer or nothing of it goes out, and
-                                          once for each change of the MIB or apply
-                                          while Status is open; with nothing going
+                                          once for each change of the MIB, new O5 or
+                                          apply while Status is open; with nothing going
                                           out also the classes 47, 11,
                                           329 (and 130, 266 when the stick tags),
                                           once until the MIB changes

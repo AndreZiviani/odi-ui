@@ -8957,7 +8957,7 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
       return /cmd=services/.test(path) ? { ok: true, status: 200, json: async () => (good ? { ok: true, raw: list } : { ok: false, raw: 'omcid does not answer\n' }) } : r;
     };
     S.VALUES = {};
-    Object.assign(app.LINK, { omci: null, say: { key: '', at: 0, text: '' }, applies: 0 });
+    Object.assign(app.LINK, { omci: null, say: { key: '', at: 0, read: 0, text: '' }, applies: 0 });
     const line = async (T = out) => { const a = await poll(T); const said = await app.linkRouter(); return asked.join(' ').slice(a.length).trim() + '|' + said; };
     ok(await line() === 'services|set VLAN 12.', 'router line: the first poll in O5 reads the rules');
     ok(await line() === '|set VLAN 12.' && await line() === '|set VLAN 12.', 'router line: and no later one does');
@@ -8992,6 +8992,13 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
     ok(await app.linkRouter() === '' && !asked.length, 'router line: nor while a view waits for a read of its own');
     go(); await busy;
     ok(await app.linkRouter() === 'set VLAN 12.' && asked.join() === 'services', 'router line: after it, it is');
+    asked = [];
+    ok(await app.linkRouter({ in_state_s: '500' }) === 'set VLAN 12.' && await app.linkRouter({ in_state_s: '2' }) === 'set VLAN 12.', 'router line: kept while the O5 it was read in lasts');
+    list = rules(0).replace(/_inner=12/g, '_inner=14'); clock += 9000;
+    ok(await app.linkRouter({ in_state_s: '8' }) === '' && !asked.length, 'router line: gone when the line went to O5 again since, also with the MIB as it was');
+    await poll(out);
+    ok(await app.linkRouter({ in_state_s: '69' }) === 'set VLAN 14.' && await app.linkRouter({ in_state_s: '69' }) === 'set VLAN 14.'
+       && asked.join(' ') === 'state 268 services', 'router line: and read again once');
     app.LINK.omci = null;
     ok(await app.linkRouter() === '', 'router line: gone outside O5');
     globalThis.fetch = real;
