@@ -2830,7 +2830,13 @@ Object.assign(OMCI, SAVED);
     same(both({ inner_action: 'rewrite', wan_inner: 35, pon_inner: 1001 }), 'set VLAN 35.', 'a VLAN the stick replaces');
     same([{ rule_gen: 7, us_gem: 700, ds_gem: 700, wan_outer: 20, wan_inner: 10, pon_outer: 20, pon_inner: 10 }], 'set two VLAN tags (QinQ), VLAN 20 outside VLAN 10.', 'two tags');
     same([pass(12, 700), pass(13, 701)], 'set the VLAN your provider gave you for the internet. This line has services on VLAN 12 and VLAN 13.', 'two services');
-    same([add, pass(12, 701), pass(13, 702)], 'set the VLAN your provider gave you for the internet, or none if it gave you none. This line has services on VLAN 12 and VLAN 13, and one without a VLAN.', 'one of them without a VLAN', manual);
+    same([add, pass(12, 701), pass(13, 702)], 'set the VLAN your provider gave you for the internet. This line has services on VLAN 12 and VLAN 13. If your provider gave you VLAN 1001 or none, set no VLAN: the stick adds the tag.',
+      'never the VLAN of the fibre for a service whose tag the stick adds', manual);
+    const turned = (wan, pon, gem) => both({ us_gem: gem, ds_gem: gem, inner_action: 'rewrite', wan_inner: wan, pon_inner: pon });
+    same([...turned(35, 1001, 700), pass(12, 701)], 'set the VLAN your provider gave you for the internet. This line has services on VLAN 12. If your provider gave you VLAN 1001, set VLAN 35.', 'nor for one whose VLAN it replaces');
+    same([...turned(35, 1001, 700), ...turned(36, 1002, 701)], 'it depends on the VLAN your provider gave you for the internet. If your provider gave you VLAN 1001, set VLAN 35. If your provider gave you VLAN 1002, set VLAN 36.', 'all of them replaced');
+    same([{ rule_gen: 7, us_gem: 700, ds_gem: 700 }, pass(12, 701)], 'set the VLAN your provider gave you for the internet. This line has services on VLAN 12. If your provider gave you none, set none.', 'one untagged on both sides');
+    same([1, 2, 3, 4].flatMap((n) => turned(30 + n, 100 + n, 700 + n)), '', 'too many to tell one by one');
     same([10, 11, 12, 13, 14].map((v) => pass(v, 700 + v)), 'set the VLAN your provider gave you for the internet. This line has services on 5 VLANs.', 'many are counted');
     same([pass(12, 700), { dir: 2, ds_gem: 701, wan_inner: 14, pon_inner: 14 }], 'set VLAN 12.', 'multicast beside it asks for nothing');
     same([{ dir: 2, ds_gem: 701, wan_inner: 14, pon_inner: 14 }], '', 'multicast alone');

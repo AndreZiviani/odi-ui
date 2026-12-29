@@ -10,7 +10,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - Status starts with the answer: a headline in plain words (*The line is up*, *No usable light on the fibre*, *Connecting to
   your provider*), what it means, what to do, and what to set on the router (*set VLAN 12*), taken from the VLAN rules in
-  force and left out when they do not settle it. For that line the page runs `omcicli services` once more for each change
+  force and left out when they do not settle it. A line with several services says what to set for each VLAN the provider
+  may have named, as the stick may add or replace it. For that line the page runs `omcicli services` once more for each change
   of the MIB and each apply, only while Status is open. The meters and the registration follow, the transceiver and the
   uptime stand under the meters, and the drawing of the stick comes after them. A step of the ladder other than O5 is
   yellow, and so is the pill in the header for a registered line whose light is outside the window. Shorter help texts.

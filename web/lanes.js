@@ -580,9 +580,18 @@ function routerSay(s, values) {
   const vlans = [...new Set(up.filter((l) => !bare(l.wan)).map((l) => words(l.wan)))];
   if (!vlans.length) return bare(none.pon) ? 'set no VLAN.' : 'set no VLAN, the stick adds the tag.';
   if (vlans.length === 1 && !none) return 'set ' + (list(up[0].wan).length > 1 ? 'two VLAN tags (QinQ), ' : '') + vlans[0] + '.';
-  const named = vlans.length > 4 ? vlans.length + ' VLANs' : vlans.join(', ').replace(/, ([^,]*)$/, ' and $1');
-  return 'set the VLAN your provider gave you for the internet' + (none ? ', or none if it gave you none' : '')
-    + '. This line has services on ' + named + (none ? ', and one without a VLAN.' : '.');
+  /* The provider names the VLAN on the fibre. Where the stick changes the tags
+     the router needs another one, so those services are told one by one. */
+  const as = (l) => same(l.wan, l.pon) && !bare(l.wan);
+  const other = up.filter((l) => !as(l));
+  if (other.some((l) => !list(l.pon).every((v) => isVid(v) && v !== '0'))) return '';
+  const each = [...new Set(other.map((l) => ' If your provider gave you ' + (bare(l.pon) ? 'none, set none.'
+    : words(l.pon) + (bare(l.wan) ? ' or none, set no VLAN: the stick adds the tag.' : ', set ' + words(l.wan) + '.'))))];
+  if (each.length > 3) return '';
+  const kept = [...new Set(up.filter(as).map((l) => words(l.wan)))];
+  const named = kept.length > 4 ? kept.length + ' VLANs' : kept.join(', ').replace(/, ([^,]*)$/, ' and $1');
+  return (kept.length ? 'set the VLAN your provider gave you for the internet. This line has services on ' + named + '.'
+    : 'it depends on the VLAN your provider gave you for the internet.') + each.join('');
 }
 
 export { routerSay, buildLanes, laneWords, restWords, drawLanes, tagBox, takeFlows, forgetRates, ratesShown };

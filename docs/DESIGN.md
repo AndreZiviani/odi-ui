@@ -1936,7 +1936,9 @@ The line *On your router* (`routerSay()` in `web/lanes.js`) is right or absent. 
 there only when every rule of `omcicli services` is readable and in force, none is
 pending, refused or about to be replaced, and each upstream rule names the VLAN the
 router sends and has a way back. With several services it names their VLANs and leaves
-the choice to the provider, since omcid prints no name of a service. It costs one
+the choice to the provider, since omcid prints no name of a service; one whose tags
+the stick changes is told by the VLAN on the fibre, the one a provider names, and
+what the router needs for it. It costs one
 `services` run for each change of the MIB data sync, of the MIB resets, or an apply on
 this page (`linkRouter()` in `web/app.js`); none while another view reads or the page is
 hidden, and a run made for a router without an answer is used for it. A rule changed
