@@ -900,6 +900,7 @@ table.err .err-group th { padding-top: 14px; font-weight: 600; font-size: 13px; 
 .lane-rate small { display: block; font-size: 13.5px; color: var(--ink-2); }
 .lane-say { margin: 0 0 14px; max-width: 72ch; font-size: 16px; }
 .lane-more { margin: 2px 0 0; max-width: 72ch; font-size: 13.5px; color: var(--ink-2); }
+.lane-path + .lane-more { margin-top: 10px; }
 .lane-raw { display: block; margin-top: 6px; padding: 6px 8px; overflow-wrap: anywhere; }
 /* Too narrow for three columns: the same path from top to bottom. */
 @media (max-width: 820px) {

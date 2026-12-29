@@ -2877,6 +2877,8 @@ Object.assign(OMCI, SAVED);
     ok(elementsOf(lane).map((c) => c.tagName === 'h4' ? 'title' : c.className).join().startsWith('title,lane-say,lane-path'),
        'lanes: what to set on the router comes before the drawing');
   }
+  ok(/\.lane-path \+ \.lane-more \{ margin-top: 10px; \}/.test(readFileSync(join(root, 'web', 'style.css'), 'utf8')),
+     'lanes: a note right under the drawing keeps its distance');
   OMCI.conn = OMCI.conn.replace(/ctagMode 24/g, 'ctagMode 8');
   ok(/does not say how a frame picks/.test(await read(split)), 'lanes: and not claimed when the dump shows no priority compared');
 
