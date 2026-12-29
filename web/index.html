@@ -131,7 +131,26 @@
     </div>
     <div class="status-grid">
       <div class="optics">
-        <div class="meter" id="rx"></div>
+        <!-- Each status poll rebuilds #rx, so the live view (light.js) stands beside it. -->
+        <div class="rx">
+          <div class="meter" id="rx"></div>
+          <button id="lt-go" type="button" class="quiet">Watch live</button>
+          <div id="light" hidden>
+            <p id="lt-say">Reading the level.</p>
+            <p class="lt-cap"><span>Level, dBm</span><span id="lt-at"></span></p>
+            <div class="lt-box">
+              <div id="lt-y" aria-hidden="true"></div>
+              <div id="lt-plot" role="img">
+                <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path id="lt-grid"/><path id="lt-edge"/><path id="lt-line"/></svg>
+                <span id="lt-limit" hidden>&minus;27 dBm, weakest usable</span>
+                <i id="lt-cross" hidden></i>
+              </div>
+            </div>
+            <p class="lt-x"><span id="lt-from">2 min ago</span><span id="lt-to">now</span></p>
+            <p class="hint">Only in this page: a reload or a new start clears it.</p>
+          </div>
+          <p id="lt-note" class="hint" role="status" tabindex="-1"></p>
+        </div>
         <div class="meter" id="loss" hidden></div>
         <div class="meter" id="tx"></div>
       </div>

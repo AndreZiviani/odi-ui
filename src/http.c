@@ -2244,6 +2244,7 @@ const struct web_asset web_assets[] = {
 	{ "/dom.js",        "dom.js",      "application/javascript" },
 	{ "/state.js",      "state.js",    "application/javascript" },
 	{ "/status.js",     "status.js",   "application/javascript" },
+	{ "/light.js",      "light.js",    "application/javascript" },
 	{ "/flow.js",       "flow.js",     "application/javascript" },
 	{ "/overview.js",   "overview.js", "application/javascript" },
 	{ "/validate.js",   "validate.js", "application/javascript" },

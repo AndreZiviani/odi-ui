@@ -575,6 +575,26 @@ void emit_status_json(int fd)
 }
 
 /*
+ * GET /api/light: the receive level and nothing else, for the page to ask for
+ * once a second while somebody watches it. One diag run of one command, about
+ * 10 ms on a stick. Raw, as in the scrape above, and nothing is kept.
+ */
+void emit_light_json(int fd)
+{
+	static char *const argv[] = { "diag", 0 };
+
+	if (run_script_to_buf(DIAG_PATH, argv,
+			      "pon get transceiver rx-power\nexit\n",
+			      status, sizeof(status), LIGHT_TIMEOUT_MS) <= 0) {
+		put_fd(fd, "{\"ok\":false,\"error\":\"diag failed\"}");
+		return;
+	}
+	put_fd(fd, "{\"ok\":true,\"raw\":\"");
+	put_json_cstr(fd, status);
+	put_fd(fd, "\"}");
+}
+
+/*
  * The switch's learned MAC addresses.
  *
  * Its own route rather than another line in the status scrape, for one reason:

@@ -10,6 +10,7 @@ import { $, el, fail, clearFail, get, oneAtATime, ask, once, wireTheme, wireHelp
 import { S, EDITS, readValues, pwGate, identityReported, imageAware, vlanTag, waitingVlanRisk } from './state.js';
 import { liveFibreRates } from './overview.js';
 import { markFresh, markFailed, checkStale, renderStatus, renderLinkCheck, renderRouterSay, renderPon, renderErrors, sections, lineFacts } from './status.js';
+import { wireLight, stopLight } from './light.js';
 import { parsePorts } from './flow.js';
 import { routerSay } from './lanes.js';
 import { linkCheck, trackLink, omciState, unanswered, heldNow, deadEnd } from './linkcheck.js';
@@ -97,6 +98,7 @@ function route() {
     view = tab + '/' + on.dataset.sub;
   }
   VIEW = view;
+  if (view !== 'status') stopLight('Stopped when you left this view.');
   showAuth();
   /* Asked for by toPassword(): the field can take the focus once its view shows. */
   if (FOCUS_PASSWORD && view === 'system/access') { FOCUS_PASSWORD = false; $('#pw-pass').focus(); }
@@ -184,6 +186,7 @@ $('#identity-keep-go').onclick = keepIdentitySnapshot;
 $('#login-pon-toggle').onclick = toggleLoginPonSwitch;
 $('#sshkey-add').onclick = addSshKey;
 wireHosts();
+wireLight();
 $('#reset-go').onclick = resetConfig;
 wireRestore();
 wirePhone();

@@ -3913,6 +3913,13 @@ void serve(int conn)
 		return;
 	}
 
+	/* The receive level alone, once a second while somebody watches it; see status.c. */
+	if (seq(path, "/api/light")) {
+		respond(conn, "200 OK", "application/json", 0);
+		emit_light_json(conn);
+		return;
+	}
+
 	/* The PON load figure alone, between status polls; see status.c. */
 	if (seq(path, "/api/ponload")) {
 		respond(conn, "200 OK", "application/json", 0);

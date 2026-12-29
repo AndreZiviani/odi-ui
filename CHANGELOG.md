@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- Status, Receive: *Watch live* reads the level once a second while you clean or move a connector. The meter follows, a
+  line shows the last two minutes, and a sentence says how much better or worse it is than when you started. It stops by
+  itself after ten minutes, in a hidden tab and on another view. The readings are only in the open page, nothing is
+  stored. New route `/api/light`. Tests: `scripts/web-check.mjs`, `scripts/smoke.sh`.
+
 - The header stays on one row from 721 to 900 px: the device name and the words of *Full help* are left out there.
 
 - Status starts with the answer: a headline in plain words (*The line is up*, *No usable light on the fibre*, *Connecting to
