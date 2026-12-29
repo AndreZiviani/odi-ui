@@ -9,10 +9,11 @@
 import { $, el, fail, clearFail, get, oneAtATime, ask, once, wireTheme, wireHelp, send } from './dom.js';
 import { S, EDITS, readValues, pwGate, identityReported, imageAware, vlanTag, waitingVlanRisk } from './state.js';
 import { liveFibreRates } from './overview.js';
-import { markFresh, markFailed, checkStale, renderStatus, renderLinkCheck, renderPon, renderErrors, sections, lineFacts } from './status.js';
+import { markFresh, markFailed, checkStale, renderStatus, renderLinkCheck, renderRouterSay, renderPon, renderErrors, sections, lineFacts } from './status.js';
 import { parsePorts } from './flow.js';
+import { routerSay } from './lanes.js';
 import { linkCheck, trackLink, omciState, unanswered, heldNow, deadEnd } from './linkcheck.js';
-import { parseOmci, fetchMe } from './omci.js';
+import { parseOmci, fetchMe, omciBusy } from './omci.js';
 import { renderAll, renderDeviceNameFallback } from './config.js';
 import { showVlan, vlanPoll } from './delivery.js';
 import { save, refreshSaveBar, saveoutIdle, renderIdentitySwitch, offer, clearAnswers, applyOmci, omciCost, UNREAD } from './save.js';
@@ -25,9 +26,9 @@ import { wireRestore, saveBackup } from './restore.js';
 import { renderL2 } from './l2.js';
 import { renderHosts, wireHosts, lockHosts } from './hosts.js';
 import { renderTools } from './tools.js';
-import { renderHostlink, renderBanner, wireHostlink, safeModeDefaultLogin, passwordSavedText, hostlinkNow } from './hostlink.js';
+import { renderHostlink, renderBanner, wireHostlink, safeModeDefaultLogin, passwordSavedText, hostlinkNow, safeModeNow } from './hostlink.js';
 import { renderNetaddr, wireNetaddr } from './netaddr.js';
-import { renderIdentityTrial, wireIdentityTrial } from './identitytrial.js';
+import { renderIdentityTrial, identityTrialPhase, wireIdentityTrial } from './identitytrial.js';
 import { checkForUpdate, wireUpdates, renderUpdateSwitch } from './updates.js';
 import { passwordProblem, sshKeyProblem } from './validate.js';
 import { wireWizard, wizardSeen, renderSetupEntry } from './wizard.js';
@@ -551,8 +552,11 @@ async function resetConfig() {
  * out, `mib` has the tables deadEnd() needs, read once for each MIB (`sync`: its
  * resets and its data sync count, which every change by the OLT moves).
  */
-export const LINK = { T: null, omci: null, gem: undefined, refused: 0, dead: null, mib: null, sync: null, at: 0 };
+export const LINK = { T: null, omci: null, gem: undefined, refused: 0, dead: null, mib: null, sync: null, at: 0,
+  say: { key: '', at: 0, text: '' }, applies: 0 };
 const LINK_OMCI_MS = 60000;
+/* An apply can change the rules with no change of the MIB. */
+document.addEventListener('omci-applied', () => { LINK.applies++; });
 /* What a read of the status poll may take before it is given up (see refresh). */
 const POLL_READ_MS = 60000;
 
@@ -581,12 +585,37 @@ export async function linkOmci(st, facts) {
   LINK.dead = null;
   const held = heldNow(LINK.T);
   if (!unanswered(LINK.T) && !held) return;
+  /* The router line has this read: tried, also when it fails. */
+  keepSay(null);
   /* An image without the verb refuses it: that is no answer about the line. */
   try {
     const s = parseServices((await get('/api/omci?cmd=services', { timeout: POLL_READ_MS })).raw);
     LINK.refused = refusedRules(s);
+    keepSay(s);
     if (held && s) LINK.dead = await linkDead(s);
   } catch (e) { /* unknown, so nothing is said */ }
+}
+
+/*
+ * The router line of the answer: what the VLAN rules in force ask of the router.
+ * They change with the MIB and with an apply, so one `services` run for each,
+ * or none where linkOmci() has just made it. Only for a Status view somebody
+ * sees, and not while a view reads. A failed run is not repeated; rules that
+ * are being rebuilt are read again with the next linkOmci(), a minute later.
+ */
+const sayKey = () => (LINK.omci && LINK.gem
+  ? JSON.stringify([LINK.omci.mibSync, LINK.omci.resets && [LINK.omci.resets.olt, LINK.omci.resets.local], LINK.applies]) : '');
+function keepSay(s, key = sayKey()) {
+  LINK.say = { key: s && s.summary.rebuild_pending === '1' ? '' : key, at: LINK.at, text: s ? routerSay(s, S.VALUES) : '' };
+}
+export async function linkRouter() {
+  const key = sayKey();
+  if (key && key !== LINK.say.key && LINK.at !== LINK.say.at && VIEW === 'status' && !document.hidden && !omciBusy()) {
+    let s = null;
+    try { s = parseServices((await get('/api/omci?cmd=services', { timeout: POLL_READ_MS })).raw); } catch (e) { /* no line */ }
+    keepSay(s, key);
+  }
+  return key && key === LINK.say.key ? LINK.say.text : '';
 }
 
 async function linkDead(services) {
@@ -609,11 +638,14 @@ async function linkStatus(st) {
   const facts = lineFacts(st.raw);
   await linkOmci(st, facts);
   const ports = parsePorts(sections(st.raw)['mib dump counter port all'] || '');
+  const say = await linkRouter();
   const { T, f } = trackLink(LINK.T, { facts, st, ports, omci: LINK.omci, gem: LINK.gem, at: Date.now(),
-    refused: LINK.refused, dead: LINK.dead, identity: identityReported() });
+    refused: LINK.refused, dead: LINK.dead, identity: identityReported(), safe: safeModeNow(), trial: identityTrialPhase() });
   LINK.T = T;
   vlanPoll({ facts, st, ports, at: Date.now() });
-  renderLinkCheck(f ? linkCheck(f) : null);
+  const r = f ? linkCheck(f) : null;
+  renderLinkCheck(r);
+  renderRouterSay(r && r.stages.find((s) => s.key === 'services').status === 'ok' ? say : '');
 }
 
 /*

@@ -98,8 +98,9 @@ navigated back to; the names the page used before the regrouping
 (`#firmware`, `#admin`, ...) still land on their new place. Both levels are
 ARIA tablists: arrow keys move between tabs, Home and End jump to the ends.
 
-- **Status** &mdash; the receive and transmit levels as instruments (see "The
-  look"), the registration ladder, the transceiver, forwarding rates, and the
+- **Status** &mdash; the answer first (see "The answer on Status"), then the
+  receive and transmit levels as instruments (see "The look"), the registration
+  ladder, the transceiver, the drawing of the stick, forwarding rates, and the
   MAC addresses the switch has learned. A pill in the header repeats the ONU
   state and the receive level on every view.
 - **Config** &mdash; grouped by what someone changing the line thinks about,
@@ -1916,6 +1917,31 @@ cockpit displays, subset to the glyphs a readout needs (digits, the minus sign,
 `. , + %`, `dBm`, `°C`, `V`) &mdash; 2.4 KB of woff2, SIL Open Font License.
 Monospace is for raw values only (MIB dumps, keys, hex), never for labels.
 
+## The answer on Status
+
+Status starts with one headline, `finding.head` of `web/linkcheck.js`, and under
+it what it means and what to do. Rules for its words:
+
+- It never says more than was read. *The line is up* needs services set up in the
+  MIB, or traffic both ways; an image that does not report them gets *Connected to
+  your provider*. Traffic that is quiet or not measured yet is said in the line
+  below, not in the headline.
+- It changes with the state, not with the poll. It is a live region, and is written
+  only when its text changes, so a screen reader says it once. Without an answer the
+  outage bar speaks and the headline does not; the advice for a fault stays, since a
+  router can switch the port off together with the light.
+- The dot repeats the colour, the words carry the meaning.
+
+The line *On your router* (`routerSay()` in `web/lanes.js`) is right or absent. It is
+there only when every rule of `omcicli services` is readable and in force, none is
+pending, refused or about to be replaced, and each upstream rule names the VLAN the
+router sends and has a way back. With several services it names their VLANs and leaves
+the choice to the provider, since omcid prints no name of a service. It costs one
+`services` run for each change of the MIB data sync, of the MIB resets, or an apply on
+this page (`linkRouter()` in `web/app.js`); none while another view reads or the page is
+hidden, and a run made for a router without an answer is used for it. A rule changed
+from a shell or another browser with no change of the MIB shows after a reload.
+
 ## The look
 
 A field instrument for one fibre line: see that the line is healthy at a
@@ -1951,7 +1977,8 @@ Three deliberate choices worth keeping:
   much. So &minus;23.01 dBm is judged rather than merely reported.
 - **O1 to O5 is rendered as a ladder.** It is the one thing on the page that is
   genuinely a sequence &mdash; an ONU climbs it on every registration &mdash; so
-  it is the one place numbering earns its keep.
+  it is the one place numbering earns its keep. Only O5 is green; the step the
+  ONU stands on is yellow until then.
 - **Forwarding shows throughput, not totals.** `omci_app` clears port 0's
   counters every performance-monitoring interval while port 2 runs free, so the
   running totals diverge wildly &mdash; 14 GB against 58 MB on a stick forwarding

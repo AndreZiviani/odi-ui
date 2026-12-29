@@ -151,10 +151,10 @@ function meter(hostSel, spec, value) {
     const toLo = value - spec.winLo;
     const toHi = spec.winHi - value;
     if (toLo < 0) {
-      dim(value, spec.winLo, `${(-toLo).toFixed(1)} dB below ${spec.loName}`, 'over');
+      dim(value, spec.winLo, `${(-toLo).toFixed(1)} dB below ${spec.loName}`, 'over lo');
       label = `${signed(value, dig)} ${unit}, ${(-toLo).toFixed(1)} dB below the ${spec.loName} edge.`;
     } else if (toHi < 0) {
-      dim(spec.winHi, value, `${(-toHi).toFixed(1)} dB over ${spec.hiName}`, 'over');
+      dim(spec.winHi, value, `${(-toHi).toFixed(1)} dB over ${spec.hiName}`, 'over hi');
       label = `${signed(value, dig)} ${unit}, ${(-toHi).toFixed(1)} dB over the ${spec.hiName} edge.`;
     } else {
       dim(spec.winLo, value, `${toLo.toFixed(1)} dB to ${spec.loName}`, toLo < tight(spec) && !spec.upperOnly ? 'tight' : '');
@@ -730,10 +730,8 @@ function renderStatus(raw, chip, st) {
   los.hidden = !lost;
   los.classList.toggle('bad', lost);
   if (lost) {
-    los.textContent = 'Loss of signal. Note that most SFP hosts disable the '
-      + 'Ethernet side of the cage while a transceiver asserts RX_LOS, so this '
-      + 'page may become unreachable until the fibre is back — through the '
-      + 'host, not through the stick. A media converter reaches it either way.';
+    los.textContent = 'Many routers switch this port off while there is no light, so this page may stop '
+      + 'answering until the fibre is back. That alone does not mean the stick is broken.';
   }
   const stat = (k, v, cls) => [el('dt', null, k), el('dd', cls || null, v)];
   const temp = num(s['pon get transceiver temperature'], /:\s*(-?\d+\.\d+)/);
@@ -773,8 +771,9 @@ function renderStatus(raw, chip, st) {
   /* The header pill: the two facts that say the line is up, on every view. */
   const pill = $('#linepill');
   pill.hidden = false;
-  const ok = state === 'O5' && rx.verdict !== 'bad' && rx.verdict !== 'none';
-  pill.className = 'linepill ' + (ok ? (rx.verdict === 'warn' ? 'warn' : 'ok') : 'bad');
+  const ok = state === 'O5' && rx.verdict !== 'none';
+  /* A registered line with light outside the window works: yellow, as the headline. */
+  pill.className = 'linepill ' + (ok ? (/warn|bad/.test(rx.verdict) ? 'warn' : 'ok') : 'bad');
   reconcile(pill, el('i', 'dot'), el('span', null, state || 'No state'),
     ...(rx.value !== null ? [el('span', 'num', signed(rx.value, 1) + ' dBm')] : []));
   pill.title = ok ? 'Registered, receive level in window' : 'Not healthy: see Status';
@@ -852,7 +851,13 @@ function paintStale(old, now) {
   note.append(el('strong', null, 'Not live.'),
     document.createTextNode(` The stick has not answered since ${t}. `
       + 'The figures on this page are from then. '), AGE);
-  /* renderStatus draws the pill again from the next good answer. */
+  /* The next good answer draws the pill and the answer again. No words from
+     the headline: the bar above has just said it. */
+  $('#lc-head').setAttribute('aria-live', 'off');
+  /* What to do about a fault stays: a router can drop this port with the light. */
+  if (/good/.test($('#answer').className)) $('#lc-finding').textContent = '';
+  paintHead('warn', 'No answer from the stick');
+  renderRouterSay('');
   pill.className = 'linepill stale';
   reconcile(pill, el('i', 'dot'), el('span', null, 'No answer'));
   pill.title = 'No answer to the status poll since ' + t;
@@ -936,24 +941,20 @@ let checked = null;
 const lastCheck = () => checked;
 
 /*
- * The link check under the ladder (linkcheck.js): one row per stage with its
- * evidence, and the finding of the first stage that failed: what it means, what
- * was seen, and what to do with a link to the page for it. r is linkCheck()'s
- * answer, or null to hide it (an image that reports too little to check).
+ * The link check (linkcheck.js): one row per stage with its evidence under the
+ * ladder, and the finding of the first stage that failed on top of the view.
+ * r is linkCheck()'s answer, or null to hide both.
  */
 const MARKS = { ok: '\u2713', fail: '\u2717', wait: '\u2026', unknown: '?' };
 function renderLinkCheck(r) {
   checked = r;
   const box = $('#linkcheck');
   if (!box) return;
-  box.hidden = !r;
+  box.hidden = $('#answer').hidden = !r;
   /* The finding says the same as the note under the ladder, and more exactly
      (O5 alone does not say that the line carries traffic):
      show one of the two. */
   $('#statenote').hidden = !!r;
-  /* A failing stage is when someone asks for help: point at the bundle there. */
-  const help = $('#lc-help');
-  if (help) help.hidden = !r || r.finding.cls !== 'bad';
   if (!r) return;
   const ol = $('#lc-stages');
   ol.textContent = '';
@@ -963,9 +964,27 @@ function renderLinkCheck(r) {
     li.title = s.status === 'unknown' ? 'This image does not report what this stage needs.' : '';
     ol.append(li);
   }
+  /* Said again from here on, after a time without an answer. */
+  $('#lc-head').setAttribute('aria-live', 'polite');
+  paintAnswer(r.finding);
+}
+
+/*
+ * The top of the Status view: the headline, what it means, what was seen and
+ * what to do. The headline is a live region and is written only when it
+ * changes, so a screen reader says it once for each state, not with each poll.
+ */
+function paintHead(cls, head) {
+  $('#answer').className = 'answer ' + cls;
+  const h = $('#lc-head');
+  if (h.textContent !== head) h.textContent = head;
+}
+function paintAnswer({ cls, head, what, todo, links, seen }) {
+  paintHead(cls, head);
+  /* A fault is when someone asks for help: point at the bundle there. */
+  $('#lc-help').hidden = cls !== 'bad';
   const note = $('#lc-finding');
-  const { cls, what, todo, links, seen } = r.finding;
-  const parts = [el('p', null, what)];
+  const parts = what ? [el('p', null, what)] : [];
   if (seen) parts.push(el('p', 'help', 'Seen: ' + seen + '.'));
   if (todo) {
     const p = el('p', 'todo', todo + ' ');
@@ -982,4 +1001,14 @@ function renderLinkCheck(r) {
   reconcile(note, ...parts);
 }
 
-export { PAGES, lastCheck, markFresh, markFailed, checkStale, holdLive, setTitle, STALE_MS, renderStatus, renderLinkCheck, renderPon, sections, upFor, prevBoot, lineFacts, ponLoad, pathLoss, eqd, renderErrors, errForget, errCountFromNow, errShowRate, errShowAll, OPTICS, STATES, drawLadder, tight };
+/* What to set on the router (lanes.js routerSay), '' for nothing to say. */
+function renderRouterSay(text) {
+  const p = $('#routersay');
+  p.hidden = !text;
+  if (!text) return;
+  const a = el('a', 'whole', 'See the services');
+  a.href = '#omci/services';
+  reconcile(p, el('b', null, 'On your router: '), document.createTextNode(text + ' '), a);
+}
+
+export { renderRouterSay, PAGES, lastCheck, markFresh, markFailed, checkStale, holdLive, setTitle, STALE_MS, renderStatus, renderLinkCheck, renderPon, sections, upFor, prevBoot, lineFacts, ponLoad, pathLoss, eqd, renderErrors, errForget, errCountFromNow, errShowRate, errShowAll, OPTICS, STATES, drawLadder, tight };

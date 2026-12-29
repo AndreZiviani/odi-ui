@@ -500,7 +500,7 @@ ok(true, 'renderStatus runs against a diag capture');
   ok(lineup().hidden === true, 'line up: no state from diag, no row');
 }
 
-/* --- the stick diagram on top of the Status tab (overview.js) ------------ */
+/* --- the stick diagram of the Status tab (overview.js) ------------ */
 {
   const raw = 'RTK.0> pon get transceiver rx-power\n  Rx Power : -18.42 dBm\n'
     + 'RTK.0> pon get transceiver tx-power\n  Tx Power : 2.15 dBm\n'
@@ -514,6 +514,18 @@ ok(true, 'renderStatus runs against a diag capture');
   const realNow = Date.now;
   let t = 1000000;
   Date.now = () => t;
+  {
+    /* The colour of the header pill is the one of the headline. */
+    const pill = (rx, st = 'O5') => {
+      renderStatus(raw.replace('-18.42', rx).replace('(O5)', '(' + st + ')'), null, null);
+      return doc.querySelector('#linepill').className;
+    };
+    ok(pill('-18.42') === 'linepill ok' && pill('-28.10') === 'linepill warn' && pill('-18.42', 'O3') === 'linepill bad',
+       'pill: green in O5, yellow in O5 with light outside the window, red outside O5');
+    ok(/\.ladder li\.here:not\(:last-child\) \{ background: var\(--yellow\)/.test(readFileSync(join(root, 'web', 'style.css'), 'utf8')),
+       'ladder: only O5 is green');
+    pill('-18.42');
+  }
   renderStatus(raw, { celsius: 52.4 }, st('100 0 100 800 0 0 0 0 0 0'));
   ok(/Fibre−18\.4dBm/.test(ov()) && /Laser 2\.15 dBm/.test(ov()) && /Module 45\.5 °C/.test(ov())
      && /O5 In service/.test(ov()) && /ONU-ID 13/.test(ov()) && /14\.4 MiB free/.test(ov())
@@ -595,6 +607,36 @@ ok(true, 'renderStatus runs against a diag capture');
     markFresh(t + 210000, 0);
     ok(!checkStale(t + 210000 + 30000),
        'stale: the age is measured on the clock it was given, not the wall clock it prints');
+
+    /* The top of the view: the headline is a live region, written once a state. */
+    const { linkCheck } = await import(join(root, 'web', 'linkcheck.js'));
+    const { renderLinkCheck, renderRouterSay } = await import(join(root, 'web', 'status.js'));
+    const base = { state: 'O5', los: false, rx: -18, gem: 2, omci: { mibSync: 3 }, traffic: { in: 1, out: 1 }, way: 'both', idle: 0 };
+    const h = doc.querySelector('#lc-head'), box = doc.querySelector('#lc-finding'), router = doc.querySelector('#routersay');
+    renderLinkCheck(linkCheck(base));
+    renderRouterSay('set VLAN 12.');
+    ok(h.textContent === 'The line is up' && h.getAttribute('aria-live') === 'polite' && doc.querySelector('#answer').className === 'answer good'
+       && textOf(box) === 'Traffic passes both ways.' && !router.hidden && /^On your router: set VLAN 12\. See the services$/.test(textOf(router)),
+       'answer: the headline, what it means and what to set on the router');
+    let writes = 0;
+    const own = Object.getOwnPropertyDescriptor(h, 'textContent');
+    let text = h.textContent;
+    Object.defineProperty(h, 'textContent', { configurable: true, get: () => text, set: (v) => { writes++; text = v; } });
+    renderLinkCheck(linkCheck({ ...base, way: 'quiet' }));
+    ok(writes === 0 && /Little traffic/.test(textOf(box)), 'answer: other words under the same headline do not say it again');
+    renderLinkCheck(linkCheck({ ...base, los: true, rx: null, state: 'O1' }));
+    ok(writes === 1 && text === 'No usable light on the fibre' && !doc.querySelector('#lc-help').hidden, 'answer: a new state is said once, with where to get help');
+    markFailed(t + 211000);
+    ok(text === 'No answer from the stick' && h.getAttribute('aria-live') === 'off' && /Check the fibre|connector/i.test(textOf(box)) && router.hidden,
+       'answer: without an answer the bar speaks, what to check stays, the router line goes');
+    markFresh(t + 212000);
+    renderLinkCheck(linkCheck(base));
+    markFailed(t + 213000);
+    ok(textOf(box) === '' && text === 'No answer from the stick', 'answer: and nothing says that traffic passes');
+    markFresh(t + 214000);
+    renderLinkCheck(null);
+    ok(doc.querySelector('#answer').hidden, 'answer: no headline for an image that reports too little');
+    if (own) Object.defineProperty(h, 'textContent', own); else delete h.textContent;
   }
 
   /* The PON load has a section of its own, not a line on the diagram: the
@@ -1104,8 +1146,8 @@ ok(!/^<\d>/.test(logbox.children[0].textContent), 'the priority prefix is not sh
   r = run({ omci: null, gem: undefined });
   ok(at(r, 'omci') === 'unknown' && at(r, 'services') === 'unknown' && r.finding.stage === null,
      'link check: a stock image reports unknown, not a fault');
-  r = run({ traffic: { in: 0, out: 0 }, idle: 3 });
-  ok(r.finding.stage === 'traffic' && r.finding.cls === 'good' && /Nothing crosses/.test(r.finding.text)
+  r = run({ traffic: { in: 0, out: 0 }, idle: 3, way: null });
+  ok(r.finding.stage === 'traffic' && r.finding.cls === 'good' && /nothing goes out now$/.test(r.finding.head)
      && /normal while the router is off/.test(r.finding.text) && /VLAN setting/.test(r.finding.text),
      'link check: services and no traffic is not called a fault, and still says where to look');
   r = run({ traffic: { in: 0, out: 0 }, idle: 1 });
@@ -1126,6 +1168,43 @@ ok(!/^<\d>/.test(logbox.children[0].textContent), 'the priority prefix is not sh
        && LC.unanswered({ way: { way: 'unanswered' } }), 'refused rules: a line that passes traffic, or is idle, costs no extra read');
   }
 
+  /* The headline of Status: never more than is known, and no full stop. */
+  {
+    const head = (over) => run(over).finding.head;
+    const none = { omci: { ...base.omci, mibSync: 0 }, gem: 0 };
+    const cases = [
+      [{}, 'The line is up'], [{ way: null, traffic: null }, 'The line is up'], [{ way: 'quiet' }, 'The line is up'],
+      [{ traffic: { in: 0, out: 0 }, idle: 1, way: null }, 'The line is up'], [{ traffic: { in: 0, out: 0 }, idle: 9 }, 'The line is up'],
+      [{ way: 'in' }, 'The line is up, nothing goes out now'], [{ traffic: { in: 0, out: 0 }, idle: 1, way: 'in' }, 'The line is up, nothing goes out now'],
+      [{ way: 'in', held: true }, 'The line is up, nothing goes out now'],
+      [{ way: 'unanswered' }, 'The line is up, but your router gets almost no answers'],
+      [{ dead: { why: 'priority', pri: 5 } }, 'The line is up, but nothing can go out'],
+      [{ rx: -28 }, 'The line is up, but the light is weak'], [{ rx: -28, way: null, traffic: null }, 'The line is up, but the light is weak'],
+      /* Not read: registered is all that is known. */
+      [{ omci: null, gem: undefined, traffic: null, way: null }, 'Connected to your provider'],
+      [{ omci: null, gem: undefined }, 'The line is up'],
+      [{ ...none, stalled: false }, 'Connected, the set-up is not done yet'], [{ gem: 0, stalled: false }, 'Connected, the set-up is not done yet'],
+      [none, 'Connected, but your provider set nothing up'], [{ gem: 0 }, 'Connected, but no service is set up'],
+      [{ omci: { ...base.omci, mibSync: 0, resets: { ...base.omci.resets, recent: 9, loop: true } } }, 'Connected, but the set-up keeps starting over'],
+      [{ noGrants: true }, 'Connected, but not allowed to send'],
+      [{ state: 'O7', o7Held: true }, 'Your provider switched the connection off'],
+      [{ los: true, state: 'O1', rx: null }, 'No usable light on the fibre'], [{ los: true, state: 'O1', rx: -29 }, 'The light is too weak'],
+      [{ state: 'O3', stalled: false }, 'Connecting to your provider'], [{ state: 'O3', ranged: false }, 'Your provider does not answer this stick'],
+      [{ state: 'O4' }, 'The connection does not complete'],
+      [{ state: 'O3', drops: { n: 5, ms: 9000, loop: true } }, 'Your provider starts the connection, then drops it'],
+      [{ safe: true, los: true, state: 'O1' }, 'Safe mode, the fibre is off'],
+      [{ trial: 'applying', state: 'O3' }, 'Trying the new login'], [{ trial: 'reverting', state: 'O3' }, 'Going back to the login before'],
+      [{ trial: 'applying', los: true, state: 'O1', rx: null }, 'No usable light on the fibre'],
+      [{ trial: 'watching' }, 'The line is up with the new login'], [{ trial: 'steady' }, 'The line is up'],
+    ];
+    for (const [over, want] of cases) ok(head(over) === want, 'headline: ' + want + ' (' + JSON.stringify(over).slice(0, 60) + '): ' + head(over));
+    ok(LC.linkCheck(null).finding.head === 'No answer from the stick', 'headline: no answer yet');
+    ok(cases.every(([over]) => { const f = run(over).finding; return !/[.…]$/.test(f.head) && !f.what.startsWith(f.head) && f.text; }),
+       'headline: no full stop, not repeated under it, and the wizard has a text for each');
+    ok(/^The line is up\. /.test(run({}).finding.text) && run({ safe: true }).stages.every((x) => x.status === 'unknown'),
+       'headline: the wizard says it of a line that works, and safe mode passes no stage');
+  }
+
   /* Light outside what the receiver is made for. */
   {
     const said = /light on the fibre is (too )?(weak|strong)/;
@@ -1133,7 +1212,7 @@ ok(!/^<\d>/.test(logbox.children[0].textContent), 'the priority prefix is not sh
     ok([-27, -26.9, -23, -18.2, -8].every((rx) => !said.test(f({ rx }).text) && f({ rx }).cls === 'good' && !/weak|strong/.test(run({ rx }).stages[0].evidence)),
        'light: nothing from -27 to -8 dBm');
     ok(f({ rx: -27.1 }).cls === 'warn' && /is weak/.test(f({ rx: -27.1 }).text) && f({ rx: -27.1 }).seen === 'receive -27.1 dBm, weak'
-       && /carrying traffic/.test(f({ rx: -27.1 }).text) && /is strong/.test(f({ rx: -7.9 }).text) && /attenuator/.test(f({ rx: -7.9 }).todo),
+       && f({ rx: -27.1 }).head === 'The line is up, but the light is weak' && /is strong/.test(f({ rx: -7.9 }).text) && /attenuator/.test(f({ rx: -7.9 }).todo),
        'light: outside it a working line gets a warning, with the figure');
     ok(f({ rx: -28, gem: 0 }).stage === 'services' && f({ rx: -28, way: 'unanswered' }).stage === 'traffic', 'light: on a line with another fault, that one is told');
     const no3 = { state: 'O3', onuId: null, ranged: false };
@@ -1143,7 +1222,7 @@ ok(!/^<\d>/.test(logbox.children[0].textContent), 'the priority prefix is not sh
        && /^Registering/.test(f({ ...no3, rx: -28, stalled: false }).text), 'light: not with good light, with none read, or while it is still registering');
     ok(/PLOAM password/.test(f({ state: 'O3', rx: -28, drops: { n: 5, ms: 150, loop: true } }).text), 'light: an OLT that cuts each O5 at once is still the password');
     ok(/too weak to use/.test(f({ los: true, state: 'O1', rx: -29 }).text) && /too strong to use/.test(f({ los: true, state: 'O1', rx: -6 }).text)
-       && [null, -40, -18].every((rx) => /^No usable light/.test(f({ los: true, state: 'O1', rx }).text)), 'light: loss of signal says weak or strong only for a reading that shows it');
+       && [null, -40, -18].every((rx) => /^No usable light/.test(f({ los: true, state: 'O1', rx }).head)), 'light: loss of signal says weak or strong only for a reading that shows it');
     ok([-27.04, -7.96].every((rx) => f({ rx }).cls === 'good' && !/weak|strong/.test(run({ rx }).stages[0].evidence)), 'light: judged by the figure shown, so -27.0 is not called weak');
     ok([-40, 8.164799].every((rx) => f({ rx }).cls === 'good') && f({ rx: -34 }).cls === 'warn' && f({ rx: 3 }).cls === 'warn'
        && /does not know this serial/.test(f({ ...no3, rx: 8.164799 }).text) && /too weak/.test(f({ ...no3, rx: -40 }).text), 'light: a reading that cannot be true says nothing about a line');
@@ -1366,12 +1445,12 @@ ok(!/^<\d>/.test(logbox.children[0].textContent), 'the priority prefix is not sh
     w = walk(20, [5, 0, 40, 5, 0, 0, 40]);
     ok(w.way === 'both', 'traffic: discarded broadcast alone takes nothing off the answers');
     w = walk(240, [3, 0, 13, 0, 0, 1]);
-    ok(w.way === 'quiet' && !/carrying/.test(w.text), 'traffic: frames the OLT sends by itself are not "carrying traffic"');
+    ok(w.way === 'quiet' && !/both ways/.test(w.text), 'traffic: frames the OLT sends by itself are not "carrying traffic"');
     w = walk(240, [2, 0, 0, 0, 0, 2]);
     ok(w.cls === 'good', 'traffic: a router that only checks its gateway, and is answered, is not a fault');
     w = walk(20, PADI);
     w = walk(1, [1, 0, 0, 1, 0, 0], w.T, 20);
-    ok(w.way === 'both' && /carrying traffic/.test(w.text), 'traffic: one frame addressed to the router ends it');
+    ok(w.way === 'both' && /passes both ways/.test(w.text), 'traffic: one frame addressed to the router ends it');
     w = walk(240, [0, 40, 3, 0, 0, 0]);
     ok(w.way === 'in' && w.cls === 'good' && /normal while the router is off/.test(w.text),
        'traffic: only multicast and broadcast coming in is not a fault, and not "carrying traffic"');
@@ -2738,6 +2817,34 @@ Object.assign(OMCI, SAVED);
   const pass = (vid, gem, o) => ({ rule_gen: 4, us_gem: gem, ds_gem: gem, wan_outer: '?', pon_outer: '?', wan_inner: vid, pon_inner: vid, ...o });
   const add = { rule_gen: 5, us_gem: 700, ds_gem: 700, inner_action: 'push', pon_inner: 1001 };
   const manual = { VLAN_CFG_TYPE: '1', VLAN_MANU_MODE: '1', VLAN_MANU_TAG_VID: '1001' };
+
+  /* The one line of the Status tab: right, or not there. */
+  {
+    const { routerSay } = await import(join(root, 'web', 'lanes.js'));
+    const at = (rows, values = {}, sum = '') => routerSay(parseServices(answer(rows, sum)), values);
+    const same = (rows, want, what, values, sum) => { const got = at(rows, values, sum); ok(got === want, 'router line: ' + what + ': ' + (got || '(none)')); };
+    same([add], 'set no VLAN, the stick adds the tag.', 'a tag the stick adds', manual);
+    same([{ rule_gen: 7, us_gem: 700, ds_gem: 700 }], 'set no VLAN.', 'untagged on both sides');
+    same([pass(12, 700)], 'set VLAN 12.', 'one service passed as is');
+    same([pass(12, 700), { ...pass(12, 701), dir: 1 }], 'set VLAN 12.', 'one VLAN on two GEM ports is one answer');
+    same(both({ inner_action: 'rewrite', wan_inner: 35, pon_inner: 1001 }), 'set VLAN 35.', 'a VLAN the stick replaces');
+    same([{ rule_gen: 7, us_gem: 700, ds_gem: 700, wan_outer: 20, wan_inner: 10, pon_outer: 20, pon_inner: 10 }], 'set two VLAN tags (QinQ), VLAN 20 outside VLAN 10.', 'two tags');
+    same([pass(12, 700), pass(13, 701)], 'set the VLAN your provider gave you for the internet. This line has services on VLAN 12 and VLAN 13.', 'two services');
+    same([add, pass(12, 701), pass(13, 702)], 'set the VLAN your provider gave you for the internet, or none if it gave you none. This line has services on VLAN 12 and VLAN 13, and one without a VLAN.', 'one of them without a VLAN', manual);
+    same([10, 11, 12, 13, 14].map((v) => pass(v, 700 + v)), 'set the VLAN your provider gave you for the internet. This line has services on 5 VLANs.', 'many are counted');
+    same([pass(12, 700), { dir: 2, ds_gem: 701, wan_inner: 14, pon_inner: 14 }], 'set VLAN 12.', 'multicast beside it asks for nothing');
+    same([{ dir: 2, ds_gem: 701, wan_inner: 14, pon_inner: 14 }], '', 'multicast alone');
+    same([], '', 'no service');
+    same([{ rule_gen: 0, us_gem: 700, ds_gem: 700, wan_outer: '?', wan_inner: '?', pon_outer: '?', pon_inner: '?' }], '', 'everything passes, no VLAN named');
+    same([pass(12, 700), { us_gem: 701, ds_gem: 701, rule_gen: 2, wan_outer: 'none', wan_inner: 'tagged', pon_outer: 'none', pon_inner: 'tagged' }], '', 'any other VLAN passes too');
+    same([{ ...pass(12, 700), dir: 1 }], '', 'no way back');
+    same([pass(12, 700), { us_gem: 701, ds_gem: 701, wan_inner: '?', pon_inner: 13 }], '', 'a rule this page cannot read');
+    same([{ ...pass(12, 700), state: 'dry_run' }], '', 'a rule that is not in the switch');
+    same([pass(12, 700), { kind: 'drop', dir: 1, wan_outer: '?', wan_inner: 12, pon_outer: '?', pon_inner: '?' }], '', 'a VLAN the stick drops some frames of');
+    same([add, both({ inner_action: 'rewrite', wan_inner: 35, pon_inner: 1001 })[0]], '', 'two ways to one VLAN of the fibre');
+    for (const k of ['refused=1', 'pending=1', 'dry_run=1', 'rebuild_pending=1']) same([pass(12, 700)], '', k, {}, ' ' + k);
+    ok(routerSay(null, {}) === '' && routerSay(parseServices('error'), {}) === '', 'router line: nothing from an answer that is not the list');
+  }
 
   is(say([add], { values: manual }),
      [/^VLAN 1001 on the fibre \| adds VLAN 1001 toward the operator; removes VLAN 1001 toward the router \| Set no VLAN on the router: .*adds VLAN 1001\. \| The tag is your setting/],
@@ -6857,7 +6964,7 @@ ok(inputsOf('#sections') > 100,
   ok(W.phase === 'live' && title() === 'Registering with the OLT', 'apply: the live view follows');
   ok(!/secret-looking/.test(body()), 'apply: the script output is not shown');
   await tick();
-  ok(/Operational/.test(body()), 'live: O5 is reported');
+  ok(/stick is connected/.test(body()), 'live: O5 is reported');
   await click('#wizard-next');
   ok(!wz.isOpen(), 'live: Finish closes the wizard');
 
@@ -8034,7 +8141,7 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
   const app = readFileSync(join(root, 'web', 'app.js'), 'utf8');
   ok(/const refresh = oneAtATime\(/.test(app)
      && /get\('\/api\/status', \{ timeout: POLL_READ_MS \}\)/.test(app)
-     && (app.match(/get\('\/api\/omci\?cmd=[^']*', \{ timeout: POLL_READ_MS \}\)/g) || []).length === 3,
+     && (app.match(/get\('\/api\/omci\?cmd=[^']*', \{ timeout: POLL_READ_MS \}\)/g) || []).length === 4,
      'poll: refresh() runs one at a time and every read it waits for has a timeout');
 }
 
@@ -8567,7 +8674,7 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
        && Object.keys(q(u)).join() === 'template,version,what' && q(u).template === 'bug.yml' && q(u).version === 'v1.24.0',
        'report: only the fields of the form this page can fill');
     ok(q(u).what === '\n\nFrom the web page of the stick:\n- Web UI: v1.28.0\n- ONU state: O5\n- Link check: Light ok, Registered ok, '
-       + 'OMCI with the OLT ok, Services set up ok, Traffic failed\n- Finding: Your router sends, but for some minutes next to nothing has come back to it from the fibre.',
+       + 'OMCI with the OLT ok, Services set up ok, Traffic failed\n- Finding: The line is up, but your router gets almost no answers. Your router sends, but for some minutes next to nothing has come back to it from the fibre.',
        'report: the versions, the state and the finding, and room above them for what happened');
     const v = (image) => q(reportUrl({ image }, null)).version;
     ok(v('v1.21.0-beta.7') === 'v1.21.0-beta.7' && v('odi-oss-261227') === 'odi-oss-261227' && v('odi-oss-261227-nogit') === 'odi-oss-261227 (own build)'
@@ -8831,6 +8938,57 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
   ok(await poll(out) === 'state 268' && app.LINK.dead === null, 'nothing goes out: and it ends with the fault');
   asked = []; await app.linkOmci({ onu_id: '1' }, { state: 'O3' });
   ok(!asked.length && app.LINK.mib === null, 'nothing goes out: outside O5 nothing is read and the tables are dropped');
+  /* The router line: one more read of the rules for each MIB and each apply. */
+  {
+    const { fetchOmci } = await import(join(root, 'web', 'omci.js'));
+    const rules = (tail) => 'service id=1 state=live dir=3 kind=forward rule_gen=4 us_gem=9 ds_gem=9 tcont_me=1 outer_action=pass inner_action=pass '
+      + 'wan_outer=? wan_inner=12 pon_outer=? pon_inner=12\nsummary live=1 pending=0 dry_run=0 refused=0 rebuild_pending=' + tail + '\n';
+    const real = globalThis.fetch;
+    let list = rules(0), good = true;
+    globalThis.fetch = async (path) => {
+      const r = await real(path);
+      return /cmd=services/.test(path) ? { ok: true, status: 200, json: async () => (good ? { ok: true, raw: list } : { ok: false, raw: 'omcid does not answer\n' }) } : r;
+    };
+    S.VALUES = {};
+    Object.assign(app.LINK, { omci: null, say: { key: '', at: 0, text: '' }, applies: 0 });
+    const line = async (T = out) => { const a = await poll(T); const said = await app.linkRouter(); return asked.join(' ').slice(a.length).trim() + '|' + said; };
+    ok(await line() === 'services|set VLAN 12.', 'router line: the first poll in O5 reads the rules');
+    ok(await line() === '|set VLAN 12.' && await line() === '|set VLAN 12.', 'router line: and no later one does');
+    sync = 9;
+    ok(await line() === 'services|set VLAN 12.', 'router line: a changed MIB reads them once more');
+    doc.dispatchEvent({ type: 'omci-applied' });
+    asked = [];
+    ok(await app.linkRouter() === '' && !asked.length, 'router line: after an apply it is gone until the next read');
+    ok(await line() === 'services|set VLAN 12.', 'router line: which comes with the next poll of the state');
+    sync = 10; good = false;
+    ok(await line() === 'services|' && await line() === '|', 'router line: a read that fails leaves it out and is not repeated');
+    sync = 11; good = true; list = rules(1);
+    ok(await line() === 'services|', 'router line: rules omcid is about to replace are not shown');
+    asked = [];
+    ok(await app.linkRouter() === '' && !asked.length, 'router line: nor read again at once');
+    list = rules(0);
+    ok(await line() === 'services|set VLAN 12.', 'router line: but a minute later');
+    sync = 12;
+    ok(await line({ held: { held: false }, way: { way: 'unanswered' } }) === '|set VLAN 12.' && asked.filter((x) => x === 'services').length === 1,
+       'router line: the read made for a router without an answer serves it too');
+    sync = 13; good = false;
+    ok(await line({ held: { held: false }, way: { way: 'unanswered' } }) === '|' && asked.filter((x) => x === 'services').length === 1,
+       'router line: also when that read failed');
+    good = true; sync = 14; doc.hidden = true;
+    ok(await line() === '|', 'router line: nothing is read for a page nobody sees');
+    doc.hidden = false;
+    const held = globalThis.fetch;
+    let go;
+    globalThis.fetch = () => new Promise((r) => { go = () => r({ ok: true, status: 200, json: async () => ({ ok: true, raw: '' }) }); });
+    const busy = fetchOmci({ cmd: 'services' });
+    globalThis.fetch = held; asked = [];
+    ok(await app.linkRouter() === '' && !asked.length, 'router line: nor while a view waits for a read of its own');
+    go(); await busy;
+    ok(await app.linkRouter() === 'set VLAN 12.' && asked.join() === 'services', 'router line: after it, it is');
+    app.LINK.omci = null;
+    ok(await app.linkRouter() === '', 'router line: gone outside O5');
+    globalThis.fetch = real;
+  }
   [globalThis.fetch, S.VALUES, Date.now] = keep;
   Object.assign(app.LINK, keep[3]);
   ok(/dead: LINK\.dead/.test(readFileSync(join(root, 'web', 'app.js'), 'utf8')), 'nothing goes out: the status poll passes it on');
