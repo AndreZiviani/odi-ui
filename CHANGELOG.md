@@ -8,8 +8,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - Status, Receive: *Watch live* reads the level once a second while you clean or move a connector. The meter follows, a
   line shows the last two minutes, and a sentence says how much better or worse it is than when you started. It stops by
-  itself after ten minutes, in a hidden tab and on another view. The readings are only in the open page, nothing is
-  stored. New route `/api/light`. Tests: `scripts/web-check.mjs`, `scripts/smoke.sh`.
+  itself after ten minutes, in a hidden tab and on another view. While the stick does not answer, as when the router
+  switches the port off without light, it keeps trying and the line goes on when the answers return.
+  The readings are only in the open page, nothing is stored. New route `/api/light`. Tests: `scripts/web-check.mjs`, `scripts/smoke.sh`.
 
 - The header stays on one row from 721 to 900 px: the device name and the words of *Full help* are left out there.
 

@@ -134,7 +134,8 @@
         <!-- Each status poll rebuilds #rx, so the live view (light.js) stands beside it. -->
         <div class="rx">
           <div class="meter" id="rx"></div>
-          <button id="lt-go" type="button" class="quiet">Watch live</button>
+          <button id="lt-go" type="button">Watch live</button>
+          <p id="lt-note" class="hint" role="status" tabindex="-1"></p>
           <div id="light" hidden>
             <p id="lt-say">Reading the level.</p>
             <p class="lt-cap"><span>Level, dBm</span><span id="lt-at"></span></p>
@@ -149,7 +150,6 @@
             <p class="lt-x"><span id="lt-from">2 min ago</span><span id="lt-to">now</span></p>
             <p class="hint">Only in this page: a reload or a new start clears it.</p>
           </div>
-          <p id="lt-note" class="hint" role="status" tabindex="-1"></p>
         </div>
         <div class="meter" id="loss" hidden></div>
         <div class="meter" id="tx"></div>

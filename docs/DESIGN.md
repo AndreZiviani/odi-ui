@@ -1968,7 +1968,7 @@ Text uses a lighter (dark theme) or darker (light theme) tint of each, chosen
 for WCAG AA against both the page and the badge ground; the blue of a primary
 button is deepened to `#2E6BC6` so white text on it passes too.
 
-Three deliberate choices worth keeping:
+Four deliberate choices worth keeping:
 
 - **Optical power is drawn on a scale, not printed as a number.** The window on
   the scale is the class B+ range the optics is specified for (the ONU figures
@@ -1983,8 +1983,12 @@ Three deliberate choices worth keeping:
   minutes under the meter with the change since the start in words
   (`web/light.js`). The readings are an array in the open page: nothing is stored on
   the stick or in the browser. It stops by itself when nobody can be looking (the tab
-  hidden, another view), when the stick is busy or restarting, after three failed
-  readings and after ten minutes, and the line then stays, frozen. A second without
+  hidden, another view), when the stick is busy or restarting, when the session
+  ended and after ten minutes, and the line then stays, frozen. It does not stop when
+  answers fail: pulling the fibre makes many routers switch the port off, and that is
+  when it is needed. Each request gives up after 3 s, after three in a row the page
+  says that it keeps trying, and the level it started from, the best one and the time
+  axis go on when the answers return. A second without
   light or without an answer is a gap in the line, never a zero.
 - **O1 to O5 is rendered as a ladder.** It is the one thing on the page that is
   genuinely a sequence &mdash; an ONU climbs it on every registration &mdash; so

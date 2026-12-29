@@ -12,13 +12,15 @@ import { S } from './state.js';
 import { OPTICS, signed, liveRx } from './status.js';
 
 const ASK_MS = 1000;
-const WAIT_MS = 10000;
+const WAIT_MS = 3000;      /* short, so the line goes on soon after an outage */
+const JOIN_MS = 6000;      /* readings further apart are not joined */
 const SPAN_MS = 120000;
 const MAX_MS = 600000;
-const MISSES = 3;
+const MISSES = 3;          /* in a row before the page says so; it goes on asking */
 
 let W = null;      /* the watch on screen, running or frozen */
 let OUT = false;   /* a request is out, also one of a watch that has ended */
+let back = () => {};
 
 /* All ones is 8.2 dBm: a sensor that did not answer, not light. */
 function reading(j) {
@@ -46,6 +48,7 @@ const dbm = (v) => signed(v, 2) + ' dBm';
 function sentence(v, base, best) {
   const hot = best > OPTICS.rx.winHi;
   const top = best === null ? '' : ` ${hot ? 'Strongest' : 'Best'} so far ${dbm(best)}.`;
+  if (v === undefined) return 'No answer.' + top;
   if (v === null) return 'No light.' + top;
   if (base === null) return 'There is light now, and there was none when you started.' + top;
   const d = Math.round((v - base) * 100) / 100;
@@ -56,9 +59,11 @@ function sentence(v, base, best) {
 
 /* The line as an SVG path in percent of the box, broken at every gap. */
 function path(seen, end, [lo, hi]) {
-  let d = '', up = true;
+  let d = '', up = true, at = 0;
   for (const s of seen) {
     if (typeof s.v !== 'number') { up = true; continue; }
+    up = up || s.at - at > JOIN_MS;
+    at = s.at;
     d += `${up ? 'M' : 'L'}${across(s.at, end)} ${down(s.v, lo, hi)}${up ? 'h.01' : ''}`;
     up = false;
   }
@@ -75,7 +80,8 @@ function draw() {
   $('#light').className = on ? '' : 'off';
   $('#lt-from').textContent = on ? '2 min ago' : '2 min before';
   $('#lt-to').textContent = on ? 'now' : 'stopped';
-  $('#lt-say').textContent = W.last !== undefined ? sentence(W.last, W.base, W.best) : on ? 'Reading the level.' : 'No reading.';
+  $('#lt-say').textContent = W.miss < MISSES && W.last === undefined ? (on ? 'Reading the level.' : 'No reading.')
+    : sentence(W.miss < MISSES ? W.last : undefined, W.base, W.best);
   const y = $('#lt-y');
   y.textContent = '';
   let grid = W.axis ? '' : 'M0 0H100M0 100H100', edge = '', trace = '';
@@ -103,7 +109,7 @@ function draw() {
   $('#lt-grid').setAttribute('d', grid);
   $('#lt-edge').setAttribute('d', edge);
   $('#lt-plot').setAttribute('aria-label', 'Receive level, last 2 minutes: '
-    + (nums.length ? `${dbm(Math.min(...nums))} to ${dbm(Math.max(...nums))}, last ${dbm(nums[nums.length - 1])}.` : 'no light.'));
+    + (nums.length ? `${dbm(Math.min(...nums))} to ${dbm(Math.max(...nums))}, last ${dbm(nums[nums.length - 1])}.` : 'no reading.'));
   point();
 }
 
@@ -132,7 +138,8 @@ function take(w, v) {
   const now = performance.now();
   /* Below the scale of the meter there is no light to speak of (linkcheck.js). */
   const lit = v !== undefined && v !== null && v >= OPTICS.rx.lo ? v : v === undefined ? undefined : null;
-  w.miss = v === undefined ? w.miss + 1 : 0;
+  const was = w.miss;
+  w.miss = v === undefined ? was + 1 : 0;
   w.seen = trim([...w.seen, { at: now, v: lit }], now);
   if (v !== undefined) {
     if (w.base === undefined) w.base = lit;
@@ -140,31 +147,33 @@ function take(w, v) {
     w.last = lit;
     liveRx(v);
   }
-  note(w.miss ? 'No answer. Trying again.' : '');
+  note(w.miss < MISSES ? '' : 'The stick does not answer. This page keeps trying. '
+    + 'Some routers switch the port off while there is no light.');
   draw();
+  /* The rest of the page went grey meanwhile: the status poll need not wait for its turn. */
+  if (v !== undefined && was >= MISSES) back();
 }
 
 async function tick(w) {
-  const why = S.REBOOTING ? 'Stopped: the stick is restarting.'
+  const end = S.REBOOTING ? 'Stopped: the stick is restarting.'
     : S.BUNDLING ? 'Stopped: the stick is building the diagnostics bundle.'
     : document.hidden ? HIDDEN
     : performance.now() - w.from >= MAX_MS ? 'Stopped by itself after 10 minutes.' : '';
-  if (why) return stopLight(why);
+  if (end) return stopLight(end);
   if (!OUT) {
     OUT = true;
-    let v, old = false;
+    let v, why = '';
     try { v = reading(await get('/api/light', { timeout: WAIT_MS })); }
-    catch (e) { old = /-> HTTP 404/.test(e.message); }
+    catch (e) { why = (/-> HTTP (401|404)/.exec(e.message) || [])[1]; }
     finally { OUT = false; }
     if (w !== W || !w.on) return;
-    if (old) {
+    if (why === '401') return stopLight('Stopped: sign in again to go on.');
+    if (why === '404') {
       stopLight('This image cannot show the level live.');
       $('#lt-go').hidden = $('#light').hidden = true;
       return $('#lt-note').focus();
     }
     take(w, v);
-    if (w.miss >= MISSES) return stopLight('Stopped: three readings in a row failed. '
-      + 'Some routers switch the port off while there is no light.');
   }
   w.timer = setTimeout(tick, ASK_MS, w);
 }
@@ -189,7 +198,9 @@ function stopLight(why) {
   draw();
 }
 
-function wireLight() {
+/* `again` reads the status once more, when answers return after an outage. */
+function wireLight(again) {
+  back = again;
   $('#lt-go').onclick = () => (W && W.on ? stopLight('') : startLight());
   const plot = $('#lt-plot');
   plot.onpointermove = plot.onpointerdown = point;

@@ -382,7 +382,8 @@ Refused regardless of schema: `LAN_SDS_MODE`, `LAN_SPEED_MODE`, `FIBER_MODE`.
     GET  /api/light                      {"ok":true,"raw": one diag run with only
                                           `pon get transceiver rx-power`}, the receive
                                           level alone: the page asks once a second while
-                                          Watch live is on. "-inf" for no light. Nothing
+                                          Watch live is on, and gives an answer up after
+                                          3 s. "-inf" for no light. Nothing
                                           is kept. {"ok":false,"error":"diag failed"} on
                                           failure. 404 on a confd without it
     GET  /api/ponload                    {"ok":true} with the shared PON members of

@@ -201,8 +201,10 @@ main { padding: 24px 24px 120px; }
 #stalenote:empty + .trial { margin-top: 0; }
 .linepill.stale { border-color: var(--red); color: var(--red-ink); font-weight: 600; }
 .linepill.stale .dot { background: var(--red); }
+/* All of the view but Watch live: it knows by itself what is old, and says what goes on. */
+[data-stale] #p-status > :not(.status-grid), [data-stale] .status-grid > :not(.optics),
+[data-stale] .optics > :not(.rx), [data-stale] #rx { opacity: .6; }
 [data-stale] #p-status {
-  opacity: .6;
   --green: var(--ink-3); --yellow: var(--ink-3); --red: var(--ink-3); --blue: var(--ink-3);
   --green-ink: var(--ink-3); --yellow-ink: var(--ink-3); --red-ink: var(--ink-3); --blue-ink: var(--ink-3);
 }
@@ -764,10 +766,9 @@ h3.sec { margin: 24px 0 0; padding-bottom: 6px; color: var(--ink-2); font-size: 
    under it the last two minutes. The line is the trace of the needle, so it has
    the colour of the needle, and the edge of the window that of the meter. */
 .rx { position: relative; min-width: 0; }
-.rx .m-head { padding-right: 90px; }
-/* Its words, not its unseen border, end where the meter ends. */
-#lt-go { position: absolute; top: -6px; right: -14px; }
-#lt-note { margin: 8px 0 0; }
+.rx .m-head { padding-right: 104px; }
+#lt-go { position: absolute; top: -7px; right: 0; }
+#lt-note { margin: 12px 0 0; color: var(--ink); }
 #lt-note:empty { display: none; }
 #light { margin-top: 14px; }
 #light .hint { margin: 6px 0 0; font-size: 12.5px; }

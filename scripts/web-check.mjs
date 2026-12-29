@@ -9444,9 +9444,10 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
   const running = () => textOf(go) === 'Stop' && timers.length === 1;
   const stopped = (re) => textOf(go) === 'Watch live' && timers.length === 0 && re.test(textOf(note));
   S.REBOOTING = S.BUNDLING = false;
-  L.wireLight();
+  let again = 0;
+  L.wireLight(() => { again++; });
 
-  ok(/<div class="meter" id="rx"><\/div>\s*<button id="lt-go" type="button"[^>]*>Watch live<\/button>/.test(html)
+  ok(/<div class="meter" id="rx"><\/div>\s*<button id="lt-go" type="button"[^>]*>Watch live<\/button>/.test(html) && !/id="lt-go"[^>]*quiet/.test(html)
      && ['lt-note', 'light', 'lt-say', 'lt-at', 'lt-y', 'lt-plot', 'lt-grid', 'lt-edge', 'lt-line', 'lt-limit', 'lt-cross', 'lt-from', 'lt-to'].every((id) => html.includes(`id="${id}"`)),
      'live: the button and the line are beside the meter, not in it, with or without light');
 
@@ -9521,11 +9522,33 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
   }
   await press();
   await second(null); await second(null);
-  ok(running() && /Trying again/.test(textOf(note)), 'live: two failed readings are tried again');
+  ok(running() && textOf(note) === '' && /^No change/.test(say()), 'live: two failed readings are tried again, without words');
   await second('-20.00');
   ok(running() && textOf(note) === '' && (line().match(/M/g) || []).length === 2, 'live: a good one starts the count over, with a gap between');
+  await second('-18.00');
   await second(null); await second(null); await second(null);
-  ok(stopped(/three readings in a row failed/) && line() !== '' && doc.querySelector('#err').hidden, 'live: three in a row stop it, without the error box');
+  ok(running() && /does not answer.*keeps trying.*switch the port off/.test(textOf(note)) && /^No answer\. Best so far −18\.00/.test(say())
+     && doc.querySelector('#err').hidden && again === 0, 'live: three in a row are said, without the error box, and it goes on asking');
+  {
+    const from = asked;
+    for (let i = 0; i < 40; i++) await second(null, 4000);
+    ok(running() && asked === from + 40 && line() === '', 'live: also over a gap longer than the line, which has then left the axis');
+    await second('-19.00', 4000);
+    ok(running() && textOf(note) === '' && /^1\.0 dB better than when you started\. Best so far −18\.00/.test(say()) && again === 1,
+       'live: it goes on by itself, from the same start and best, and the page is read again');
+    ok(/^M100 /.test(line()), 'live: and the new reading stands at now');
+    await second(null); await second(null);
+    await second('-19.00');
+    const xs = [...line().matchAll(/M([\d.]+) /g)].map((m) => Number(m[1]));
+    ok(xs.length === 2 && xs[1] === 100 && Math.abs(xs[0] - 97.5) < 0.01, 'live: a gap is as wide as the time it took: ' + xs);
+  }
+  await press();
+  await press(401);
+  ok(stopped(/sign in again/), 'live: a session that ended stops it, and says so');
+  await press('-20.00');
+  await second('-20.00'); await second('-20.00', 20000);
+  ok((line().match(/M/g) || []).length === 2, 'live: readings far apart are not joined');
+  await press();
   await press('-20.00');
   ok(textOf(note) === '' && (line().match(/M/g) || []).length === 1, 'live: a new start clears the line and the note');
   await second('-20.00', 599000);

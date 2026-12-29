@@ -186,7 +186,7 @@ $('#identity-keep-go').onclick = keepIdentitySnapshot;
 $('#login-pon-toggle').onclick = toggleLoginPonSwitch;
 $('#sshkey-add').onclick = addSshKey;
 wireHosts();
-wireLight();
+wireLight(() => refresh());
 $('#reset-go').onclick = resetConfig;
 wireRestore();
 wirePhone();
