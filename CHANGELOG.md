@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+## v1.29.0 (2026-12-29)
+
 - README: the screenshots show the current page, with one more of *Watch live*. `scripts/readme-shots.mjs` takes the whole
   set again from the preview, which now also has unicast counters and a build manifest.
 
@@ -163,69 +165,25 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   first that the management VLAN goes off. Refs AndreZiviani/odi-oss#520. Test:
   `scripts/web-check.mjs`.
 
-- Config, VLAN asks again, with the status poll, while the OLT has not set up the line yet. After the
-  restart for two tags the page kept saying that the saved choice is not in force. *The OLT set up no
-  service on VLAN n* now waits until the line is in O5 for a minute, as a MIB the OLT is still writing
-  proved it wrongly for as long as the page was open, and goes when the forward operation override is
-  set. Refs AndreZiviani/odi-oss#520. Test: `scripts/web-check.mjs`.
-
-- Config, VLAN: after a change, a router that sends what the choice does not let out (it still tags
-  where the stick adds the VLAN, or the other way round) is told as such, where the page went on
-  waiting for the router to send. Refs AndreZiviani/odi-oss#520. Test: `scripts/web-check.mjs`.
-
-- Config, VLAN: *Since the change: your router sends, and answers come back* was said for a router that
-  sent nothing, when the OLT sends a few unicast frames of its own; and a router that asks seldom was
-  told to give it three minutes for ever. Refs AndreZiviani/odi-oss#520. Test:
-  `scripts/web-check.mjs`.
-
-- Config, VLAN: after a save that could not be applied, a changed outer VLAN, inner VLAN beside it or
-  priority is no longer called in force. Refs AndreZiviani/odi-oss#520. Test:
-  `scripts/web-check.mjs`.
-
-- Config, VLAN: *The saved choice is not in force* was also said when only another VLAN key waited to
-  be applied, the EAPOL one or the forward operation override. Refs AndreZiviani/odi-oss#520. Test:
-  `scripts/web-check.mjs`.
-
-- Config, VLAN: when the stick refused the rule of the outer VLAN the page says that nothing passes,
-  and no longer adds that the stick adds the inner VLAN meanwhile. Refs AndreZiviani/odi-oss#520.
-  Test: `scripts/web-check.mjs`.
-
-- Config, VLAN no longer calls a VLAN choice in force while the stick runs with `SVLAN_TPID_8100` and
-  no outer VLAN, which drops everything that comes down with one tag: it says so, with a button to
-  turn the key off. Turning the key on by its own row said the text for turning it off, and saving it
-  asked nothing. Refs AndreZiviani/odi-oss#520. Test: `scripts/web-check.mjs`.
-
-- *Tagged with the VLAN, the stick passes it on*, and the two manual choices of the setup wizard, turn
-  `SVLAN_TPID_8100` off. They left it on after the rules of the OLT, and with it nothing comes down on
-  a line with one tag. Refs AndreZiviani/odi-oss#520. Test: `scripts/web-check.mjs`.
-
-- Config, VLAN says under the numbers what a choice still needs before it can be saved. The reason was
-  only in the tooltip of the disabled Save. Refs AndreZiviani/odi-oss#520. Test:
-  `scripts/web-check.mjs`.
-
-- Config, VLAN does not save a choice where the stick adds a VLAN while the stored number is none: the
-  factory store holds VLAN 65535, and picking *Untagged, the stick adds the VLAN* and Save put it on
-  the line. Refs AndreZiviani/odi-oss#520. Test: `scripts/web-check.mjs`.
-
 - The setup wizard keeps two VLANs set on Config, VLAN as they are, and its manual VLAN choices remove
   an outer VLAN left stored under the rules of the OLT, which they would have brought back. Refs
   AndreZiviani/odi-oss#520. Test: `scripts/web-check.mjs`.
 
-- Config, VLAN follows a saved VLAN change: waiting for the router to send, sent and answered, or sent
-  and not answered for three minutes, from the frame counts the page already polls. A router that
-  sends nothing is waited for, never called a failure. After a change that takes a restart it starts
-  over with the page. Refs AndreZiviani/odi-oss#520. Test: `scripts/web-check.mjs`.
-
 - Config, VLAN asks one question, "What does your router send?", in place of the rows of the keys
   that answer it: what the OLT set up; untagged, the stick adds the VLAN; tagged, the stick passes it
   on; and, on a line with two VLANs, the stick adds the outer VLAN, or both. Each choice draws the
-  frame on both sides of the stick, with the numbers as typed. The two with an outer VLAN are
-  experimental (both VLANs added by the stick works on one line so far, the outer one alone has not
-  been tried on a line), need a restart of the stick and say what stops while they run; they are off, with the
-  reason, on a firmware without the key. Beside the choice the page says whether it is in force and
-  why not, that the OLT set up no service on the VLAN typed when that is certain. The warning before a save covers the new choices.
-  Refs AndreZiviani/odi-oss#520. Test:
-  `scripts/web-check.mjs`.
+  frame on both sides of the stick, with the numbers as typed, and says what it still needs before it
+  can be saved. The two with an outer VLAN are experimental (both VLANs added by the stick works on one
+  line so far, the outer one alone has not been tried on a line) and need a restart of the stick; they are
+  off, with the reason, on a firmware without the key.
+  - Beside the choice the page says whether it is in force and why not, and that the OLT set up no
+    service on the VLAN typed when that is certain.
+  - After a change it follows what the router does: waiting for it to send, sent and answered, or not
+    answered for three minutes. A router that sends nothing is waited for, never called a failure, and one
+    that sends what the choice does not let out is told as such.
+  - Passing the tag on turns `SVLAN_TPID_8100` off, here and in the setup wizard. With that key on and no
+    outer VLAN nothing comes down on a line with one tag, which the page says, with a button to turn it off.
+  Refs AndreZiviani/odi-oss#520. Test: `scripts/web-check.mjs`.
 
 - `VLAN_MANU_OUTER_VID`, the outer VLAN the stick adds on a line with two tags, is a key the page
   knows, so a backup and a restore carry it; a restore skipped it. `/api/firmware` says in
@@ -415,6 +373,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   card head does not fit on one line, Show per second is the button that wraps, not Count from
   now. Refs AndreZiviani/odi-oss#606.
   Test: `scripts/web-check.mjs`.
+
+- ci: the release job uses softprops/action-gh-release 3.1.0 (was 3.0.6).
 
 ## v1.28.0 (2026-12-25)
 
