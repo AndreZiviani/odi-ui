@@ -38,7 +38,8 @@ function snapshotRows(keys) {
   for (const { key, captured, current } of keys) {
     const [word, change] = STATES[`${captured}/${current}`] || [current, true];
     if (change) changed.push(labelOf(key));
-    const name = el('span', 'snap-name'), cell = el('td'), state = el('td'), tr = el('tr');
+    const name = el('span', 'snap-name'), cell = el('th'), state = el('td'), tr = el('tr');
+    cell.setAttribute('scope', 'row');
     name.append(el('span', '', labelOf(key)));
     if (labelOf(key) !== key) name.append(el('span', 'mono', key));
     cell.append(name);

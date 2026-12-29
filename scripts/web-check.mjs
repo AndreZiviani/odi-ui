@@ -8828,6 +8828,8 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
   ok(/Promise\.all\(\[get\('\/api\/identity-snapshot'[^\]]*\), META_READY\]\)/.test(src)
      && /S\.META\[m\.name\] = m;\n\s*metaLoaded\(\);/.test(src) && /catch \(e\) \{ metaLoaded\(\);/.test(src),
      'identity snapshot: the table waits for the names, on an address that names the view too');
+  const th = snapshotRows([row('LOID', 'present', 'same')])[1].children.at(-1).children[0].children[0];
+  ok(th.tagName.toUpperCase() === 'TH' && th.getAttribute('scope') === 'row', 'identity snapshot: the setting is the header of its row');
   S.META = keep;
 }
 
