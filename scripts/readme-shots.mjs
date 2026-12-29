@@ -98,7 +98,9 @@ async function edit(p) {
 const probe = await open(1280, 800, 'dark', 'status');
 const inTrial = await probe.evaluate(async () => { const f = await (await fetch('/api/firmware')).json(); return JSON.stringify(f).includes('"sw_commit":"1"') || /Trial boot/.test(document.body.innerText); });
 await probe.close();
-await Promise.all(Object.entries(inTrial ? trial : shots).filter(([n]) => !only || only.includes(n)).map(async ([name, [w, h, theme, hash, then]]) => {
+const set = inTrial ? trial : shots;
+for (const n of only || []) if (!set[n]) { console.log(n, 'is not a shot of this preview'); process.exitCode = 1; }
+await Promise.all(Object.entries(set).filter(([n]) => !only || only.includes(n)).map(async ([name, [w, h, theme, hash, then]]) => {
   const p = await open(w, h, theme, hash);
   await then(p);
   await wait(300);
