@@ -2708,7 +2708,7 @@ Object.assign(OMCI, SAVED);
 
   OMCI.services = { raw: '', ok: false, error: 'services needs the odi-oss omcid' };
   await renderServices(true);
-  ok(host.children.length === 1 && /Not reported by this firmware/.test(textOf(host.children[0])) && !/omcid has no VLAN rule/.test(textOf(host)),
+  ok(host.children.length === 1 && /Not reported by this firmware.*open the tables below/.test(textOf(host.children[0])) && !/omcid has no VLAN rule/.test(textOf(host)),
      'services: an image without the verb is said to be one, not to have no service');
   delete OMCI.services;
 }
@@ -2879,6 +2879,14 @@ Object.assign(OMCI, SAVED);
   }
   ok(/\.lane-path \+ \.lane-more \{ margin-top: 10px; \}/.test(readFileSync(join(root, 'web', 'style.css'), 'utf8')),
      'lanes: a note right under the drawing keeps its distance');
+  {
+    /* The places that send the reader to a table name it as the page does. */
+    const drop = { ...pass(1001, 700), kind: 'drop', dir: '1', us_gem: '?', ds_gem: '?' };
+    const [, card, name] = /see (VLAN translation), under (.+), below\./.exec(await read([drop])) || [];
+    ok(card && textOf(tables).includes(card)
+       && readFileSync(join(root, 'web', 'index.html'), 'utf8').includes('<summary>' + name + ', table by table</summary>'),
+       'lanes: a note that points at a table names the fold and the table');
+  }
   OMCI.conn = OMCI.conn.replace(/ctagMode 24/g, 'ctagMode 8');
   ok(/does not say how a frame picks/.test(await read(split)), 'lanes: and not claimed when the dump shows no priority compared');
 
