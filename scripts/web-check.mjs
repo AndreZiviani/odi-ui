@@ -9567,6 +9567,30 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
   ok(stopped(/This image cannot/) && go.hidden === true && doc.querySelector('#err').hidden, 'live: an image without the route loses the button, with no error box');
   go.hidden = false;
 
+  /* The path loss line is worked out from the reading, so it follows too. */
+  status('RTK.0> pon get transceiver rx-power\nRx Power: -20.00  dBm\n', null, { pon_id: 'odn_class 2 reach_extender 0 tol 330' });
+  await press('-20.00');
+  const lossAt20 = textOf(doc.querySelector('#loss'));
+  await second('-22.00');
+  ok(/23\.0/.test(lossAt20) && /25\.0/.test(textOf(doc.querySelector('#loss'))), 'live: the path loss follows the reading: ' + textOf(doc.querySelector('#loss')));
+  go.onclick();
+  status('RTK.0> pon get transceiver rx-power\nRx Power: -20.00  dBm\n');
+
+  /* The limit label: under the line, unless the oldest readings are there. */
+  await press('-28.00');
+  const limit = doc.querySelector('#lt-limit');
+  ok(limit.hidden === false && limit.className === 'over', 'live: the limit label keeps off readings under the limit');
+  go.onclick();
+  await press('-25.50');
+  ok(limit.hidden === false && limit.className === '', 'live: and goes under the line when they are above it');
+  go.onclick();
+
+  ok(/^wireLight\(\(\) => refresh\(\)\);$/m.test(readFileSync(join(root, 'web', 'app.js'), 'utf8')), 'live: the page wires the button');
+
+  const css = readFileSync(join(root, 'web', 'style.css'), 'utf8');
+  ok(css.includes('[data-stale] .optics > :not(.rx), [data-stale] #rx { opacity: .6; }') && !/\[data-stale\] #p-status \{\s*opacity/.test(css),
+     'live: old figures are dimmed, the live view is not');
+
   const src = readFileSync(join(root, 'web', 'light.js'), 'utf8');
   ok(stores.length === 0 && !/Storage|indexedDB|cookie|method:/.test(src), 'live: nothing is stored, here or on the stick');
   for (const [k, d] of had) { if (d) Object.defineProperty(globalThis, k, d); else delete globalThis[k]; }
