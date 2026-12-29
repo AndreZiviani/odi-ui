@@ -2401,12 +2401,17 @@ const ruleLines = (n, out = []) => {
   else for (const c of n.children || []) ruleLines(c, out);
   return out;
 };
+/* The tables are in a fold and read only while it is open: open for the checks
+   of what they say, the fold itself is checked further down. */
+const fold = doc.querySelector('#services-tables');
+fold.open = true;
 await renderServices(true);
 const cards = doc.querySelector('#services-cards');
-ok(cards.children.length === 8, 'the Services tab renders the lanes and a card per table');
-const text = JSON.stringify(cards, (k, v) => (k === 'classList' ? undefined : v));
+const tables = doc.querySelector('#services-table-cards');
+ok(cards.children.length === 1 && tables.children.length === 7, 'the Services tab renders the lanes, and a card per table in the fold');
+const text = JSON.stringify([cards, tables], (k, v) => (k === 'classList' ? undefined : v));
 ok(/VLAN 1600/.test(text), 'the translation card names the VLAN on the fibre');
-ok(ruleLines(cards).includes('VLAN 35 → VLAN 1600') && /expects VLAN 1600 on the fibre and calls it VLAN 35/.test(text),
+ok(ruleLines(tables).includes('VLAN 35 → VLAN 1600') && /expects VLAN 1600 on the fibre and calls it VLAN 35/.test(text),
    'ME 171: a single-tag rule that swaps the VID reads as a translation');
 ok(/allows these VLANs on this line: 75, 1600/.test(text),
    'the filter card lists the VLANs the OLT permits');
@@ -2422,7 +2427,7 @@ ok(/carries both the physical Ethernet UNI and the VEIP/.test(text),
 /* The same card on the other line, which is the difference that matters. */
 OMCI[47] = OMCI_ISP2_47;
 await renderServices(true);
-const isp2Text = JSON.stringify(doc.querySelector('#services-cards'),
+const isp2Text = JSON.stringify(doc.querySelector('#services-table-cards'),
                                 (k, v) => (k === 'classList' ? undefined : v));
 ok(/carries the VEIP, not the physical port/.test(isp2Text),
    'ISP2: the bridge carries the VEIP alone');
@@ -2435,7 +2440,7 @@ OMCI[47] = fx('47-MacBriPortCfgData-isp1.txt');
    the opposite of what they do. */
 OMCI[171] = OMCI_ISP1_171;
 await renderServices(true);
-const isp1Rules = ruleLines(doc.querySelector('#services-cards'));
+const isp1Rules = ruleLines(tables);
 ok(isp1Rules.length === 5, 'ISP1 ME 171: five rule lines');
 ok(isp1Rules.filter((l) => l === 'other double-tagged → dropped').length === 2
    && isp1Rules.filter((l) => l === 'other tagged → dropped').length === 2,
@@ -2450,7 +2455,7 @@ ok(!isp1Rules.some((l) => /VLAN 0|VLAN 4096|no tag added|priority 1[45]/.test(l)
    discard row as "no tag added". */
 OMCI[171] = fx('171-qinq.txt');
 await renderServices(true);
-const qinq = ruleLines(doc.querySelector('#services-cards'));
+const qinq = ruleLines(tables);
 const want = [
   'other double-tagged → adds VLAN 1001',
   'other tagged → adds VLAN 1001',
@@ -2460,7 +2465,7 @@ const want = [
 ];
 ok(JSON.stringify(qinq) === JSON.stringify(want), 'ME 171 at OMCC 160: each row reads as the stick applies it');
 if (JSON.stringify(qinq) !== JSON.stringify(want)) console.log(qinq);
-const qinqText = textOf(doc.querySelector('#services-cards'));
+const qinqText = textOf(tables);
 ok(!/expects VLAN/.test(qinqText), 'a tag added outside is not described as a translation');
 
 /* odi-oss #669: an OLT that rewrites VLAN 7 to 196, on double-tagged and
@@ -2468,7 +2473,7 @@ ok(!/expects VLAN/.test(qinqText), 'a tag added outside is not described as a tr
    reads "adds", and the note describes this firmware (VLAN config mode). */
 OMCI[171] = fx('171-rewrite.txt');
 await renderServices(true);
-const rw = ruleLines(doc.querySelector('#services-cards'));
+const rw = ruleLines(tables);
 const wantRw = [
   'VLAN 7 priority 7 outside any VLAN → VLAN 196 priority 0',
   'VLAN 7 priority 5 outside any VLAN → VLAN 196 priority 5',
@@ -2480,7 +2485,7 @@ const wantRw = [
 ];
 ok(JSON.stringify(rw) === JSON.stringify(wantRw), 'ME 171 rewrite rows: double-tagged reads like single-tagged, drops stay drops');
 if (JSON.stringify(rw) !== JSON.stringify(wantRw)) console.log(rw);
-const rwText = textOf(doc.querySelector('#services-cards'));
+const rwText = textOf(tables);
 ok(/calls it VLAN 7 on your side/.test(rwText), 'the rewrite still leads with the translation');
 ok(/With What the OLT set up the stick applies these rules: your router tags VLAN 7 and the stick sends it as VLAN 196 on the fibre/.test(rwText)
    && /sends untagged frames where the stick adds the VLAN, and tags VLAN 196 where the stick passes it on\./.test(rwText),
@@ -2621,7 +2626,7 @@ OMCI[268] = ODI268;
 OMCI[262] = '0 rows\n';
 OMCI[7] = '0 rows\n';
 await renderServices(true);
-const odiText = JSON.stringify(doc.querySelector('#services-cards'),
+const odiText = JSON.stringify(doc.querySelector('#services-table-cards'),
                                (k, v) => (k === 'classList' ? undefined : v));
 ok(/2 provisioned, by GEM port id: 4095, 1026/.test(odiText),
    'the GEM port card reads the odi-oss shape instead of reporting none');
@@ -2632,7 +2637,7 @@ ok((odiText.match(/Could not read/g) || []).length >= 2,
 OMCI[262] = '';
 OMCI[268] = '0 rows\n';
 await renderServices(true);
-const noneText = JSON.stringify(doc.querySelector('#services-cards'),
+const noneText = JSON.stringify(doc.querySelector('#services-table-cards'),
                                 (k, v) => (k === 'classList' ? undefined : v));
 ok(/The MIB holds none/.test(noneText), 'a good empty read of an OLT-created table says none');
 Object.assign(OMCI, SAVED);
@@ -2671,7 +2676,7 @@ Object.assign(OMCI, SAVED);
       API['/api/firmware'].env = { ...keepEnv, sw_active: active };
       OMCI[7] = me7;
       await renderServices(true);
-      return textOf(doc.querySelector('#services-cards'));
+      return textOf(tables);
     };
     const row = (id, on, ver) => `EntityID: 0x0${id}\nActive: ${on}\nCommitted: ${on}\nValid: 1\nVersion: ${ver}\n`
       + '=================================\n';
@@ -2689,7 +2694,7 @@ Object.assign(OMCI, SAVED);
   await renderServices(true);
   const host = doc.querySelector('#services-cards');
   const st = textOf(host.children[0]);
-  ok(host.children.length === 8 && /What the stick does with each service/.test(st) && /Every rule omcid installed \(3\)/.test(st),
+  ok(host.children.length === 1 && /What the stick does with each service/.test(st) && /Every rule omcid installed \(3\)/.test(st),
      'services: the card comes first, with the rule list folded in it');
   ok(/\? \/ 37/.test(st) && /none \/ tagged/.test(st) && /81 \/ tagged/.test(st) && /20 \/ 20/.test(st),
      'services: the tags and GEM ports are shown as omcid printed them, ? included');
@@ -2698,12 +2703,12 @@ Object.assign(OMCI, SAVED);
 
   OMCI.services = 'summary live=0 pending=0 dry_run=0 rebuild_pending=0\n';
   await renderServices(true);
-  ok(host.children.length === 8 && /has no VLAN rule installed/.test(textOf(host.children[0])),
+  ok(host.children.length === 1 && /has no VLAN rule installed/.test(textOf(host.children[0])),
      'services: no rule installed says so');
 
   OMCI.services = { raw: '', ok: false, error: 'services needs the odi-oss omcid' };
   await renderServices(true);
-  ok(host.children.length === 8 && /Not reported by this firmware/.test(textOf(host.children[0])) && !/omcid has no VLAN rule/.test(textOf(host)),
+  ok(host.children.length === 1 && /Not reported by this firmware.*open the tables below/.test(textOf(host.children[0])) && !/omcid has no VLAN rule/.test(textOf(host)),
      'services: an image without the verb is said to be one, not to have no service');
   delete OMCI.services;
 }
@@ -2865,6 +2870,23 @@ Object.assign(OMCI, SAVED);
   ok(/Multicast/.test(await read([mc({ pon_inner: 1900, wan_inner: 1900 })])) && OMCI_ASKED.join() === 'services,state,281,268,7,131,84,171,47,262',
      'lanes: multicast is proven from ME 281 and 268, and 268 is read once');
   ok(/priority of a frame picks/.test(await read(split)) && OMCI_ASKED.join().startsWith('services,state,268,dump,7'), 'lanes: a split is proven from the rule dump');
+  {
+    const find = (n, cls) => (n.classList && n.classList.contains(cls) ? [n] : (n.children || []).flatMap((c) => find(c, cls)));
+    await read([pass(1001, 700)]);
+    const [lane] = find(doc.querySelector('#services-cards'), 'lane');
+    ok(elementsOf(lane).map((c) => c.tagName === 'h4' ? 'title' : c.className).join().startsWith('title,lane-say,lane-path'),
+       'lanes: what to set on the router comes before the drawing');
+  }
+  ok(/\.lane-path \+ \.lane-more \{ margin-top: 10px; \}/.test(readFileSync(join(root, 'web', 'style.css'), 'utf8')),
+     'lanes: a note right under the drawing keeps its distance');
+  {
+    /* The places that send the reader to a table name it as the page does. */
+    const drop = { ...pass(1001, 700), kind: 'drop', dir: '1', us_gem: '?', ds_gem: '?' };
+    const [, card, name] = /see (VLAN translation), under (.+), below\./.exec(await read([drop])) || [];
+    ok(card && textOf(tables).includes(card)
+       && readFileSync(join(root, 'web', 'index.html'), 'utf8').includes('<summary>' + name + ', table by table</summary>'),
+       'lanes: a note that points at a table names the fold and the table');
+  }
   OMCI.conn = OMCI.conn.replace(/ctagMode 24/g, 'ctagMode 8');
   ok(/does not say how a frame picks/.test(await read(split)), 'lanes: and not claimed when the dump shows no priority compared');
 
@@ -3101,13 +3123,135 @@ reregister : none
   OMCI_ASKED.length = 0;
   await renderServices(true);
   const host = doc.querySelector('#services-cards');
-  ok(/What the OLT asked for/.test(textOf(host.children[1])) && host.children.length === 9 && OMCI_ASKED.join() === 'services,state,7,131,84,171,47,262,268',
+  ok(/What the OLT asked for/.test(textOf(host.children[1])) && host.children.length === 2 && OMCI_ASKED.join() === 'services,state,7,131,84,171,47,262,268',
      'asked: the card is under the lanes and costs no request of its own');
   OMCI.state = { raw: old('12  instance_exists 12').replace(/reregister.*\n/, '') + '  rejected class=45 op=create mt=4 result=instance_exists count=1', truncated: true };
   await renderServices(true);
   ok(/refused 12 requests/.test(textOf(host)) && !/it exists already/.test(textOf(host)), 'asked: a cut answer drops the line it stopped in');
   for (const k of Object.keys(OMCI)) if (!(k in KEPT)) delete OMCI[k];
   Object.assign(OMCI, KEPT);
+}
+
+/* The fold of the tables: no read before it is opened, one read for each read of
+   the lanes, and it is left as the user left it. */
+{
+  const KEPT = { ...OMCI };
+  const stub = globalThis.fetch;
+  const TABLES = '7,131,84,171,47,262';   /* and 268, when the lanes did not just read it */
+  let fw = 0, held = null, release = null;
+  globalThis.fetch = async (p, o) => {
+    if (p === '/api/firmware') fw++;
+    const r = await stub(p, o);
+    if (held && String(p).includes(held)) {
+      held = null;
+      await new Promise((go) => { release = go; });
+    }
+    return r;
+  };
+  const tick = () => new Promise((r) => setTimeout(r, 0));
+  const hold = async (what, start) => {
+    release = null;
+    held = what;
+    const run = start();
+    for (let i = 0; i < 50 && !release; i++) await tick();
+    return run;
+  };
+  const open = (on) => { fold.open = on; return fold.ontoggle(); };
+  const asked = () => OMCI_ASKED.join();
+  const states = () => elementsOf(tables).map(textOf).join(' | ');
+  const reset = () => { OMCI_ASKED.length = 0; fw = 0; };
+  OMCI.services = 'service id=1 state=live dir=3 kind=forward uni_mask=1 rule_gen=4 us_gem=7 ds_gem=7 tcont_me=1 outer_action=pass inner_action=pass wan_outer=? wan_inner=37 pon_outer=? pon_inner=37\n'
+    + 'summary live=1 pending=0 dry_run=0 rebuild_pending=0\n';
+  OMCI.state = 'onu state  : O5\n';
+
+  fold.open = false;
+  reset();
+  await renderServices(true);
+  ok(asked() === 'services,state,268' && fw === 0 && !/VLAN translation/.test(states()), 'fold: closed, no table is read');
+  await open(false);
+  ok(asked() === 'services,state,268' && fw === 0, 'fold: nor by closing it');
+  reset();
+  /* The OLT added a GEM port since the lanes were read. */
+  const gems = OMCI[268];
+  OMCI[268] = '268 GemPortCtp 1\n    PortID                   0fa1\n1 rows\n';
+  await open(true);
+  ok(asked() === TABLES + ',268' && fw === 1 && tables.children.length === 7 && /by GEM port id: 4001/.test(states()),
+     'fold: opening reads the tables, the GEM ports as they are now');
+  OMCI[268] = gems;
+  reset();
+  await open(true);
+  await open(false);
+  await open(true);
+  ok(asked() === '' && fw === 0 && tables.children.length === 7, 'fold: closing and opening again reads nothing');
+
+  reset();
+  await renderServices(true);
+  ok(asked() === 'services,state,268,' + TABLES && fw === 1 && fold.open === true && tables.children.length === 7,
+     'fold: Read again with it open reads the tables once more, and leaves it open');
+  await open(false);
+  reset();
+  await renderServices(true);
+  ok(asked() === 'services,state,268' && fw === 0 && fold.open === false, 'fold: Read again with it closed reads no table');
+  reset();
+  await open(true);
+  ok(asked() === TABLES + ',268' && tables.children.length === 7 && !/Reading/.test(states()), 'fold: and opening it then reads them for that read');
+
+  /* Opened while the lanes are still being read. */
+  fold.open = false;
+  reset();
+  let run = await hold('cmd=state', () => [renderServices(true)]);
+  await open(true);
+  ok(asked() === 'services,state' && /^Reading/.test(states()), 'fold: opened before the lanes are drawn, the tables wait for them');
+  release();
+  await run[0];
+  ok(asked() === 'services,state,268,' + TABLES, 'fold: and are read once after them');
+
+  /* Closed, and opened again, during a table read. */
+  fold.open = false;
+  await renderServices(true);
+  reset();
+  run = await hold('me=84', () => [open(true)]);
+  await open(false);
+  await open(true);
+  await open(false);
+  release();
+  await run[0];
+  ok(asked() === TABLES + ',268' && !/Reading/.test(states()), 'fold: closed during the read, it ends, once');
+
+  /* Another tab, and back, during a table read. */
+  fold.open = true;
+  reset();
+  run = await hold('me=84', () => [renderServices(true)]);
+  await renderServices();
+  release();
+  await run[0];
+  ok(asked() === 'services,state,268,' + TABLES && !/Reading/.test(states()), 'fold: left and shown again during the read, nothing is read twice');
+
+  /* Read again during a table read: the old run stops. */
+  reset();
+  run = await hold('me=84', () => [renderServices(true)]);
+  const again = renderServices(true);
+  await again;
+  release();
+  await run[0];
+  ok(asked() === 'services,state,268,7,131,84,services,state,268,' + TABLES && tables.children.length === 7 && !/Reading/.test(states()),
+     'fold: Read again during the read starts over, and the old read stops');
+
+  OMCI[84] = { raw: '', ok: false, error: 'omcicli timed out' };
+  fold.open = false;
+  await renderServices(true);
+  reset();
+  await open(true);
+  ok(asked() === TABLES + ',268' && /Could not read.*timed out/.test(states()) && /Vendor/.test(states()), 'fold: a failed read is said, and the other tables are read');
+  reset();
+  await open(false);
+  await open(true);
+  ok(asked() === '', 'fold: opening again does not retry it by itself');
+
+  globalThis.fetch = stub;
+  for (const k of Object.keys(OMCI)) if (!(k in KEPT)) delete OMCI[k];
+  Object.assign(OMCI, KEPT);
+  fold.open = true;
 }
 
 /* T-CONTs the OLT never assigned carry Alloc-ID 255 (G.988 9.2.2), and a
@@ -3118,7 +3262,7 @@ reregister : none
   OMCI[262] = rows.map((a, i) => `262 Tcont ${32768 + i}\n    AllocID                  ${a.toString(16).padStart(4, '0')}\n`).join('')
     + rows.length + ' rows\n';
   await renderServices(true);
-  const tc = textOf(doc.querySelector('#services-cards'));
+  const tc = textOf(doc.querySelector('#services-table-cards'));
   ok(/5 assigned, by allocation id: 282, 794, 1050, 1306, 538/.test(tc), 'only T-CONTs with an Alloc-ID are counted as assigned');
   ok(/11 unassigned/.test(tc) && !/16 provisioned/.test(tc), 'and Alloc-ID 255 is counted as unassigned');
   OMCI[262] = SAVED[262];

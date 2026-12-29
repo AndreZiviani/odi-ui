@@ -274,8 +274,8 @@ function laneWords(l, all, values = {}) {
     w.does = [['drops it', l.hasUp ? 'from the router' : 'from the fibre']];
     w.router = l.hasUp ? (l.split ? 'The OLT asks the stick to drop some of what the router sends on ' + v + '.' : 'Do not use ' + v + ' on the router: the OLT asks the stick to drop it.')
       : 'Nothing to set on the router: ' + v + ' belongs to a service that is not for it, so the stick keeps it out.';
-    if (l.hasUp && !l.split) notes.push('The rule list does not say whether this is for one priority only: see VLAN translation below.');
-    if (l.split) notes.push('Another lane passes some frames of this VLAN. The rule list does not say which: see VLAN translation below.');
+    if (l.hasUp && !l.split) notes.push('The rule list does not say whether this is for one priority only: see VLAN translation, under The setup with your provider, below.');
+    if (l.split) notes.push('Another lane passes some frames of this VLAN. The rule list does not say which: see VLAN translation, under The setup with your provider, below.');
     return w;
   }
 
@@ -330,7 +330,7 @@ function laneWords(l, all, values = {}) {
   if (l.eapol) notes.push('802.1X sign-in frames keep no tag, because VLAN_EAPOL_UNTAGGED is on.');
   if (l.outerOnly) notes.push('Coming down, the stick compares only the outer tag, ' + vlan(l.pon[0]) + ': a frame with another VLAN inside it goes the same way.');
   if (!l.mcast && l.hasUp && !l.hasDown) notes.push('This rule works toward the operator only. Replies on the same VLAN come back by another lane, or not at all.');
-  if (l.split) notes.push('Another lane takes some of the same frames. The stick tells them apart by priority or frame type, which its rule list does not name: see VLAN translation below.');
+  if (l.split) notes.push('Another lane takes some of the same frames. The stick tells them apart by priority or frame type, which its rule list does not name: see VLAN translation, under The setup with your provider, below.');
   if (l.up.size > 1) notes.push(l.byPri ? 'The priority of a frame picks its GEM port. Topology shows which.'
     : 'The rule list does not say how a frame picks one of the GEM ports.');
   if (l.noQueue.length) notes.push('omcid names no upload queue (T-CONT) for GEM port ' + l.noQueue.join(', ') + ', so what the router sends may not leave the stick. The OLT assigns the queue.');
@@ -500,9 +500,9 @@ const HEADS = ['On the fibre', 'What the stick does', 'At the router'];
 function drawLane(l, all, values) {
   const w = laneWords(l, all, values);
   const li = el('li', 'lane' + (l.kind === 'drop' ? ' cut-' + (l.hasUp ? 'up' : 'down') : l.kind === 'unread' ? ' unread' : ''));
-  li.append(el('h4', '', w.title));
+  /* What to set on the router first: the drawing is for the one who wants to check it. */
+  li.append(el('h4', '', w.title), el('p', 'lane-say', w.router));
   if (l.kind === 'unread') {
-    li.append(el('p', 'lane-say', w.router));
     li.append(el('code', 'lane-raw', Object.entries(l.rows[0]).map(([k, v]) => k + '=' + v).join(' ')));
     return li;
   }
@@ -524,7 +524,7 @@ function drawLane(l, all, values) {
   row.append(fibre);
   if (gem) row.append(el('span', 'lane-gem', gem));
   row.append(stick, router);
-  li.append(row, ...[rateLine(l, all)].filter(Boolean), el('p', 'lane-say', w.router));
+  li.append(row, ...[rateLine(l, all)].filter(Boolean));
   const more = [w.source, ...w.notes].filter(Boolean).join(' ');
   if (more) li.append(el('p', 'lane-more', more));
   if (w.limit) li.append(el('p', 'lane-more', w.limit));
