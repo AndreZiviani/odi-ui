@@ -9,7 +9,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Config, Identity: *First captured identity* starts with one line that says whether anything changed since the capture,
   and what. The table under it has the name of each setting and one word for its state, in place of the unstyled
   *present* and *same* columns. The image and the time are left out when the stick does not know them. Each
-  of the two actions has its tick box and its button together. Test: `scripts/web-check.mjs`.
+  of the two actions has its tick box and its button together. The text under the table says that restoring also
+  empties a setting that was empty at the capture, and keeps one the stick did not hold then. Test: `scripts/web-check.mjs`.
 
 - Config: a field that holds nothing on the stick, typed in and emptied again, is no longer counted as a change. For
   *Phone ports' slot* a save of it offered an apply that interrupts the internet. Test: `scripts/web-check.mjs`.

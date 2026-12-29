@@ -8822,6 +8822,8 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
      && snapshotTaken({ image: 'unknown', taken: '2026-12-28T10:20:30Z' }) === 'Captured on 2026-12-28 10:20 UTC.'
      && snapshotTaken({ image: 'v1.24.0', taken: '2026-12-28T10:20:30Z' }) === 'Captured on 2026-12-28 10:20 UTC by image v1.24.0.',
      'identity snapshot: the image and the time are said only when known');
+  ok(/an empty one too,[^<]*A setting the stick\s+did not hold at the capture is left as it is\./.test(readFileSync(join(root, 'web', 'index.html'), 'utf8')),
+     'identity snapshot: says that restoring empties what was empty, and keeps only what was not held');
   S.META = keep;
 }
 
