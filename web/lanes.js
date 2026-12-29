@@ -569,7 +569,8 @@ function drawLanes(lanes, values, whole = true) {
  */
 function routerSay(s, values) {
   const y = (s && s.summary) || {};
-  if (y.rebuild_pending !== '0' || y.pending !== '0' || y.dry_run !== '0' || Number(y.refused || 0) > 0) return '';
+  /* refused is `?` after omcid came back without building the rules again: it does not know. */
+  if (y.rebuild_pending !== '0' || y.pending !== '0' || y.dry_run !== '0' || (y.refused || '0') !== '0') return '';
   const lanes = buildLanes(s.rows, { values });
   const up = lanes.filter((l) => l.hasUp && l.kind !== 'drop');
   const sure = (l) => l.kind === 'tags' && l.state === 'live' && l.hasDown && list(l.wan).every((v) => isVid(v) && v !== '0')

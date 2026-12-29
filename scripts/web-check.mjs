@@ -2848,7 +2848,7 @@ Object.assign(OMCI, SAVED);
     same([{ ...pass(12, 700), state: 'dry_run' }], '', 'a rule that is not in the switch');
     same([pass(12, 700), { kind: 'drop', dir: 1, wan_outer: '?', wan_inner: 12, pon_outer: '?', pon_inner: '?' }], '', 'a VLAN the stick drops some frames of');
     same([add, both({ inner_action: 'rewrite', wan_inner: 35, pon_inner: 1001 })[0]], '', 'two ways to one VLAN of the fibre');
-    for (const k of ['refused=1', 'pending=1', 'dry_run=1', 'rebuild_pending=1']) same([pass(12, 700)], '', k, {}, ' ' + k);
+    for (const k of ['refused=1', 'refused=?', 'pending=1', 'dry_run=1', 'rebuild_pending=1']) same([pass(12, 700)], '', k, {}, ' ' + k);
     ok(routerSay(null, {}) === '' && routerSay(parseServices('error'), {}) === '', 'router line: nothing from an answer that is not the list');
   }
 
