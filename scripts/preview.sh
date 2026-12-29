@@ -217,7 +217,7 @@ NV
     # the section shows "measuring".
     echo 1 > $Q/sys/module/odi_switch/parameters/host_link
     printf "setting=2500basex\nrunning=2500basex\nphase=steady\n" > /var/run/host-serdes
-    uimage "Linux Kernel Image 6.18" 68d8a6f0 > $Q/dev/mtd4
+    uimage "Linux Kernel Image 6.18" 6aa29bc0 > $Q/dev/mtd4
     uimage "Linux Kernel Image" 632d9a47 > $Q/dev/mtd6
     exec qemu-mips-static -L $Q build/confd 18080'
 sleep 2
