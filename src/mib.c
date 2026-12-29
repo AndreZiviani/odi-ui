@@ -1327,7 +1327,8 @@ void emit_values_json(int fd, const char *buf)
 /*
  * The same, with the values of the named scalar keys left empty: the key is
  * still listed so the page finds the field, but what it holds is not sent.
- * Table rows are never hidden, none of them is an identity or a secret.
+ * With a list to hide, so are all table rows but those of SW_PORT_TBL, the one
+ * table the page shows: a stock store has the MAC and the PPPoE login in others.
  */
 void emit_values_json_hiding(int fd, const char *buf, const char *const *hide,
 			     unsigned long nhide)
@@ -1438,7 +1439,10 @@ void emit_values_json_hiding(int fd, const char *buf, const char *const *hide,
 			}
 			put_json_str(fd, buf + ks, ke - ks);
 			put_fd(fd, "\":\"");
-			if (!(table[0] && index[0])) {
+			if (table[0]) {
+				if (nhide && !seq(table, "SW_PORT_TBL"))
+					vs = ve;
+			} else {
 				unsigned long h;
 
 				for (h = 0; h < nhide; h++)

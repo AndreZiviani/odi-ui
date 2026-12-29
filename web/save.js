@@ -20,7 +20,7 @@
 import { $, el, createHelpToggle, ask, send } from './dom.js';
 import {
   S, EDITS, readValues, CLASS_LABEL, CLASS_RANK, costBadge, imageAware, settingOf,
-  IDENTITY_SWITCH, identitySwitchOn, vlanRisk, waitingVlanRisk, leavesOltRules, dropIgnoredEdits,
+  IDENTITY_SWITCH, identitySwitchOn, reportedNow, vlanRisk, waitingVlanRisk, leavesOltRules, dropIgnoredEdits,
 } from './state.js';
 import { invalidEdits, onMgmtVlan, VLAN_KEYS } from './validate.js';
 import { renderAll, markPending } from './config.js';
@@ -388,12 +388,6 @@ async function followUp(res, written, out, asked = true) {
     out.append(el('div', 'warn', 'Saved. These keys are read only at boot.'));
     offer(out, 'reboot', 'reboot', 'Reboot', () => reboot(out));
   }
-}
-
-/* Whether omcid reports a key now: the identity ones only with the switch on. */
-function reportedNow(name) {
-  const set = settingOf(name);
-  return !(set && /omci-identity\.on/.test(set.reader)) || identitySwitchOn();
 }
 
 /* The stock masks have no settings row (the page never offers them), yet omcid

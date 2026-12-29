@@ -173,9 +173,15 @@ function drawReport(host, d) {
         + ', ' + p.age + ' s ago' + (stale ? ' (too old, ignored)' : '')));
     }
   }
-  card.append(el('p', 'hint', on
+  const hint = el('p', 'hint', on
     ? 'The OLT reads the router\'s state as the line status while a report is under ' + ttl + ' s old; otherwise "config done".'
-    : 'The OLT is told "config done". To let the router\'s state through, set the router-reported line status key to 1 in Config, ONU identity, Expert settings, and have the router post its state (docs/API.md, POST /api/voip/status).'));
+    : 'The OLT is told "config done". To let the router\'s state through, have the router post its state (docs/API.md, POST /api/voip/status) and turn on ');
+  if (!on) {
+    const a = el('a', null, 'Router-reported SIP line status');
+    a.href = '#config/OMCI_VOIP_LINE_REPORT';
+    hint.append(a, document.createTextNode('.'));
+  }
+  card.append(hint);
   host.append(card);
 }
 
