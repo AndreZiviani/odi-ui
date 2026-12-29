@@ -280,7 +280,8 @@ function linkCheck(f) {
     return verdict(null, 'warn', 'No answer from the stick', 'No answer from the stick yet.');
   }
 
-  if (f.safe) {
+  /* A safe-mode boot never reaches O5: the stick has restarted since the page heard of it. */
+  if (f.safe && f.state !== 'O5') {
     for (const s of out) s.status = 'unknown';
     return verdict(null, 'warn', 'Safe mode, the fibre is off', 'The line stays down until the stick restarts in the normal way. '
       + 'The bar at the top says more.');

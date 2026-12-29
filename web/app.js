@@ -676,7 +676,10 @@ export const refresh = oneAtATime(async () => {
       throw e;
     }
     renderStatus(st.raw, st.chip_temp, st);
+    /* After an outage it may be another boot: into safe mode, or out of it by itself. */
+    const out = document.documentElement.dataset.stale;
     markFresh(performance.now());
+    if (out) await renderHostlink();
     await linkStatus(st);
     clearFail('poll');
     /* The setup wizard decides from the same read: open, mark, or leave alone. */

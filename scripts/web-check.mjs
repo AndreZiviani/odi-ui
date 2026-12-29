@@ -1192,7 +1192,7 @@ ok(!/^<\d>/.test(logbox.children[0].textContent), 'the priority prefix is not sh
       [{ state: 'O3', stalled: false }, 'Connecting to your provider'], [{ state: 'O3', ranged: false }, 'Your provider does not answer this stick'],
       [{ state: 'O4' }, 'The connection does not complete'],
       [{ state: 'O3', drops: { n: 5, ms: 9000, loop: true } }, 'Your provider starts the connection, then drops it'],
-      [{ safe: true, los: true, state: 'O1' }, 'Safe mode, the fibre is off'],
+      [{ safe: true, los: true, state: 'O1' }, 'Safe mode, the fibre is off'], [{ safe: true }, 'The line is up'],
       [{ trial: 'applying', state: 'O3' }, 'Trying the new login'], [{ trial: 'reverting', state: 'O3' }, 'Going back to the login before'],
       [{ trial: 'applying', los: true, state: 'O1', rx: null }, 'No usable light on the fibre'],
       [{ trial: 'watching' }, 'The line is up with the new login'], [{ trial: 'steady' }, 'The line is up'],
@@ -1201,7 +1201,7 @@ ok(!/^<\d>/.test(logbox.children[0].textContent), 'the priority prefix is not sh
     ok(LC.linkCheck(null).finding.head === 'No answer from the stick', 'headline: no answer yet');
     ok(cases.every(([over]) => { const f = run(over).finding; return !/[.…]$/.test(f.head) && !f.what.startsWith(f.head) && f.text; }),
        'headline: no full stop, not repeated under it, and the wizard has a text for each');
-    ok(/^The line is up\. /.test(run({}).finding.text) && run({ safe: true }).stages.every((x) => x.status === 'unknown'),
+    ok(/^The line is up\. /.test(run({}).finding.text) && run({ safe: true, state: 'O1' }).stages.every((x) => x.status === 'unknown'),
        'headline: the wizard says it of a line that works, and safe mode passes no stage');
   }
 
@@ -8145,6 +8145,8 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
   /* app.js is not loaded here (it wires the whole page), so its source is
      held to the shape the cases above test. */
   const app = readFileSync(join(root, 'web', 'app.js'), 'utf8');
+  ok(/const out = document\.documentElement\.dataset\.stale;\s+markFresh\(performance\.now\(\)\);\s+if \(out\) await renderHostlink\(\);/.test(app),
+     'poll: the first answer after an outage asks again whether this is a safe-mode boot');
   ok(/const refresh = oneAtATime\(/.test(app)
      && /get\('\/api\/status', \{ timeout: POLL_READ_MS \}\)/.test(app)
      && (app.match(/get\('\/api\/omci\?cmd=[^']*', \{ timeout: POLL_READ_MS \}\)/g) || []).length === 4,
