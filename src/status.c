@@ -576,8 +576,9 @@ void emit_status_json(int fd)
 
 /*
  * GET /api/light: the receive level and nothing else, for the page to ask for
- * once a second while somebody watches it. One diag run of one command, about
- * 10 ms on a stick. Raw, as in the scrape above, and nothing is kept.
+ * once a second while somebody watches it. One diag run of one command, so the
+ * cost is nearly all the start of diag (run_script_to_buf in syscall.h). Raw, as
+ * in the scrape above, and nothing is kept.
  */
 void emit_light_json(int fd)
 {
