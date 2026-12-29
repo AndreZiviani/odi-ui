@@ -139,7 +139,7 @@ const SCHEMA = tsv('keys.tsv', ['name', 'store', 'address', 'section', 'type', '
 const META = tsv('meta.tsv', ['name', 'label', 'help', 'options', 'depends', 'range']);
 const CONS = tsv('consumers.tsv', ['name', 'apply', 'readers']);
 const FEAT = tsv('features.tsv', ['mask', 'bit', 'feature', 'module']);
-const SETT = tsv('settings.tsv', ['name', 'apply', 'action', 'pair', 'reader', 'note', 'unset']);
+const SETT = tsv('settings.tsv', ['name', 'apply', 'action', 'pair', 'reader', 'note', 'unset', 'rare', 'empty']);
 const VALUES = Object.fromEntries(SCHEMA.map((r) => [r.name, '1']));
 /* Not a line with two tags: the stick tags VLAN 1. */
 delete VALUES.VLAN_MANU_OUTER_VID;

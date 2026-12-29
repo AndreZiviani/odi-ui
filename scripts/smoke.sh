@@ -1885,6 +1885,8 @@ check "an empty RTK_DEVINFO_SPECVER clears the override" yes \
 	"$(err "$(post 'RTK_DEVINFO_SPECVER=')" '"ok":true')"
 check "settings.tsv is served" yes \
 	"$(err "$(curl -s -u "$AUTH" "http://127.0.0.1:$PORT/api/settings")" '"name":"LAN_ENABLE_IP2","apply":"live","action":"network"')"
+check "settings.tsv is served with its last two columns" yes \
+	"$(err "$(curl -s -u "$AUTH" "http://127.0.0.1:$PORT/api/settings")" '"unset":"","rare":"","empty":"UTC"}')"
 check "the VLAN keys are live and applied by omci" yes \
 	"$(err "$(curl -s -u "$AUTH" "http://127.0.0.1:$PORT/api/settings")" '"name":"VLAN_MANU_TAG_VID","apply":"live","action":"omci"')"
 # Without the table, the old classification stands.

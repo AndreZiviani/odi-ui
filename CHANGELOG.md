@@ -6,6 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- `settings.tsv` has two more columns, which `/api/settings` serves: `rare` for a setting that few lines need, and
+  `empty` for what the image does while a setting without options has no value.
+
 - Config: a field that holds nothing on the stick, typed in and emptied again, is no longer counted as a change. For
   *Phone ports' slot* a save of it offered an apply that interrupts the internet. Test: `scripts/web-check.mjs`.
 
