@@ -279,7 +279,7 @@ async function savePasswordOnce() {
       /* The password is saved: a failed read must not leave the page locked.
          Said above every view: this one goes away with the gate. A later
          change of the password had the values already. */
-      if (S.FW.defaultauth) fail('The settings could not be read again, so the serial number, the passwords and the LOID look empty here. '
+      if (S.FW.defaultauth) fail('The settings could not be read again, so the serial number, the passwords, the LOID and the fixed entity answers look empty here. '
         + 'Reload the page before you change them.', 'values');
     }
     /* The safe-mode bar says whether a password is saved (defaultauth), so
