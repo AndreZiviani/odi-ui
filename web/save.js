@@ -693,6 +693,9 @@ async function applyOmci(out, interrupts, live, opts = {}) {
     out.append(el('div', 'bad', String(e.message || e)));
     again(!live);
     return 'failed';
+  } finally {
+    /* Whatever the answer: the rules may have changed, or still do. */
+    document.dispatchEvent(new Event('omci-ran'));
   }
 }
 

@@ -6039,9 +6039,12 @@ EDITS.clear();
       const still = (what, extra = {}) => ({ ok: true, applied: true, ...extra,
         output: `apply: omcid 412 told to reload its configuration\napply: ${what}: still working after 20 s (x); omcid carries on and logs event=reload_done when it ends` });
       const o = new El('div');
+      let ran = 0;
+      doc.addEventListener('omci-ran', () => { ran++; });
       answer = still('vlan');
       await followUp({ needs: ['omci'], interrupts: false }, ['VLAN_MANU_TAG_VID'], o);
       ok(/Not finished yet/.test(textOf(o)) && !/Applied/.test(textOf(o)), 'apply: a live one still running at the limit is not shown as applied');
+      ok(ran === 1, 'apply: and Status is told that the VLAN rules may change');
       answer = { ok: true, applied: true, output: 'apply: nothing changed in the store; nothing done' };
       const b = o.children.find((n) => n.tagName === 'button' && /^Try again/.test(textOf(n)));
       if (b) await b.onclick();
@@ -8976,7 +8979,7 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
     ok(await line() === '|set VLAN 12.' && await line() === '|set VLAN 12.', 'router line: and no later one does');
     sync = 9;
     ok(await line() === 'services|set VLAN 12.', 'router line: a changed MIB reads them once more');
-    doc.dispatchEvent({ type: 'omci-applied' });
+    doc.dispatchEvent({ type: 'omci-ran' });
     asked = [];
     ok(await app.linkRouter() === '' && !asked.length, 'router line: after an apply it is gone until the next read');
     ok(await line() === 'services|set VLAN 12.', 'router line: which comes with the next poll of the state');

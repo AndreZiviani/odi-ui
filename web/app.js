@@ -555,8 +555,8 @@ async function resetConfig() {
 export const LINK = { T: null, omci: null, gem: undefined, refused: 0, dead: null, mib: null, sync: null, at: 0,
   say: { key: '', at: 0, read: 0, text: '' }, applies: 0 };
 const LINK_OMCI_MS = 60000;
-/* An apply can change the rules with no change of the MIB. */
-document.addEventListener('omci-applied', () => { LINK.applies++; });
+/* An apply can change the rules with no change of the MIB, also one that failed or still runs. */
+document.addEventListener('omci-ran', () => { LINK.applies++; });
 /* What a read of the status poll may take before it is given up (see refresh). */
 const POLL_READ_MS = 60000;
 
