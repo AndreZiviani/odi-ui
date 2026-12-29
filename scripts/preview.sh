@@ -62,6 +62,8 @@ all) cat <<XML
 XML
 ;;
 set) echo "$2=$3" ;;
+# Empty, as on an image that has the key: the page asks before it offers it.
+get) [ "$2" != VLAN_MANU_OUTER_VID ] || echo "$2=" ;;
 default) echo "Reset CS to default configuration success."; echo "Please reboot system." ;;
 esac
 FLASH
@@ -84,8 +86,10 @@ while read -r l; do
    # Unindented, as diag prints them, and moving with the clock so the
    # rates between two polls are not zero.
    *"counter port all"*) t=$(date +%s); d=$((t * 152000 % 1000000000)); u=$((t * 31000 % 1000000000))
-     printf "Port: 0\nifInOctets                         : %d\nifOutOctets                        : %d\ndot1dTpPortInDiscards              : 0\n" $u $d
-     printf "Port: 2\nifInOctets                         : %d\nifOutOctets                        : %d\ndot1dTpPortInDiscards              : 0\n" $d $u ;;
+     # Unicast frames too: the page tells from them that traffic passes both ways.
+     p=$((t * 130 % 1000000000)); q=$((t * 70 % 1000000000))
+     printf "Port: 0\nifInOctets                         : %d\nifOutOctets                        : %d\nifInUcastPkts                      : %d\nifOutUcastPkts                     : %d\ndot1dTpPortInDiscards              : 0\n" $u $d $q $p
+     printf "Port: 2\nifInOctets                         : %d\nifOutOctets                        : %d\nifInUcastPkts                      : %d\nifOutUcastPkts                     : %d\ndot1dTpPortInDiscards              : 0\n" $d $u $p $q ;;
    *l2-table*) cat /src/scripts/fixtures/l2-table.txt ;;
    *) printf "  ok\n" ;;
   esac
@@ -184,7 +188,9 @@ NV
     # odi-oss kernel header, slot 1 the stock one (name and build time taken
     # from the V1.0-220923 base uImage).
     Q=/qroot
-    mkdir -p $Q/proc $Q/dev
+    mkdir -p $Q/proc $Q/dev $Q/etc
+    # What the image is made of, as odi-oss writes it at a build.
+    printf "image=ODI-260910-6861b53\nbuilt=2026-09-10T12:00Z\nkernel=6.18.71\nexporter=v1.13.1\nconfd=v1.28.0\n" > $Q/etc/odi-build
     printf "dev:    size   erasesize  name\nmtd4: 00148000 00010000 \"k0\"\nmtd5: 00274000 00010000 \"r0\"\nmtd6: 00148000 00010000 \"k1\"\nmtd7: 00274000 00010000 \"r1\"\n" > $Q/proc/mtd
     uimage() { # name, build time as 8 hex digits
       { printf "\047\005\031\126\000\000\000\000"; printf "$(printf %s "$2" | sed "s/../\\\\x&/g")"
@@ -211,7 +217,7 @@ NV
     # the section shows "measuring".
     echo 1 > $Q/sys/module/odi_switch/parameters/host_link
     printf "setting=2500basex\nrunning=2500basex\nphase=steady\n" > /var/run/host-serdes
-    uimage "Linux Kernel Image 6.18" 68d8a6f0 > $Q/dev/mtd4
+    uimage "Linux Kernel Image 6.18" 6aa29bc0 > $Q/dev/mtd4
     uimage "Linux Kernel Image" 632d9a47 > $Q/dev/mtd6
     exec qemu-mips-static -L $Q build/confd 18080'
 sleep 2

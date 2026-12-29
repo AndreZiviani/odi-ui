@@ -238,6 +238,9 @@ docker rm -f odi-ui-preview              # stop it
 the device does. `shot.mjs` drives the browser you already have, screenshots
 every tab, and fails on any console error or failed request.
 
+`readme-shots.mjs` takes the screenshots of the README again, from the same
+preview. Its header says how.
+
 This is not redundant with `make check`. That proves the module graph loads and
 the functions run; it cannot see that a grid rule put every label in the wrong
 row. Three bugs were found the first time anyone looked at the rendered page:
