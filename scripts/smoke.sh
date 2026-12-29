@@ -2883,6 +2883,21 @@ check "without the ramlog there is no prev_boot member" "yes 0" \
 	"$(err "$r" '"uptime":"') $(printf '%s' "$r" | grep -c '"prev_boot"')"
 check "it needs the credential" 401 \
 	"$(code "http://127.0.0.1:$PORT/api/l2")"
+# The receive level alone, for Watch live: one command in one diag run.
+light() { curl -s -u "$AUTH" "http://127.0.0.1:$PORT/api/light"; }
+r=$(light)
+check "light: the receive level, and nothing else is asked" "yes 1" \
+	"$(err "$r" '{"ok":true,"raw":"RTK.0> pon get transceiver rx-power\u000a  Rx Power          : -18.42 dBm') $(printf '%s' "$r" | grep -oE 'pon get|mib dump' | wc -l | tr -d ' ')"
+check "light needs the credential" 401 \
+	"$(code "http://127.0.0.1:$PORT/api/light")"
+mv /bin/diag /tmp/diag.kept
+check "light: a diag that fails says so" '{"ok":false,"error":"diag failed"}' "$(light)"
+printf '#!/bin/sh\nexec sleep 20\n' > /bin/diag
+chmod +x /bin/diag
+t0=$(date +%s)
+check "light: so does one that hangs" '{"ok":false,"error":"diag failed"}' "$(light)"
+check "and it is given up in time" yes "$([ $(($(date +%s) - t0)) -le 10 ] && echo yes || echo no)"
+mv /tmp/diag.kept /bin/diag
 # The PON load alone, for the page's one-second refresh: file reads, no diag.
 # Here there is no /proc/odi_gpon, as on a stock slot, so it answers ok and
 # nothing else, which tells the page to stop asking.

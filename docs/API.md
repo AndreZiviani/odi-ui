@@ -29,7 +29,8 @@ value back before reporting success.
 
 confd serves one request at a time. A route that runs a child process holds
 every other request until it answers, up to the bound it is given (in
-`src/confd.h`): `/api/status` and `/api/l2` run `diag` (3 s); `/api/ping` runs
+`src/confd.h`): `/api/status` and `/api/l2` run `diag` (3 s),
+`/api/light` too (1.5 s); `/api/ping` runs
 `ping -c 3 -W 2` (6 s); `/api/omci`, `/api/voip` and `/api/voip/secrets` run
 `omcicli` (2 s); `/api/values`, `/api/init`, `/api/backup`, `/api/config` and
 `/api/reset` run `flash` (5 s each run; a read is two runs, `cs` then `hs`);
@@ -381,6 +382,13 @@ Refused regardless of schema: `LAN_SDS_MODE`, `LAN_SPEED_MODE`, `FIBER_MODE`.
                                           From the same read `ds_grants` ("ctr
                                           ds_bwmap_accepted "): the upstream grants the
                                           ONU took, also in /api/ponload
+    GET  /api/light                      {"ok":true,"raw": one diag run with only
+                                          `pon get transceiver rx-power`}, the receive
+                                          level alone: the page asks once a second while
+                                          Watch live is on, and gives an answer up after
+                                          3 s. "-inf" for no light. Nothing
+                                          is kept. {"ok":false,"error":"diag failed"} on
+                                          failure. 404 on a confd without it
     GET  /api/ponload                    {"ok":true} with the shared PON members of
                                           /api/status (`ds_superframe`, `ds_gem_idle`,
                                           `ds_fec`, `ds_gem_idle_sat`, same rules) and

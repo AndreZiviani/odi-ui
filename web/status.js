@@ -693,7 +693,15 @@ $('#errcount').onclick = errCountFromNow;
 $('#errrate').onclick = errShowRate;
 $('#errall').onclick = errShowAll;
 
+/* One receive reading between two polls (light.js), with what is worked out from it. */
+let LAST_ST = null;
+function liveRx(value) {
+  meter('#rx', OPTICS.rx, value);
+  pathLoss(LAST_ST, value);
+}
+
 function renderStatus(raw, chip, st) {
+  LAST_ST = st;
   const s = sections(raw);
   $('#raw').textContent = raw;
 
@@ -1013,4 +1021,4 @@ function renderRouterSay(text) {
   reconcile(p, el('b', null, 'On your router: '), document.createTextNode(text + ' '), a);
 }
 
-export { renderRouterSay, PAGES, lastCheck, markFresh, markFailed, checkStale, holdLive, setTitle, STALE_MS, renderStatus, renderLinkCheck, renderPon, sections, upFor, prevBoot, lineFacts, ponLoad, pathLoss, eqd, renderErrors, errForget, errCountFromNow, errShowRate, errShowAll, OPTICS, STATES, drawLadder, tight };
+export { renderRouterSay, PAGES, lastCheck, markFresh, markFailed, checkStale, holdLive, setTitle, STALE_MS, renderStatus, renderLinkCheck, renderPon, sections, upFor, prevBoot, lineFacts, ponLoad, pathLoss, eqd, renderErrors, errForget, errCountFromNow, errShowRate, errShowAll, OPTICS, STATES, drawLadder, tight, signed, liveRx };

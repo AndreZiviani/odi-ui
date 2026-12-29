@@ -281,6 +281,7 @@
  */
 #define OMCICLI_TIMEOUT_MS 2000   /* omcicli mib/dump reads (omci.c) */
 #define DIAG_TIMEOUT_MS    3000   /* diag scrapes (status.c) */
+#define LIGHT_TIMEOUT_MS   1500   /* diag for the one receive level (status.c) */
 #define FLASH_TIMEOUT_MS   5000   /* flash get/set/all/default (mib.c, routes.c) */
 #define APPLY_TIMEOUT_MS  25000   /* apply.sh and the runomci.sh restart script:
 				   * up to a 15 s poll loop plus a 3 s settle

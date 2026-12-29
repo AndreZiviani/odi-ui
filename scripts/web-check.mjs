@@ -9785,5 +9785,217 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
   EDITS.clear();
 }
 
+/* --- Watch live: the receive level once a second (light.js) -------------- */
+{
+  const L = await import(join(root, 'web', 'light.js'));
+  const { renderStatus: status } = await import(join(root, 'web', 'status.js'));
+  const near = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+  /* The pure parts. */
+  ok(L.reading({ raw: 'RTK.0> pon get transceiver rx-power\nRx Power: -22.924298  dBm\nRTK.0> exit\n' }) === -22.924298
+     && L.reading({ raw: 'Rx Power: -inf  dBm' }) === null && L.reading({ ok: false, error: 'diag failed' }) === undefined
+     && L.reading({ raw: 'Rx Power: 8.164799 dBm' }) === undefined && L.reading(null) === undefined,
+     'live: a level, no light and no answer are three things');
+  ok(near(L.trim([{ at: 0 }, { at: 1 }, { at: 9 }], 120001), [{ at: 1 }, { at: 9 }]), 'live: two minutes are kept');
+  ok(near(L.axis([-20.4, -20.5], null), [-22, -18]) || near(L.axis([-20.4, -20.5], null), [-23, -19]), 'live: the axis spans at least 4 dB: ' + L.axis([-20.4, -20.5], null));
+  ok(near(L.axis([-20], null), [-22, -18]) && near(L.axis([-24.2, -18.1], null), [-25, -17]), 'live: and holds every reading');
+  ok(near(L.axis([-20.9, -19.2], [-22, -18]), [-22, -18]) && near(L.axis([-22.1], [-22, -18]), [-24, -20])
+     && L.axis([-20.4, -20.5], [-34, -18])[0] > -24 && L.axis([], null) === null,
+     'live: it stands still while the readings fit, and comes back after a deep drop: ' + L.axis([-22.1], [-22, -18]));
+  /* The zones behind the line are those of the meter: tight() from each limit. */
+  const zone = L.bands([-28, -18]);
+  ok(/--lt-out\) 10%, var\(--lt-edge\) 10% 32\.8%, var\(--lt-mid\) 48% /.test(zone) && L.bands([-30, -4]) !== zone,
+     'live: red under -27 dBm, yellow near it, green above: ' + zone);
+  ok(L.sentence(-20.0, -20.8, -20) === '0.8 dB better than when you started. Best so far −20.00 dBm.'
+     && /^1\.2 dB worse than/.test(L.sentence(-22, -20.8, -20)) && /^No change since/.test(L.sentence(-20.71, -20.8, -20))
+     && /^0\.1 dB better/.test(L.sentence(-20.7, -20.8, -20)), 'live: the change in words, under 0.1 dB is none');
+  ok(L.sentence(null, null, null) === 'No light.' && L.sentence(null, -20, -19) === 'No light. Best so far −19.00 dBm.'
+     && /none when you started/.test(L.sentence(-20, null, -20)), 'live: no light in words, also at the start');
+  ok(/stronger.*Strongest so far/.test(L.sentence(-5, -9, -5)) && /weaker/.test(L.sentence(-9, -5, -5)),
+     'live: above the window more light is not called better');
+  const P = (v) => v.map((x, i) => ({ at: i * 1000, v: x }));
+  ok((L.path(P([-20, -21, null, -20, undefined, -21]), 5000, [-22, -20]).match(/M/g) || []).length === 3
+     && !/NaN|null/.test(L.path(P([null, undefined, -21]), 2000, [-22, -20])), 'live: a second without light or answer is a gap');
+
+  /* The run, on a clock of its own. */
+  const keep = [globalThis.fetch, globalThis.setTimeout, globalThis.clearTimeout, performance.now, S.REBOOTING, S.BUNDLING];
+  const html = readFileSync(join(root, 'web', 'index.html'), 'utf8');
+  const go = doc.querySelector('#lt-go'), note = doc.querySelector('#lt-note'), line = () => doc.querySelector('#lt-line').attrs.d || '', say = () => textOf(doc.querySelector('#lt-say'));
+  let t = 5e6, timers = [], n = 0, asked = 0, out = 0, most = 0, answer = '-20.00', hold = null;
+  performance.now = () => t;
+  globalThis.setTimeout = (f, ms, ...a) => { timers.push({ id: ++n, f, ms, a }); return n; };
+  globalThis.clearTimeout = (id) => { timers = timers.filter((x) => x.id !== id); };
+  globalThis.fetch = async (p) => {
+    if (p !== '/api/light') throw new Error('unexpected fetch: ' + p);
+    asked++; out++; most = Math.max(most, out);
+    try {
+      if (hold) await hold;
+      if (answer === null) throw new Error('Failed to fetch');
+      if (typeof answer === 'number') return { ok: false, status: answer, json: async () => ({ error: 'not found' }) };
+      return { ok: true, status: 200, json: async () => ({ ok: true, raw: `RTK.0> pon get transceiver rx-power\nRx Power: ${answer}  dBm\n` }) };
+    } finally { out--; }
+  };
+  const settle = async () => { for (let i = 0; i < 20; i++) await null; };
+  const second = async (v, ms = 1000) => {
+    if (v !== undefined) answer = v;
+    t += ms;
+    const due = timers.filter((x) => x.ms === 1000);
+    timers = timers.filter((x) => x.ms !== 1000);
+    for (const x of due) x.f(...x.a);
+    await settle();
+  };
+  const press = async (v) => { if (v !== undefined) answer = v; go.onclick(); await settle(); };
+  const running = () => textOf(go) === 'Stop' && timers.length === 1;
+  const stopped = (re) => textOf(go) === 'Watch live' && timers.length === 0 && re.test(textOf(note));
+  S.REBOOTING = S.BUNDLING = false;
+  let again = 0;
+  L.wireLight(() => { again++; });
+
+  ok(/<div class="meter" id="rx"><\/div>\s*<button id="lt-go" type="button"[^>]*>Watch live<\/button>/.test(html) && !/id="lt-go"[^>]*quiet/.test(html)
+     && ['lt-note', 'light', 'lt-say', 'lt-at', 'lt-y', 'lt-plot', 'lt-grid', 'lt-edge', 'lt-line', 'lt-limit', 'lt-cross', 'lt-from', 'lt-to'].every((id) => html.includes(`id="${id}"`)),
+     'live: the button and the line are beside the meter, not in it, with or without light');
+
+  /* Storage and the document are watched: nothing may be kept. */
+  const stores = [];
+  const store = { getItem: () => null, setItem: (k) => stores.push(k), removeItem: () => {} };
+  const had = ['localStorage', 'sessionStorage'].map((k) => [k, Object.getOwnPropertyDescriptor(globalThis, k)]);
+  for (const [k] of had) Object.defineProperty(globalThis, k, { value: store, configurable: true, writable: true });
+
+  await press('-20.80');
+  ok(running() && asked === 1 && /No change/.test(say()) && textOf(doc.querySelector('#rx')).includes('−20.80'), 'live: a press asks at once, and the meter shows it');
+  await second('-20.00');
+  ok(asked === 2 && /^0\.8 dB better than when you started/.test(say()) && textOf(doc.querySelector('#rx')).includes('−20.00') && textOf(doc.querySelector('#rx')).includes('7.0 dB'),
+     'live: each second the figure, the margins and the sentence follow');
+  {
+    const before = line();
+    status('RTK.0> pon get transceiver rx-power\nRx Power: -20.00  dBm\n');
+    ok(line() === before && before !== '' && running() && doc.querySelector('#light').hidden === false, 'live: a status poll leaves the line, the button and the run alone');
+  }
+  await second('-inf');
+  await second('-20.10');
+  ok((line().match(/M/g) || []).length === 2 && !/0\.7 dB/.test(textOf(doc.querySelector('#lt-at'))), 'live: a second without light breaks the line');
+  await second('-inf');
+  ok(/^No light\. Best so far −20\.00 dBm\.$/.test(say()), 'live: and it is said');
+  await second('-38.20');
+  ok(/^No light/.test(say()), 'live: a level below the scale of the meter is no light');
+
+  /* The pointer. */
+  doc.querySelector('#lt-plot').getBoundingClientRect = () => ({ left: 100, width: 1000 });
+  doc.querySelector('#lt-plot').onpointermove({ clientX: 100 + 1000 * (1 - 2 / 120) });
+  ok(textOf(doc.querySelector('#lt-at')) === '−20.10 dBm, 2 s ago', 'live: the pointer reads a value and how long ago: ' + textOf(doc.querySelector('#lt-at')));
+  doc.querySelector('#lt-plot').onpointerleave({ pointerType: 'mouse' });
+  ok(doc.querySelector('#lt-cross').hidden === true && textOf(doc.querySelector('#lt-at')) === '', 'live: and leaves nothing behind');
+
+  /* One request at a time, also over a stop and a new start. */
+  {
+    let free;
+    hold = new Promise((r) => { free = r; });
+    const from = asked;
+    await second('-20.00');
+    await second(); await second();
+    ok(asked === from + 1 && out === 1, 'live: a slow answer is waited for, not asked again');
+    go.onclick(); go.onclick();
+    await second(); await second();
+    ok(asked === from + 1 && textOf(go) === 'Stop', 'live: a new start waits for the request of the old one');
+    hold = null; free();
+    timers = timers.filter((x) => x.ms === 1000);
+    await settle();
+    ok(line() === '' && /^Reading/.test(say()), 'live: an answer to the old run is not a reading of the new one');
+    await second('-20.00');
+    ok(asked === from + 2 && most === 1, 'live: never two requests at once');
+  }
+
+  /* Each way to stop, and the line that stays. */
+  go.onclick();
+  ok(stopped(/^$/) && doc.querySelector('#light').hidden === false && line() !== '' && textOf(doc.querySelector('#lt-to')) === 'stopped', 'live: Stop freezes the line, and it does not say now');
+  await press('-20.00');
+  doc.hidden = true; doc.dispatchEvent({ type: 'visibilitychange' });
+  ok(stopped(/background/) && line() !== '', 'live: a hidden tab stops it');
+  doc.hidden = false; doc.dispatchEvent({ type: 'visibilitychange' });
+  ok(stopped(/background/), 'live: and it does not start again by itself');
+  await press();
+  L.stopLight('Stopped when you left this view.');
+  ok(stopped(/left this view/) && /if \(view !== 'status'\) stopLight\(/.test(readFileSync(join(root, 'web', 'app.js'), 'utf8')), 'live: so does another view');
+  for (const [flag, re] of [['REBOOTING', /restarting/], ['BUNDLING', /bundle/]]) {
+    await press();
+    S[flag] = true;
+    const from = asked;
+    await second();
+    ok(stopped(re) && asked === from, `live: ${flag} stops it without another request`);
+    S[flag] = false;
+  }
+  await press();
+  await second(null); await second(null);
+  ok(running() && textOf(note) === '' && /^No change/.test(say()), 'live: two failed readings are tried again, without words');
+  await second('-20.00');
+  ok(running() && textOf(note) === '' && (line().match(/M/g) || []).length === 2, 'live: a good one starts the count over, with a gap between');
+  await second('-18.00');
+  await second(null); await second(null); await second(null);
+  ok(running() && /does not answer.*keeps trying.*switch the port off/.test(textOf(note)) && /^No answer\. Best so far −18\.00/.test(say())
+     && doc.querySelector('#err').hidden && again === 0, 'live: three in a row are said, without the error box, and it goes on asking');
+  {
+    const from = asked;
+    for (let i = 0; i < 40; i++) await second(null, 4000);
+    ok(running() && asked === from + 40 && line() === '', 'live: also over a gap longer than the line, which has then left the axis');
+    await second('-19.00', 4000);
+    ok(running() && textOf(note) === '' && /^1\.0 dB better than when you started\. Best so far −18\.00/.test(say()) && again === 1,
+       'live: it goes on by itself, from the same start and best, and the page is read again');
+    ok(/^M100 /.test(line()), 'live: and the new reading stands at now');
+    await second(null); await second(null);
+    await second('-19.00');
+    const xs = [...line().matchAll(/M([\d.]+) /g)].map((m) => Number(m[1]));
+    ok(xs.length === 2 && xs[1] === 100 && Math.abs(xs[0] - 97.5) < 0.01, 'live: a gap is as wide as the time it took: ' + xs);
+  }
+  /* The stick answers, and there is no level in the answer. */
+  await second('8.164799'); await second('8.164799'); await second('8.164799');
+  ok(running() && /answers, but gives no reading.*keeps trying/.test(textOf(note)) && !/does not answer|router/.test(textOf(note)),
+     'live: a stick that answers without a reading is not called silent: ' + textOf(note));
+  await press();
+  await press(401);
+  ok(stopped(/sign in again/), 'live: a session that ended stops it, and says so');
+  await press('-20.00');
+  await second('-20.00'); await second('-20.00', 20000);
+  ok((line().match(/M/g) || []).length === 2, 'live: readings far apart are not joined');
+  await press();
+  await press('-20.00');
+  ok(textOf(note) === '' && (line().match(/M/g) || []).length === 1, 'live: a new start clears the line and the note');
+  await second('-20.00', 599000);
+  ok(running(), 'live: it runs up to ten minutes');
+  await second('-20.00');
+  ok(stopped(/after 10 minutes/), 'live: and stops by itself then');
+  await press(404);
+  ok(stopped(/This image cannot/) && go.hidden === true && doc.querySelector('#err').hidden, 'live: an image without the route loses the button, with no error box');
+  go.hidden = false;
+
+  /* The path loss line is worked out from the reading, so it follows too. */
+  status('RTK.0> pon get transceiver rx-power\nRx Power: -20.00  dBm\n', null, { pon_id: 'odn_class 2 reach_extender 0 tol 330' });
+  await press('-20.00');
+  const lossAt20 = textOf(doc.querySelector('#loss'));
+  await second('-22.00');
+  ok(/23\.0/.test(lossAt20) && /25\.0/.test(textOf(doc.querySelector('#loss'))), 'live: the path loss follows the reading: ' + textOf(doc.querySelector('#loss')));
+  go.onclick();
+  status('RTK.0> pon get transceiver rx-power\nRx Power: -20.00  dBm\n');
+
+  /* The limit label: under the line, unless the oldest readings are there. */
+  await press('-28.00');
+  const limit = doc.querySelector('#lt-limit');
+  ok(limit.hidden === false && limit.className === 'over', 'live: the limit label keeps off readings under the limit');
+  go.onclick();
+  await press('-25.50');
+  ok(limit.hidden === false && limit.className === '', 'live: and goes under the line when they are above it');
+  go.onclick();
+
+  ok(/^wireLight\(\(\) => refresh\(\)\);$/m.test(readFileSync(join(root, 'web', 'app.js'), 'utf8')), 'live: the page wires the button');
+
+  const css = readFileSync(join(root, 'web', 'style.css'), 'utf8');
+  ok(css.includes('[data-stale] .optics > :not(.rx), [data-stale] #rx { opacity: .6; }') && !/\[data-stale\] #p-status \{\s*opacity/.test(css),
+     'live: old figures are dimmed, the live view is not');
+
+  const src = readFileSync(join(root, 'web', 'light.js'), 'utf8');
+  ok(stores.length === 0 && !/Storage|indexedDB|cookie|method:/.test(src), 'live: nothing is stored, here or on the stick');
+  for (const [k, d] of had) { if (d) Object.defineProperty(globalThis, k, d); else delete globalThis[k]; }
+  [globalThis.fetch, globalThis.setTimeout, globalThis.clearTimeout, performance.now, S.REBOOTING, S.BUNDLING] = keep;
+}
+
 console.log(failed ? `\n${failed} failed` : '\nweb modules ok');
 process.exit(failed ? 1 : 0);

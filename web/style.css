@@ -201,8 +201,10 @@ main { padding: 24px 24px 120px; }
 #stalenote:empty + .trial { margin-top: 0; }
 .linepill.stale { border-color: var(--red); color: var(--red-ink); font-weight: 600; }
 .linepill.stale .dot { background: var(--red); }
+/* All of the view but Watch live: it knows by itself what is old, and says what goes on. */
+[data-stale] #p-status > :not(.status-grid), [data-stale] .status-grid > :not(.optics),
+[data-stale] .optics > :not(.rx), [data-stale] #rx { opacity: .6; }
 [data-stale] #p-status {
-  opacity: .6;
   --green: var(--ink-3); --yellow: var(--ink-3); --red: var(--ink-3); --blue: var(--ink-3);
   --green-ink: var(--ink-3); --yellow-ink: var(--ink-3); --red-ink: var(--ink-3); --blue-ink: var(--ink-3);
 }
@@ -763,6 +765,39 @@ h3.sec { margin: 24px 0 0; padding-bottom: 6px; color: var(--ink-2); font-size: 
 .dim.hi span { left: auto; right: 0; transform: none; }
 .dim.over { background-image: linear-gradient(var(--red), var(--red)); }
 .m-note { font-size: 12.5px; color: var(--ink-3); margin: 6px 0 0; text-align: center; }
+
+/* Watch live (light.js), beside the receive meter: a button in its header row, and
+   under it the last two minutes. The line is the trace of the needle, so it has
+   the colour of the needle, and the edge of the window that of the meter. */
+.rx { position: relative; min-width: 0; }
+.rx .m-head { padding-right: 104px; }
+#lt-go { position: absolute; top: -7px; right: 0; }
+#lt-note { margin: 12px 0 0; color: var(--ink); }
+#lt-note:empty { display: none; }
+#light { margin-top: 14px; }
+#light .hint { margin: 6px 0 0; font-size: 12.5px; }
+/* Room for two lines, so the line under it stays put when the words change. */
+#lt-say { margin: 0 0 10px; min-height: 45px; font-size: 15px; }
+.lt-cap, .lt-x { display: flex; white-space: nowrap; justify-content: space-between; gap: 12px; margin: 0 0 10px; font-size: 12.5px; color: var(--ink-2); }
+#lt-at b { color: var(--ink); }
+.lt-box { position: relative; height: 150px; padding-left: 34px; }
+.lt-x { margin: 6px 0 0 34px; }
+#lt-y span { position: absolute; left: 0; width: 26px; text-align: right; transform: translateY(-50%); font: 700 11px var(--readout); color: var(--ink-3); }
+/* A finger along the line reads it; up and down still scrolls the page. */
+#lt-plot {
+  --lt-out: color-mix(in srgb, var(--red) 16%, var(--bg)); --lt-edge: color-mix(in srgb, var(--yellow) 30%, var(--bg));
+  --lt-mid: color-mix(in srgb, var(--green) 24%, var(--bg));
+  position: relative; height: 100%; border-radius: 4px; touch-action: pan-y; cursor: crosshair; }
+#lt-plot svg { display: block; width: 100%; height: 100%; overflow: visible; }
+#lt-plot path { fill: none; stroke: color-mix(in srgb, var(--ink) 12%, transparent); stroke-width: 1px; vector-effect: non-scaling-stroke; }
+#lt-plot #lt-edge { stroke: var(--yellow); stroke-width: 2px; }
+#lt-plot #lt-line { stroke: var(--ink); stroke-width: 2.5px; stroke-linecap: round; stroke-linejoin: round; }
+.off #lt-plot #lt-line { stroke: var(--ink-3); }
+#lt-limit { position: absolute; left: 8px; margin-top: 3px; font-size: 12px; line-height: 16px; color: var(--ink); pointer-events: none; }
+#lt-limit.over { margin-top: -20px; }
+#lt-dot { position: absolute; left: 100%; width: 10px; height: 10px; margin: -5px 0 0 -5px; border-radius: 50%; background: var(--ink); box-shadow: 0 0 0 2px var(--bg); pointer-events: none; }
+.off #lt-dot { background: var(--ink-3); }
+#lt-cross { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--ink-3); pointer-events: none; }
 
 .ladder { list-style: none; display: flex; gap: 4px; padding: 0; margin: 0 0 10px; }
 .ladder li {

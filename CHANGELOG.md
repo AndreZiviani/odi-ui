@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- Status, Receive: *Watch live* reads the level once a second while you clean or move a connector. The meter follows, a
+  line shows the last two minutes over the same green, yellow and red as the meter, and a sentence says how much better or
+  worse it is than when you started. It stops by itself after ten minutes, in a hidden tab and on another view. While the
+  stick does not answer, as when the router switches the port off without light, it keeps trying and the line goes on when
+  the answers return. A stick that answers with no reading is said to do that, not to be silent. The readings are only in
+  the open page, nothing is stored. New route `/api/light`. Tests: `scripts/web-check.mjs`, `scripts/smoke.sh`.
+
 - Config, Identity: *First captured identity* starts with one line that says whether anything changed since the capture,
   and what. The table under it has the name of each setting, as the row header, and a short state, in place of the unstyled
   *present* and *same* columns. *Removed* is a setting the stick no longer holds; one that only lost its text is
