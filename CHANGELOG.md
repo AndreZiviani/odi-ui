@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- `/api/values` and `/api/init`: `HW_SERIAL_NO` and `OMCI_FIXED_ME` are blank until a password is set, like the other
+  identity keys. So are the rows of every table but the switch ports: a stock store keeps the MAC and the PPPoE login in
+  some of them, and the page uses none. Test: `scripts/smoke.sh`.
+
+- Config: on a safe-mode boot with the built-in login, *Fixed entity answers* says it is not shown until the reboot. The
+  stick sends it empty then, and an empty table would have let one new entry replace the stored ones. Test:
+  `scripts/web-check.mjs`.
+
 - Config: a field that holds nothing on the stick, typed in and emptied again, is no longer counted as a change. For
   *Phone ports' slot* a save of it offered an apply that interrupts the internet. Test: `scripts/web-check.mjs`.
 
