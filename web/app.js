@@ -85,7 +85,7 @@ function route() {
      address says. The address is kept for when it opens. */
   GATED = pwGate();
   if (GATED) h = 'system/access';
-  if (OLD[h]) h = OLD[h];
+  if (Object.hasOwn(OLD, h)) h = OLD[h];
   let [tab, sub] = h.split('/');
   /* On the subtab this firmware has it on. */
   const key = keyIn(h);

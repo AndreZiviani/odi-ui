@@ -9301,6 +9301,7 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
     ok([['config/LOID', 'LOID'], ['config/line/LOID', 'LOID'], ['config/line/SVLAN_TPID_8100', 'SVLAN_TPID_8100'], ['config/line', undefined],
       ['config', undefined], ['system/access', undefined], ['omci/LOID', undefined]].every(([h, k]) => (re.exec(h) || [])[1] === k),
     'link: the address of a setting, with or without its subtab');
+    ok(/if \(Object\.hasOwn\(OLD, h\)\) h = OLD\[h\];/.test(app), 'link: #constructor is no old name of a view, it opens Status');
     ok(/if \(tab === 'config' \|\| key\) showConfig\(key\);/.test(app), 'link: opening a Config view places the rows again');
     const html = readFileSync(join(root, 'web', 'index.html'), 'utf8') + readFileSync(join(root, 'web', 'phone.js'), 'utf8');
     const links = [...html.matchAll(/#config\/([A-Z][A-Z0-9_]+)/g)].map((m) => m[1]);
