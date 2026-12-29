@@ -11,7 +11,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   *present* and *same* columns. *Removed* is a setting the stick no longer holds; one that only lost its text is
   *Changed*. The image and the time are left out when the stick does not know them. Each
   of the two actions has its tick box and its button together. The text under the table says that restoring also
-  empties a setting that was empty at the capture, and keeps one the stick did not hold then. Test: `scripts/web-check.mjs`.
+  empties a setting that was empty at the capture, and keeps one the stick did not hold then. Test: `scripts/web-check.mjs`. A page
+  opened or reloaded on this view waits for the names of the settings before it draws the table.
 
 - Config: a field that holds nothing on the stick, typed in and emptied again, is no longer counted as a change. For
   *Phone ports' slot* a save of it offered an apply that interrupts the internet. Test: `scripts/web-check.mjs`.

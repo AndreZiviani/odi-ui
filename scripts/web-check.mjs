@@ -8824,6 +8824,10 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
      'identity snapshot: the image and the time are said only when known');
   ok(/an empty one too,[^<]*A setting the stick\s+did not hold at the capture is left as it is\./.test(readFileSync(join(root, 'web', 'index.html'), 'utf8')),
      'identity snapshot: says that restoring empties what was empty, and keeps only what was not held');
+  const src = readFileSync(join(root, 'web', 'app.js'), 'utf8');
+  ok(/Promise\.all\(\[get\('\/api\/identity-snapshot'[^\]]*\), META_READY\]\)/.test(src)
+     && /S\.META\[m\.name\] = m;\n\s*metaLoaded\(\);/.test(src) && /catch \(e\) \{ metaLoaded\(\);/.test(src),
+     'identity snapshot: the table waits for the names, on an address that names the view too');
   S.META = keep;
 }
 

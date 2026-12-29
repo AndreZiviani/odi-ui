@@ -48,6 +48,11 @@ const OLD = {
   tools: 'system/logs', admin: 'system/access', firmware: 'system/firmware',
 };
 
+/* Settled by init() once the names of the settings are in, or cannot be had. A
+   view named by the address is shown before that. */
+let metaLoaded;
+const META_READY = new Promise((done) => { metaLoaded = done; });
+
 /* What a view needs the first time it is shown. The OMCI and firmware views
    read the device, so they load on sight rather than at boot: seven forks of
    ~35 ms each is not something to spend before the status page has painted. */
@@ -310,7 +315,7 @@ async function renderIdentitySnapshot() {
   $('#identity-keep-confirm').checked = false;
   $('#identity-keep-go').disabled = true;
   try {
-    const j = await get('/api/identity-snapshot', { timeout: 10000 });
+    const [j] = await Promise.all([get('/api/identity-snapshot', { timeout: 10000 }), META_READY]);
     if (!j.available || !Array.isArray(j.keys)) return;
     const meta = $('#identity-snapshot-meta');
     meta.textContent = snapshotTaken(j);
@@ -720,13 +725,14 @@ let INIT_HOSTLINK = null;
     S.FW = init.firmware || {};
     INIT_HOSTLINK = init.hostlink || null;
     for (const m of st.meta) S.META[m.name] = m;
+    metaLoaded();
     for (const r of st.settings) S.SETTINGS[r.name] = r;
     for (const c of st.consumers) S.CONS[c.name] = c;
     for (const b of st.baseline) S.BASELINE[b.name] = b.value;
     for (const f of st.features) (S.FEATURES[f.mask] ||= []).push(f);
     renderAll();
     renderIdentitySwitch();
-  } catch (e) { renderDeviceNameFallback(); fail(e); }
+  } catch (e) { metaLoaded(); renderDeviceNameFallback(); fail(e); }
   await checkAuth(S.FW);
   renderSetupEntry();
   /* The host-link banner, from what /api/init already brought. */
