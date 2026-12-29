@@ -139,7 +139,7 @@ const SCHEMA = tsv('keys.tsv', ['name', 'store', 'address', 'section', 'type', '
 const META = tsv('meta.tsv', ['name', 'label', 'help', 'options', 'depends', 'range']);
 const CONS = tsv('consumers.tsv', ['name', 'apply', 'readers']);
 const FEAT = tsv('features.tsv', ['mask', 'bit', 'feature', 'module']);
-const SETT = tsv('settings.tsv', ['name', 'apply', 'action', 'pair', 'reader', 'note', 'unset']);
+const SETT = tsv('settings.tsv', ['name', 'apply', 'action', 'pair', 'reader', 'note', 'unset', 'rare', 'empty']);
 const VALUES = Object.fromEntries(SCHEMA.map((r) => [r.name, '1']));
 /* Not a line with two tags: the stick tags VLAN 1. */
 delete VALUES.VLAN_MANU_OUTER_VID;
@@ -1780,7 +1780,7 @@ ok(members('0x0') === 'no ports', 'an empty mask says so');
 {
   const html = readFileSync(join(root, 'web', 'index.html'), 'utf8');
   const css = readFileSync(join(root, 'web', 'style.css'), 'utf8');
-  ok(/<div class="grid2">\s*<label>Password <input id="backup-pass"[^>]*><\/label>\s*<label>Again <input id="backup-pass2"[^>]*><\/label>[\s\S]*?<button id="backup-go" type="button">[^<]*<\/button>\s*<button id="backup-plain" type="button">[^<]*<\/button>\s*<\/div>/.test(html)
+  ok(/<div class="grid2">\s*<label>Password <input id="backup-pass"[^>]*><\/label>\s*<label>Again <input id="backup-pass2"[^>]*><\/label>[\s\S]*?<button id="backup-go" type="button" class="primary">[^<]*<\/button>\s*<button id="backup-plain" type="button">[^<]*<\/button>\s*<\/div>/.test(html)
      && /\.grid2 \{ display: grid; grid-template-columns: repeat\(2, max-content\)/.test(css)
      && /\.grid2 \{ grid-template-columns: minmax\(0, 1fr\); \}/.test(css),
      'backup: the two fields and the two downloads share a two-column grid, each button under a field, one column on a phone');
@@ -9336,6 +9336,213 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
   }
   EDITS.clear(); out.textContent = '';
   [globalThis.confirm, globalThis.fetch, S.SETTINGS, S.VALUES, S.FW, globalThis.setTimeout, , S.REBOOTING] = keep;
+}
+
+/* --- rarely needed settings, rows without effect, links to a setting -------- */
+{
+  const C = await import(join(root, 'web', 'config.js'));
+  const { VLAN_SET } = state;
+  const keep = [S.SETTINGS, S.VALUES, S.FW, S.DEFAULTS, doc.querySelector];
+  for (const h of GROUP_HOSTS) doc.querySelector(h).id = h.slice(1);
+  const said = ['#lc-finding', '#safe-text', '#fallback-text', '#err', '#saveout', '#restore-out'].map((id) => doc.querySelector(id));
+  const reset = (values = {}, fw = {}) => {
+    EDITS.clear(); said.forEach((x) => { x.textContent = ''; });
+    doc.querySelector('#filter').value = ''; doc.querySelector('#expert').open = false;
+    S.SETTINGS = Object.fromEntries(SETT.map((r) => [r.name, r]));
+    S.VALUES = values; S.DEFAULTS = {};
+    S.FW = { ...API['/api/firmware'], ...fw };
+    for (const g of ['line', 'vlan', 'identity', 'network', 'services']) { const f = fold(g); if (f && f.open) { f.open = false; f.ontoggle(); } }
+    C.showConfig();
+  };
+  const fold = (g) => doc.querySelector('#set-' + g).children.find((c) => c.tagName === 'details' && /\brare\b/.test(c.className)) || null;
+  const names = (n) => { const o = []; walk(n, (x) => { if (x.classList && x.classList.contains('setting')) o.push(x.dataset.name); }); return o; };
+  const inFold = (g) => (fold(g) ? names(fold(g)) : []);
+  const drawn = (g) => names(doc.querySelector('#set-' + g));
+  const out = (g) => drawn(g).filter((n) => !inFold(g).includes(n));
+  const count = (g) => Number((/Rarely needed \((\d+)\)/.exec(textOf(doc.querySelector('#set-' + g))) || [])[1] || 0);
+  const place = (n) => (['line', 'vlan', 'identity', 'network', 'services'].some((g) => inFold(g).includes(n)) ? 'fold'
+    : ['line', 'vlan', 'identity', 'network', 'services'].some((g) => out(g).includes(n)) ? 'out' : 'none');
+  const rare = SETT.filter((r) => r.rare === 'yes').map((r) => r.name);
+
+  reset();
+  const TABS = ['line', 'vlan', 'identity', 'network', 'services'];
+  ok(rare.length > 10 && rare.every((n) => place(n) === (n === 'IGMP_PON_DROP' ? 'none' : 'fold')),
+     `rare: ${rare.length} keys are folded on a stick that uses none, less the one IGMP snooping hides`);
+  ok(TABS.every((g) => count(g) === inFold(g).length && count(g) > 0), 'rare: each fold says how many are in it: ' + TABS.map(count));
+  ok(TABS.every((g) => fold(g).tagName === 'details' && !fold(g).open && doc.querySelector('#set-' + g).children.at(-1) === fold(g)),
+     'rare: a closed native details, at the end of its subtab');
+  const never = ['GPON_SN', 'GPON_PLOAM_PASSWD', 'LOID', 'LOID_PASSWD', 'LAN_IP_ADDR', 'LAN_SUBNET', 'ELAN_MAC_ADDR', 'MGMT_VLAN',
+    'NTP_SERVER', 'ONU_VENDOR_ID', 'GPON_ONU_MODEL', 'ONU_HW_VERSION', 'HOST_SERDES', 'HOST_AUTONEG', 'ODI_DEVICE_NAME',
+    ...VLAN_SET.filter((n) => n !== 'SVLAN_TPID_8100')];
+  ok(never.every((n) => !rare.includes(n)), 'rare: no key a new user may have to fill in');
+
+  /* Every way in. */
+  reset({ HOST_PAUSE: '1', OMCI_MCAST_VID: '210', LOID_OLD: 'x' });
+  ok(['HOST_PAUSE', 'OMCI_MCAST_VID', 'LOID_OLD'].every((n) => place(n) === 'out') && count('network') === inFold('network').length,
+     'rare: a value that is not the default stands above the fold, and is not counted');
+  reset({ HOST_PAUSE: '0', SFP_HOST_DDM: '1', OLT_SW_DOWNLOAD: 'accept', OMCI_MCAST_VID: '' });
+  ok(['HOST_PAUSE', 'SFP_HOST_DDM', 'OLT_SW_DOWNLOAD', 'OMCI_MCAST_VID'].every((n) => place(n) === 'fold'),
+     'rare: a stored default is still the default');
+  EDITS.set('OMCI_UNI_LOCK', '1'); renderAll();
+  ok(place('OMCI_UNI_LOCK') === 'out', 'rare: an edit made elsewhere (the wizard, a button of the VLAN question) brings the row out');
+  EDITS.clear(); renderAll();
+  ok(place('OMCI_UNI_LOCK') === 'out', 'rare: and it stays while the view is open, so nothing goes under the cursor');
+  C.showConfig();
+  ok(place('OMCI_UNI_LOCK') === 'fold', 'rare: the next time the view opens it is back in the fold');
+  EDITS.set('OMCI_MCAST_VID', '99999'); renderAll();
+  ok(place('OMCI_MCAST_VID') === 'out', 'rare: so does a value that is refused');
+  for (const [i, text, name] of [[0, 'O7. GPON_KEEP_DISABLE keeps it across restarts of the stick.', 'GPON_KEEP_DISABLE'],
+    [1, 'It also turned off "Honour an OLT lock of the Ethernet port".', 'OMCI_UNI_LOCK'],
+    [4, 'HOST_PAUSE was refused.', 'HOST_PAUSE'], [5, 'OLT_SW_DOWNLOAD could not be restored.', 'OLT_SW_DOWNLOAD']]) {
+    reset(); said[i].textContent = text; C.showConfig();
+    ok(place(name) === 'out', `rare: ${name}, named by an open message, is in sight`);
+  }
+
+  /* While somebody works inside the fold. */
+  reset();
+  fold('network').open = true; fold('network').ontoggle();
+  EDITS.set('HOST_PAUSE', '1'); renderAll();
+  ok(place('HOST_PAUSE') === 'fold' && fold('network').open, 'rare: a row edited in the open fold stays there, and the fold stays open');
+  S.VALUES.HOST_PAUSE = '1'; EDITS.clear(); renderAll();
+  ok(place('HOST_PAUSE') === 'fold' && fold('network').open, 'rare: also after the save');
+  const f0 = fold('network'); f0.open = false; f0.ontoggle();
+  ok(place('HOST_PAUSE') === 'out' && !fold('network').open && count('network') === inFold('network').length,
+     'rare: closing the fold does not hide what was set in it');
+
+  /* A link to a key: the row takes the focus, every fold around it opens. */
+  const linked = (name) => {
+    let row = null, got = null, moved = 0;
+    const outer = { open: false };   /* Expert settings, which index.html draws */
+    const real = keep[4];
+    doc.querySelector = (sel) => {
+      if (!sel.startsWith('.sub:not([hidden]) .setting[data-name=')) return real(sel);
+      for (const h of [...GROUP_HOSTS, '#sections']) walk(real(h), (x) => { if (x.dataset && x.dataset.name === name && x.classList.contains('setting')) row = x; });
+      if (!row) return null;
+      const up = (n) => { for (let p = n.parentNode; p; p = p.parentNode) if (p.tagName === 'details') return p; return outer; };
+      const wire = (d) => { if (d) { d.parentElement = { closest: () => null }; d.closest = () => d; } return d; };
+      row.closest = () => wire(up(row));
+      row.scrollIntoView = () => { moved++; };
+      row.focus = () => { got = row.tabIndex === -1 ? name : null; };   /* a row with nothing to type in */
+      row.querySelector = () => { let c = null; walk(row, (x) => { if (!c && ['input', 'select'].includes(x.tagName)) c = x; }); if (c) c.focus = () => { got = c.dataset.name || name; }; return c; };
+      return row;
+    };
+    C.showConfig(name);
+    doc.querySelector = real;
+    return { got, moved, open: row && row.closest() ? row.closest().open : null };
+  };
+  for (const n of rare) {
+    reset();
+    const r = linked(n);
+    ok(r.got === n && r.moved === 1 && (r.open === null || r.open === true), `link: #config/${n} opens to its row and gives it the focus`);
+  }
+  renderAll();
+  ok(rare.every((n) => { reset(); linked(n); renderAll(); return place(n) === 'fold' ? TABS.some((g) => inFold(g).includes(n) && fold(g).open) : n === 'IGMP_PON_DROP' || n.startsWith('LOID'); }),
+     'link: the fold stays open when the rows are drawn again');
+  reset();
+  ok(linked('OMCI_POTS_PORTS').open === true, 'link: a fold drawn by the page itself, Expert settings, opens too');
+  reset({ LAN_ENABLE_IP2: '0' });
+  ok(!drawn('network').includes('LAN_IP_ADDR2') && linked('LAN_IP_ADDR2').moved === 1 && drawn('network').includes('LAN_IP_ADDR2'),
+     'link: a key without effect now is shown when it is asked for');
+  reset();
+  ok(C.viewOf('LOID_OLD') === 'config/line' && C.viewOf('OMCI_POTS_PORTS') === 'config/identity' && C.viewOf('HOST_SERDES') === 'config/network'
+     && C.viewOf('ODI_DEVICE_NAME') === 'system/access' && C.viewOf('OMCI_CUSTOM_ME') === 'config/stock' && C.viewOf('NO_SUCH_KEY') === null,
+     'link: the view of a key is known without naming the subtab');
+  {
+    const app = readFileSync(join(root, 'web', 'app.js'), 'utf8');
+    const re = new RegExp(/const keyIn = \(h\) => \(\/(.+)\/\.exec/.exec(app)[1]);
+    ok([['config/LOID', 'LOID'], ['config/line/LOID', 'LOID'], ['config/line/SVLAN_TPID_8100', 'SVLAN_TPID_8100'], ['config/line', undefined],
+      ['config', undefined], ['system/access', undefined], ['omci/LOID', undefined]].every(([h, k]) => (re.exec(h) || [])[1] === k),
+    'link: the address of a setting, with or without its subtab');
+    ok(/if \(Object\.hasOwn\(OLD, h\)\) h = OLD\[h\];/.test(app), 'link: #constructor is no old name of a view, it opens Status');
+    ok(/if \(tab === 'config' \|\| key\) showConfig\(key\);/.test(app), 'link: opening a Config view places the rows again');
+    const html = readFileSync(join(root, 'web', 'index.html'), 'utf8') + readFileSync(join(root, 'web', 'phone.js'), 'utf8');
+    const links = [...html.matchAll(/#config\/([A-Z][A-Z0-9_]+)/g)].map((m) => m[1]);
+    ok(links.length === 2 && links.every((n) => C.viewOf(n)), 'link: the Phone page links to the keys it names: ' + links);
+  }
+
+  /* The search on Stock keys. */
+  const found = (q) => { doc.querySelector('#filter').value = q; renderAll(); const a = []; walk(doc.querySelector('#sections'), (x) => { if (x.tagName === 'a') a.push(x.href); }); return a; };
+  reset();
+  ok(found('host_pause').join() === '#config/network/HOST_PAUSE' && !/No key matches/.test(textOf(doc.querySelector('#sections'))),
+     'search: a key of another subtab is a link to it');
+  ok(found('mld').includes('#config/services/MLD_SNOOPING') && found('Honour an OLT').join() === '#config/identity/OMCI_UNI_LOCK',
+     'search: by its name too, also for one that is not drawn now');
+  ok(found('zzz').length === 0 && /No key matches/.test(textOf(doc.querySelector('#sections'))) && found('').length === 0, 'search: no match says so, and no words list nothing');
+
+  /* A row that does nothing now. */
+  reset({ LAN_ENABLE_IP2: '0', IGMP_SNOOPING: '0' });
+  ok(!drawn('network').includes('LAN_IP_ADDR2') && !drawn('network').includes('LAN_SUBNET2') && !drawn('services').includes('MLD_SNOOPING')
+     && /More settings when it is on: [^.]*\(LAN_IP_ADDR2\), [^.]*\(LAN_SUBNET2\)\./.test(textOf(doc.querySelector('#set-network'))),
+     'no effect: the rows of a setting that is off are left out, and named under it');
+  EDITS.set('LAN_ENABLE_IP2', '1'); EDITS.set('IGMP_SNOOPING', '1'); renderAll();
+  ok(drawn('network').includes('LAN_IP_ADDR2') && drawn('services').includes('MLD_SNOOPING') && inFold('services').includes('IGMP_PON_DROP')
+     && !/More settings/.test(textOf(doc.querySelector('#set-network'))), 'no effect: they come when it is turned on, before the save');
+  reset({ LAN_ENABLE_IP2: '0', LAN_IP_ADDR2: '192.168.7.1' });
+  ok(out('network').includes('LAN_IP_ADDR2') && /Not editable now/.test(textOf(doc.querySelector('#set-network'))) && !drawn('network').includes('LAN_SUBNET2'),
+     'no effect: a row with a stored value is never left out');
+
+  /* What an empty field says. */
+  const field = (n) => { let f = null; for (const h of GROUP_HOSTS) walk(doc.querySelector(h), (x) => { if (x.dataset && x.dataset.name === n && x.tagName === 'input') f = x; }); return f; };
+  reset({ GPON_SN: '4F44490012345678' });
+  ok(field('OMCC_VER').placeholder === 'empty: 128 (0–255)' && field('SYSLOG_SERVER').placeholder === 'empty: off'
+     && field('VLAN_MANU_TAG_VID') === null && field('LAN_IP_ADDR').placeholder === '', 'empty: the field says what the image does, or nothing when that is not known');
+  ok(SETT.filter((r) => r.empty && field(r.name)).every((r) => field(r.name).placeholder.startsWith('empty: ')), 'empty: every known one is said');
+  for (const [sn, says] of [['ABCD12345678', 'empty: ABCD, the start of the serial number'], ['4142434412345678', 'empty: ABCD, the start of the serial number'],
+    ['4F44490012345678', 'empty: the start of the serial number'], [undefined, 'empty: the start of the serial number']]) {
+    reset({ GPON_SN: sn });
+    ok(field('ONU_VENDOR_ID').placeholder === says, `empty: the vendor id with the serial ${sn}: ${says}`);
+  }
+  reset({ LOID: '', GPON_ONU_MODEL: '', SYSLOG_SERVER: '' }, { defaultauth: true });
+  ok(field('LOID').placeholder === 'not shown until the reboot' && field('GPON_ONU_MODEL').placeholder === 'not shown until the reboot'
+     && field('SYSLOG_SERVER').placeholder === 'empty: off', 'empty: a withheld value is not called empty');
+  reset({ LOID_OLD: '' }, { defaultauth: true });
+  ok(place('LOID_OLD') === 'out', 'rare: a withheld value may be set, so its row is in sight');
+  ok(/not shown until the reboot/.test(textOf(doc.querySelector('#set-line'))) && !/\(empty\)/.test(textOf(doc.querySelector('#set-line'))),
+     'empty: nor is a withheld value that has no field of its own');
+  {
+    const c = readFileSync(join(root, 'src', 'routes.c'), 'utf8');
+    const page = readFileSync(join(root, 'web', 'config.js'), 'utf8');
+    const list = (s, re) => [...re.exec(s)[1].matchAll(/["']([A-Z0-9_]+)["']/g)].map((m) => m[1]).sort().join();
+    ok(list(c, /identity_keys\[\] = \{([^}]*)\}/) === list(page, /const WITHHELD = \[([^\]]*)\]/), 'empty: the withheld keys are the ones confd withholds');
+  }
+
+  /* A changed identity value that the OLT does not get says so at its field. */
+  const untold = (n) => { let hit = null; for (const h of GROUP_HOSTS) walk(doc.querySelector(h), (x) => { if (x.classList && x.classList.contains('setting') && x.dataset.name === n) walk(x, (y) => { if (y.tagName === 'div' && /^The OLT will not see this value/.test(y.textContent) && !y.hidden) hit = y; }); }); return !!hit; };
+  const type = (n, v) => { const f = field(n); f.value = v; f.oninput(); };
+  const gated = SETT.filter((r) => /omci-identity\.on/.test(r.reader)).map((r) => r.name);
+  reset({ GPON_ONU_MODEL: 'IGD', HW_HWVER: 'HW-2.1' });
+  ok(gated.length === 7 && gated.every((n) => !untold(n)), 'not reported: no row says it before a change, the switch above does');
+  for (const n of gated) type(n, '7');
+  ok(gated.every(untold), 'not reported: every identity field that is changed says that the OLT will not see it');
+  renderAll();
+  ok(gated.every(untold), 'not reported: also when the rows are drawn again');
+  type('GPON_ONU_MODEL', 'IGD');
+  ok(!untold('GPON_ONU_MODEL'), 'not reported: gone with the change');
+  type('LOID', 'x');
+  ok(!untold('LOID'), 'not reported: not on a key that the switch does not hold back');
+  reset({}, { switches: { 'omci-identity.on': true } });
+  for (const n of gated) type(n, '7');
+  ok(gated.every((n) => !untold(n)), 'not reported: nothing with the switch on');
+
+  /* Other firmware. */
+  reset();
+  S.SETTINGS = Object.fromEntries(SETT.filter((r) => !rare.includes(r.name) || r.name === 'LOID_OLD').map((r) => [r.name, r]));
+  C.showConfig();
+  ok(count('line') === 1 && TABS.slice(1).every((g) => !fold(g)), 'older firmware: a fold counts the keys it has, and an empty one is not drawn');
+  S.SETTINGS = Object.fromEntries(SETT.map(({ rare: r, empty: e, ...rest }) => [rest.name, rest]));
+  C.showConfig();
+  ok(TABS.every((g) => !fold(g)) && field('OMCC_VER').placeholder === '0–255', 'older table: without the columns every row is in sight, as before');
+  S.SETTINGS = {};
+  const schema = S.SCHEMA;
+  S.SCHEMA = schema.map((r) => (r.name === 'LAN_IP_ADDR2' ? { ...r, common: 'yes' } : r));
+  C.showConfig();
+  ok(TABS.every((g) => !fold(g)) && names(doc.querySelector('#set-network')).includes('LAN_IP_ADDR2') && !/More settings when/.test(TABS.map((g) => textOf(doc.querySelector('#set-' + g))).join()),
+     'stock firmware: no fold, nothing left out');
+  S.SCHEMA = schema;
+
+  reset();
+  [S.SETTINGS, S.VALUES, S.FW, S.DEFAULTS] = keep;
+  EDITS.clear();
 }
 
 console.log(failed ? `\n${failed} failed` : '\nweb modules ok');

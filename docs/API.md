@@ -117,7 +117,8 @@ every session but the one that made it.
                                           as /api/values, /api/firmware and /api/hostlink
                                           answer it; `no-store`; 500 when the config store
                                           cannot be read, like /api/values
-    GET  /api/settings                  settings.tsv as JSON, [] when absent
+    GET  /api/settings                  settings.tsv as JSON, [] when absent;
+                                          its columns are described in its header
     GET  /api/values                     current values, as the daemon's own parser sees them;
                                           while the built-in admin:admin is in force the
                                           identity and secret keys are listed with an empty

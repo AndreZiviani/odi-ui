@@ -1537,7 +1537,7 @@ static const char *col_meta[] = { "name", "label", "help", "options",
 				  "depends", "range" };
 static const char *col_cons[] = { "name", "apply", "readers" };
 static const char *col_sett[] = { "name", "apply", "action", "pair", "reader",
-				  "note", "unset" };
+				  "note", "unset", "rare", "empty" };
 static const char *col_feat[] = { "mask", "bit", "feature", "module" };
 static const char *col_base[] = { "name", "value" };
 
@@ -1564,7 +1564,7 @@ static const struct tsv_route tsv_routes[] = {
 	{ "consumers", CONS_PATH_OVR, CONS_PATH, schema, sizeof(schema), col_cons, 3, 0 },
 	/* This image's own view of each key. Absent answers an empty list, and
 	 * the page then offers every key as it used to. */
-	{ "settings", SETT_PATH_OVR, SETT_PATH, sett, sizeof(sett), col_sett, 7, 0 },
+	{ "settings", SETT_PATH_OVR, SETT_PATH, sett, sizeof(sett), col_sett, 9, 0 },
 	/* The OMCI_CUSTOM_* bitmasks, decoded. Absent degrades to showing the
 	 * raw value, which is what every other tool for this device does. */
 	{ "features", FEAT_PATH_OVR, FEAT_PATH, schema, sizeof(schema), col_feat, 4, 0 },
