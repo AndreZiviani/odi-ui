@@ -7912,6 +7912,14 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
   };
   const none = (name, values) => { const d = draw(name, values); return !d.use && !d.aside; };
   Ed.clear();
+  /* The fixed entity answers come empty while the built-in login is in force. */
+  const auth = keptFw.defaultauth;
+  const fixed = (v, on) => { keptFw.defaultauth = on; return draw('OMCI_FIXED_ME', { OMCI_FIXED_ME: v }).box; };
+  ok(!fixed('', true).classList.contains('s-table') && /Not shown until the reboot/.test(textOf(fixed('', true))),
+     'fixed entities: withheld under the built-in login, no empty table that a save would store');
+  ok(fixed('', false).classList.contains('s-table') && fixed(undefined, true).classList.contains('s-table')
+     && fixed('200:0011aa', true).classList.contains('s-table'), 'fixed entities: the table when the value was sent or is not set');
+  keptFw.defaultauth = auth;
   const d = draw('ONU_HW_VERSION', { HW_HWVER: 'HW-2.1' });
   ok(d.use && d.aside.hidden !== true && /HW-2\.1.*\(HW_HWVER\)/.test(textOf(d.aside)), 'offer: an empty hardware version names the stock value and its key');
   ok(d.input.value === '' && Ed.size === 0, 'offer: drawing it fills in nothing and edits nothing');
