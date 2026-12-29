@@ -2859,7 +2859,7 @@ echo "== the switch MAC table"
 # 16 KB and the counter dump alone is 5.9 KB, so a few hundred learned
 # addresses would push the optics out of the response.
 check "the MAC table is read from diag" yes \
-	"$(err "$(curl -s -u "$AUTH" "http://127.0.0.1:$PORT/api/l2")" '78:54:2E:07:64:63')"
+	"$(err "$(curl -s -u "$AUTH" "http://127.0.0.1:$PORT/api/l2")" '02:AA:BB:CC:DD:01')"
 # It must come from the ARGV path. diag spins forever when this command arrives
 # on stdin, which hung the whole daemon on a real stick.
 check "and via argv, not stdin" yes \

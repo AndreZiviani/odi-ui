@@ -3,7 +3,7 @@ RTK.0> l2-table get entry address valid
 LUT address: 0x0008 (1K LUT)
 L2 Unicast table:
 MACAddress        Spa Fid Age Vid  State  Ext  Hash
-78:54:2E:07:64:63 2   0   6   1    Auto   0    SVL
+02:AA:BB:CC:DD:01 2   0   6   1    Auto   0    SVL
 CtagIf Auth DaBlock SaBlock Arp
 Dis    Dis  Dis     Dis     Dis
 

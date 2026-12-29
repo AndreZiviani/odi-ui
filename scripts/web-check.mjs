@@ -1825,7 +1825,7 @@ const L2 = readFileSync(join(root, 'scripts/fixtures/l2-table.txt'), 'utf8');
 const l2rows = parseL2(L2);
 
 ok(l2rows.length === 2, 'every learned address is found across the LUT stanzas');
-ok(l2rows[0].MACAddress === '78:54:2E:07:64:63', 'the address is read');
+ok(l2rows[0].MACAddress === '02:AA:BB:CC:DD:01', 'the address is read');
 ok(l2rows[0].Spa === '2', 'the source port is zipped against its own header');
 ok(l2rows[0].Vid === '1' && l2rows[0].State === 'Auto',
    'later columns line up too');
@@ -1853,7 +1853,7 @@ const { members } = await import(join(root, 'web', 'l2.js'));
 const L2OSS = readFileSync(join(root, 'scripts/fixtures/l2-table-odi-oss.txt'), 'utf8');
 const ossrows = parseL2(L2OSS);
 ok(ossrows.length === 3, 'odi-oss: every row is found, the summary lines are not');
-ok(ossrows[0].MACAddress === '78:54:2E:07:64:63' && ossrows[0].Spa === '2'
+ok(ossrows[0].MACAddress === '02:AA:BB:CC:DD:01' && ossrows[0].Spa === '2'
    && ossrows[0].Vid === '1' && ossrows[0].Age === '6' && ossrows[0].State === 'Auto',
    'odi-oss: the stock header words carry the same fields');
 ok(ossrows[1].Spa === '0', 'odi-oss: a host-side address');
