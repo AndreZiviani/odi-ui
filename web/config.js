@@ -400,6 +400,13 @@ function renderValue(row, raw, readonly = false) {
   /* OMCI_FIXED_ME and LAN_ROUTES are tables, not strings. The editor hands
      back the key's text after each edit; what a pending edit is stays decided
      here. */
+  /* confd sends the entries empty while the built-in login is in force, also past
+     the password step on a safe-mode boot. An empty table would say there are none,
+     and one row added and saved would replace the ones the stick holds. */
+  if (row.type === 'fixedme' && raw === '' && S.FW && S.FW.defaultauth) {
+    box.append(el('span', 's-ro', 'Not shown until the reboot'));
+    return box;
+  }
   if (row.type === 'fixedme' || row.type === 'routes') {
     const editor = row.type === 'routes' ? renderRoutesEditor : renderFixedMeEditor;
     const ed = editor(shown, (v) => {

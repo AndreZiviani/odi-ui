@@ -558,15 +558,16 @@ takes them one by one, as a restore in parts has to pass.
 The first card of OMCI &gt; Services answers the question people with VLAN
 trouble have: what do I set on the router? One lane a service, three columns:
 the tags and the GEM port on the fibre, what the stick does to the tags each
-way, and what the router sends and gets. A sentence under it says what to set.
+way, and what the router sends and gets. A sentence under its title says what to
+set, before the drawing.
 It is in Services because that tab already read the same answer, and it took the
 place of the table that card showed, which is now folded inside it with the raw
 text. Config &gt; VLAN links to it. The code is `web/lanes.js`; `buildLanes()`
 and `laneWords()` are pure.
 
 - **The source is the rules omcid installed** (`omcicli services`), not the MIB.
-  A manual tag, a refused table or a setting makes the two differ, and the cards
-  below the lanes already say what the OLT asked for.
+  A manual tag, a refused table or a setting makes the two differ, and the tables
+  in the fold below the lanes already say what the OLT asked for.
 - **Nothing is guessed.** A rule whose fields do not settle what it does is a
   lane of its own that shows the line as printed. The list has no priority and no
   frame type: a rule known to be for one priority, and a discard, which may be, say so,
@@ -582,7 +583,7 @@ and `laneWords()` are pure.
   or on *Read again*. None of this is polled.
 - **The upload limit** is the peak rate (PIR, bytes/s) of the traffic descriptor
   (class 280) that the GEM port CTP of the lane names for the way up. ME 268 is
-  read before the lanes and not again for its card, so the cost is one request
+  read before the lanes and not again for its table when the fold is open, so the cost is one request
   for ME 280, and only when a GEM port names one. No limit is said for a peak of 0
   or one past the fibre (1244 Mbit/s). Whether the stick applies it is the stored
   `OMCI_GEM_US_RATE`, said once under the lanes. The lane names the GEM port, as
@@ -651,7 +652,13 @@ whole reason these two tabs exist, and it is the one most "state is O5 but
 nothing passes" threads turn on.
 
 **Services** answers six questions in plain language, reading ME 7, 131, 84,
-171, 47, 262 and 268, under the service lanes (next section):
+171, 47, 262 and 268. They sit under the service lanes (next section) and the
+card of what the OLT asked for, in one closed fold, *The setup with your
+provider, table by table*. Each is a run of `omcicli` on the stick, so they
+are read only while the fold is open, after the lanes, once for each read of
+the lanes: *Read again* leaves the fold as it is and reads them only if it is
+open. ME 268 is not read twice in a row: with the fold open it is the answer the
+lanes just read. A fold opened later reads it again, as that answer may be old.
 
 - the software version the OLT sees &mdash; the only version string the ISP
   gets, and the one `chk_swver_fix.sh` rewrites at boot
