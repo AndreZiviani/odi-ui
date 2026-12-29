@@ -13,7 +13,7 @@ import { markFresh, markFailed, checkStale, renderStatus, renderLinkCheck, rende
 import { parsePorts } from './flow.js';
 import { linkCheck, trackLink, omciState, unanswered, heldNow, deadEnd } from './linkcheck.js';
 import { parseOmci, fetchMe } from './omci.js';
-import { renderAll, renderDeviceNameFallback } from './config.js';
+import { renderAll, showConfig, viewOf, renderDeviceNameFallback } from './config.js';
 import { showVlan, vlanPoll } from './delivery.js';
 import { save, refreshSaveBar, saveoutIdle, renderIdentitySwitch, offer, clearAnswers, applyOmci, omciCost, UNREAD } from './save.js';
 import { renderFirmware, wireFirmware, renderTrial } from './firmware.js';
@@ -76,6 +76,9 @@ function select(list, on) {
   }
 }
 
+/* The setting an address names: #config/line/LOID, or #config/LOID. */
+const keyIn = (h) => (/^config\/(?:[a-z]+\/)?([A-Z][A-Z0-9_]+)$/.exec(h) || [])[1];
+
 function route() {
   let h = location.hash.replace(/^#/, '');
   /* No password set yet: the password block is the whole page, whatever the
@@ -84,6 +87,9 @@ function route() {
   if (GATED) h = 'system/access';
   if (OLD[h]) h = OLD[h];
   let [tab, sub] = h.split('/');
+  /* On the subtab this firmware has it on. */
+  const key = keyIn(h);
+  if (key && viewOf(key)) [tab, sub] = viewOf(key).split('/');
   if (!TABS.includes(tab)) tab = 'status';
   const top = [...document.querySelectorAll('.tabs [role=tab]')];
   select(top, top.find((b) => b.dataset.tab === tab));
@@ -103,6 +109,7 @@ function route() {
   $('#helptoggle').hidden = tab !== 'config';
   /* The phone secrets live in memory only while that view is open. */
   if (view !== 'omci/phone') hideSecrets();
+  if (tab === 'config' || key) showConfig(key);
   if (ON_SHOW[view]) ON_SHOW[view]();
 }
 
@@ -740,6 +747,8 @@ let INIT_HOSTLINK = null;
   /* The host-link banner, from what /api/init already brought. */
   await renderHostlink(INIT_HOSTLINK);
   showAuth();
+  /* The view opened before there was anything to draw in it. */
+  if (keyIn(location.hash.slice(1))) route(); else if (VIEW.startsWith('config')) showConfig();
   /* Signed in on a safe-mode boot with the default login, most likely to
      replace a lost password: open that form, unless the address already
      names a view. */

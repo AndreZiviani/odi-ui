@@ -15,7 +15,7 @@ const S = {
   SCHEMA: [], VALUES: {}, META: {}, CONS: {}, DEFAULTS: {}, BASELINE: {},
   /* mask name -> [{ bit, feature, module }], from /api/features. */
   FEATURES: {},
-  /* name -> { apply, action, pair, reader, note }, from /api/settings: what
+  /* name -> { apply, action, pair, reader, note, unset, rare, empty }, from /api/settings: what
      THIS image does with the key. Empty on an image without the table, and
      then every key is offered as before. */
   SETTINGS: {},
@@ -48,10 +48,10 @@ const CLASS_LABEL = {
 const CLASS_RANK = { live: 1, restart: 2, internet: 3, reboot: 4 };
 /* What each one means, in the words the legend and the tooltips use. */
 const CLASS_MEANS = {
-  live: 'takes effect at once',
-  restart: 'a daemon restarts, internet stays up',
-  internet: 'internet drops while the ONU ranges again',
-  reboot: 'read only at boot',
+  live: 'at once',
+  restart: 'internet stays up',
+  internet: 'drops while the line reconnects',
+  reboot: 'from the next start',
 };
 /* The ones that ask before they act. */
 const CLASS_CONFIRMS = new Set(['reboot', 'internet']);

@@ -531,8 +531,12 @@ button.apply .cost { padding: 1px 6px; }
 /* A settings block of one row (Device name on System > Access) has no table of rows to
    line the inputs up against, so label, field and badge stay together: the field goes under the label. */
 .settings.solo .setting { grid-template-columns: minmax(0, 1fr); }
+/* Its heading says the name already. */
+.settings.solo .s-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 details.expert { margin: 24px 0 0; padding-top: 12px; border-top: 1px solid var(--line); }
 details.expert[open] > summary { margin-bottom: 8px; }
+.rare > summary + .setting { border-top: 0; }
+.s-found { font-size: 14px; }
 .fme { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; max-width: 100%; }
 .fme.changed { border-left: 2px solid var(--blue); padding-left: 10px; }
 .fme-table { border-collapse: collapse; max-width: 100%; }
@@ -1022,8 +1026,8 @@ button.mib-row:focus-visible { outline-offset: -2px; }
 .topo-flag { color: var(--ink-3); }
 .topo-scroll { display: none; }
 @media (max-width: 900px) { .topo-scroll { display: block; margin: 0; } }
-.topo-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
-.topo-key { display: inline-block; width: 14px; height: 10px; border: 1px solid var(--line-2); border-left: 3px solid var(--line-2); border-radius: 2px; }
+.topo-legend { display: flex; flex-wrap: wrap; gap: 6px 18px; }
+.topo-key { display: inline-block; margin-right: 4px; width: 14px; height: 10px; border: 1px solid var(--line-2); border-left: 3px solid var(--line-2); border-radius: 2px; }
 .topo-key.olt { border-left-color: var(--blue); background: color-mix(in srgb, var(--blue) 14%, var(--surface)); }
 .topo-key.onu { border-left-color: var(--green); background: color-mix(in srgb, var(--green) 14%, var(--surface)); }
 .topo-key.unused { border-style: dashed; }
@@ -1143,6 +1147,13 @@ button.mib-row:focus-visible { outline-offset: -2px; }
   .logline .ts { text-align: left; min-width: 0; }
   .top-end { gap: 8px; }
   .helptoggle span, .linepill .num { display: none; }
+}
+/* A finger needs more than the drawn size: the ? is reached around it, and a
+   fold by the whole height of a line. */
+@media (max-width: 720px), (pointer: coarse) {
+  .help-toggle { position: relative; }
+  .help-toggle::after { content: ""; position: absolute; inset: -12px -10px -8px; }
+  details > summary { padding-block: 9px; }
 }
 @media (max-width: 480px) {
   .device { display: none; }
