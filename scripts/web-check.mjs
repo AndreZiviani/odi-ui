@@ -9397,11 +9397,15 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
      && L.reading({ raw: 'Rx Power: 8.164799 dBm' }) === undefined && L.reading(null) === undefined,
      'live: a level, no light and no answer are three things');
   ok(near(L.trim([{ at: 0 }, { at: 1 }, { at: 9 }], 120001), [{ at: 1 }, { at: 9 }]), 'live: two minutes are kept');
-  ok(near(L.axis([-20.4, -20.5], null), [-21, -19]) || near(L.axis([-20.4, -20.5], null), [-22, -20]), 'live: the axis spans at least 2 dB');
-  ok(near(L.axis([-20], null), [-21, -19]) && near(L.axis([-24.2, -18.1], null), [-25, -18]), 'live: and holds every reading');
-  ok(near(L.axis([-20.9, -19.2], [-22, -19]), [-22, -19]) && near(L.axis([-22.1], [-22, -19])[0], -23)
-     && near(L.axis([-20.4, -20.5], [-30, -18]).length, 2) && L.axis([-20.4, -20.5], [-30, -18])[0] > -23 && L.axis([], null) === null,
-     'live: it stands still while the readings fit, and comes back after a deep drop');
+  ok(near(L.axis([-20.4, -20.5], null), [-22, -18]) || near(L.axis([-20.4, -20.5], null), [-23, -19]), 'live: the axis spans at least 4 dB: ' + L.axis([-20.4, -20.5], null));
+  ok(near(L.axis([-20], null), [-22, -18]) && near(L.axis([-24.2, -18.1], null), [-25, -17]), 'live: and holds every reading');
+  ok(near(L.axis([-20.9, -19.2], [-22, -18]), [-22, -18]) && near(L.axis([-22.1], [-22, -18]), [-24, -20])
+     && L.axis([-20.4, -20.5], [-34, -18])[0] > -24 && L.axis([], null) === null,
+     'live: it stands still while the readings fit, and comes back after a deep drop: ' + L.axis([-22.1], [-22, -18]));
+  /* The zones behind the line are those of the meter: tight() from each limit. */
+  const zone = L.bands([-28, -18]);
+  ok(/--lt-out\) 10%, var\(--lt-edge\) 10% 32\.8%, var\(--lt-mid\) 48% /.test(zone) && L.bands([-30, -4]) !== zone,
+     'live: red under -27 dBm, yellow near it, green above: ' + zone);
   ok(L.sentence(-20.0, -20.8, -20) === '0.8 dB better than when you started. Best so far −20.00 dBm.'
      && /^1\.2 dB worse than/.test(L.sentence(-22, -20.8, -20)) && /^No change since/.test(L.sentence(-20.71, -20.8, -20))
      && /^0\.1 dB better/.test(L.sentence(-20.7, -20.8, -20)), 'live: the change in words, under 0.1 dB is none');

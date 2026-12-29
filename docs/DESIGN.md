@@ -1980,8 +1980,8 @@ Four deliberate choices worth keeping:
   much. So &minus;23.01 dBm is judged rather than merely reported.
 - **The receive level can be watched live**, for a hand on a connector. *Watch live*
   asks `/api/light` once a second, one request at a time, and draws the last two
-  minutes under the meter with the change since the start in words
-  (`web/light.js`). The readings are an array in the open page: nothing is stored on
+  minutes under the meter, over the same zones as the meter, with the change since
+  the start in words (`web/light.js`). The readings are an array in the open page: nothing is stored on
   the stick or in the browser. It stops by itself when nobody can be looking (the tab
   hidden, another view), when the stick is busy or restarting, when the session
   ended and after ten minutes, and the line then stays, frozen. It does not stop when

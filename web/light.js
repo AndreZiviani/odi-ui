@@ -9,7 +9,7 @@
  */
 import { $, el, get } from './dom.js';
 import { S } from './state.js';
-import { OPTICS, signed, liveRx } from './status.js';
+import { OPTICS, tight, signed, liveRx } from './status.js';
 
 const ASK_MS = 1000;
 const WAIT_MS = 3000;      /* short, so the line goes on soon after an outage */
@@ -31,14 +31,14 @@ function reading(j) {
 
 const trim = (seen, now) => seen.filter((s) => s.at >= now - SPAN_MS);
 
-/* Whole dB around the readings, 2 dB at least. The range before (`was`) stays
+/* Whole dB around the readings, 4 dB at least, so noise stays small. The range before (`was`) stays
    while it holds them and is not far too wide, so the line does not jump. */
 function axis(vals, was) {
   if (!vals.length) return was;
   const min = Math.min(...vals), max = Math.max(...vals);
-  if (was && min >= was[0] && max <= was[1] && was[1] - was[0] <= 2 * Math.max(2, max - min) + 2) return was;
-  let lo = Math.floor(min), hi = Math.ceil(max);
-  while (hi - lo < 2) if (hi - max < min - lo) hi++; else lo--;
+  if (was && min - 0.2 >= was[0] && max + 0.2 <= was[1] && was[1] - was[0] <= 2 * Math.max(4, max - min) + 2) return was;
+  let lo = Math.floor(min - 0.3), hi = Math.ceil(max + 0.3);
+  while (hi - lo < 4) if (hi - max < min - lo) hi++; else lo--;
   return [lo, hi];
 }
 
@@ -69,6 +69,14 @@ function path(seen, end, [lo, hi]) {
   }
   return d;
 }
+/* The zones of the meter above, from the bottom up: red outside the window,
+   yellow near an edge, green in the middle, with the same fades. */
+function bands([lo, hi]) {
+  const { winLo, winHi } = OPTICS.rx, t = tight(OPTICS.rx), f = (winHi - winLo) * 0.04;
+  const at = (v) => +((v - lo) / (hi - lo) * 100).toFixed(1) + '%';
+  return `linear-gradient(to top, var(--lt-out) ${at(winLo)}, var(--lt-edge) ${at(winLo)} ${at(winLo + t - f)}, `
+    + `var(--lt-mid) ${at(winLo + t + f)} ${at(winHi - t - f)}, var(--lt-edge) ${at(winHi - t + f)} ${at(winHi)}, var(--lt-out) ${at(winHi)})`;
+}
 const across = (at, end) => +(100 - (end - at) / SPAN_MS * 100).toFixed(2);
 const down = (v, lo, hi) => +((hi - v) / (hi - lo) * 100).toFixed(2);
 
@@ -85,7 +93,8 @@ function draw() {
   const y = $('#lt-y');
   y.textContent = '';
   let grid = W.axis ? '' : 'M0 0H100M0 100H100', edge = '', trace = '';
-  $('#lt-limit').hidden = true;
+  $('#lt-limit').hidden = $('#lt-dot').hidden = true;
+  $('#lt-plot').style.background = W.axis ? bands(W.axis) : '';
   if (W.axis) {
     const [lo, hi] = W.axis;
     const step = hi - lo <= 4 ? 1 : hi - lo <= 10 ? 2 : 5;
@@ -95,15 +104,19 @@ function draw() {
       y.append(t);
       grid += `M0 ${down(v, lo, hi)}H100`;
     }
+    for (const v of [OPTICS.rx.winLo, OPTICS.rx.winHi]) if (v >= lo && v <= hi) edge += `M0 ${down(v, lo, hi)}H100`;
     const lim = OPTICS.rx.winLo;
     if (lim >= lo && lim <= hi) {
-      edge = `M0 ${down(lim, lo, hi)}H100`;
       const t = $('#lt-limit');
       t.hidden = false;
       t.style.top = down(lim, lo, hi) + '%';
-      t.className = lim - lo < 1 ? 'over' : '';
+      /* On the side of the limit where the oldest readings, at its left end, are not. */
+      t.className = lim - lo < 1 || (nums[0] < lim && hi - lim >= 1) ? 'over' : '';
     }
     trace = path(seen, end, W.axis);
+    /* The newest reading, only while there is light. */
+    const v = seen.length ? seen[seen.length - 1].v : null;
+    if (typeof v === 'number') { $('#lt-dot').hidden = false; $('#lt-dot').style.top = down(v, lo, hi) + '%'; }
   }
   $('#lt-line').setAttribute('d', trace);
   $('#lt-grid').setAttribute('d', grid);
@@ -209,4 +222,4 @@ function wireLight(again) {
   document.addEventListener('visibilitychange', () => { if (document.hidden) stopLight(HIDDEN); });
 }
 
-export { wireLight, stopLight, reading, trim, axis, sentence, path };
+export { wireLight, stopLight, reading, trim, axis, sentence, path, bands };
