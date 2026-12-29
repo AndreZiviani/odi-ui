@@ -160,8 +160,12 @@ function attr(inst, key) {
  * registered answers with nothing at all, and "nothing at all" is a finding the
  * pages render, not an error they hide.
  */
+let reads = 0;
+/* Whether a view waits for such a read now: the status poll then leaves its optional one out. */
+const omciBusy = () => reads > 0;
 async function fetchOmci(params, opts) {
   const qs = new URLSearchParams(params).toString();
+  reads++;
   try {
     const r = await get('/api/omci?' + qs, opts);
     return {
@@ -173,6 +177,8 @@ async function fetchOmci(params, opts) {
     };
   } catch (e) {
     return { raw: '', truncated: false, ok: false, error: String(e.message || e), name: '', instances: [] };
+  } finally {
+    reads--;
   }
 }
 
@@ -209,4 +215,4 @@ function unavailable(dump) {
 const fetchMe = (me, entity, opts) =>
   fetchOmci(entity ? { cmd: 'me', me, entity } : { cmd: 'me', me }, opts);
 
-export { parseOmci, attr, fetchOmci, fetchMe, unavailable };
+export { parseOmci, attr, omciBusy, fetchOmci, fetchMe, unavailable };

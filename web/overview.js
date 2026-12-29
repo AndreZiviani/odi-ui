@@ -1,6 +1,6 @@
 /*
  * The stick, drawn: fibre, optics, SoC, host lane, router, each part with
- * its live figure, on top of the Status tab. The idea, a diagram of the
+ * its live figure, on the Status tab. The idea, a diagram of the
  * stick with a value on every block, came from the modified UI a user
  * shared in odi-oss #300; this is a fresh implementation over the same poll.
  *

@@ -97,9 +97,14 @@ Four sections, each with subtabs. The location hash names the pair
 navigated back to; the names the page used before the regrouping
 (`#firmware`, `#admin`, ...) still land on their new place. Both levels are
 ARIA tablists: arrow keys move between tabs, Home and End jump to the ends.
+`#config/LOID` names one setting (`#config/line/LOID` works too): the page
+finds the subtab this firmware has it on, opens every fold around it, shows it
+also when it has no effect now, and puts the focus in it. Use this form for a
+link from a warning, a guide or another view.
 
-- **Status** &mdash; the receive and transmit levels as instruments (see "The
-  look"), the registration ladder, the transceiver, forwarding rates, and the
+- **Status** &mdash; the answer first (see "The answer on Status"), then the
+  receive and transmit levels as instruments (see "The look"), the registration
+  ladder, the transceiver, the drawing of the stick, forwarding rates, and the
   MAC addresses the switch has learned. A pill in the header repeats the ONU
   state and the receive level on every view.
 - **Config** &mdash; grouped by what someone changing the line thinks about,
@@ -197,9 +202,31 @@ one line is the first sentence of the `meta.tsv` help, which says what the key
 is. The rest of that help, the `settings.tsv` note (why it costs what it does),
 the accepted values, who reads it and what it used to be are behind *Details*.
 A sentence already said is not said again: the two files were written apart
-and the page used to print several explanations twice. What is wrong *now* --
-a key the firmware is ignoring, a key the identity switch is not reporting --
-stays visible.
+and the page used to print several explanations twice. What is wrong *now*, a
+stored key that the firmware is ignoring, stays visible. That the identity
+switch is off is said once, by the switch above the rows it is about, and again under
+a field while it holds a change that the OLT will not see.
+
+**Rarely needed.** A key with `rare` set in `settings.tsv` is in a closed fold
+at the end of its subtab, `Rarely needed (n)`, on an image with that table. It
+stands above the fold as soon as it says something: a value other than the
+default, a change not saved yet, a value confd withholds, or its name in an
+open warning or in the answer of a save or a restore. Closing the fold brings
+out what was changed in it. The places are decided when a Config view opens
+and when the fold closes, never in between, so no row moves while somebody
+edits. A key that a new user may have to fill in (the line login, the VLAN
+question, the addresses) is never `rare`.
+
+**No effect now.** A row whose `depends` is not met is left out while it holds
+nothing, and the setting it waits for names it under its field. One with a
+stored value stays, locked. The VLAN keys are the question of their subtab
+instead (`web/delivery.js`).
+
+**Empty fields.** The field says what the image does without a value (`empty`
+in `settings.tsv`) and the accepted range. Without that column it says the
+range only: never a guess. A value withheld until the reboot says so.
+
+The search on *Stock keys* also finds the editable keys, as links to them.
 
 ### The cost of a change, drawn the same way everywhere
 
@@ -377,10 +404,10 @@ in odi-oss is the prose version and the source of truth.
 
 | class | meaning | action | keys |
 |---|---|---|---|
-| **LIVE** | takes effect at once | `apply.sh network`, run straight after the save; `apply.sh omci-live` for the VLAN keys and `RTK_DEVINFO_SPECVER`, also run straight after the save (omcid rereads the store on SIGHUP and rebuilds the connections in place, the ONU stays in O5; with an identity change saved and not applied it applies nothing, and the page offers *Apply now* for both); `apply.sh sfp`, `pause`, `mcast`, `tz` and `mgmt-vlan`, each straight after the save; `none` where the daemon reads the key each time it uses it | `LAN_IP_ADDR`, `LAN_SUBNET`, `LAN_ENABLE_IP2`, `LAN_IP_ADDR2`, `LAN_SUBNET2`, `LAN_ROUTES`; the six `VLAN_*` keys; `RTK_DEVINFO_SPECVER`; `OMCI_MCAST_VID`; `SFP_HOST_DDM`; `HOST_PAUSE`; `GPON_MCAST_DROP`; `POSIX_TZ_STRING`; `MGMT_VLAN`, `MGMT_VLAN_ADDR`; and, with action `none`, `OLT_SW_DOWNLOAD`, `OMCI_ACCEPT_REBOOT`, `OMCI_UNI_LOCK`, `OMCI_TCONT_ALLOC_UNSET`, `OMCI_VOIP_LINE_REPORT`, `ODI_DEVICE_NAME` |
-| **SERVICE RESTART** | a daemon restarts, internet stays up | `apply.sh syslog` / `apply.sh ntp` / `apply.sh dns` / `apply.sh igmp`, run straight after the save (apply.sh kills the daemon, busybox init respawns it, bounded by `APPLY_TIMEOUT_MS`) | `SYSLOG_SERVER`, `NTP_SERVER`, `DNS_SERVERS`, `IGMP_SNOOPING`, `IGMP_PON_DROP`, `MLD_SNOOPING` |
-| **INTERRUPTS INTERNET** | applied without a reboot, the fibre service drops meanwhile | `apply.sh omci`, offered as *Apply now* behind a confirmation (omcid deactivates the ONU, clears its MIB and ranges it again, in the same process) | `GPON_SN`, `GPON_PLOAM_PASSWD`, the four `LOID*`, `OMCI_SW_VER1/2`, `GPON_ONU_MODEL`, `OMCC_VER`, `OMCI_VENDOR_PRODUCT_CODE`, `ONU_HW_VERSION`, `ONU_VENDOR_ID`, `OMCI_UNKNOWN_ME_OK`, `OMCI_FIXED_ME`, `OMCI_VEIP`, `OMCI_VEIP_SLOT_ID`, `OMCI_PRIVATE_ME`, `OMCI_POTS_PORTS`, `OMCI_POTS_SLOT_ID` |
-| **REBOOT** | read only at boot | *Reboot now*, behind a confirmation that names the slot it comes back on | `ELAN_MAC_ADDR`, `GPON_KEEP_DISABLE`, `GPON_DYING_GASP`, `ODI_LASER_UNVERIFIED`, `OMCI_GEM_US_RATE`, `SVLAN_TPID_8100` |
+| **LIVE** | at once | `apply.sh network`, run straight after the save; `apply.sh omci-live` for the VLAN keys and `RTK_DEVINFO_SPECVER`, also run straight after the save (omcid rereads the store on SIGHUP and rebuilds the connections in place, the ONU stays in O5; with an identity change saved and not applied it applies nothing, and the page offers *Apply now* for both); `apply.sh sfp`, `pause`, `mcast`, `tz` and `mgmt-vlan`, each straight after the save; `none` where the daemon reads the key each time it uses it | `LAN_IP_ADDR`, `LAN_SUBNET`, `LAN_ENABLE_IP2`, `LAN_IP_ADDR2`, `LAN_SUBNET2`, `LAN_ROUTES`; the six `VLAN_*` keys; `RTK_DEVINFO_SPECVER`; `OMCI_MCAST_VID`; `SFP_HOST_DDM`; `HOST_PAUSE`; `GPON_MCAST_DROP`; `POSIX_TZ_STRING`; `MGMT_VLAN`, `MGMT_VLAN_ADDR`; and, with action `none`, `OLT_SW_DOWNLOAD`, `OMCI_ACCEPT_REBOOT`, `OMCI_UNI_LOCK`, `OMCI_TCONT_ALLOC_UNSET`, `OMCI_VOIP_LINE_REPORT`, `ODI_DEVICE_NAME` |
+| **SERVICE RESTART** | internet stays up | `apply.sh syslog` / `apply.sh ntp` / `apply.sh dns` / `apply.sh igmp`, run straight after the save (apply.sh kills the daemon, busybox init respawns it, bounded by `APPLY_TIMEOUT_MS`) | `SYSLOG_SERVER`, `NTP_SERVER`, `DNS_SERVERS`, `IGMP_SNOOPING`, `IGMP_PON_DROP`, `MLD_SNOOPING` |
+| **INTERRUPTS INTERNET** | drops while the line reconnects | `apply.sh omci`, offered as *Apply now* behind a confirmation (omcid deactivates the ONU, clears its MIB and ranges it again, in the same process) | `GPON_SN`, `GPON_PLOAM_PASSWD`, the four `LOID*`, `OMCI_SW_VER1/2`, `GPON_ONU_MODEL`, `OMCC_VER`, `OMCI_VENDOR_PRODUCT_CODE`, `ONU_HW_VERSION`, `ONU_VENDOR_ID`, `OMCI_UNKNOWN_ME_OK`, `OMCI_FIXED_ME`, `OMCI_VEIP`, `OMCI_VEIP_SLOT_ID`, `OMCI_PRIVATE_ME`, `OMCI_POTS_PORTS`, `OMCI_POTS_SLOT_ID` |
+| **REBOOT** | from the next start | *Reboot now*, behind a confirmation that names the slot it comes back on | `ELAN_MAC_ADDR`, `GPON_KEEP_DISABLE`, `GPON_DYING_GASP`, `ODI_LASER_UNVERIFIED`, `OMCI_GEM_US_RATE`, `SVLAN_TPID_8100` |
 
 The lists are `schema/settings.tsv` as it stands, and `make check` holds each class to its action; a key added there belongs in this table too.
 
@@ -532,15 +559,16 @@ takes them one by one, as a restore in parts has to pass.
 The first card of OMCI &gt; Services answers the question people with VLAN
 trouble have: what do I set on the router? One lane a service, three columns:
 the tags and the GEM port on the fibre, what the stick does to the tags each
-way, and what the router sends and gets. A sentence under it says what to set.
+way, and what the router sends and gets. A sentence under its title says what to
+set, before the drawing.
 It is in Services because that tab already read the same answer, and it took the
 place of the table that card showed, which is now folded inside it with the raw
 text. Config &gt; VLAN links to it. The code is `web/lanes.js`; `buildLanes()`
 and `laneWords()` are pure.
 
 - **The source is the rules omcid installed** (`omcicli services`), not the MIB.
-  A manual tag, a refused table or a setting makes the two differ, and the cards
-  below the lanes already say what the OLT asked for.
+  A manual tag, a refused table or a setting makes the two differ, and the tables
+  in the fold below the lanes already say what the OLT asked for.
 - **Nothing is guessed.** A rule whose fields do not settle what it does is a
   lane of its own that shows the line as printed. The list has no priority and no
   frame type: a rule known to be for one priority, and a discard, which may be, say so,
@@ -556,7 +584,7 @@ and `laneWords()` are pure.
   or on *Read again*. None of this is polled.
 - **The upload limit** is the peak rate (PIR, bytes/s) of the traffic descriptor
   (class 280) that the GEM port CTP of the lane names for the way up. ME 268 is
-  read before the lanes and not again for its card, so the cost is one request
+  read before the lanes and not again for its table when the fold is open, so the cost is one request
   for ME 280, and only when a GEM port names one. No limit is said for a peak of 0
   or one past the fibre (1244 Mbit/s). Whether the stick applies it is the stored
   `OMCI_GEM_US_RATE`, said once under the lanes. The lane names the GEM port, as
@@ -625,7 +653,13 @@ whole reason these two tabs exist, and it is the one most "state is O5 but
 nothing passes" threads turn on.
 
 **Services** answers six questions in plain language, reading ME 7, 131, 84,
-171, 47, 262 and 268, under the service lanes (next section):
+171, 47, 262 and 268. They sit under the service lanes (next section) and the
+card of what the OLT asked for, in one closed fold, *The setup with your
+provider, table by table*. Each is a run of `omcicli` on the stick, so they
+are read only while the fold is open, after the lanes, once for each read of
+the lanes: *Read again* leaves the fold as it is and reads them only if it is
+open. ME 268 is not read twice in a row: with the fold open it is the answer the
+lanes just read. A fold opened later reads it again, as that answer may be old.
 
 - the software version the OLT sees &mdash; the only version string the ISP
   gets, and the one `chk_swver_fix.sh` rewrites at boot
@@ -1916,6 +1950,34 @@ cockpit displays, subset to the glyphs a readout needs (digits, the minus sign,
 `. , + %`, `dBm`, `°C`, `V`) &mdash; 2.4 KB of woff2, SIL Open Font License.
 Monospace is for raw values only (MIB dumps, keys, hex), never for labels.
 
+## The answer on Status
+
+Status starts with one headline, `finding.head` of `web/linkcheck.js`, and under
+it what it means and what to do. Rules for its words:
+
+- It never says more than was read. *The line is up* needs services set up in the
+  MIB, or traffic both ways; an image that does not report them gets *Connected to
+  your provider*. Traffic that is quiet or not measured yet is said in the line
+  below, not in the headline.
+- It changes with the state, not with the poll. It is a live region, and is written
+  only when its text changes, so a screen reader says it once. Without an answer the
+  outage bar speaks and the headline does not; the advice for a fault stays, since a
+  router can switch the port off together with the light.
+- The dot repeats the colour, the words carry the meaning.
+
+The line *On your router* (`routerSay()` in `web/lanes.js`) is right or absent. It is
+there only when every rule of `omcicli services` is readable and in force, none is
+pending, refused or about to be replaced, and each upstream rule names the VLAN the
+router sends and has a way back. With several services it names their VLANs and leaves
+the choice to the provider, since omcid prints no name of a service; one whose tags
+the stick changes is told by the VLAN on the fibre, the one a provider names, and
+what the router needs for it. It costs one
+`services` run for each change of the MIB data sync, of the MIB resets, each new O5 (the
+stick may have restarted with other settings), or an apply on this page
+(`linkRouter()` in `web/app.js`); none while another view reads or the page is
+hidden, and a run made for a router without an answer is used for it. A rule changed
+from a shell or another browser with no change of the MIB shows after a reload.
+
 ## The look
 
 A field instrument for one fibre line: see that the line is healthy at a
@@ -1951,7 +2013,8 @@ Three deliberate choices worth keeping:
   much. So &minus;23.01 dBm is judged rather than merely reported.
 - **O1 to O5 is rendered as a ladder.** It is the one thing on the page that is
   genuinely a sequence &mdash; an ONU climbs it on every registration &mdash; so
-  it is the one place numbering earns its keep.
+  it is the one place numbering earns its keep. Only O5 is green; the step the
+  ONU stands on is yellow until then.
 - **Forwarding shows throughput, not totals.** `omci_app` clears port 0's
   counters every performance-monitoring interval while port 2 runs free, so the
   running totals diverge wildly &mdash; 14 GB against 58 MB on a stick forwarding

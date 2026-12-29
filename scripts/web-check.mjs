@@ -139,7 +139,7 @@ const SCHEMA = tsv('keys.tsv', ['name', 'store', 'address', 'section', 'type', '
 const META = tsv('meta.tsv', ['name', 'label', 'help', 'options', 'depends', 'range']);
 const CONS = tsv('consumers.tsv', ['name', 'apply', 'readers']);
 const FEAT = tsv('features.tsv', ['mask', 'bit', 'feature', 'module']);
-const SETT = tsv('settings.tsv', ['name', 'apply', 'action', 'pair', 'reader', 'note', 'unset']);
+const SETT = tsv('settings.tsv', ['name', 'apply', 'action', 'pair', 'reader', 'note', 'unset', 'rare', 'empty']);
 const VALUES = Object.fromEntries(SCHEMA.map((r) => [r.name, '1']));
 /* Not a line with two tags: the stick tags VLAN 1. */
 delete VALUES.VLAN_MANU_OUTER_VID;
@@ -500,7 +500,7 @@ ok(true, 'renderStatus runs against a diag capture');
   ok(lineup().hidden === true, 'line up: no state from diag, no row');
 }
 
-/* --- the stick diagram on top of the Status tab (overview.js) ------------ */
+/* --- the stick diagram of the Status tab (overview.js) ------------ */
 {
   const raw = 'RTK.0> pon get transceiver rx-power\n  Rx Power : -18.42 dBm\n'
     + 'RTK.0> pon get transceiver tx-power\n  Tx Power : 2.15 dBm\n'
@@ -514,6 +514,21 @@ ok(true, 'renderStatus runs against a diag capture');
   const realNow = Date.now;
   let t = 1000000;
   Date.now = () => t;
+  {
+    /* The colour of the header pill is the one of the headline. */
+    const pill = (rx, st = 'O5') => {
+      renderStatus(raw.replace('-18.42', rx).replace('(O5)', '(' + st + ')'), null, null);
+      return doc.querySelector('#linepill').className;
+    };
+    ok(pill('-18.42') === 'linepill ok' && pill('-28.10') === 'linepill warn' && pill('-18.42', 'O3') === 'linepill bad',
+       'pill: green in O5, yellow in O5 with light outside the window, red outside O5');
+    ok(/\.ladder li\.here:not\(:last-child\) \{ background: var\(--yellow\)/.test(readFileSync(join(root, 'web', 'style.css'), 'utf8')),
+       'ladder: only O5 is green');
+    pill('-28.10');
+    ok(/outside the window$/.test(doc.querySelector('#linepill').title), 'pill: its tooltip does not say in window then');
+    pill('-18.42');
+    ok(/in window$/.test(doc.querySelector('#linepill').title), 'pill: and does with good light');
+  }
   renderStatus(raw, { celsius: 52.4 }, st('100 0 100 800 0 0 0 0 0 0'));
   ok(/Fibre−18\.4dBm/.test(ov()) && /Laser 2\.15 dBm/.test(ov()) && /Module 45\.5 °C/.test(ov())
      && /O5 In service/.test(ov()) && /ONU-ID 13/.test(ov()) && /14\.4 MiB free/.test(ov())
@@ -570,6 +585,14 @@ ok(true, 'renderStatus runs against a diag capture');
     const note = doc.querySelector('#stalenote');
     const pill = doc.querySelector('#linepill');
     doc.title = 'ODI DFP-34X-2C2';
+    {
+      /* A page of its own, to which the stick never answered. */
+      const first = await import(join(root, 'web', 'status.js') + '?first');
+      doc.querySelector('#lc-head').textContent = 'Reading the line';
+      first.markFailed(t);
+      ok(doc.querySelector('#lc-head').textContent === 'No answer from the stick' && !rootData.stale,
+         'answer: a first poll that fails ends "Reading the line"');
+    }
     markFresh(t);
     ok(!checkStale(t + 30000) && !rootData.stale && note.textContent === '',
        'stale: one poll still waiting for its answer does not mark the figures old');
@@ -595,6 +618,36 @@ ok(true, 'renderStatus runs against a diag capture');
     markFresh(t + 210000, 0);
     ok(!checkStale(t + 210000 + 30000),
        'stale: the age is measured on the clock it was given, not the wall clock it prints');
+
+    /* The top of the view: the headline is a live region, written once a state. */
+    const { linkCheck } = await import(join(root, 'web', 'linkcheck.js'));
+    const { renderLinkCheck, renderRouterSay } = await import(join(root, 'web', 'status.js'));
+    const base = { state: 'O5', los: false, rx: -18, gem: 2, omci: { mibSync: 3 }, traffic: { in: 1, out: 1 }, way: 'both', idle: 0 };
+    const h = doc.querySelector('#lc-head'), box = doc.querySelector('#lc-finding'), router = doc.querySelector('#routersay');
+    renderLinkCheck(linkCheck(base));
+    renderRouterSay('set VLAN 12.');
+    ok(h.textContent === 'The line is up' && h.getAttribute('aria-live') === 'polite' && doc.querySelector('#answer').className === 'answer good'
+       && textOf(box) === 'Traffic passes both ways.' && !router.hidden && /^On your router: set VLAN 12\. See the services$/.test(textOf(router)),
+       'answer: the headline, what it means and what to set on the router');
+    let writes = 0;
+    const own = Object.getOwnPropertyDescriptor(h, 'textContent');
+    let text = h.textContent;
+    Object.defineProperty(h, 'textContent', { configurable: true, get: () => text, set: (v) => { writes++; text = v; } });
+    renderLinkCheck(linkCheck({ ...base, way: 'quiet' }));
+    ok(writes === 0 && /Little traffic/.test(textOf(box)), 'answer: other words under the same headline do not say it again');
+    renderLinkCheck(linkCheck({ ...base, los: true, rx: null, state: 'O1' }));
+    ok(writes === 1 && text === 'No usable light on the fibre' && !doc.querySelector('#lc-help').hidden, 'answer: a new state is said once, with where to get help');
+    markFailed(t + 211000);
+    ok(text === 'No answer from the stick' && h.getAttribute('aria-live') === 'off' && /Check the fibre|connector/i.test(textOf(box)) && router.hidden,
+       'answer: without an answer the bar speaks, what to check stays, the router line goes');
+    markFresh(t + 212000);
+    renderLinkCheck(linkCheck(base));
+    markFailed(t + 213000);
+    ok(textOf(box) === '' && text === 'No answer from the stick', 'answer: and nothing says that traffic passes');
+    markFresh(t + 214000);
+    renderLinkCheck(null);
+    ok(doc.querySelector('#answer').hidden, 'answer: no headline for an image that reports too little');
+    if (own) Object.defineProperty(h, 'textContent', own); else delete h.textContent;
   }
 
   /* The PON load has a section of its own, not a line on the diagram: the
@@ -1104,8 +1157,8 @@ ok(!/^<\d>/.test(logbox.children[0].textContent), 'the priority prefix is not sh
   r = run({ omci: null, gem: undefined });
   ok(at(r, 'omci') === 'unknown' && at(r, 'services') === 'unknown' && r.finding.stage === null,
      'link check: a stock image reports unknown, not a fault');
-  r = run({ traffic: { in: 0, out: 0 }, idle: 3 });
-  ok(r.finding.stage === 'traffic' && r.finding.cls === 'good' && /Nothing crosses/.test(r.finding.text)
+  r = run({ traffic: { in: 0, out: 0 }, idle: 3, way: null });
+  ok(r.finding.stage === 'traffic' && r.finding.cls === 'good' && /nothing goes out now$/.test(r.finding.head)
      && /normal while the router is off/.test(r.finding.text) && /VLAN setting/.test(r.finding.text),
      'link check: services and no traffic is not called a fault, and still says where to look');
   r = run({ traffic: { in: 0, out: 0 }, idle: 1 });
@@ -1126,6 +1179,43 @@ ok(!/^<\d>/.test(logbox.children[0].textContent), 'the priority prefix is not sh
        && LC.unanswered({ way: { way: 'unanswered' } }), 'refused rules: a line that passes traffic, or is idle, costs no extra read');
   }
 
+  /* The headline of Status: never more than is known, and no full stop. */
+  {
+    const head = (over) => run(over).finding.head;
+    const none = { omci: { ...base.omci, mibSync: 0 }, gem: 0 };
+    const cases = [
+      [{}, 'The line is up'], [{ way: null, traffic: null }, 'The line is up'], [{ way: 'quiet' }, 'The line is up'],
+      [{ traffic: { in: 0, out: 0 }, idle: 1, way: null }, 'The line is up'], [{ traffic: { in: 0, out: 0 }, idle: 9 }, 'The line is up'],
+      [{ way: 'in' }, 'The line is up, nothing goes out now'], [{ traffic: { in: 0, out: 0 }, idle: 1, way: 'in' }, 'The line is up, nothing goes out now'],
+      [{ way: 'in', held: true }, 'The line is up, nothing goes out now'],
+      [{ way: 'unanswered' }, 'The line is up, but your router gets almost no answers'],
+      [{ dead: { why: 'priority', pri: 5 } }, 'The line is up, but nothing can go out'],
+      [{ rx: -28 }, 'The line is up, but the light is weak'], [{ rx: -28, way: null, traffic: null }, 'The line is up, but the light is weak'],
+      /* Not read: registered is all that is known. */
+      [{ omci: null, gem: undefined, traffic: null, way: null }, 'Connected to your provider'],
+      [{ omci: null, gem: undefined }, 'The line is up'],
+      [{ ...none, stalled: false }, 'Connected, the set-up is not done yet'], [{ gem: 0, stalled: false }, 'Connected, the set-up is not done yet'],
+      [none, 'Connected, but your provider set nothing up'], [{ gem: 0 }, 'Connected, but no service is set up'],
+      [{ omci: { ...base.omci, mibSync: 0, resets: { ...base.omci.resets, recent: 9, loop: true } } }, 'Connected, but the set-up keeps starting over'],
+      [{ noGrants: true }, 'Connected, but not allowed to send'],
+      [{ state: 'O7', o7Held: true }, 'Your provider switched the connection off'],
+      [{ los: true, state: 'O1', rx: null }, 'No usable light on the fibre'], [{ los: true, state: 'O1', rx: -29 }, 'The light is too weak'],
+      [{ state: 'O3', stalled: false }, 'Connecting to your provider'], [{ state: 'O3', ranged: false }, 'Your provider does not answer this stick'],
+      [{ state: 'O4' }, 'The connection does not complete'],
+      [{ state: 'O3', drops: { n: 5, ms: 9000, loop: true } }, 'Your provider starts the connection, then drops it'],
+      [{ safe: true, los: true, state: 'O1' }, 'Safe mode, the fibre is off'], [{ safe: true }, 'The line is up'],
+      [{ trial: 'applying', state: 'O3' }, 'Trying the new login'], [{ trial: 'reverting', state: 'O3' }, 'Going back to the login before'],
+      [{ trial: 'applying', los: true, state: 'O1', rx: null }, 'No usable light on the fibre'],
+      [{ trial: 'watching' }, 'The line is up with the new login'], [{ trial: 'steady' }, 'The line is up'],
+    ];
+    for (const [over, want] of cases) ok(head(over) === want, 'headline: ' + want + ' (' + JSON.stringify(over).slice(0, 60) + '): ' + head(over));
+    ok(LC.linkCheck(null).finding.head === 'No answer from the stick', 'headline: no answer yet');
+    ok(cases.every(([over]) => { const f = run(over).finding; return !/[.…]$/.test(f.head) && !f.what.startsWith(f.head) && f.text; }),
+       'headline: no full stop, not repeated under it, and the wizard has a text for each');
+    ok(/^The line is up\. /.test(run({}).finding.text) && run({ safe: true, state: 'O1' }).stages.every((x) => x.status === 'unknown'),
+       'headline: the wizard says it of a line that works, and safe mode passes no stage');
+  }
+
   /* Light outside what the receiver is made for. */
   {
     const said = /light on the fibre is (too )?(weak|strong)/;
@@ -1133,7 +1223,7 @@ ok(!/^<\d>/.test(logbox.children[0].textContent), 'the priority prefix is not sh
     ok([-27, -26.9, -23, -18.2, -8].every((rx) => !said.test(f({ rx }).text) && f({ rx }).cls === 'good' && !/weak|strong/.test(run({ rx }).stages[0].evidence)),
        'light: nothing from -27 to -8 dBm');
     ok(f({ rx: -27.1 }).cls === 'warn' && /is weak/.test(f({ rx: -27.1 }).text) && f({ rx: -27.1 }).seen === 'receive -27.1 dBm, weak'
-       && /carrying traffic/.test(f({ rx: -27.1 }).text) && /is strong/.test(f({ rx: -7.9 }).text) && /attenuator/.test(f({ rx: -7.9 }).todo),
+       && f({ rx: -27.1 }).head === 'The line is up, but the light is weak' && /is strong/.test(f({ rx: -7.9 }).text) && /attenuator/.test(f({ rx: -7.9 }).todo),
        'light: outside it a working line gets a warning, with the figure');
     ok(f({ rx: -28, gem: 0 }).stage === 'services' && f({ rx: -28, way: 'unanswered' }).stage === 'traffic', 'light: on a line with another fault, that one is told');
     const no3 = { state: 'O3', onuId: null, ranged: false };
@@ -1143,7 +1233,7 @@ ok(!/^<\d>/.test(logbox.children[0].textContent), 'the priority prefix is not sh
        && /^Registering/.test(f({ ...no3, rx: -28, stalled: false }).text), 'light: not with good light, with none read, or while it is still registering');
     ok(/PLOAM password/.test(f({ state: 'O3', rx: -28, drops: { n: 5, ms: 150, loop: true } }).text), 'light: an OLT that cuts each O5 at once is still the password');
     ok(/too weak to use/.test(f({ los: true, state: 'O1', rx: -29 }).text) && /too strong to use/.test(f({ los: true, state: 'O1', rx: -6 }).text)
-       && [null, -40, -18].every((rx) => /^No usable light/.test(f({ los: true, state: 'O1', rx }).text)), 'light: loss of signal says weak or strong only for a reading that shows it');
+       && [null, -40, -18].every((rx) => /^No usable light/.test(f({ los: true, state: 'O1', rx }).head)), 'light: loss of signal says weak or strong only for a reading that shows it');
     ok([-27.04, -7.96].every((rx) => f({ rx }).cls === 'good' && !/weak|strong/.test(run({ rx }).stages[0].evidence)), 'light: judged by the figure shown, so -27.0 is not called weak');
     ok([-40, 8.164799].every((rx) => f({ rx }).cls === 'good') && f({ rx: -34 }).cls === 'warn' && f({ rx: 3 }).cls === 'warn'
        && /does not know this serial/.test(f({ ...no3, rx: 8.164799 }).text) && /too weak/.test(f({ ...no3, rx: -40 }).text), 'light: a reading that cannot be true says nothing about a line');
@@ -1366,12 +1456,12 @@ ok(!/^<\d>/.test(logbox.children[0].textContent), 'the priority prefix is not sh
     w = walk(20, [5, 0, 40, 5, 0, 0, 40]);
     ok(w.way === 'both', 'traffic: discarded broadcast alone takes nothing off the answers');
     w = walk(240, [3, 0, 13, 0, 0, 1]);
-    ok(w.way === 'quiet' && !/carrying/.test(w.text), 'traffic: frames the OLT sends by itself are not "carrying traffic"');
+    ok(w.way === 'quiet' && !/both ways/.test(w.text), 'traffic: frames the OLT sends by itself are not "carrying traffic"');
     w = walk(240, [2, 0, 0, 0, 0, 2]);
     ok(w.cls === 'good', 'traffic: a router that only checks its gateway, and is answered, is not a fault');
     w = walk(20, PADI);
     w = walk(1, [1, 0, 0, 1, 0, 0], w.T, 20);
-    ok(w.way === 'both' && /carrying traffic/.test(w.text), 'traffic: one frame addressed to the router ends it');
+    ok(w.way === 'both' && /passes both ways/.test(w.text), 'traffic: one frame addressed to the router ends it');
     w = walk(240, [0, 40, 3, 0, 0, 0]);
     ok(w.way === 'in' && w.cls === 'good' && /normal while the router is off/.test(w.text),
        'traffic: only multicast and broadcast coming in is not a fault, and not "carrying traffic"');
@@ -1780,7 +1870,7 @@ ok(members('0x0') === 'no ports', 'an empty mask says so');
 {
   const html = readFileSync(join(root, 'web', 'index.html'), 'utf8');
   const css = readFileSync(join(root, 'web', 'style.css'), 'utf8');
-  ok(/<div class="grid2">\s*<label>Password <input id="backup-pass"[^>]*><\/label>\s*<label>Again <input id="backup-pass2"[^>]*><\/label>[\s\S]*?<button id="backup-go" type="button">[^<]*<\/button>\s*<button id="backup-plain" type="button">[^<]*<\/button>\s*<\/div>/.test(html)
+  ok(/<div class="grid2">\s*<label>Password <input id="backup-pass"[^>]*><\/label>\s*<label>Again <input id="backup-pass2"[^>]*><\/label>[\s\S]*?<button id="backup-go" type="button" class="primary">[^<]*<\/button>\s*<button id="backup-plain" type="button">[^<]*<\/button>\s*<\/div>/.test(html)
      && /\.grid2 \{ display: grid; grid-template-columns: repeat\(2, max-content\)/.test(css)
      && /\.grid2 \{ grid-template-columns: minmax\(0, 1fr\); \}/.test(css),
      'backup: the two fields and the two downloads share a two-column grid, each button under a field, one column on a phone');
@@ -2401,12 +2491,17 @@ const ruleLines = (n, out = []) => {
   else for (const c of n.children || []) ruleLines(c, out);
   return out;
 };
+/* The tables are in a fold and read only while it is open: open for the checks
+   of what they say, the fold itself is checked further down. */
+const fold = doc.querySelector('#services-tables');
+fold.open = true;
 await renderServices(true);
 const cards = doc.querySelector('#services-cards');
-ok(cards.children.length === 8, 'the Services tab renders the lanes and a card per table');
-const text = JSON.stringify(cards, (k, v) => (k === 'classList' ? undefined : v));
+const tables = doc.querySelector('#services-table-cards');
+ok(cards.children.length === 1 && tables.children.length === 7, 'the Services tab renders the lanes, and a card per table in the fold');
+const text = JSON.stringify([cards, tables], (k, v) => (k === 'classList' ? undefined : v));
 ok(/VLAN 1600/.test(text), 'the translation card names the VLAN on the fibre');
-ok(ruleLines(cards).includes('VLAN 35 → VLAN 1600') && /expects VLAN 1600 on the fibre and calls it VLAN 35/.test(text),
+ok(ruleLines(tables).includes('VLAN 35 → VLAN 1600') && /expects VLAN 1600 on the fibre and calls it VLAN 35/.test(text),
    'ME 171: a single-tag rule that swaps the VID reads as a translation');
 ok(/allows these VLANs on this line: 75, 1600/.test(text),
    'the filter card lists the VLANs the OLT permits');
@@ -2422,7 +2517,7 @@ ok(/carries both the physical Ethernet UNI and the VEIP/.test(text),
 /* The same card on the other line, which is the difference that matters. */
 OMCI[47] = OMCI_ISP2_47;
 await renderServices(true);
-const isp2Text = JSON.stringify(doc.querySelector('#services-cards'),
+const isp2Text = JSON.stringify(doc.querySelector('#services-table-cards'),
                                 (k, v) => (k === 'classList' ? undefined : v));
 ok(/carries the VEIP, not the physical port/.test(isp2Text),
    'ISP2: the bridge carries the VEIP alone');
@@ -2435,7 +2530,7 @@ OMCI[47] = fx('47-MacBriPortCfgData-isp1.txt');
    the opposite of what they do. */
 OMCI[171] = OMCI_ISP1_171;
 await renderServices(true);
-const isp1Rules = ruleLines(doc.querySelector('#services-cards'));
+const isp1Rules = ruleLines(tables);
 ok(isp1Rules.length === 5, 'ISP1 ME 171: five rule lines');
 ok(isp1Rules.filter((l) => l === 'other double-tagged → dropped').length === 2
    && isp1Rules.filter((l) => l === 'other tagged → dropped').length === 2,
@@ -2450,7 +2545,7 @@ ok(!isp1Rules.some((l) => /VLAN 0|VLAN 4096|no tag added|priority 1[45]/.test(l)
    discard row as "no tag added". */
 OMCI[171] = fx('171-qinq.txt');
 await renderServices(true);
-const qinq = ruleLines(doc.querySelector('#services-cards'));
+const qinq = ruleLines(tables);
 const want = [
   'other double-tagged → adds VLAN 1001',
   'other tagged → adds VLAN 1001',
@@ -2460,7 +2555,7 @@ const want = [
 ];
 ok(JSON.stringify(qinq) === JSON.stringify(want), 'ME 171 at OMCC 160: each row reads as the stick applies it');
 if (JSON.stringify(qinq) !== JSON.stringify(want)) console.log(qinq);
-const qinqText = textOf(doc.querySelector('#services-cards'));
+const qinqText = textOf(tables);
 ok(!/expects VLAN/.test(qinqText), 'a tag added outside is not described as a translation');
 
 /* odi-oss #669: an OLT that rewrites VLAN 7 to 196, on double-tagged and
@@ -2468,7 +2563,7 @@ ok(!/expects VLAN/.test(qinqText), 'a tag added outside is not described as a tr
    reads "adds", and the note describes this firmware (VLAN config mode). */
 OMCI[171] = fx('171-rewrite.txt');
 await renderServices(true);
-const rw = ruleLines(doc.querySelector('#services-cards'));
+const rw = ruleLines(tables);
 const wantRw = [
   'VLAN 7 priority 7 outside any VLAN → VLAN 196 priority 0',
   'VLAN 7 priority 5 outside any VLAN → VLAN 196 priority 5',
@@ -2480,7 +2575,7 @@ const wantRw = [
 ];
 ok(JSON.stringify(rw) === JSON.stringify(wantRw), 'ME 171 rewrite rows: double-tagged reads like single-tagged, drops stay drops');
 if (JSON.stringify(rw) !== JSON.stringify(wantRw)) console.log(rw);
-const rwText = textOf(doc.querySelector('#services-cards'));
+const rwText = textOf(tables);
 ok(/calls it VLAN 7 on your side/.test(rwText), 'the rewrite still leads with the translation');
 ok(/With What the OLT set up the stick applies these rules: your router tags VLAN 7 and the stick sends it as VLAN 196 on the fibre/.test(rwText)
    && /sends untagged frames where the stick adds the VLAN, and tags VLAN 196 where the stick passes it on\./.test(rwText),
@@ -2621,7 +2716,7 @@ OMCI[268] = ODI268;
 OMCI[262] = '0 rows\n';
 OMCI[7] = '0 rows\n';
 await renderServices(true);
-const odiText = JSON.stringify(doc.querySelector('#services-cards'),
+const odiText = JSON.stringify(doc.querySelector('#services-table-cards'),
                                (k, v) => (k === 'classList' ? undefined : v));
 ok(/2 provisioned, by GEM port id: 4095, 1026/.test(odiText),
    'the GEM port card reads the odi-oss shape instead of reporting none');
@@ -2632,7 +2727,7 @@ ok((odiText.match(/Could not read/g) || []).length >= 2,
 OMCI[262] = '';
 OMCI[268] = '0 rows\n';
 await renderServices(true);
-const noneText = JSON.stringify(doc.querySelector('#services-cards'),
+const noneText = JSON.stringify(doc.querySelector('#services-table-cards'),
                                 (k, v) => (k === 'classList' ? undefined : v));
 ok(/The MIB holds none/.test(noneText), 'a good empty read of an OLT-created table says none');
 Object.assign(OMCI, SAVED);
@@ -2671,7 +2766,7 @@ Object.assign(OMCI, SAVED);
       API['/api/firmware'].env = { ...keepEnv, sw_active: active };
       OMCI[7] = me7;
       await renderServices(true);
-      return textOf(doc.querySelector('#services-cards'));
+      return textOf(tables);
     };
     const row = (id, on, ver) => `EntityID: 0x0${id}\nActive: ${on}\nCommitted: ${on}\nValid: 1\nVersion: ${ver}\n`
       + '=================================\n';
@@ -2689,7 +2784,7 @@ Object.assign(OMCI, SAVED);
   await renderServices(true);
   const host = doc.querySelector('#services-cards');
   const st = textOf(host.children[0]);
-  ok(host.children.length === 8 && /What the stick does with each service/.test(st) && /Every rule omcid installed \(3\)/.test(st),
+  ok(host.children.length === 1 && /What the stick does with each service/.test(st) && /Every rule omcid installed \(3\)/.test(st),
      'services: the card comes first, with the rule list folded in it');
   ok(/\? \/ 37/.test(st) && /none \/ tagged/.test(st) && /81 \/ tagged/.test(st) && /20 \/ 20/.test(st),
      'services: the tags and GEM ports are shown as omcid printed them, ? included');
@@ -2698,12 +2793,12 @@ Object.assign(OMCI, SAVED);
 
   OMCI.services = 'summary live=0 pending=0 dry_run=0 rebuild_pending=0\n';
   await renderServices(true);
-  ok(host.children.length === 8 && /has no VLAN rule installed/.test(textOf(host.children[0])),
+  ok(host.children.length === 1 && /has no VLAN rule installed/.test(textOf(host.children[0])),
      'services: no rule installed says so');
 
   OMCI.services = { raw: '', ok: false, error: 'services needs the odi-oss omcid' };
   await renderServices(true);
-  ok(host.children.length === 8 && /Not reported by this firmware/.test(textOf(host.children[0])) && !/omcid has no VLAN rule/.test(textOf(host)),
+  ok(host.children.length === 1 && /Not reported by this firmware.*open the tables below/.test(textOf(host.children[0])) && !/omcid has no VLAN rule/.test(textOf(host)),
      'services: an image without the verb is said to be one, not to have no service');
   delete OMCI.services;
 }
@@ -2738,6 +2833,40 @@ Object.assign(OMCI, SAVED);
   const pass = (vid, gem, o) => ({ rule_gen: 4, us_gem: gem, ds_gem: gem, wan_outer: '?', pon_outer: '?', wan_inner: vid, pon_inner: vid, ...o });
   const add = { rule_gen: 5, us_gem: 700, ds_gem: 700, inner_action: 'push', pon_inner: 1001 };
   const manual = { VLAN_CFG_TYPE: '1', VLAN_MANU_MODE: '1', VLAN_MANU_TAG_VID: '1001' };
+
+  /* The one line of the Status tab: right, or not there. */
+  {
+    const { routerSay } = await import(join(root, 'web', 'lanes.js'));
+    const at = (rows, values = {}, sum = '') => routerSay(parseServices(answer(rows, sum)), values);
+    const same = (rows, want, what, values, sum) => { const got = at(rows, values, sum); ok(got === want, 'router line: ' + what + ': ' + (got || '(none)')); };
+    same([add], 'set no VLAN, the stick adds the tag.', 'a tag the stick adds', manual);
+    same([{ rule_gen: 7, us_gem: 700, ds_gem: 700 }], 'set no VLAN.', 'untagged on both sides');
+    same([pass(12, 700)], 'set VLAN 12.', 'one service passed as is');
+    same([pass(12, 700), { ...pass(12, 701), dir: 1 }], 'set VLAN 12.', 'one VLAN on two GEM ports is one answer');
+    same(both({ inner_action: 'rewrite', wan_inner: 35, pon_inner: 1001 }), 'set VLAN 35.', 'a VLAN the stick replaces');
+    same([{ rule_gen: 7, us_gem: 700, ds_gem: 700, wan_outer: 20, wan_inner: 10, pon_outer: 20, pon_inner: 10 }], 'set two VLAN tags (QinQ), VLAN 20 outside VLAN 10.', 'two tags');
+    same([pass(12, 700), pass(13, 701)], 'set the VLAN your provider gave you for the internet. This line has services on VLAN 12 and VLAN 13.', 'two services');
+    same([add, pass(12, 701), pass(13, 702)], 'set the VLAN your provider gave you for the internet. This line has services on VLAN 12 and VLAN 13. If your provider gave you VLAN 1001 or none, set no VLAN: the stick adds the tag.',
+      'never the VLAN of the fibre for a service whose tag the stick adds', manual);
+    const turned = (wan, pon, gem) => both({ us_gem: gem, ds_gem: gem, inner_action: 'rewrite', wan_inner: wan, pon_inner: pon });
+    same([...turned(35, 1001, 700), pass(12, 701)], 'set the VLAN your provider gave you for the internet. This line has services on VLAN 12. If your provider gave you VLAN 1001, set VLAN 35.', 'nor for one whose VLAN it replaces');
+    same([...turned(35, 1001, 700), ...turned(36, 1002, 701)], 'it depends on the VLAN your provider gave you for the internet. If your provider gave you VLAN 1001, set VLAN 35. If your provider gave you VLAN 1002, set VLAN 36.', 'all of them replaced');
+    same([{ rule_gen: 7, us_gem: 700, ds_gem: 700 }, pass(12, 701)], 'set the VLAN your provider gave you for the internet. This line has services on VLAN 12. If your provider gave you none, set none.', 'one untagged on both sides');
+    same([1, 2, 3, 4].flatMap((n) => turned(30 + n, 100 + n, 700 + n)), '', 'too many to tell one by one');
+    same([10, 11, 12, 13, 14].map((v) => pass(v, 700 + v)), 'set the VLAN your provider gave you for the internet. This line has services on 5 VLANs.', 'many are counted');
+    same([pass(12, 700), { dir: 2, ds_gem: 701, wan_inner: 14, pon_inner: 14 }], 'set VLAN 12.', 'multicast beside it asks for nothing');
+    same([{ dir: 2, ds_gem: 701, wan_inner: 14, pon_inner: 14 }], '', 'multicast alone');
+    same([], '', 'no service');
+    same([{ rule_gen: 0, us_gem: 700, ds_gem: 700, wan_outer: '?', wan_inner: '?', pon_outer: '?', pon_inner: '?' }], '', 'everything passes, no VLAN named');
+    same([pass(12, 700), { us_gem: 701, ds_gem: 701, rule_gen: 2, wan_outer: 'none', wan_inner: 'tagged', pon_outer: 'none', pon_inner: 'tagged' }], '', 'any other VLAN passes too');
+    same([{ ...pass(12, 700), dir: 1 }], '', 'no way back');
+    same([pass(12, 700), { us_gem: 701, ds_gem: 701, wan_inner: '?', pon_inner: 13 }], '', 'a rule this page cannot read');
+    same([{ ...pass(12, 700), state: 'dry_run' }], '', 'a rule that is not in the switch');
+    same([pass(12, 700), { kind: 'drop', dir: 1, wan_outer: '?', wan_inner: 12, pon_outer: '?', pon_inner: '?' }], '', 'a VLAN the stick drops some frames of');
+    same([add, both({ inner_action: 'rewrite', wan_inner: 35, pon_inner: 1001 })[0]], '', 'two ways to one VLAN of the fibre');
+    for (const k of ['refused=1', 'refused=?', 'pending=1', 'dry_run=1', 'rebuild_pending=1']) same([pass(12, 700)], '', k, {}, ' ' + k);
+    ok(routerSay(null, {}) === '' && routerSay(parseServices('error'), {}) === '', 'router line: nothing from an answer that is not the list');
+  }
 
   is(say([add], { values: manual }),
      [/^VLAN 1001 on the fibre \| adds VLAN 1001 toward the operator; removes VLAN 1001 toward the router \| Set no VLAN on the router: .*adds VLAN 1001\. \| The tag is your setting/],
@@ -2865,6 +2994,23 @@ Object.assign(OMCI, SAVED);
   ok(/Multicast/.test(await read([mc({ pon_inner: 1900, wan_inner: 1900 })])) && OMCI_ASKED.join() === 'services,state,281,268,7,131,84,171,47,262',
      'lanes: multicast is proven from ME 281 and 268, and 268 is read once');
   ok(/priority of a frame picks/.test(await read(split)) && OMCI_ASKED.join().startsWith('services,state,268,dump,7'), 'lanes: a split is proven from the rule dump');
+  {
+    const find = (n, cls) => (n.classList && n.classList.contains(cls) ? [n] : (n.children || []).flatMap((c) => find(c, cls)));
+    await read([pass(1001, 700)]);
+    const [lane] = find(doc.querySelector('#services-cards'), 'lane');
+    ok(elementsOf(lane).map((c) => c.tagName === 'h4' ? 'title' : c.className).join().startsWith('title,lane-say,lane-path'),
+       'lanes: what to set on the router comes before the drawing');
+  }
+  ok(/\.lane-path \+ \.lane-more \{ margin-top: 10px; \}/.test(readFileSync(join(root, 'web', 'style.css'), 'utf8')),
+     'lanes: a note right under the drawing keeps its distance');
+  {
+    /* The places that send the reader to a table name it as the page does. */
+    const drop = { ...pass(1001, 700), kind: 'drop', dir: '1', us_gem: '?', ds_gem: '?' };
+    const [, card, name] = /see (VLAN translation), under (.+), below\./.exec(await read([drop])) || [];
+    ok(card && textOf(tables).includes(card)
+       && readFileSync(join(root, 'web', 'index.html'), 'utf8').includes('<summary>' + name + ', table by table</summary>'),
+       'lanes: a note that points at a table names the fold and the table');
+  }
   OMCI.conn = OMCI.conn.replace(/ctagMode 24/g, 'ctagMode 8');
   ok(/does not say how a frame picks/.test(await read(split)), 'lanes: and not claimed when the dump shows no priority compared');
 
@@ -3101,13 +3247,135 @@ reregister : none
   OMCI_ASKED.length = 0;
   await renderServices(true);
   const host = doc.querySelector('#services-cards');
-  ok(/What the OLT asked for/.test(textOf(host.children[1])) && host.children.length === 9 && OMCI_ASKED.join() === 'services,state,7,131,84,171,47,262,268',
+  ok(/What the OLT asked for/.test(textOf(host.children[1])) && host.children.length === 2 && OMCI_ASKED.join() === 'services,state,7,131,84,171,47,262,268',
      'asked: the card is under the lanes and costs no request of its own');
   OMCI.state = { raw: old('12  instance_exists 12').replace(/reregister.*\n/, '') + '  rejected class=45 op=create mt=4 result=instance_exists count=1', truncated: true };
   await renderServices(true);
   ok(/refused 12 requests/.test(textOf(host)) && !/it exists already/.test(textOf(host)), 'asked: a cut answer drops the line it stopped in');
   for (const k of Object.keys(OMCI)) if (!(k in KEPT)) delete OMCI[k];
   Object.assign(OMCI, KEPT);
+}
+
+/* The fold of the tables: no read before it is opened, one read for each read of
+   the lanes, and it is left as the user left it. */
+{
+  const KEPT = { ...OMCI };
+  const stub = globalThis.fetch;
+  const TABLES = '7,131,84,171,47,262';   /* and 268, when the lanes did not just read it */
+  let fw = 0, held = null, release = null;
+  globalThis.fetch = async (p, o) => {
+    if (p === '/api/firmware') fw++;
+    const r = await stub(p, o);
+    if (held && String(p).includes(held)) {
+      held = null;
+      await new Promise((go) => { release = go; });
+    }
+    return r;
+  };
+  const tick = () => new Promise((r) => setTimeout(r, 0));
+  const hold = async (what, start) => {
+    release = null;
+    held = what;
+    const run = start();
+    for (let i = 0; i < 50 && !release; i++) await tick();
+    return run;
+  };
+  const open = (on) => { fold.open = on; return fold.ontoggle(); };
+  const asked = () => OMCI_ASKED.join();
+  const states = () => elementsOf(tables).map(textOf).join(' | ');
+  const reset = () => { OMCI_ASKED.length = 0; fw = 0; };
+  OMCI.services = 'service id=1 state=live dir=3 kind=forward uni_mask=1 rule_gen=4 us_gem=7 ds_gem=7 tcont_me=1 outer_action=pass inner_action=pass wan_outer=? wan_inner=37 pon_outer=? pon_inner=37\n'
+    + 'summary live=1 pending=0 dry_run=0 rebuild_pending=0\n';
+  OMCI.state = 'onu state  : O5\n';
+
+  fold.open = false;
+  reset();
+  await renderServices(true);
+  ok(asked() === 'services,state,268' && fw === 0 && !/VLAN translation/.test(states()), 'fold: closed, no table is read');
+  await open(false);
+  ok(asked() === 'services,state,268' && fw === 0, 'fold: nor by closing it');
+  reset();
+  /* The OLT added a GEM port since the lanes were read. */
+  const gems = OMCI[268];
+  OMCI[268] = '268 GemPortCtp 1\n    PortID                   0fa1\n1 rows\n';
+  await open(true);
+  ok(asked() === TABLES + ',268' && fw === 1 && tables.children.length === 7 && /by GEM port id: 4001/.test(states()),
+     'fold: opening reads the tables, the GEM ports as they are now');
+  OMCI[268] = gems;
+  reset();
+  await open(true);
+  await open(false);
+  await open(true);
+  ok(asked() === '' && fw === 0 && tables.children.length === 7, 'fold: closing and opening again reads nothing');
+
+  reset();
+  await renderServices(true);
+  ok(asked() === 'services,state,268,' + TABLES && fw === 1 && fold.open === true && tables.children.length === 7,
+     'fold: Read again with it open reads the tables once more, and leaves it open');
+  await open(false);
+  reset();
+  await renderServices(true);
+  ok(asked() === 'services,state,268' && fw === 0 && fold.open === false, 'fold: Read again with it closed reads no table');
+  reset();
+  await open(true);
+  ok(asked() === TABLES + ',268' && tables.children.length === 7 && !/Reading/.test(states()), 'fold: and opening it then reads them for that read');
+
+  /* Opened while the lanes are still being read. */
+  fold.open = false;
+  reset();
+  let run = await hold('cmd=state', () => [renderServices(true)]);
+  await open(true);
+  ok(asked() === 'services,state' && /^Reading/.test(states()), 'fold: opened before the lanes are drawn, the tables wait for them');
+  release();
+  await run[0];
+  ok(asked() === 'services,state,268,' + TABLES, 'fold: and are read once after them');
+
+  /* Closed, and opened again, during a table read. */
+  fold.open = false;
+  await renderServices(true);
+  reset();
+  run = await hold('me=84', () => [open(true)]);
+  await open(false);
+  await open(true);
+  await open(false);
+  release();
+  await run[0];
+  ok(asked() === TABLES + ',268' && !/Reading/.test(states()), 'fold: closed during the read, it ends, once');
+
+  /* Another tab, and back, during a table read. */
+  fold.open = true;
+  reset();
+  run = await hold('me=84', () => [renderServices(true)]);
+  await renderServices();
+  release();
+  await run[0];
+  ok(asked() === 'services,state,268,' + TABLES && !/Reading/.test(states()), 'fold: left and shown again during the read, nothing is read twice');
+
+  /* Read again during a table read: the old run stops. */
+  reset();
+  run = await hold('me=84', () => [renderServices(true)]);
+  const again = renderServices(true);
+  await again;
+  release();
+  await run[0];
+  ok(asked() === 'services,state,268,7,131,84,services,state,268,' + TABLES && tables.children.length === 7 && !/Reading/.test(states()),
+     'fold: Read again during the read starts over, and the old read stops');
+
+  OMCI[84] = { raw: '', ok: false, error: 'omcicli timed out' };
+  fold.open = false;
+  await renderServices(true);
+  reset();
+  await open(true);
+  ok(asked() === TABLES + ',268' && /Could not read.*timed out/.test(states()) && /Vendor/.test(states()), 'fold: a failed read is said, and the other tables are read');
+  reset();
+  await open(false);
+  await open(true);
+  ok(asked() === '', 'fold: opening again does not retry it by itself');
+
+  globalThis.fetch = stub;
+  for (const k of Object.keys(OMCI)) if (!(k in KEPT)) delete OMCI[k];
+  Object.assign(OMCI, KEPT);
+  fold.open = true;
 }
 
 /* T-CONTs the OLT never assigned carry Alloc-ID 255 (G.988 9.2.2), and a
@@ -3118,7 +3386,7 @@ reregister : none
   OMCI[262] = rows.map((a, i) => `262 Tcont ${32768 + i}\n    AllocID                  ${a.toString(16).padStart(4, '0')}\n`).join('')
     + rows.length + ' rows\n';
   await renderServices(true);
-  const tc = textOf(doc.querySelector('#services-cards'));
+  const tc = textOf(doc.querySelector('#services-table-cards'));
   ok(/5 assigned, by allocation id: 282, 794, 1050, 1306, 538/.test(tc), 'only T-CONTs with an Alloc-ID are counted as assigned');
   ok(/11 unassigned/.test(tc) && !/16 provisioned/.test(tc), 'and Alloc-ID 255 is counted as unassigned');
   OMCI[262] = SAVED[262];
@@ -5915,9 +6183,12 @@ EDITS.clear();
       const still = (what, extra = {}) => ({ ok: true, applied: true, ...extra,
         output: `apply: omcid 412 told to reload its configuration\napply: ${what}: still working after 20 s (x); omcid carries on and logs event=reload_done when it ends` });
       const o = new El('div');
+      let ran = 0;
+      doc.addEventListener('omci-ran', () => { ran++; });
       answer = still('vlan');
       await followUp({ needs: ['omci'], interrupts: false }, ['VLAN_MANU_TAG_VID'], o);
       ok(/Not finished yet/.test(textOf(o)) && !/Applied/.test(textOf(o)), 'apply: a live one still running at the limit is not shown as applied');
+      ok(ran === 1, 'apply: and Status is told that the VLAN rules may change');
       answer = { ok: true, applied: true, output: 'apply: nothing changed in the store; nothing done' };
       const b = o.children.find((n) => n.tagName === 'button' && /^Try again/.test(textOf(n)));
       if (b) await b.onclick();
@@ -6857,7 +7128,7 @@ ok(inputsOf('#sections') > 100,
   ok(W.phase === 'live' && title() === 'Registering with the OLT', 'apply: the live view follows');
   ok(!/secret-looking/.test(body()), 'apply: the script output is not shown');
   await tick();
-  ok(/Operational/.test(body()), 'live: O5 is reported');
+  ok(/stick is connected/.test(body()), 'live: O5 is reported');
   await click('#wizard-next');
   ok(!wz.isOpen(), 'live: Finish closes the wizard');
 
@@ -7768,6 +8039,14 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
   };
   const none = (name, values) => { const d = draw(name, values); return !d.use && !d.aside; };
   Ed.clear();
+  /* The fixed entity answers come empty while the built-in login is in force. */
+  const auth = keptFw.defaultauth;
+  const fixed = (v, on) => { keptFw.defaultauth = on; return draw('OMCI_FIXED_ME', { OMCI_FIXED_ME: v }).box; };
+  ok(!fixed('', true).classList.contains('s-table') && /Not shown until the reboot/.test(textOf(fixed('', true))),
+     'fixed entities: withheld under the built-in login, no empty table that a save would store');
+  ok(fixed('', false).classList.contains('s-table') && fixed(undefined, true).classList.contains('s-table')
+     && fixed('200:0011aa', true).classList.contains('s-table'), 'fixed entities: the table when the value was sent or is not set');
+  keptFw.defaultauth = auth;
   const d = draw('ONU_HW_VERSION', { HW_HWVER: 'HW-2.1' });
   ok(d.use && d.aside.hidden !== true && /HW-2\.1.*\(HW_HWVER\)/.test(textOf(d.aside)), 'offer: an empty hardware version names the stock value and its key');
   ok(d.input.value === '' && Ed.size === 0, 'offer: drawing it fills in nothing and edits nothing');
@@ -8032,9 +8311,11 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
   /* app.js is not loaded here (it wires the whole page), so its source is
      held to the shape the cases above test. */
   const app = readFileSync(join(root, 'web', 'app.js'), 'utf8');
+  ok(/const out = document\.documentElement\.dataset\.stale;\s+markFresh\(performance\.now\(\)\);\s+if \(out\) await renderHostlink\(\);/.test(app),
+     'poll: the first answer after an outage asks again whether this is a safe-mode boot');
   ok(/const refresh = oneAtATime\(/.test(app)
      && /get\('\/api\/status', \{ timeout: POLL_READ_MS \}\)/.test(app)
-     && (app.match(/get\('\/api\/omci\?cmd=[^']*', \{ timeout: POLL_READ_MS \}\)/g) || []).length === 3,
+     && (app.match(/get\('\/api\/omci\?cmd=[^']*', \{ timeout: POLL_READ_MS \}\)/g) || []).length === 4,
      'poll: refresh() runs one at a time and every read it waits for has a timeout');
 }
 
@@ -8567,7 +8848,7 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
        && Object.keys(q(u)).join() === 'template,version,what' && q(u).template === 'bug.yml' && q(u).version === 'v1.24.0',
        'report: only the fields of the form this page can fill');
     ok(q(u).what === '\n\nFrom the web page of the stick:\n- Web UI: v1.28.0\n- ONU state: O5\n- Link check: Light ok, Registered ok, '
-       + 'OMCI with the OLT ok, Services set up ok, Traffic failed\n- Finding: Your router sends, but for some minutes next to nothing has come back to it from the fibre.',
+       + 'OMCI with the OLT ok, Services set up ok, Traffic failed\n- Finding: The line is up, but your router gets almost no answers. Your router sends, but for some minutes next to nothing has come back to it from the fibre.',
        'report: the versions, the state and the finding, and room above them for what happened');
     const v = (image) => q(reportUrl({ image }, null)).version;
     ok(v('v1.21.0-beta.7') === 'v1.21.0-beta.7' && v('odi-oss-261227') === 'odi-oss-261227' && v('odi-oss-261227-nogit') === 'odi-oss-261227 (own build)'
@@ -8872,9 +9153,77 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
   ok(await poll(out) === 'state 268' && app.LINK.dead === null, 'nothing goes out: and it ends with the fault');
   asked = []; await app.linkOmci({ onu_id: '1' }, { state: 'O3' });
   ok(!asked.length && app.LINK.mib === null, 'nothing goes out: outside O5 nothing is read and the tables are dropped');
+  /* The router line: one more read of the rules for each MIB and each apply. */
+  {
+    const { fetchOmci } = await import(join(root, 'web', 'omci.js'));
+    const rules = (tail) => 'service id=1 state=live dir=3 kind=forward rule_gen=4 us_gem=9 ds_gem=9 tcont_me=1 outer_action=pass inner_action=pass '
+      + 'wan_outer=? wan_inner=12 pon_outer=? pon_inner=12\nsummary live=1 pending=0 dry_run=0 refused=0 rebuild_pending=' + tail + '\n';
+    const real = globalThis.fetch;
+    let list = rules(0), good = true;
+    globalThis.fetch = async (path) => {
+      const r = await real(path);
+      if (good === null && /cmd=services/.test(path)) throw new Error('no answer');
+      return /cmd=services/.test(path) ? { ok: true, status: 200, json: async () => (good ? { ok: true, raw: list } : { ok: false, raw: 'omcid does not answer\n' }) } : r;
+    };
+    S.VALUES = {};
+    Object.assign(app.LINK, { omci: null, say: { key: '', at: 0, read: 0, text: '' }, applies: 0 });
+    const line = async (T = out) => { const a = await poll(T); const said = await app.linkRouter(); return asked.join(' ').slice(a.length).trim() + '|' + said; };
+    ok(await line() === 'services|set VLAN 12.', 'router line: the first poll in O5 reads the rules');
+    ok(await line() === '|set VLAN 12.' && await line() === '|set VLAN 12.', 'router line: and no later one does');
+    sync = 9;
+    ok(await line() === 'services|set VLAN 12.', 'router line: a changed MIB reads them once more');
+    doc.dispatchEvent({ type: 'omci-ran' });
+    asked = [];
+    ok(await app.linkRouter() === '' && !asked.length, 'router line: after an apply it is gone until the next read');
+    ok(await line() === 'services|set VLAN 12.', 'router line: which comes with the next poll of the state');
+    sync = 10; good = false;
+    ok(await line() === 'services|' && await line() === '|', 'router line: a read that fails leaves it out and is not repeated');
+    sync = 11; good = true; list = rules(1);
+    ok(await line() === 'services|', 'router line: rules omcid is about to replace are not shown');
+    asked = [];
+    ok(await app.linkRouter() === '' && !asked.length, 'router line: nor read again at once');
+    list = rules(0);
+    ok(await line() === 'services|set VLAN 12.', 'router line: but a minute later');
+    sync = 12;
+    ok(await line({ held: { held: false }, way: { way: 'unanswered' } }) === '|set VLAN 12.' && asked.filter((x) => x === 'services').length === 1,
+       'router line: the read made for a router without an answer serves it too');
+    sync = 13; good = null;
+    ok(await line({ held: { held: false }, way: { way: 'unanswered' } }) === '|' && asked.filter((x) => x === 'services').length === 1,
+       'router line: also when that read failed');
+    good = true; sync = 14; doc.hidden = true;
+    ok(await line() === '|', 'router line: nothing is read for a page nobody sees');
+    doc.hidden = false;
+    const held = globalThis.fetch;
+    let go;
+    globalThis.fetch = () => new Promise((r) => { go = () => r({ ok: true, status: 200, json: async () => ({ ok: true, raw: '' }) }); });
+    const busy = fetchOmci({ cmd: 'services' });
+    globalThis.fetch = held; asked = [];
+    ok(await app.linkRouter() === '' && !asked.length, 'router line: nor while a view waits for a read of its own');
+    go(); await busy;
+    ok(await app.linkRouter() === 'set VLAN 12.' && asked.join() === 'services', 'router line: after it, it is');
+    asked = [];
+    ok(await app.linkRouter({ in_state_s: '500' }) === 'set VLAN 12.' && await app.linkRouter({ in_state_s: '2' }) === 'set VLAN 12.', 'router line: kept while the O5 it was read in lasts');
+    list = rules(0).replace(/_inner=12/g, '_inner=14'); clock += 9000;
+    ok(await app.linkRouter({ in_state_s: '8' }) === '' && !asked.length, 'router line: gone when the line went to O5 again since, also with the MIB as it was');
+    await poll(out);
+    ok(await app.linkRouter({ in_state_s: '69' }) === 'set VLAN 14.' && await app.linkRouter({ in_state_s: '69' }) === 'set VLAN 14.'
+       && asked.join(' ') === 'state 268 services', 'router line: and read again once');
+    app.LINK.omci = null;
+    ok(await app.linkRouter() === '', 'router line: gone outside O5');
+    globalThis.fetch = real;
+  }
   [globalThis.fetch, S.VALUES, Date.now] = keep;
   Object.assign(app.LINK, keep[3]);
   ok(/dead: LINK\.dead/.test(readFileSync(join(root, 'web', 'app.js'), 'utf8')), 'nothing goes out: the status poll passes it on');
+  {
+    const src = readFileSync(join(root, 'web', 'app.js'), 'utf8');
+    ok(/safe: safeModeNow\(\), trial: identityTrialPhase\(\) \}\)/.test(src), 'answer: the status poll passes safe mode and the login trial on');
+    ok(/LINK\.at !== LINK\.say\.at && VIEW === 'status' && !document\.hidden/.test(src), 'router line: the rules are read for the Status view only');
+    ok(/s\.key === 'services'\)\.status === 'ok' \? say : ''/.test(src), 'router line: only once the services are set up');
+    const { trackLink } = await import(join(root, 'web', 'linkcheck.js'));
+    const { f } = trackLink(null, { facts: { state: 'O1' }, st: {}, ports: null, at: 1, safe: true, trial: 'watching' });
+    ok(f.safe === true && f.trial === 'watching', 'answer: and the link check gets them');
+  }
 }
 
 /* --- the first password, with the values lost right after it --------------- */
@@ -9005,6 +9354,7 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
   await tick();
   ok(/^The line came up with the new ISP login\./.test(band()) && /for 7 minutes more/.test(band()) && shown() === 'keep,back',
      'login trial: while the stick watches the line both buttons are there: ' + band());
+  ok(it.identityTrialPhase() === 'watching', 'login trial: the headline of Status is told of it');
   after = null; answer = { ok: false, output: 'identity-trial: not now: the ONU is not in O5 with services\n' };
   await btn('keep').onclick();
   ok(sent.at(-1) === '/api/identity-trial action=keep' && /Not kept: not now: the ONU/.test(textOf(btn('out'))) && shown() === 'keep,back',
@@ -9022,6 +9372,7 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
   await tick();
   ok(/^The new ISP login is stored\./.test(band()) && shown() === 'dismiss' && !polls.length && S.VALUES.GPON_SN === 'ABCD00000002',
      'login trial: at the end the stored values are read again and nothing is polled');
+  ok(it.identityTrialPhase() === '', 'login trial: and the headline of Status is free of it');
   btn('dismiss').onclick();
   await it.renderIdentityTrial();
   ok(box.hidden, 'login trial: a dismissed result stays away');
@@ -9225,6 +9576,213 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
   }
   EDITS.clear(); out.textContent = '';
   [globalThis.confirm, globalThis.fetch, S.SETTINGS, S.VALUES, S.FW, globalThis.setTimeout, , S.REBOOTING] = keep;
+}
+
+/* --- rarely needed settings, rows without effect, links to a setting -------- */
+{
+  const C = await import(join(root, 'web', 'config.js'));
+  const { VLAN_SET } = state;
+  const keep = [S.SETTINGS, S.VALUES, S.FW, S.DEFAULTS, doc.querySelector];
+  for (const h of GROUP_HOSTS) doc.querySelector(h).id = h.slice(1);
+  const said = ['#lc-finding', '#safe-text', '#fallback-text', '#err', '#saveout', '#restore-out'].map((id) => doc.querySelector(id));
+  const reset = (values = {}, fw = {}) => {
+    EDITS.clear(); said.forEach((x) => { x.textContent = ''; });
+    doc.querySelector('#filter').value = ''; doc.querySelector('#expert').open = false;
+    S.SETTINGS = Object.fromEntries(SETT.map((r) => [r.name, r]));
+    S.VALUES = values; S.DEFAULTS = {};
+    S.FW = { ...API['/api/firmware'], ...fw };
+    for (const g of ['line', 'vlan', 'identity', 'network', 'services']) { const f = fold(g); if (f && f.open) { f.open = false; f.ontoggle(); } }
+    C.showConfig();
+  };
+  const fold = (g) => doc.querySelector('#set-' + g).children.find((c) => c.tagName === 'details' && /\brare\b/.test(c.className)) || null;
+  const names = (n) => { const o = []; walk(n, (x) => { if (x.classList && x.classList.contains('setting')) o.push(x.dataset.name); }); return o; };
+  const inFold = (g) => (fold(g) ? names(fold(g)) : []);
+  const drawn = (g) => names(doc.querySelector('#set-' + g));
+  const out = (g) => drawn(g).filter((n) => !inFold(g).includes(n));
+  const count = (g) => Number((/Rarely needed \((\d+)\)/.exec(textOf(doc.querySelector('#set-' + g))) || [])[1] || 0);
+  const place = (n) => (['line', 'vlan', 'identity', 'network', 'services'].some((g) => inFold(g).includes(n)) ? 'fold'
+    : ['line', 'vlan', 'identity', 'network', 'services'].some((g) => out(g).includes(n)) ? 'out' : 'none');
+  const rare = SETT.filter((r) => r.rare === 'yes').map((r) => r.name);
+
+  reset();
+  const TABS = ['line', 'vlan', 'identity', 'network', 'services'];
+  ok(rare.length > 10 && rare.every((n) => place(n) === (n === 'IGMP_PON_DROP' ? 'none' : 'fold')),
+     `rare: ${rare.length} keys are folded on a stick that uses none, less the one IGMP snooping hides`);
+  ok(TABS.every((g) => count(g) === inFold(g).length && count(g) > 0), 'rare: each fold says how many are in it: ' + TABS.map(count));
+  ok(TABS.every((g) => fold(g).tagName === 'details' && !fold(g).open && doc.querySelector('#set-' + g).children.at(-1) === fold(g)),
+     'rare: a closed native details, at the end of its subtab');
+  const never = ['GPON_SN', 'GPON_PLOAM_PASSWD', 'LOID', 'LOID_PASSWD', 'LAN_IP_ADDR', 'LAN_SUBNET', 'ELAN_MAC_ADDR', 'MGMT_VLAN',
+    'NTP_SERVER', 'ONU_VENDOR_ID', 'GPON_ONU_MODEL', 'ONU_HW_VERSION', 'HOST_SERDES', 'HOST_AUTONEG', 'ODI_DEVICE_NAME',
+    ...VLAN_SET.filter((n) => n !== 'SVLAN_TPID_8100')];
+  ok(never.every((n) => !rare.includes(n)), 'rare: no key a new user may have to fill in');
+
+  /* Every way in. */
+  reset({ HOST_PAUSE: '1', OMCI_MCAST_VID: '210', LOID_OLD: 'x' });
+  ok(['HOST_PAUSE', 'OMCI_MCAST_VID', 'LOID_OLD'].every((n) => place(n) === 'out') && count('network') === inFold('network').length,
+     'rare: a value that is not the default stands above the fold, and is not counted');
+  reset({ HOST_PAUSE: '0', SFP_HOST_DDM: '1', OLT_SW_DOWNLOAD: 'accept', OMCI_MCAST_VID: '' });
+  ok(['HOST_PAUSE', 'SFP_HOST_DDM', 'OLT_SW_DOWNLOAD', 'OMCI_MCAST_VID'].every((n) => place(n) === 'fold'),
+     'rare: a stored default is still the default');
+  EDITS.set('OMCI_UNI_LOCK', '1'); renderAll();
+  ok(place('OMCI_UNI_LOCK') === 'out', 'rare: an edit made elsewhere (the wizard, a button of the VLAN question) brings the row out');
+  EDITS.clear(); renderAll();
+  ok(place('OMCI_UNI_LOCK') === 'out', 'rare: and it stays while the view is open, so nothing goes under the cursor');
+  C.showConfig();
+  ok(place('OMCI_UNI_LOCK') === 'fold', 'rare: the next time the view opens it is back in the fold');
+  EDITS.set('OMCI_MCAST_VID', '99999'); renderAll();
+  ok(place('OMCI_MCAST_VID') === 'out', 'rare: so does a value that is refused');
+  for (const [i, text, name] of [[0, 'O7. GPON_KEEP_DISABLE keeps it across restarts of the stick.', 'GPON_KEEP_DISABLE'],
+    [1, 'It also turned off "Honour an OLT lock of the Ethernet port".', 'OMCI_UNI_LOCK'],
+    [4, 'HOST_PAUSE was refused.', 'HOST_PAUSE'], [5, 'OLT_SW_DOWNLOAD could not be restored.', 'OLT_SW_DOWNLOAD']]) {
+    reset(); said[i].textContent = text; C.showConfig();
+    ok(place(name) === 'out', `rare: ${name}, named by an open message, is in sight`);
+  }
+
+  /* While somebody works inside the fold. */
+  reset();
+  fold('network').open = true; fold('network').ontoggle();
+  EDITS.set('HOST_PAUSE', '1'); renderAll();
+  ok(place('HOST_PAUSE') === 'fold' && fold('network').open, 'rare: a row edited in the open fold stays there, and the fold stays open');
+  S.VALUES.HOST_PAUSE = '1'; EDITS.clear(); renderAll();
+  ok(place('HOST_PAUSE') === 'fold' && fold('network').open, 'rare: also after the save');
+  const f0 = fold('network'); f0.open = false; f0.ontoggle();
+  ok(place('HOST_PAUSE') === 'out' && !fold('network').open && count('network') === inFold('network').length,
+     'rare: closing the fold does not hide what was set in it');
+
+  /* A link to a key: the row takes the focus, every fold around it opens. */
+  const linked = (name) => {
+    let row = null, got = null, moved = 0;
+    const outer = { open: false };   /* Expert settings, which index.html draws */
+    const real = keep[4];
+    doc.querySelector = (sel) => {
+      if (!sel.startsWith('.sub:not([hidden]) .setting[data-name=')) return real(sel);
+      for (const h of [...GROUP_HOSTS, '#sections']) walk(real(h), (x) => { if (x.dataset && x.dataset.name === name && x.classList.contains('setting')) row = x; });
+      if (!row) return null;
+      const up = (n) => { for (let p = n.parentNode; p; p = p.parentNode) if (p.tagName === 'details') return p; return outer; };
+      const wire = (d) => { if (d) { d.parentElement = { closest: () => null }; d.closest = () => d; } return d; };
+      row.closest = () => wire(up(row));
+      row.scrollIntoView = () => { moved++; };
+      row.focus = () => { got = row.tabIndex === -1 ? name : null; };   /* a row with nothing to type in */
+      row.querySelector = () => { let c = null; walk(row, (x) => { if (!c && ['input', 'select'].includes(x.tagName)) c = x; }); if (c) c.focus = () => { got = c.dataset.name || name; }; return c; };
+      return row;
+    };
+    C.showConfig(name);
+    doc.querySelector = real;
+    return { got, moved, open: row && row.closest() ? row.closest().open : null };
+  };
+  for (const n of rare) {
+    reset();
+    const r = linked(n);
+    ok(r.got === n && r.moved === 1 && (r.open === null || r.open === true), `link: #config/${n} opens to its row and gives it the focus`);
+  }
+  renderAll();
+  ok(rare.every((n) => { reset(); linked(n); renderAll(); return place(n) === 'fold' ? TABS.some((g) => inFold(g).includes(n) && fold(g).open) : n === 'IGMP_PON_DROP' || n.startsWith('LOID'); }),
+     'link: the fold stays open when the rows are drawn again');
+  reset();
+  ok(linked('OMCI_POTS_PORTS').open === true, 'link: a fold drawn by the page itself, Expert settings, opens too');
+  reset({ LAN_ENABLE_IP2: '0' });
+  ok(!drawn('network').includes('LAN_IP_ADDR2') && linked('LAN_IP_ADDR2').moved === 1 && drawn('network').includes('LAN_IP_ADDR2'),
+     'link: a key without effect now is shown when it is asked for');
+  reset();
+  ok(C.viewOf('LOID_OLD') === 'config/line' && C.viewOf('OMCI_POTS_PORTS') === 'config/identity' && C.viewOf('HOST_SERDES') === 'config/network'
+     && C.viewOf('ODI_DEVICE_NAME') === 'system/access' && C.viewOf('OMCI_CUSTOM_ME') === 'config/stock' && C.viewOf('NO_SUCH_KEY') === null,
+     'link: the view of a key is known without naming the subtab');
+  {
+    const app = readFileSync(join(root, 'web', 'app.js'), 'utf8');
+    const re = new RegExp(/const keyIn = \(h\) => \(\/(.+)\/\.exec/.exec(app)[1]);
+    ok([['config/LOID', 'LOID'], ['config/line/LOID', 'LOID'], ['config/line/SVLAN_TPID_8100', 'SVLAN_TPID_8100'], ['config/line', undefined],
+      ['config', undefined], ['system/access', undefined], ['omci/LOID', undefined]].every(([h, k]) => (re.exec(h) || [])[1] === k),
+    'link: the address of a setting, with or without its subtab');
+    ok(/if \(Object\.hasOwn\(OLD, h\)\) h = OLD\[h\];/.test(app), 'link: #constructor is no old name of a view, it opens Status');
+    ok(/if \(tab === 'config' \|\| key\) showConfig\(key\);/.test(app), 'link: opening a Config view places the rows again');
+    const html = readFileSync(join(root, 'web', 'index.html'), 'utf8') + readFileSync(join(root, 'web', 'phone.js'), 'utf8');
+    const links = [...html.matchAll(/#config\/([A-Z][A-Z0-9_]+)/g)].map((m) => m[1]);
+    ok(links.length === 2 && links.every((n) => C.viewOf(n)), 'link: the Phone page links to the keys it names: ' + links);
+  }
+
+  /* The search on Stock keys. */
+  const found = (q) => { doc.querySelector('#filter').value = q; renderAll(); const a = []; walk(doc.querySelector('#sections'), (x) => { if (x.tagName === 'a') a.push(x.href); }); return a; };
+  reset();
+  ok(found('host_pause').join() === '#config/network/HOST_PAUSE' && !/No key matches/.test(textOf(doc.querySelector('#sections'))),
+     'search: a key of another subtab is a link to it');
+  ok(found('mld').includes('#config/services/MLD_SNOOPING') && found('Honour an OLT').join() === '#config/identity/OMCI_UNI_LOCK',
+     'search: by its name too, also for one that is not drawn now');
+  ok(found('zzz').length === 0 && /No key matches/.test(textOf(doc.querySelector('#sections'))) && found('').length === 0, 'search: no match says so, and no words list nothing');
+
+  /* A row that does nothing now. */
+  reset({ LAN_ENABLE_IP2: '0', IGMP_SNOOPING: '0' });
+  ok(!drawn('network').includes('LAN_IP_ADDR2') && !drawn('network').includes('LAN_SUBNET2') && !drawn('services').includes('MLD_SNOOPING')
+     && /More settings when it is on: [^.]*\(LAN_IP_ADDR2\), [^.]*\(LAN_SUBNET2\)\./.test(textOf(doc.querySelector('#set-network'))),
+     'no effect: the rows of a setting that is off are left out, and named under it');
+  EDITS.set('LAN_ENABLE_IP2', '1'); EDITS.set('IGMP_SNOOPING', '1'); renderAll();
+  ok(drawn('network').includes('LAN_IP_ADDR2') && drawn('services').includes('MLD_SNOOPING') && inFold('services').includes('IGMP_PON_DROP')
+     && !/More settings/.test(textOf(doc.querySelector('#set-network'))), 'no effect: they come when it is turned on, before the save');
+  reset({ LAN_ENABLE_IP2: '0', LAN_IP_ADDR2: '192.168.7.1' });
+  ok(out('network').includes('LAN_IP_ADDR2') && /Not editable now/.test(textOf(doc.querySelector('#set-network'))) && !drawn('network').includes('LAN_SUBNET2'),
+     'no effect: a row with a stored value is never left out');
+
+  /* What an empty field says. */
+  const field = (n) => { let f = null; for (const h of GROUP_HOSTS) walk(doc.querySelector(h), (x) => { if (x.dataset && x.dataset.name === n && x.tagName === 'input') f = x; }); return f; };
+  reset({ GPON_SN: '4F44490012345678' });
+  ok(field('OMCC_VER').placeholder === 'empty: 128 (0–255)' && field('SYSLOG_SERVER').placeholder === 'empty: off'
+     && field('VLAN_MANU_TAG_VID') === null && field('LAN_IP_ADDR').placeholder === '', 'empty: the field says what the image does, or nothing when that is not known');
+  ok(SETT.filter((r) => r.empty && field(r.name)).every((r) => field(r.name).placeholder.startsWith('empty: ')), 'empty: every known one is said');
+  for (const [sn, says] of [['ABCD12345678', 'empty: ABCD, the start of the serial number'], ['4142434412345678', 'empty: ABCD, the start of the serial number'],
+    ['4F44490012345678', 'empty: the start of the serial number'], [undefined, 'empty: the start of the serial number']]) {
+    reset({ GPON_SN: sn });
+    ok(field('ONU_VENDOR_ID').placeholder === says, `empty: the vendor id with the serial ${sn}: ${says}`);
+  }
+  reset({ LOID: '', GPON_ONU_MODEL: '', SYSLOG_SERVER: '' }, { defaultauth: true });
+  ok(field('LOID').placeholder === 'not shown until the reboot' && field('GPON_ONU_MODEL').placeholder === 'not shown until the reboot'
+     && field('SYSLOG_SERVER').placeholder === 'empty: off', 'empty: a withheld value is not called empty');
+  reset({ LOID_OLD: '' }, { defaultauth: true });
+  ok(place('LOID_OLD') === 'out', 'rare: a withheld value may be set, so its row is in sight');
+  ok(/not shown until the reboot/.test(textOf(doc.querySelector('#set-line'))) && !/\(empty\)/.test(textOf(doc.querySelector('#set-line'))),
+     'empty: nor is a withheld value that has no field of its own');
+  {
+    const c = readFileSync(join(root, 'src', 'routes.c'), 'utf8');
+    const page = readFileSync(join(root, 'web', 'config.js'), 'utf8');
+    const list = (s, re) => [...re.exec(s)[1].matchAll(/["']([A-Z0-9_]+)["']/g)].map((m) => m[1]).sort().join();
+    ok(list(c, /identity_keys\[\] = \{([^}]*)\}/) === list(page, /const WITHHELD = \[([^\]]*)\]/), 'empty: the withheld keys are the ones confd withholds');
+  }
+
+  /* A changed identity value that the OLT does not get says so at its field. */
+  const untold = (n) => { let hit = null; for (const h of GROUP_HOSTS) walk(doc.querySelector(h), (x) => { if (x.classList && x.classList.contains('setting') && x.dataset.name === n) walk(x, (y) => { if (y.tagName === 'div' && /^The OLT will not see this value/.test(y.textContent) && !y.hidden) hit = y; }); }); return !!hit; };
+  const type = (n, v) => { const f = field(n); f.value = v; f.oninput(); };
+  const gated = SETT.filter((r) => /omci-identity\.on/.test(r.reader)).map((r) => r.name);
+  reset({ GPON_ONU_MODEL: 'IGD', HW_HWVER: 'HW-2.1' });
+  ok(gated.length === 7 && gated.every((n) => !untold(n)), 'not reported: no row says it before a change, the switch above does');
+  for (const n of gated) type(n, '7');
+  ok(gated.every(untold), 'not reported: every identity field that is changed says that the OLT will not see it');
+  renderAll();
+  ok(gated.every(untold), 'not reported: also when the rows are drawn again');
+  type('GPON_ONU_MODEL', 'IGD');
+  ok(!untold('GPON_ONU_MODEL'), 'not reported: gone with the change');
+  type('LOID', 'x');
+  ok(!untold('LOID'), 'not reported: not on a key that the switch does not hold back');
+  reset({}, { switches: { 'omci-identity.on': true } });
+  for (const n of gated) type(n, '7');
+  ok(gated.every((n) => !untold(n)), 'not reported: nothing with the switch on');
+
+  /* Other firmware. */
+  reset();
+  S.SETTINGS = Object.fromEntries(SETT.filter((r) => !rare.includes(r.name) || r.name === 'LOID_OLD').map((r) => [r.name, r]));
+  C.showConfig();
+  ok(count('line') === 1 && TABS.slice(1).every((g) => !fold(g)), 'older firmware: a fold counts the keys it has, and an empty one is not drawn');
+  S.SETTINGS = Object.fromEntries(SETT.map(({ rare: r, empty: e, ...rest }) => [rest.name, rest]));
+  C.showConfig();
+  ok(TABS.every((g) => !fold(g)) && field('OMCC_VER').placeholder === '0–255', 'older table: without the columns every row is in sight, as before');
+  S.SETTINGS = {};
+  const schema = S.SCHEMA;
+  S.SCHEMA = schema.map((r) => (r.name === 'LAN_IP_ADDR2' ? { ...r, common: 'yes' } : r));
+  C.showConfig();
+  ok(TABS.every((g) => !fold(g)) && names(doc.querySelector('#set-network')).includes('LAN_IP_ADDR2') && !/More settings when/.test(TABS.map((g) => textOf(doc.querySelector('#set-' + g))).join()),
+     'stock firmware: no fold, nothing left out');
+  S.SCHEMA = schema;
+
+  reset();
+  [S.SETTINGS, S.VALUES, S.FW, S.DEFAULTS] = keep;
+  EDITS.clear();
 }
 
 console.log(failed ? `\n${failed} failed` : '\nweb modules ok');

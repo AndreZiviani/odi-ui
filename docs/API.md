@@ -117,7 +117,8 @@ every session but the one that made it.
                                           as /api/values, /api/firmware and /api/hostlink
                                           answer it; `no-store`; 500 when the config store
                                           cannot be read, like /api/values
-    GET  /api/settings                  settings.tsv as JSON, [] when absent
+    GET  /api/settings                  settings.tsv as JSON, [] when absent;
+                                          its columns are described in its header
     GET  /api/values                     current values, as the daemon's own parser sees them;
                                           while the built-in admin:admin is in force the
                                           identity and secret keys are listed with an empty
@@ -227,8 +228,10 @@ Refused regardless of schema: `LAN_SDS_MODE`, `LAN_SPEED_MODE`, `FIBER_MODE`.
                                           nothing run. The Status tab's link check
                                           reads it at most once a minute in O5,
                                           with `cmd=services` while the router gets
-                                          no answer or nothing of it goes out; in
-                                          the second case also the classes 47, 11,
+                                          no answer or nothing of it goes out, and
+                                          once for each change of the MIB, new O5 or
+                                          apply while Status is open; with nothing going
+                                          out also the classes 47, 11,
                                           329 (and 130, 266 when the stick tags),
                                           once until the MIB changes
                                           `cmd=services`: `omcicli services` (the
@@ -238,10 +241,12 @@ Refused regardless of schema: `LAN_SDS_MODE`, `LAN_SPEED_MODE`, `FIBER_MODE`.
                                           Services tab draws its service lanes
                                           from it, once when the tab opens and on
                                           Read again, with `cmd=state` (also the
-                                          card What the OLT asked for) and `me=268`;
-                                          `me=281`, `me=280`
+                                          card What the OLT asked for), `me=268` when a
+                                          rule is installed, and `me=281`, `me=280`
                                           and `cmd=dump&what=conn` only when a rule
-                                          needs them
+                                          needs them. The tables behind the lanes
+                                          (`me=7,131,84,171,47,262,268`) are read when
+                                          their fold is opened
                                           `cmd=vlan`: `omcicli vlan` (the VLAN
                                           handling omcid runs, and why a stored key is
                                           not in force); odi-oss only, refused like

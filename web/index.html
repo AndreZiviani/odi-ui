@@ -121,8 +121,14 @@
 <main>
   <!-- ============================================================ Status -->
   <section id="p-status" class="panel" role="tabpanel" aria-labelledby="tab-status">
-    <!-- The stick, part by part, each with its live figure (overview.js). -->
-    <div class="overview" id="overview" role="group" aria-label="The stick, part by part"></div>
+    <!-- The answer first: what the link check found, and what to set on the router (status.js). -->
+    <div class="answer" id="answer">
+      <h2 id="lc-head" aria-live="polite">Reading the line</h2>
+      <div class="state-note" id="lc-finding"></div>
+      <p id="routersay" hidden></p>
+      <p class="help" id="lc-help" hidden>Asking for help? <a href="#system/logs">System &rsaquo; Logs</a>
+         has the diagnostics bundle to attach, and says what to write with it.</p>
+    </div>
     <div class="status-grid">
       <div class="optics">
         <div class="meter" id="rx"></div>
@@ -137,15 +143,13 @@
           <!-- The link check, stage by stage (linkcheck.js). -->
           <div id="linkcheck" hidden>
             <ol class="stages" id="lc-stages" aria-label="Link check"></ol>
-            <div class="state-note" id="lc-finding"></div>
-            <p class="help" id="lc-help" hidden>Asking for help with this?
-               <a href="#system/logs">System &rsaquo; Logs</a> has the diagnostics bundle to download
-               and attach, and says what to write with it.</p>
           </div>
           <dl class="env" id="lineup" hidden></dl>
           <dl class="env" id="ranging" hidden></dl>
           <p class="callout bad" id="losnote" hidden></p>
         </section>
+      </div>
+      <div class="status-facts">
         <section class="block">
           <h2>Transceiver</h2>
           <dl class="env" id="env"></dl>
@@ -159,14 +163,18 @@
       </div>
     </div>
 
+    <!-- The stick, part by part, each with its live figure (overview.js). -->
+    <div class="overview" id="overview" role="group" aria-label="The stick, part by part"></div>
+
     <!-- The whole PON, every ONU on the fibre together, not this stick; shown when the driver has the counters. -->
     <section class="block" id="ponblock" hidden>
       <h2>Shared PON, all ONUs</h2>
       <div class="pon" id="pon"></div>
-      <p class="help">How full the downstream of the whole PON is: every ONU on this fibre together, not the traffic of this stick, which is under Forwarding. An estimate, worked out between two refreshes of this page from the idle frames the OLT sends when nobody needs the capacity.</p>
+      <p class="help">How busy the download side of the fibre is that you share with your neighbours. An estimate; your own traffic is under Forwarding.</p>
       <details class="more">
         <summary>What the figure leaves out</summary>
-        <p>The figure is the average between two refreshes, about 15 seconds: a
+        <p>It is worked out from the idle frames the OLT sends when nobody needs the
+           capacity, as the average between two refreshes, about 15 seconds: a
            burst shorter than that, a speed test for one, shows at a fraction of
            its rate. The colour of the bar is a guide, blue under 50 %, yellow
            from 50 %, red from 80 %. The page keeps no history; that is the
@@ -186,7 +194,7 @@
           <button id="errrate" type="button" class="quiet" hidden>Show per second</button>
           <button id="errcount" type="button">Count from now</button>
         </div>
-        <p class="help">Since the stick started, and how fast each is rising. Count from now to see only new ones, after a game or a call. Your browser does the counting, so it ends when you close the page.</p>
+        <p class="help">Since the stick started. <em>Count from now</em> shows only new ones, until you close the page.</p>
         <p class="hint" id="errnote" role="status"></p>
         <table class="data err" id="errtable">
           <thead><tr><th scope="col">Counter</th><th scope="col">Since start</th><th scope="col" id="errsincehead">Per second</th></tr></thead>
@@ -392,6 +400,10 @@
         <button id="services-reload" type="button">Read again</button>
       </div>
       <div id="services-cards" class="cards"></div>
+      <details id="services-tables" class="me-tables">
+        <summary>The setup with your provider, table by table</summary>
+        <div id="services-table-cards" class="cards"></div>
+      </details>
     </div>
 
     <div class="sub" id="o-topology" role="tabpanel" aria-labelledby="st-omci-topology" data-sub="topology" hidden>
@@ -402,7 +414,7 @@
       <p id="topo-msg" class="hint" role="status" aria-live="polite"></p>
       <p class="topo-scroll hint">Nine columns: scroll the drawing sideways.</p>
       <div id="topo-graph" class="topo"></div>
-      <p class="topo-legend hint"><span class="topo-key olt"></span> created by the OLT <span class="topo-key onu"></span> created by the ONU <span class="topo-key unused"></span> stored, not on a path from a GEM port to a UNI</p>
+      <p class="topo-legend hint"><span><span class="topo-key olt"></span> created by the OLT</span> <span><span class="topo-key onu"></span> created by the ONU</span> <span><span class="topo-key unused"></span> stored, not on a path from a GEM port to a UNI</span></p>
       <div id="topo-facts"></div>
     </div>
 
@@ -413,7 +425,7 @@
       </div>
       <div id="phone-off" class="me-card" hidden>
         <p class="me-state">Phone ports are off</p>
-        <p class="hint">The stick tells the OLT it has no phone port, so no line is provisioned. To turn them on, go to Config, ONU identity, Expert settings and set the phone ports key to 1 or 2, then apply. That re-registers the ONU and interrupts the internet for a moment. The stick still has no phone socket: your router behind it registers the line.</p>
+        <p class="hint">The stick tells the OLT it has no phone port, so no line is provisioned. To turn them on, set <a href="#config/OMCI_POTS_PORTS">Phone (POTS) ports</a> to 1 or 2, then apply. That re-registers the ONU and interrupts the internet for a moment. The stick still has no phone socket: your router behind it registers the line.</p>
       </div>
       <div id="phone-tools" class="formrow" hidden>
         <button id="phone-secrets" type="button">Show secrets</button>
@@ -712,7 +724,7 @@
             <p id="backup-locked" class="callout warn" hidden>No backup while this page answers to the built-in
                <code>admin</code> / <code>admin</code>. On a safe-mode boot that is the whole boot: take the
                backup after the reboot.</p>
-            <button id="backup-go" type="button">Download encrypted backup</button>
+            <button id="backup-go" type="button" class="primary">Download encrypted backup</button>
             <button id="backup-plain" type="button">Download without encryption</button>
           </div>
           <p class="help">The password is not stored anywhere: without it the file cannot be read, here or

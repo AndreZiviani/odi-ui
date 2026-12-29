@@ -30,6 +30,9 @@ const steady = (st) => st.phase === 'steady';
 /* Something on the stick will end this trial. */
 const running = (st) => !steady(st) && st.watcher !== 'none';
 
+/* The phase of a trial that runs, '' without one, for the link check. */
+const identityTrialPhase = () => (T && running(T) ? T.phase : '');
+
 const labels = (names) => names.map((k) => (S.META[k] || {}).label || k).join(', ').replace(/, ([^,]*)$/, ' and $1');
 const minutes = (s) => { const n = Math.max(1, Math.round(s / 60)); return n === 1 ? 'a minute' : n + ' minutes'; };
 
@@ -314,4 +317,4 @@ function wireIdentityTrial() {
   document.addEventListener('visibilitychange', () => { if (!document.hidden && T && running(T)) refresh(); });
 }
 
-export { identityTrialActive, trialView, trySaved, wireIdentityTrial, refresh as renderIdentityTrial };
+export { identityTrialActive, identityTrialPhase, trialView, trySaved, wireIdentityTrial, refresh as renderIdentityTrial };

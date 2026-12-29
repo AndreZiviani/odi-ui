@@ -20,7 +20,7 @@
 import { $, el, createHelpToggle, ask, send } from './dom.js';
 import {
   S, EDITS, readValues, CLASS_LABEL, CLASS_RANK, costBadge, imageAware, settingOf,
-  IDENTITY_SWITCH, identitySwitchOn, vlanRisk, waitingVlanRisk, leavesOltRules, dropIgnoredEdits,
+  IDENTITY_SWITCH, identitySwitchOn, reportedNow, vlanRisk, waitingVlanRisk, leavesOltRules, dropIgnoredEdits,
 } from './state.js';
 import { invalidEdits, onMgmtVlan, VLAN_KEYS } from './validate.js';
 import { renderAll, markPending } from './config.js';
@@ -390,12 +390,6 @@ async function followUp(res, written, out, asked = true) {
   }
 }
 
-/* Whether omcid reports a key now: the identity ones only with the switch on. */
-function reportedNow(name) {
-  const set = settingOf(name);
-  return !(set && /omci-identity\.on/.test(set.reader)) || identitySwitchOn();
-}
-
 /* The stock masks have no settings row (the page never offers them), yet omcid
    reads three of their bits: 64 of OMCI_CUSTOM_ME makes the CTC capability
    entity, 256 there puts the VEIP in the slot of OMCI_VEIP_SLOT_ID, and 1 of
@@ -693,6 +687,9 @@ async function applyOmci(out, interrupts, live, opts = {}) {
     out.append(el('div', 'bad', String(e.message || e)));
     again(!live);
     return 'failed';
+  } finally {
+    /* Whatever the answer: the rules may have changed, or still do. */
+    document.dispatchEvent(new Event('omci-ran'));
   }
 }
 

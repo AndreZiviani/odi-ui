@@ -10,8 +10,8 @@
 
 import { $, el, get, createHelpToggle } from './dom.js';
 import {
-  S, EDITS, provenance, applyOf, dependsUnmet, gatesOthers, dropIgnoredEdits, decodeMask,
-  CLASS_LABEL, CLASS_MEANS, costBadge, imageAware, settingOf, identitySwitchOn, twoTags, vlanPicked, outerKnown,
+  S, EDITS, VLAN_SET, provenance, applyOf, dependsUnmet, gatesOthers, dropIgnoredEdits, decodeMask,
+  CLASS_LABEL, CLASS_MEANS, costBadge, imageAware, settingOf, identitySwitchOn, reportedNow, twoTags, vlanPicked, outerKnown,
 } from './state.js';
 import { hexAscii, snFromHex, snToHex, validateInput, valueProblem, serverWarning, mgmtVlanWarning, mgmtVlanSuspended } from './validate.js';
 import { renderFixedMeEditor } from './expert.js';
@@ -57,14 +57,113 @@ const OWN_CONTROL = ['HOST_AUTONEG', 'HOST_SERDES'];
 const GATED = { MGMT_VLAN: () => !!S.FW.mgmt_vlan, MGMT_VLAN_ADDR: () => !!S.FW.mgmt_vlan,
   VLAN_MANU_OUTER_VID: outerKnown };
 const offered = (r) => !GATED[r.name] || GATED[r.name]();
-/* A key GROUPS does not name, by its schema section. */
 /* Where a group is drawn: expert settings sit on the ONU identity subtab. */
 const TAB_OF = { expert: 'identity', system: 'access' };
+/* A key GROUPS does not name, by its schema section. */
 const BY_SECTION = { gpon: 'line', vlan: 'vlan', omci: 'identity', lan: 'network', hardware: 'network' };
 
 function groupOf(row) {
   for (const [g, keys] of Object.entries(GROUPS)) if (keys.includes(row.name)) return g;
   return BY_SECTION[row.section] || 'other';
+}
+
+/* The view that has the control of a key, as the address names it, or null on
+   a firmware without the key. */
+function viewOf(name) {
+  const row = S.SCHEMA.find((r) => r.name === name);
+  if (!row || !offered(row)) return null;
+  if (OWN_CONTROL.includes(name)) return 'config/network';
+  if (!imageAware() && row.common === 'yes' && row.section === 'accounts') return 'system/access';
+  if (imageAware() ? !settingOf(name) : row.common !== 'yes') return 'config/stock';
+  const g = groupOf(row);
+  return g === 'system' ? 'system/access' : 'config/' + (TAB_OF[g] || g);
+}
+
+/*
+ * What is not in sight at once: the rare keys (settings.tsv `rare`), folded at
+ * the end of their subtab, and a key that does nothing now, because another one
+ * is off, which is named under that one instead. Never a key that says something
+ * now, see matters(), and a stored value is never left out.
+ *
+ * A rare row takes its place when the view opens (showConfig) and when its fold is
+ * closed. In between it stays where it is, also when it is edited, saved or
+ * undone, so no row moves or goes while somebody works on it.
+ */
+const OPEN = new Set();   /* the hosts whose fold is open */
+const OUT = new Set();    /* the rare keys drawn above their fold */
+let ASKED = null;         /* the key the address names */
+
+const empty = (name) => S.VALUES[name] === undefined || S.VALUES[name] === '';
+/* What confd sends empty while the built-in login is in force (identity_keys in
+   src/routes.c), so an empty one may hold something. */
+const WITHHELD = ['GPON_SN', 'GPON_PLOAM_PASSWD', 'ELAN_MAC_ADDR', 'GPON_ONU_MODEL', 'LOID', 'LOID_PASSWD', 'LOID_OLD',
+  'LOID_PASSWD_OLD', 'ONU_HW_VERSION', 'ONU_VENDOR_ID', 'MAC_KEY', 'PON_VENDOR_ID', 'GPON_PLOAM_FORMAT'];
+const withheld = (name) => S.VALUES[name] === '' && !!S.FW.defaultauth && WITHHELD.includes(name);
+const isRare = (row) => (settingOf(row.name) || {}).rare === 'yes';
+const labelOf = (row) => ((S.META[row.name] || {}).label || row.name).replace(' (experimental)', '');
+
+/* Where the page warns, or answers a save or a restore, about a key by name. */
+const SAID_IN = ['#lc-finding', '#safe-text', '#fallback-text', '#err', '#saveout', '#restore-out'];
+const matters = (row) => EDITS.has(row.name) || row.name === ASKED || withheld(row.name)
+  || SAID_IN.some((id) => { const t = $(id).textContent; return t.includes(row.name) || t.includes(labelOf(row)); });
+const isSet = (row) => !empty(row.name) && S.VALUES[row.name] !== settingOf(row.name).unset;
+
+/* The VLAN keys are the question of that subtab (delivery.js), never left out. */
+const leftOut = (row) => imageAware() && groupOf(row) !== 'vlan' && !!dependsUnmet(row) && empty(row.name) && !matters(row);
+
+/* The rows of one subtab. */
+function drawRows(host, rows) {
+  const there = rows.filter((r) => !leftOut(r));
+  const rare = there.filter(isRare);
+  for (const r of rare) if (!OPEN.has(host.id) && (isSet(r) || matters(r))) OUT.add(r.name);
+  const inFold = rare.filter((r) => !OUT.has(r.name));
+  /* The rare ones after the others, so one that comes out moves none of them. */
+  for (const r of [...there.filter((x) => !isRare(x)), ...rare.filter((x) => OUT.has(x.name))]) host.append(renderRow(r));
+  if (!inFold.length) return;
+  const fold = el('details', 'expert rare');
+  fold.open = OPEN.has(host.id);
+  fold.append(el('summary', null, `Rarely needed (${inFold.length})`), ...inFold.map((r) => renderRow(r)));
+  fold.ontoggle = () => {
+    if (fold.open) { OPEN.add(host.id); return; }
+    /* Closed by hand: what was changed in it comes out, above it. */
+    if (!OPEN.delete(host.id) || !inFold.some((r) => isSet(r) || matters(r))) return;
+    renderAll();
+    const next = host.querySelector('.rare > summary') || $('#f-' + inFold[0].name);
+    if (next) next.focus();
+  };
+  host.append(fold);
+}
+
+/*
+ * A Config view opens (app.js): the rare rows take their places again. `name` is
+ * the key the address asks for: every fold it is in opens, and it gets the focus.
+ */
+function showConfig(name = null) {
+  if (!S.SCHEMA.length) return;
+  ASKED = name;
+  OUT.clear();
+  for (const r of S.SCHEMA) if (isRare(r) && r.name !== name && (isSet(r) || matters(r))) OUT.add(r.name);
+  const asked = S.SCHEMA.find((r) => r.name === name);
+  if (asked && isRare(asked)) {
+    if (isSet(asked) || EDITS.has(name)) OUT.add(name); else OPEN.add('set-' + groupOf(asked));
+  }
+  if (S.SCHEMA.some((r) => groupOf(r) === 'expert' && settingOf(r.name) && (isSet(r) || matters(r)))) $('#expert').open = true;
+  if (name) $('#filter').value = '';
+  renderAll();
+  if (name) focusKey(name);
+}
+
+function focusKey(name) {
+  const row = document.querySelector(`.sub:not([hidden]) .setting[data-name="${name}"]`);
+  for (let d = row && row.closest('details'); d; d = d.parentElement.closest('details')) d.open = true;
+  /* A key with a control of its own has no row: the VLAN question, the host port. */
+  let at = row ? row.querySelector('.s-control :is(input, select), .s-table :is(input, button)')
+    : VLAN_SET.includes(name) ? $('#vlan-' + vlanPicked())
+      : { HOST_AUTONEG: $('#hostlink-try'), HOST_SERDES: $('#hostlink-sd-mode') }[name];
+  if (!at && row) { at = row; row.tabIndex = -1; }
+  if (!at) return;
+  at.focus({ preventScroll: true });
+  (row || at).scrollIntoView({ block: 'center' });
 }
 
 /*
@@ -252,6 +351,17 @@ function stockOffer(row, raw) {
   return [key, v];
 }
 
+/* What an empty field says: what the image does without a value, where the
+   schema knows it, and the range. */
+function emptyText(row, set, meta) {
+  if (withheld(row.name)) return 'not shown until the reboot';
+  const range = (meta.range || '').replace('-', '–');
+  if (!set || !set.empty) return range;
+  const sn = snFromHex(S.VALUES.GPON_SN || '') || S.VALUES.GPON_SN;
+  const id = row.name === 'ONU_VENDOR_ID' && snToHex(sn) ? sn.slice(0, 4) + ', ' : '';
+  return `empty: ${id}${set.empty}${range && ` (${range})`}`;
+}
+
 function renderValue(row, raw, readonly = false) {
   const box = el('div', 's-field');
   const meta = S.META[row.name] || {};
@@ -282,7 +392,7 @@ function renderValue(row, raw, readonly = false) {
     return box;
   }
   if (row.writable === 'never' || readonly || (set && set.pair)) {
-    box.append(el('span', 's-ro mono', shown === undefined ? '(not set)'
+    box.append(withheld(row.name) ? el('span', 's-ro', 'not shown until the reboot') : el('span', 's-ro mono', shown === undefined ? '(not set)'
       : shown === '' ? '(empty)' : shown));
     return box;
   }
@@ -290,6 +400,13 @@ function renderValue(row, raw, readonly = false) {
   /* OMCI_FIXED_ME and LAN_ROUTES are tables, not strings. The editor hands
      back the key's text after each edit; what a pending edit is stays decided
      here. */
+  /* confd sends the entries empty while the built-in login is in force, also past
+     the password step on a safe-mode boot. An empty table would say there are none,
+     and one row added and saved would replace the ones the stick holds. */
+  if (row.type === 'fixedme' && raw === '' && S.FW && S.FW.defaultauth) {
+    box.append(el('span', 's-ro', 'Not shown until the reboot'));
+    return box;
+  }
   if (row.type === 'fixedme' || row.type === 'routes') {
     const editor = row.type === 'routes' ? renderRoutesEditor : renderFixedMeEditor;
     const ed = editor(shown, (v) => {
@@ -344,7 +461,7 @@ function renderValue(row, raw, readonly = false) {
     input.autocomplete = 'off';
     if (row.type === 'int') input.inputMode = 'numeric';
     if (row.type !== 'string' && row.type !== 'hostport' && row.type !== 'ascii14' && row.type !== 'ascii4' && row.type !== 'tzstr' && !/^str\d+$/.test(row.type)) input.classList.add('mono');
-    if (meta.range) input.placeholder = meta.range.replace('-', '–');
+    input.placeholder = emptyText(row, set, meta);
   }
   input.id = 'f-' + row.name;
   input.dataset.name = row.name;
@@ -368,6 +485,10 @@ function renderValue(row, raw, readonly = false) {
     if (again) again.focus();
     document.dispatchEvent(new Event('edits-changed'));
   };
+  /* The switch above the rows says it once; a value typed here is out of its sight on a phone. */
+  const untold = el('div', 's-aside s-warn', 'The OLT will not see this value: the stick reports the image defaults. '
+    + 'To change that, use "Report the stored identity" at the top of this page.');
+  untold.hidden = !EDITS.has(row.name);
   input.oninput = input.onchange = () => {
     const vidWasLocked = gatesOthers(row.name) && vidLocked();
     /* A serial number typed or pasted as 16 hex digits becomes the form the
@@ -379,6 +500,7 @@ function renderValue(row, raw, readonly = false) {
     if (same) EDITS.delete(row.name); else EDITS.set(row.name, v);
     input.classList.toggle('changed', !same);
     undo.hidden = same;
+    untold.hidden = same;
     validateInput(row, input);
     if (follow) follow(v);
     /* A key others depend on locks or unlocks them: redraw, and keep the
@@ -405,6 +527,12 @@ function renderValue(row, raw, readonly = false) {
   input.classList.toggle('changed', EDITS.has(row.name));
   validateInput(row, input);
   box.append(input, undo, why);
+  if (!reportedNow(row.name)) box.append(untold);
+
+  /* The rows left out until this one is on. */
+  const more = gatesOthers(row.name) ? S.SCHEMA.filter((r) => settingOf(r.name) && offered(r) && leftOut(r)
+    && S.META[r.name].depends.split('&').some((c) => c.split('=')[0] === row.name)) : [];
+  if (more.length) box.append(el('div', 's-aside', 'More settings when it is on: ' + more.map((r) => `${labelOf(r)} (${r.name})`).join(', ') + '.'));
 
   /* The OMCI_CUSTOM_* masks decode to the plugins the image will load, on
      every keystroke: the point is to see what a value DOES before saving it.
@@ -579,11 +707,8 @@ function renderRow(row, readonly) {
       + 'To see it in force: omcli vlan over ssh, or pon/omcli_vlan.txt in the diagnostics bundle '
       + '(System, Download diagnostics).'));
   }
-  /* Said once by the identity switch above the rows, so each row carries only
-     a tag, and the sentence goes in its help. */
-  const isNotReportedToOlt = !!(set && /omci-identity\.on/.test(set.reader) && !identitySwitchOn());
   if (unmet) {
-    left.append(el('p', 's-warn', 'Not editable now: the firmware ignores this key unless '
+    left.append(el('p', 's-help', 'Not editable now: the firmware ignores this key unless '
       + unmet.join(' and ') + '. Change that first.'));
   }
 
@@ -606,10 +731,6 @@ function renderRow(row, readonly) {
   }
   if (prov && prov.was !== undefined) more.push(['Was', `${prov.was === '' ? '(empty)' : prov.was} (${prov.from})`]);
   if (helpText.first) helpBox.append(el('p', 's-help', helpText.first));
-  if (isNotReportedToOlt) {
-    helpBox.append(el('p', 's-warn', 'Not reported to the OLT: the identity switch is off, so '
-      + 'saving it changes nothing on the line and does not drop the service.'));
-  }
   if (more.length) {
     const d = el('details', 's-more');
     d.append(el('summary', null, 'Details'));
@@ -622,7 +743,7 @@ function renderRow(row, readonly) {
     helpBox.append(d);
   }
   /* Nothing to say: no ? at all, and no empty box for Full help to open. */
-  if (!helpText.first && !more.length && !isNotReportedToOlt) {
+  if (!helpText.first && !more.length) {
     helpButton.hidden = true;
     helpBox.hidden = true;
   }
@@ -661,11 +782,6 @@ function renderRow(row, readonly) {
     t.title = 'The OLT recognises this ONU by this key. Saving a change asks you to confirm first.';
     tags.append(t);
   }
-  if (isNotReportedToOlt) {
-    const notReportedTag = el('span', 'tag warn', 'Not reported');
-    notReportedTag.title = 'The identity switch is off: the OLT is not told this value.';
-    tags.append(notReportedTag);
-  }
   if (prov && !unmet) {
     const t = el('span', 'tag ' + prov.cls, prov.label === 'image default' ? 'Default' : 'Changed');
     t.title = prov.was === undefined ? 'Unchanged: the value this image ships with.'
@@ -691,16 +807,29 @@ function renderConfig(hostSel, rows, filter, sections = false, readonly = false)
   const f = (filter || '').toLowerCase();
   const bySection = {};
 
+  const match = (row) => row.name.toLowerCase().includes(f) || ((S.META[row.name] || {}).label || '').toLowerCase().includes(f);
   for (const row of rows) {
-    if (f && !(row.name.toLowerCase().includes(f) || row.section.includes(f)
-               || ((S.META[row.name] || {}).label || '').toLowerCase().includes(f))) continue;
+    if (f && !match(row) && !row.section.includes(f)) continue;
     (bySection[sections ? row.section : ''] ||= []).push(row);
   }
   for (const name of Object.keys(bySection).sort()) {
     if (sections) host.append(el('h3', 'sec', name));
-    for (const row of bySection[name]) host.append(renderRow(row, readonly));
+    if (sections) for (const row of bySection[name]) host.append(renderRow(row, readonly));
+    else drawRows(host, bySection[name]);
   }
-  if (!Object.keys(bySection).length && f) host.append(el('p', 'hint', 'No key matches “' + filter + '”.'));
+  /* The same words may name a setting on another subtab, also a folded one. */
+  const there = f && hostSel === '#sections' && imageAware() ? S.SCHEMA.filter((r) => settingOf(r.name) && match(r) && viewOf(r.name)) : [];
+  if (there.length) {
+    const p = el('p', 's-found', 'On another tab: ');
+    there.forEach((r, i) => {
+      const a = el('a', null, `${labelOf(r)} (${r.name})`);
+      a.href = `#${viewOf(r.name)}/${r.name}`;
+      if (i) p.append(document.createTextNode(', '));
+      p.append(a);
+    });
+    host.append(p);
+  }
+  if (!Object.keys(bySection).length && !there.length && f) host.append(el('p', 'hint', 'No key matches “' + filter + '”.'));
 }
 
 /* The cost legend, once, above the subtabs' content. */
@@ -764,7 +893,7 @@ function renderVlan(rows) {
   host.textContent = '';
   const taken = renderDelivery(host, (name) => { const r = rows.find((x) => x.name === name); return r && renderRow(r); },
     (fillVid) => { if (fillVid) FILL_VID = true; renderAll(); });
-  for (const r of rows) if (!taken.includes(r.name)) host.append(renderRow(r));
+  drawRows(host, rows.filter((r) => !taken.includes(r.name)));
 }
 
 function renderAll() {
@@ -816,4 +945,4 @@ function renderAll() {
   markPending();
 }
 
-export { renderDeviceNameFallback, forgetFilterVids, ntpLine, parseTz, renderValue, renderConfig, renderAll, renderRow, splitHelp, groupOf, markPending, GROUPS, OWN_CONTROL };
+export { showConfig, viewOf, renderDeviceNameFallback, forgetFilterVids, ntpLine, parseTz, renderValue, renderConfig, renderAll, renderRow, splitHelp, groupOf, markPending, GROUPS, OWN_CONTROL };

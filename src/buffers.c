@@ -4,7 +4,7 @@
 
 char req[16384];
 char schema[40960];
-char sett[16384];
+char sett[20480];
 char values[65536];
 char status[16384];
 char omci[32768];

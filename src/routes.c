@@ -1537,7 +1537,7 @@ static const char *col_meta[] = { "name", "label", "help", "options",
 				  "depends", "range" };
 static const char *col_cons[] = { "name", "apply", "readers" };
 static const char *col_sett[] = { "name", "apply", "action", "pair", "reader",
-				  "note", "unset" };
+				  "note", "unset", "rare", "empty" };
 static const char *col_feat[] = { "mask", "bit", "feature", "module" };
 static const char *col_base[] = { "name", "value" };
 
@@ -1564,7 +1564,7 @@ static const struct tsv_route tsv_routes[] = {
 	{ "consumers", CONS_PATH_OVR, CONS_PATH, schema, sizeof(schema), col_cons, 3, 0 },
 	/* This image's own view of each key. Absent answers an empty list, and
 	 * the page then offers every key as it used to. */
-	{ "settings", SETT_PATH_OVR, SETT_PATH, sett, sizeof(sett), col_sett, 7, 0 },
+	{ "settings", SETT_PATH_OVR, SETT_PATH, sett, sizeof(sett), col_sett, 9, 0 },
 	/* The OMCI_CUSTOM_* bitmasks, decoded. Absent degrades to showing the
 	 * raw value, which is what every other tool for this device does. */
 	{ "features", FEAT_PATH_OVR, FEAT_PATH, schema, sizeof(schema), col_feat, 4, 0 },
@@ -1696,13 +1696,15 @@ static const char *const identity_keys[] = {
 	"ONU_VENDOR_ID", "MAC_KEY", "PON_VENDOR_ID", "GPON_PLOAM_FORMAT"
 };
 
-/* The other keys that hold a password, a hardware secret or, as HW_HWVER (the
- * stock twin of ONU_HW_VERSION), a part of the identity. Kept beside
+/* The other keys that hold a password, a hardware secret or a part of the
+ * identity: HW_HWVER is the stock twin of ONU_HW_VERSION, OMCI_FIXED_ME can
+ * carry any of it. Kept beside
  * identity_keys: both lists are what a stick with the built-in credential
  * does not hand out. */
 static const char *const secret_keys[] = {
 	"USER_PASSWORD", "SUSER_PASSWORD", "E8BDUSER_PASSWORD", "SUPER_PASSWORD",
-	"HW_FON_KEYWORD", "TEST_MAC_ADDR", "WLAN_MAC_ADDR", "HW_HWVER"
+	"HW_FON_KEYWORD", "TEST_MAC_ADDR", "WLAN_MAC_ADDR", "HW_HWVER",
+	"HW_SERIAL_NO", "OMCI_FIXED_ME"
 };
 
 /*

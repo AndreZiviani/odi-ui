@@ -274,8 +274,8 @@ function laneWords(l, all, values = {}) {
     w.does = [['drops it', l.hasUp ? 'from the router' : 'from the fibre']];
     w.router = l.hasUp ? (l.split ? 'The OLT asks the stick to drop some of what the router sends on ' + v + '.' : 'Do not use ' + v + ' on the router: the OLT asks the stick to drop it.')
       : 'Nothing to set on the router: ' + v + ' belongs to a service that is not for it, so the stick keeps it out.';
-    if (l.hasUp && !l.split) notes.push('The rule list does not say whether this is for one priority only: see VLAN translation below.');
-    if (l.split) notes.push('Another lane passes some frames of this VLAN. The rule list does not say which: see VLAN translation below.');
+    if (l.hasUp && !l.split) notes.push('The rule list does not say whether this is for one priority only: see VLAN translation, under The setup with your provider, below.');
+    if (l.split) notes.push('Another lane passes some frames of this VLAN. The rule list does not say which: see VLAN translation, under The setup with your provider, below.');
     return w;
   }
 
@@ -330,7 +330,7 @@ function laneWords(l, all, values = {}) {
   if (l.eapol) notes.push('802.1X sign-in frames keep no tag, because VLAN_EAPOL_UNTAGGED is on.');
   if (l.outerOnly) notes.push('Coming down, the stick compares only the outer tag, ' + vlan(l.pon[0]) + ': a frame with another VLAN inside it goes the same way.');
   if (!l.mcast && l.hasUp && !l.hasDown) notes.push('This rule works toward the operator only. Replies on the same VLAN come back by another lane, or not at all.');
-  if (l.split) notes.push('Another lane takes some of the same frames. The stick tells them apart by priority or frame type, which its rule list does not name: see VLAN translation below.');
+  if (l.split) notes.push('Another lane takes some of the same frames. The stick tells them apart by priority or frame type, which its rule list does not name: see VLAN translation, under The setup with your provider, below.');
   if (l.up.size > 1) notes.push(l.byPri ? 'The priority of a frame picks its GEM port. Topology shows which.'
     : 'The rule list does not say how a frame picks one of the GEM ports.');
   if (l.noQueue.length) notes.push('omcid names no upload queue (T-CONT) for GEM port ' + l.noQueue.join(', ') + ', so what the router sends may not leave the stick. The OLT assigns the queue.');
@@ -500,9 +500,9 @@ const HEADS = ['On the fibre', 'What the stick does', 'At the router'];
 function drawLane(l, all, values) {
   const w = laneWords(l, all, values);
   const li = el('li', 'lane' + (l.kind === 'drop' ? ' cut-' + (l.hasUp ? 'up' : 'down') : l.kind === 'unread' ? ' unread' : ''));
-  li.append(el('h4', '', w.title));
+  /* What to set on the router first: the drawing is for the one who wants to check it. */
+  li.append(el('h4', '', w.title), el('p', 'lane-say', w.router));
   if (l.kind === 'unread') {
-    li.append(el('p', 'lane-say', w.router));
     li.append(el('code', 'lane-raw', Object.entries(l.rows[0]).map(([k, v]) => k + '=' + v).join(' ')));
     return li;
   }
@@ -524,7 +524,7 @@ function drawLane(l, all, values) {
   row.append(fibre);
   if (gem) row.append(el('span', 'lane-gem', gem));
   row.append(stick, router);
-  li.append(row, ...[rateLine(l, all)].filter(Boolean), el('p', 'lane-say', w.router));
+  li.append(row, ...[rateLine(l, all)].filter(Boolean));
   const more = [w.source, ...w.notes].filter(Boolean).join(' ');
   if (more) li.append(el('p', 'lane-more', more));
   if (w.limit) li.append(el('p', 'lane-more', w.limit));
@@ -560,4 +560,39 @@ function drawLanes(lanes, values, whole = true) {
   return box;
 }
 
-export { buildLanes, laneWords, restWords, drawLanes, tagBox, takeFlows, forgetRates, ratesShown };
+/*
+ * The same in one line for the Status tab: what to set on the router, '' when
+ * the rules do not settle it. omcid prints no name of a service, so with
+ * several of them it names the VLANs and leaves the choice to the provider.
+ * Said only of tags the rules name on both ways, with every rule read, in
+ * force and not replaced soon. s is parseServices().
+ */
+function routerSay(s, values) {
+  const y = (s && s.summary) || {};
+  /* refused is `?` after omcid came back without building the rules again: it does not know. */
+  if (y.rebuild_pending !== '0' || y.pending !== '0' || y.dry_run !== '0' || (y.refused || '0') !== '0') return '';
+  const lanes = buildLanes(s.rows, { values });
+  const up = lanes.filter((l) => l.hasUp && l.kind !== 'drop');
+  const sure = (l) => l.kind === 'tags' && l.state === 'live' && l.hasDown && list(l.wan).every((v) => isVid(v) && v !== '0')
+    /* A VLAN the stick also drops, or two ways to one VLAN of the fibre: only one of them gets its replies. */
+    && !lanes.some((o) => o !== l && o.hasUp && (o.kind === 'drop' ? same(o.wan, l.wan) : same(o.pon, l.pon) && !same(o.wan, l.wan)));
+  if (!up.length || lanes.some((l) => l.kind === 'unread') || !up.every(sure)) return '';
+  const none = up.find((l) => bare(l.wan));
+  const vlans = [...new Set(up.filter((l) => !bare(l.wan)).map((l) => words(l.wan)))];
+  if (!vlans.length) return bare(none.pon) ? 'set no VLAN.' : 'set no VLAN, the stick adds the tag.';
+  if (vlans.length === 1 && !none) return 'set ' + (list(up[0].wan).length > 1 ? 'two VLAN tags (QinQ), ' : '') + vlans[0] + '.';
+  /* The provider names the VLAN on the fibre. Where the stick changes the tags
+     the router needs another one, so those services are told one by one. */
+  const as = (l) => same(l.wan, l.pon) && !bare(l.wan);
+  const other = up.filter((l) => !as(l));
+  if (other.some((l) => !list(l.pon).every((v) => isVid(v) && v !== '0'))) return '';
+  const each = [...new Set(other.map((l) => ' If your provider gave you ' + (bare(l.pon) ? 'none, set none.'
+    : words(l.pon) + (bare(l.wan) ? ' or none, set no VLAN: the stick adds the tag.' : ', set ' + words(l.wan) + '.'))))];
+  if (each.length > 3) return '';
+  const kept = [...new Set(up.filter(as).map((l) => words(l.wan)))];
+  const named = kept.length > 4 ? kept.length + ' VLANs' : kept.join(', ').replace(/, ([^,]*)$/, ' and $1');
+  return (kept.length ? 'set the VLAN your provider gave you for the internet. This line has services on ' + named + '.'
+    : 'it depends on the VLAN your provider gave you for the internet.') + each.join('');
+}
+
+export { routerSay, buildLanes, laneWords, restWords, drawLanes, tagBox, takeFlows, forgetRates, ratesShown };

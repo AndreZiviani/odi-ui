@@ -342,7 +342,7 @@ function reportUrl(build, check) {
   if (check) {
     if (check.state) facts.push('ONU state: ' + check.state);
     facts.push('Link check: ' + check.stages.map((s) => s.name + ' ' + STAGE_WORDS[s.status]).join(', '));
-    facts.push('Finding: ' + check.finding.what);
+    facts.push('Finding: ' + check.finding.head + '. ' + check.finding.what);
   }
   const q = new URLSearchParams({ template: 'bug.yml' });
   if (image) q.set('version', image);
