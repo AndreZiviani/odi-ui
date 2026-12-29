@@ -291,15 +291,19 @@
            If the configuration was erased before that, it holds defaults. If you set the identity
            yourself after installing, keep the current values instead of restoring.</p>
         <div id="identity-snapshot-rows"></div>
-        <p class="help">All values remain hidden; only differences are shown.
-           Restores the original stored values on this stick, without applying them or rebooting.
-           A missing captured value is left unchanged.</p>
-        <label class="check"><input type="checkbox" id="identity-restore-confirm">
-          I confirm restoring this stick's first captured identity.</label>
-        <button id="identity-restore-go" type="button" disabled>Restore first captured identity</button>
-        <label class="check"><input type="checkbox" id="identity-keep-confirm">
-          I confirm keeping this stick's current identity as the snapshot.</label>
-        <button id="identity-keep-go" type="button" disabled>Keep the current values as the snapshot</button>
+        <p class="help">The values themselves are never shown here. Restoring stores the captured
+           values again, an empty one too, without applying them or rebooting. A setting the stick
+           did not hold at the capture is left as it is.</p>
+        <div class="snap-act">
+          <label class="check"><input type="checkbox" id="identity-restore-confirm">
+            I confirm restoring this stick's first captured identity.</label>
+          <button id="identity-restore-go" type="button" disabled>Restore first captured identity</button>
+        </div>
+        <div class="snap-act">
+          <label class="check"><input type="checkbox" id="identity-keep-confirm">
+            I confirm keeping this stick's current identity as the snapshot.</label>
+          <button id="identity-keep-go" type="button" disabled>Keep the current values as the snapshot</button>
+        </div>
         <p id="identity-restore-result" role="status"></p>
       </section>
       <div class="settings" id="set-identity"></div>
@@ -416,6 +420,10 @@
         <button id="services-reload" type="button">Read again</button>
       </div>
       <div id="services-cards" class="cards"></div>
+      <details id="services-tables" class="me-tables">
+        <summary>The setup with your provider, table by table</summary>
+        <div id="services-table-cards" class="cards"></div>
+      </details>
     </div>
 
     <div class="sub" id="o-topology" role="tabpanel" aria-labelledby="st-omci-topology" data-sub="topology" hidden>
@@ -426,7 +434,7 @@
       <p id="topo-msg" class="hint" role="status" aria-live="polite"></p>
       <p class="topo-scroll hint">Nine columns: scroll the drawing sideways.</p>
       <div id="topo-graph" class="topo"></div>
-      <p class="topo-legend hint"><span class="topo-key olt"></span> created by the OLT <span class="topo-key onu"></span> created by the ONU <span class="topo-key unused"></span> stored, not on a path from a GEM port to a UNI</p>
+      <p class="topo-legend hint"><span><span class="topo-key olt"></span> created by the OLT</span> <span><span class="topo-key onu"></span> created by the ONU</span> <span><span class="topo-key unused"></span> stored, not on a path from a GEM port to a UNI</span></p>
       <div id="topo-facts"></div>
     </div>
 
@@ -437,7 +445,7 @@
       </div>
       <div id="phone-off" class="me-card" hidden>
         <p class="me-state">Phone ports are off</p>
-        <p class="hint">The stick tells the OLT it has no phone port, so no line is provisioned. To turn them on, go to Config, ONU identity, Expert settings and set the phone ports key to 1 or 2, then apply. That re-registers the ONU and interrupts the internet for a moment. The stick still has no phone socket: your router behind it registers the line.</p>
+        <p class="hint">The stick tells the OLT it has no phone port, so no line is provisioned. To turn them on, set <a href="#config/OMCI_POTS_PORTS">Phone (POTS) ports</a> to 1 or 2, then apply. That re-registers the ONU and interrupts the internet for a moment. The stick still has no phone socket: your router behind it registers the line.</p>
       </div>
       <div id="phone-tools" class="formrow" hidden>
         <button id="phone-secrets" type="button">Show secrets</button>
@@ -736,7 +744,7 @@
             <p id="backup-locked" class="callout warn" hidden>No backup while this page answers to the built-in
                <code>admin</code> / <code>admin</code>. On a safe-mode boot that is the whole boot: take the
                backup after the reboot.</p>
-            <button id="backup-go" type="button">Download encrypted backup</button>
+            <button id="backup-go" type="button" class="primary">Download encrypted backup</button>
             <button id="backup-plain" type="button">Download without encryption</button>
           </div>
           <p class="help">The password is not stored anywhere: without it the file cannot be read, here or

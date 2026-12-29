@@ -25,7 +25,7 @@
  */
 extern char req[16384];
 extern char schema[40960];
-extern char sett[16384];
+extern char sett[20480];
 /*
  * values holds `flash all cs` and `flash all hs` together. 24576 was enough for
  * this stick's own stores (about 6 KB and 3 KB), but a stick that ran a router

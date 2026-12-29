@@ -544,8 +544,12 @@ button.apply .cost { padding: 1px 6px; }
 /* A settings block of one row (Device name on System > Access) has no table of rows to
    line the inputs up against, so label, field and badge stay together: the field goes under the label. */
 .settings.solo .setting { grid-template-columns: minmax(0, 1fr); }
+/* Its heading says the name already. */
+.settings.solo .s-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 details.expert { margin: 24px 0 0; padding-top: 12px; border-top: 1px solid var(--line); }
 details.expert[open] > summary { margin-bottom: 8px; }
+.rare > summary + .setting { border-top: 0; }
+.s-found { font-size: 14px; }
 .fme { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; max-width: 100%; }
 .fme.changed { border-left: 2px solid var(--blue); padding-left: 10px; }
 .fme-table { border-collapse: collapse; max-width: 100%; }
@@ -857,6 +861,16 @@ table.diff input[type=checkbox] { width: 18px; height: 18px; flex: none; }
   table.diff label.check { align-items: flex-start; min-height: 32px; }
 }
 
+/* The captured identity: a name with its key, and one word for what became of it. */
+table.snap { min-width: 0; width: 100%; max-width: 640px; }
+table.snap th:last-child, table.snap td:last-child { padding-right: 0; text-align: right; white-space: nowrap; }
+table.snap td, table.snap tbody th { vertical-align: middle; }
+table.snap tbody th { font-weight: 400; font-size: inherit; color: var(--ink); border-bottom: 1px solid var(--line); }
+.snap-name { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; }
+.snap-name .mono { font-size: 12px; color: var(--ink-3); overflow-wrap: anywhere; }
+.snap-quiet { color: var(--ink-3); }
+.snap-act { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; margin: 16px 0 0; }
+
 /* Errors and drops: fixed number columns, so a growing figure moves nothing. */
 table.data.err { table-layout: fixed; width: 100%; max-width: 760px; min-width: 0; }
 table.err thead th:not(:first-child), table.err td { width: 8.5em; text-align: right; overflow-wrap: anywhere; }
@@ -888,6 +902,9 @@ table.err .err-group th { padding-top: 14px; font-weight: 600; font-size: 13px; 
 .me-card.empty .me-state { color: var(--ink-2); }
 /* The installed VLAN rules: a table as wide as the tab, scrolled sideways on a phone. */
 .me-card.me-wide { grid-column: 1 / -1; }
+.me-tables { margin-top: 16px; }
+.me-tables > summary { padding: 6px 0; }
+.me-tables[open] > summary { margin-bottom: 8px; }
 /* What does your router send: one block a choice, its numbers inside the one
    picked, and the frame on both sides of the stick with the tag boxes of the
    lanes below. */
@@ -924,7 +941,7 @@ table.err .err-group th { padding-top: 14px; font-weight: 600; font-size: 13px; 
 .lanes { margin-top: 12px; }
 .lanes ul { list-style: none; margin: 0; padding: 0; }
 .lane { padding: 14px 0; border-top: 1px solid var(--line); }
-.lane h4 { margin: 0 0 6px; font-size: 14px; font-weight: 600; }
+.lane h4 { margin: 0 0 2px; font-size: 13px; font-weight: 600; color: var(--ink-2); }
 .lane-path { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) minmax(0, 1fr); align-items: center; }
 .lane-head { font-size: 13px; color: var(--ink-3); text-align: center; padding-bottom: 8px; }
 .lane-cell { grid-row: 1; align-self: stretch; display: flex; align-items: center; justify-content: center; min-width: 0; }
@@ -950,8 +967,9 @@ table.err .err-group th { padding-top: 14px; font-weight: 600; font-size: 13px; 
 .lane-rate span { display: inline-block; min-width: 11.5em; color: var(--ink-2); }
 .lane-rate b { font-weight: 600; color: var(--ink); }
 .lane-rate small { display: block; font-size: 13.5px; color: var(--ink-2); }
-.lane-say { margin: 10px 0 0; max-width: 72ch; }
+.lane-say { margin: 0 0 14px; max-width: 72ch; font-size: 16px; }
 .lane-more { margin: 2px 0 0; max-width: 72ch; font-size: 13.5px; color: var(--ink-2); }
+.lane-path + .lane-more { margin-top: 10px; }
 .lane-raw { display: block; margin-top: 6px; padding: 6px 8px; overflow-wrap: anywhere; }
 /* Too narrow for three columns: the same path from top to bottom. */
 @media (max-width: 820px) {
@@ -1077,8 +1095,8 @@ button.mib-row:focus-visible { outline-offset: -2px; }
 .topo-flag { color: var(--ink-3); }
 .topo-scroll { display: none; }
 @media (max-width: 900px) { .topo-scroll { display: block; margin: 0; } }
-.topo-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
-.topo-key { display: inline-block; width: 14px; height: 10px; border: 1px solid var(--line-2); border-left: 3px solid var(--line-2); border-radius: 2px; }
+.topo-legend { display: flex; flex-wrap: wrap; gap: 6px 18px; }
+.topo-key { display: inline-block; margin-right: 4px; width: 14px; height: 10px; border: 1px solid var(--line-2); border-left: 3px solid var(--line-2); border-radius: 2px; }
 .topo-key.olt { border-left-color: var(--blue); background: color-mix(in srgb, var(--blue) 14%, var(--surface)); }
 .topo-key.onu { border-left-color: var(--green); background: color-mix(in srgb, var(--green) 14%, var(--surface)); }
 .topo-key.unused { border-style: dashed; }
@@ -1206,6 +1224,13 @@ button.mib-row:focus-visible { outline-offset: -2px; }
   .logline .ts { text-align: left; min-width: 0; }
   .top-end { gap: 8px; }
   .helptoggle span, .linepill .num { display: none; }
+}
+/* A finger needs more than the drawn size: the ? is reached around it, and a
+   fold by the whole height of a line. */
+@media (max-width: 720px), (pointer: coarse) {
+  .help-toggle { position: relative; }
+  .help-toggle::after { content: ""; position: absolute; inset: -12px -10px -8px; }
+  details > summary { padding-block: 9px; }
 }
 @media (max-width: 480px) {
   .device { display: none; }

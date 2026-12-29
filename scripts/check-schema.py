@@ -57,7 +57,7 @@ def load(name, cols):
 keys = load("keys.tsv", 8)
 meta = load("meta.tsv", 6)
 cons = load("consumers.tsv", 3)
-sett = load("settings.tsv", 7)
+sett = load("settings.tsv", 9)
 
 # settings.tsv, the image's own view. The classes are the four the page
 # labels; the actions are the apply.sh verbs, the reboot button and none.
@@ -150,7 +150,7 @@ if cons and names - cons_names:
 
 # --- settings.tsv ----------------------------------------------------------
 sett_names = [r[0] for r in sett]
-for name, apply_, action, pair, reader, note_, unset in sett:
+for name, apply_, action, pair, reader, note_, unset, rare, empty in sett:
     if name not in names:
         note(name, "is in settings.tsv but not in the schema")
     elif by_name[name][6] == "never":
@@ -182,6 +182,11 @@ for name, apply_, action, pair, reader, note_, unset in sett:
     if unset:
         if unset not in opts:
             note(name, f"unset {unset!r} is not one of its options {opts}")
+    if rare not in ("", "yes"):
+        note(name, f"rare {rare!r} is neither yes nor empty")
+    # A select shows its unset option already.
+    if empty and opts:
+        note(name, "has options, so its unset value says what applies, not empty")
 if len(sett_names) != len(set(sett_names)):
     note("settings.tsv", "a key appears twice")
 

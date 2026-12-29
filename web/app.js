@@ -15,7 +15,8 @@ import { parsePorts } from './flow.js';
 import { routerSay } from './lanes.js';
 import { linkCheck, trackLink, omciState, unanswered, heldNow, deadEnd } from './linkcheck.js';
 import { parseOmci, fetchMe, omciBusy } from './omci.js';
-import { renderAll, renderDeviceNameFallback } from './config.js';
+import { renderAll, showConfig, viewOf, renderDeviceNameFallback } from './config.js';
+import { snapshotTaken, snapshotRows } from './snapshot.js';
 import { showVlan, vlanPoll } from './delivery.js';
 import { save, refreshSaveBar, saveoutIdle, renderIdentitySwitch, offer, clearAnswers, applyOmci, omciCost, UNREAD } from './save.js';
 import { renderFirmware, wireFirmware, renderTrial } from './firmware.js';
@@ -49,6 +50,11 @@ const OLD = {
   tools: 'system/logs', admin: 'system/access', firmware: 'system/firmware',
 };
 
+/* Settled by init() once the names of the settings are in, or cannot be had. A
+   view named by the address is shown before that. */
+let metaLoaded;
+const META_READY = new Promise((done) => { metaLoaded = done; });
+
 /* What a view needs the first time it is shown. The OMCI and firmware views
    read the device, so they load on sight rather than at boot: seven forks of
    ~35 ms each is not something to spend before the status page has painted. */
@@ -78,14 +84,20 @@ function select(list, on) {
   }
 }
 
+/* The setting an address names: #config/line/LOID, or #config/LOID. */
+const keyIn = (h) => (/^config\/(?:[a-z]+\/)?([A-Z][A-Z0-9_]+)$/.exec(h) || [])[1];
+
 function route() {
   let h = location.hash.replace(/^#/, '');
   /* No password set yet: the password block is the whole page, whatever the
      address says. The address is kept for when it opens. */
   GATED = pwGate();
   if (GATED) h = 'system/access';
-  if (OLD[h]) h = OLD[h];
+  if (Object.hasOwn(OLD, h)) h = OLD[h];
   let [tab, sub] = h.split('/');
+  /* On the subtab this firmware has it on. */
+  const key = keyIn(h);
+  if (key && viewOf(key)) [tab, sub] = viewOf(key).split('/');
   if (!TABS.includes(tab)) tab = 'status';
   const top = [...document.querySelectorAll('.tabs [role=tab]')];
   select(top, top.find((b) => b.dataset.tab === tab));
@@ -106,6 +118,7 @@ function route() {
   $('#helptoggle').hidden = tab !== 'config';
   /* The phone secrets live in memory only while that view is open. */
   if (view !== 'omci/phone') hideSecrets();
+  if (tab === 'config' || key) showConfig(key);
   if (ON_SHOW[view]) ON_SHOW[view]();
 }
 
@@ -283,7 +296,7 @@ async function savePasswordOnce() {
       /* The password is saved: a failed read must not leave the page locked.
          Said above every view: this one goes away with the gate. A later
          change of the password had the values already. */
-      if (S.FW.defaultauth) fail('The settings could not be read again, so the serial number, the passwords and the LOID look empty here. '
+      if (S.FW.defaultauth) fail('The settings could not be read again, so the serial number, the passwords, the LOID and the fixed entity answers look empty here. '
         + 'Reload the page before you change them.', 'values');
     }
     /* The safe-mode bar says whether a password is saved (defaultauth), so
@@ -313,22 +326,13 @@ async function renderIdentitySnapshot() {
   $('#identity-keep-confirm').checked = false;
   $('#identity-keep-go').disabled = true;
   try {
-    const j = await get('/api/identity-snapshot', { timeout: 10000 });
+    const [j] = await Promise.all([get('/api/identity-snapshot', { timeout: 10000 }), META_READY]);
     if (!j.available || !Array.isArray(j.keys)) return;
-    $('#identity-snapshot-meta').textContent = `Image: ${j.image}; captured: ${j.taken}`;
-    const t = el('table');
-    const head = el('tr');
-    for (const col of ['Key', 'First captured', 'Current']) head.append(el('th', '', col));
-    t.append(head);
-    for (const row of j.keys) {
-      const tr = el('tr');
-      if (row.current === 'different' || row.current === 'present' ||
-          (row.captured === 'present' && row.current === 'absent')) tr.className = 'warn';
-      tr.append(el('td', 'mono', row.key), el('td', '', row.captured), el('td', '', row.current));
-      t.append(tr);
-    }
+    const meta = $('#identity-snapshot-meta');
+    meta.textContent = snapshotTaken(j);
+    meta.hidden = !meta.textContent;
     rows.textContent = '';
-    rows.append(t);
+    rows.append(...snapshotRows(j.keys));
     box.hidden = false;
   } catch (e) { /* no snapshot or older firmware */ }
 }
@@ -770,18 +774,21 @@ let INIT_HOSTLINK = null;
     S.FW = init.firmware || {};
     INIT_HOSTLINK = init.hostlink || null;
     for (const m of st.meta) S.META[m.name] = m;
+    metaLoaded();
     for (const r of st.settings) S.SETTINGS[r.name] = r;
     for (const c of st.consumers) S.CONS[c.name] = c;
     for (const b of st.baseline) S.BASELINE[b.name] = b.value;
     for (const f of st.features) (S.FEATURES[f.mask] ||= []).push(f);
     renderAll();
     renderIdentitySwitch();
-  } catch (e) { renderDeviceNameFallback(); fail(e); }
+  } catch (e) { metaLoaded(); renderDeviceNameFallback(); fail(e); }
   await checkAuth(S.FW);
   renderSetupEntry();
   /* The host-link banner, from what /api/init already brought. */
   await renderHostlink(INIT_HOSTLINK);
   showAuth();
+  /* The view opened before there was anything to draw in it. */
+  if (keyIn(location.hash.slice(1))) route(); else if (VIEW.startsWith('config')) showConfig();
   /* Signed in on a safe-mode boot with the default login, most likely to
      replace a lost password: open that form, unless the address already
      names a view. */
