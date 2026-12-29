@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- OMCI, Services: each service starts with the sentence that says what to set on the router, and the drawing follows.
+  The seven tables of the setup are in one fold, *The setup with your provider, table by table*. They are read when it
+  is opened: opening the page no longer runs `omcicli` for them, and *Read again* leaves the fold as it is. Test:
+  `scripts/web-check.mjs`.
+
 - Config: a field that holds nothing on the stick, typed in and emptied again, is no longer counted as a change. For
   *Phone ports' slot* a save of it offered an apply that interrupts the internet. Test: `scripts/web-check.mjs`.
 

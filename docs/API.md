@@ -238,10 +238,12 @@ Refused regardless of schema: `LAN_SDS_MODE`, `LAN_SPEED_MODE`, `FIBER_MODE`.
                                           Services tab draws its service lanes
                                           from it, once when the tab opens and on
                                           Read again, with `cmd=state` (also the
-                                          card What the OLT asked for) and `me=268`;
-                                          `me=281`, `me=280`
+                                          card What the OLT asked for), `me=268` when a
+                                          rule is installed, and `me=281`, `me=280`
                                           and `cmd=dump&what=conn` only when a rule
-                                          needs them
+                                          needs them. The tables behind the lanes
+                                          (`me=7,131,84,171,47,262,268`) are read when
+                                          their fold is opened
                                           `cmd=vlan`: `omcicli vlan` (the VLAN
                                           handling omcid runs, and why a stored key is
                                           not in force); odi-oss only, refused like
