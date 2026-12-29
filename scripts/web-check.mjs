@@ -9546,6 +9546,10 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
     const xs = [...line().matchAll(/M([\d.]+) /g)].map((m) => Number(m[1]));
     ok(xs.length === 2 && xs[1] === 100 && Math.abs(xs[0] - 97.5) < 0.01, 'live: a gap is as wide as the time it took: ' + xs);
   }
+  /* The stick answers, and there is no level in the answer. */
+  await second('8.164799'); await second('8.164799'); await second('8.164799');
+  ok(running() && /answers, but gives no reading.*keeps trying/.test(textOf(note)) && !/does not answer|router/.test(textOf(note)),
+     'live: a stick that answers without a reading is not called silent: ' + textOf(note));
   await press();
   await press(401);
   ok(stopped(/sign in again/), 'live: a session that ended stops it, and says so');

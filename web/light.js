@@ -147,7 +147,8 @@ function point(e) {
 
 const note = (text) => { if ($('#lt-note').textContent !== text) $('#lt-note').textContent = text; };
 
-function take(w, v) {
+/* `heard` is false when no answer came at all, not only no reading in it. */
+function take(w, v, heard) {
   const now = performance.now();
   /* Below the scale of the meter there is no light to speak of (linkcheck.js). */
   const lit = v !== undefined && v !== null && v >= OPTICS.rx.lo ? v : v === undefined ? undefined : null;
@@ -160,8 +161,8 @@ function take(w, v) {
     w.last = lit;
     liveRx(v);
   }
-  note(w.miss < MISSES ? '' : 'The stick does not answer. This page keeps trying. '
-    + 'Some routers switch the port off while there is no light.');
+  note(w.miss < MISSES ? '' : heard ? 'The stick answers, but gives no reading. This page keeps trying.'
+    : 'The stick does not answer. This page keeps trying. Some routers switch the port off while there is no light.');
   draw();
   /* The rest of the page went grey meanwhile: the status poll need not wait for its turn. */
   if (v !== undefined && was >= MISSES) back();
@@ -175,8 +176,12 @@ async function tick(w) {
   if (end) return stopLight(end);
   if (!OUT) {
     OUT = true;
-    let v, why = '';
-    try { v = reading(await get('/api/light', { timeout: WAIT_MS })); }
+    let v, why = '', heard = false;
+    try {
+      const j = await get('/api/light', { timeout: WAIT_MS });
+      heard = true;
+      v = reading(j);
+    }
     catch (e) { why = (/-> HTTP (401|404)/.exec(e.message) || [])[1]; }
     finally { OUT = false; }
     if (w !== W || !w.on) return;
@@ -186,7 +191,7 @@ async function tick(w) {
       $('#lt-go').hidden = $('#light').hidden = true;
       return $('#lt-note').focus();
     }
-    take(w, v);
+    take(w, v, heard);
   }
   w.timer = setTimeout(tick, ASK_MS, w);
 }
