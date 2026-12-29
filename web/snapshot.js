@@ -11,7 +11,7 @@ const STATES = {
   'present/same': ['Same', false],
   'absent/absent': ['Not set', false],
   'present/different': ['Changed', true],
-  'present/absent': ['Now empty', true],
+  'present/absent': ['Removed', true],
   'absent/present': ['Added since', true],
 };
 

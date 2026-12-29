@@ -8813,7 +8813,7 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
      'identity snapshot: names what changed: ' + one.said);
   const all = read(row('GPON_SN', 'present', 'absent'), row('LOID', 'absent', 'present'), row('MAC_KEY', 'present', 'different'));
   ok(all.said === 'Changed since the capture: Serial number, LOID and MAC_KEY.'
-     && /Now empty$/.test(all.rows[0]) && /Added since$/.test(all.rows[1]),
+     && /Removed$/.test(all.rows[0]) && /Added since$/.test(all.rows[1]),
      'identity snapshot: one that is gone and one that is new count as changed: ' + all.said + ' ' + all.rows.join('|'));
   ok(/later$/.test(read(row('LOID', 'present', 'later')).rows[0]) && read(row('LOID', 'present', 'later')).warn,
      'identity snapshot: a state this page does not know is shown as it is, never as Same');
