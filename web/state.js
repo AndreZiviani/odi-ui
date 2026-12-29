@@ -319,7 +319,7 @@ function outerRisk(before, after, services) {
     + (wait ? 'This needs a restart of the stick. Until then ' + (id === 'both' ? `it adds VLAN ${i} alone` : 'what the router sends passes as is')
       + ', and the service may be down. ' : '')
     + 'While it runs, every other service of the line stops, TV and phone too, IGMP snooping does not run, and the stick is reached on '
-    + 'its untagged address only. ' + (id === 'both' ? 'This works on one line so far.' : 'This has not been tried on a real line yet.');
+    + 'its untagged address only.';
 }
 
 /* The same for the choices with one tag or none, the outer VLAN left out. */
