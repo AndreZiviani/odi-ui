@@ -25,7 +25,7 @@
  */
 
 import { $, el, get, send } from './dom.js';
-import { S } from './state.js';
+import { S, readValues } from './state.js';
 import { NET_KEYS, setTrialProbe } from './validate.js';
 import { renderAll } from './config.js';
 
@@ -421,7 +421,7 @@ async function closeDialog(h) {
   box.className = 'callout banner' + (st.event === 'trial_confirmed' ? '' : ' warn');
   box.hidden = false;
   if (st.event === 'trial_confirmed') {
-    try { S.VALUES = await get('/api/values'); renderAll(); } catch (e) { /* the page reloads on the next visit */ }
+    try { await readValues(); renderAll(); } catch (e) { /* the page reloads on the next visit */ }
     if (!only && to && h.via && h.via !== to) {
       const a = el('a', 'fwbtn', `Continue on ${originOf(to)}`);
       a.href = originOf(to);

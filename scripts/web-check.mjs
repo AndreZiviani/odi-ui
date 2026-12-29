@@ -1854,6 +1854,8 @@ ok(!plan.change.some(([n]) => n === 'GPON_SN'),
   const said = (text) => { const host = doc.createElement('div'); return [renderPlan(classify(parseBackup(text)), host), host.textContent]; };
   const [go, text] = said('<Value Name="HOST_SERDES" Value="hisgmii"/>');
   ok(go === false && /Not restorable, and skipped: HOST_SERDES/.test(text) && !/matches/.test(text), 'restore: a backup that differs in HOST_SERDES alone is not a match: ' + text);
+  ok(/Host port tries one before it is stored/.test(text) && !/Host port tries/.test(said('<Value Name="LAN_SDS_MODE" Value="99"/>')[1]),
+     'restore: and it says where the page does set that key');
   ok(/matches what the stick already holds/.test(said('<Value Name="HOST_SERDES" Value="fiber1g"/>')[1]), 'restore: and one that does not differ is');
   S.VALUES = keep;
 }
@@ -3549,7 +3551,7 @@ ok(slotKind({ slots: { 1: {} } }, '1').kind === 'unknown', 'an unreadable slot i
     const save = app.slice(app.indexOf('async function savePasswordOnce'));
     ok(/await checkAuth\(\);\s*renderBanner\(\);/.test(save.slice(0, save.indexOf('\n}\n'))),
        'password: a save reads /api/firmware again and then draws the safe-mode bar again');
-    ok(/\n\s*try \{\s*S\.VALUES = await get\('\/api\/values', \{ timeout: 10000 \}\);\s*renderAll\(\);\s*\} catch \(e\) \{(?:(?!\breturn\b|\bthrow\b)[^}])*\}\s*(\/\*[\s\S]*?\*\/\s*)?await checkAuth\(\);/.test(save.slice(0, save.indexOf('\n}\n'))),
+    ok(/\n\s*try \{\s*await readValues\(\{ timeout: 10000 \}\);\s*renderAll\(\);\s*\} catch \(e\) \{(?:(?!\breturn\b|\bthrow\b)[^}])*\}\s*(\/\*[\s\S]*?\*\/\s*)?await checkAuth\(\);/.test(save.slice(0, save.indexOf('\n}\n'))),
        'password: a save reads the values confd withheld and draws the settings before the gate lifts, and a failed read does not keep the gate');
     S.FW = keepFW;
   }
@@ -8208,6 +8210,15 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
   left = await run({ VLAN_CFG_TYPE: '1', VLAN_MANU_MODE: '1', VLAN_MANU_TAG_PRI: '0' }, { VLAN_MANU_TAG_PRI: '3' },
     () => { EDITS.set('VLAN_CFG_TYPE', '0'); EDITS.delete('VLAN_MANU_TAG_PRI'); });
   ok(left === '[["VLAN_CFG_TYPE","0"]]', 'undone during a save: a key the new choice does not use stays out: ' + left);
+  /* A field the stick has no value for: the store leaves the key out. */
+  S.VALUES = { ...keep[2] };
+  delete S.VALUES.OMCI_POTS_SLOT_ID;
+  EDITS.clear();
+  renderAll();
+  type('OMCI_POTS_SLOT_ID', '9')();
+  left = JSON.stringify([...EDITS]);
+  type('OMCI_POTS_SLOT_ID', '')();
+  ok(left === '[["OMCI_POTS_SLOT_ID","9"]]' && !EDITS.size, 'an unset field typed in and emptied again is no change: ' + JSON.stringify([...EDITS]));
   EDITS.clear();
   doc.querySelector('#saveout').textContent = '';
   [globalThis.fetch, S.SETTINGS, S.VALUES, S.FW, globalThis.confirm] = keep;
@@ -8827,7 +8838,7 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
 
 /* --- the first password, with the values lost right after it --------------- */
 {
-  const { readBack } = await import(join(root, 'web', 'save.js'));
+  const { applyAndRefresh } = await import(join(root, 'web', 'restore.js'));
   const keep = [globalThis.fetch, S.FW, S.VALUES];
   const box = doc.querySelector('#err'), out = doc.querySelector('#pw-out');
   let lost = true;
@@ -8846,8 +8857,12 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
   ok(S.FW.defaultauth === false && !box.hidden && /look empty here\. Reload the page/.test(textOf(box)),
      'first password: values that could not be read are said above every view: ' + textOf(box));
   lost = false;
-  await readBack({}, doc.createElement('div'));
-  ok(!/look empty here/.test(textOf(box)), 'first password: and no longer once they were read');
+  await applyAndRefresh([]);
+  ok(!/look empty here/.test(textOf(box)), 'first password: and no longer once they were read, whatever read them');
+  lost = true;
+  for (const id of ['pass', 'pass2']) doc.querySelector('#pw-' + id).value = 'secret34';
+  await doc.querySelector('#pw-save').onclick();
+  ok(!/look empty here/.test(textOf(box)), 'a later password: the fields hold their values, so nothing is said about them');
   out.textContent = '';
   [globalThis.fetch, S.FW, S.VALUES] = keep;
   renderAll();

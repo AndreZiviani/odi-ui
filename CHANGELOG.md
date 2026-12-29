@@ -9,6 +9,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `/api/values` and `/api/init`: `HW_SERIAL_NO` and `OMCI_FIXED_ME` are blank until a password is set, like the other
   identity keys. Test: `scripts/smoke.sh`.
 
+- Config: a field that holds nothing on the stick, typed in and emptied again, is no longer counted as a change. For
+  *Phone ports' slot* a save of it offered an apply that interrupts the internet. Test: `scripts/web-check.mjs`.
+
 - When the settings cannot be read right after the first password is saved, the page says so in the red box above
   every view, and that the serial number, passwords and LOID only look empty. The line was on the view that closes at
   that moment. Test: `scripts/web-check.mjs`.
@@ -17,7 +20,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   and the page refused it. Test: `scripts/fixtures/validation-vectors.tsv`.
 
 - System, Backup & reset: a backup that differs from the stick only in a setting that a restore does not write, such as
-  `HOST_SERDES`, names that setting. The page said that the backup matches. Test: `scripts/web-check.mjs`.
+  `HOST_SERDES`, names that setting and where to set it. The page said that the backup matches. Test: `scripts/web-check.mjs`.
 
 - Setup: no *Back* while the changes are applied. After it, an apply that failed or was held back left the wizard
   without its *Try again* or *Apply now*. Test: `scripts/web-check.mjs`.

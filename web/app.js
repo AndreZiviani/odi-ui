@@ -7,7 +7,7 @@
  */
 
 import { $, el, fail, clearFail, get, oneAtATime, ask, once, wireTheme, wireHelp, send } from './dom.js';
-import { S, EDITS, pwGate, identityReported, imageAware, vlanTag, waitingVlanRisk } from './state.js';
+import { S, EDITS, readValues, pwGate, identityReported, imageAware, vlanTag, waitingVlanRisk } from './state.js';
 import { liveFibreRates } from './overview.js';
 import { markFresh, markFailed, checkStale, renderStatus, renderLinkCheck, renderPon, renderErrors, sections, lineFacts } from './status.js';
 import { parsePorts } from './flow.js';
@@ -273,12 +273,13 @@ async function savePasswordOnce() {
     /* confd leaves the identity and secret keys empty until a password is
        set (emit_values_for_caller in routes.c): read them before the gate lifts. */
     try {
-      S.VALUES = await get('/api/values', { timeout: 10000 });
+      await readValues({ timeout: 10000 });
       renderAll();
     } catch (e) {
       /* The password is saved: a failed read must not leave the page locked.
-         Said above every view: this one goes away with the gate. */
-      fail('The settings could not be read again, so the serial number, the passwords and the LOID look empty here. '
+         Said above every view: this one goes away with the gate. A later
+         change of the password had the values already. */
+      if (S.FW.defaultauth) fail('The settings could not be read again, so the serial number, the passwords and the LOID look empty here. '
         + 'Reload the page before you change them.', 'values');
     }
     /* The safe-mode bar says whether a password is saved (defaultauth), so
@@ -513,7 +514,7 @@ async function resetConfig() {
     if (!j.ok) { out.append(el('div', 'bad', j.error || 'the reset reported a failure')); return; }
     const before = S.VALUES;
     try {
-      S.VALUES = await get('/api/values');
+      await readValues();
       renderAll();
     } catch (e) {
       out.append(el('div', 'warn', UNREAD));

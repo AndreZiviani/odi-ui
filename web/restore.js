@@ -14,8 +14,8 @@
  * device holds and nothing is written until the differences have been shown.
  */
 
-import { $, el, ask, get, send } from './dom.js';
-import { S, IDENTITY_SWITCH, imageAware, settingOf, vlanRisk, waitingVlanRisk, leavesOltRules, vlanChoice } from './state.js';
+import { $, el, ask, send } from './dom.js';
+import { S, readValues, IDENTITY_SWITCH, imageAware, settingOf, vlanRisk, waitingVlanRisk, leavesOltRules, vlanChoice } from './state.js';
 import { renderAll } from './config.js';
 import { renderIdentitySwitch, offer, applyOmci, omciCost, UNREAD } from './save.js';
 import { installedRules } from './services.js';
@@ -229,8 +229,9 @@ function renderSkipped(plan, host) {
   for (const t of plan.notes) host.append(line('warn', t));
   if (plan.refused.length)
     host.append(line('warn', 'Not restorable, and skipped: ' + plan.refused.join(', ')
-      + '. A wrong SerDes mode costs every management path at once, so this '
-      + 'daemon refuses those keys however they arrive.'));
+      + '. A wrong host port mode cuts every way into the stick, so a restore '
+      + 'never writes it.' + (plan.refused.some((k) => k.startsWith('HOST_'))
+      ? ' Config, Network, Host port tries one before it is stored.' : '')));
   if (plan.unknown.length)
     host.append(line('warn', plan.unknown.length + ' key(s) in the file are not in '
       + "this image's schema and will be skipped."));
@@ -243,7 +244,7 @@ function renderPlan(plan, host) {
 
   if (!n) {
     host.append(plan.invalid.length || plan.refused.length
-      ? line('bad', 'Nothing in this backup can be restored: every difference is one the stick would refuse.')
+      ? line('bad', 'Nothing in this backup can be restored: every difference is one a restore leaves out.')
       : line('good', 'This backup matches what the stick already holds. Nothing to restore.'));
     renderSkipped(plan, host);
     return false;
@@ -371,7 +372,7 @@ async function applyAndRefresh(pairs, confirmed) {
   const results = await apply(pairs, confirmed);
   let fresh = true;
   try {
-    S.VALUES = await get('/api/values');
+    await readValues();
     renderAll();
   } catch (e) { fresh = false; }
   return { results, fresh };

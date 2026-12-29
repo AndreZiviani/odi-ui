@@ -13,7 +13,7 @@
  */
 
 import { $, el, get, ask, send } from './dom.js';
-import { S, EDITS, CLASS_LABEL, CLASS_RANK, costBadge, imageAware, settingOf } from './state.js';
+import { S, EDITS, readValues, CLASS_LABEL, CLASS_RANK, costBadge, imageAware, settingOf } from './state.js';
 import { renderAll } from './config.js';
 
 const KEYS = ['GPON_SN', 'GPON_PLOAM_PASSWD', 'LOID', 'LOID_PASSWD'];
@@ -174,7 +174,7 @@ async function ended() {
     for (const [k, v] of tried) if (!EDITS.has(k)) EDITS.set(k, v);
   }
   tried = [];
-  try { S.VALUES = await get('/api/values'); } catch (e) { /* the page reads them again when it is reloaded */ }
+  try { await readValues(); } catch (e) { /* the page reads them again when it is reloaded */ }
   redraw();
   document.dispatchEvent(new Event('edits-changed'));
 }
