@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- The header stays on one row from 721 to 900 px: the device name and the words of *Full help* are left out there.
+
 - Status starts with the answer: a headline in plain words (*The line is up*, *No usable light on the fibre*, *Connecting to
   your provider*), what it means, what to do, and what to set on the router (*set VLAN 12*), taken from the VLAN rules in
   force and left out when they do not settle it. For that line the page runs `omcicli services` once more for each change

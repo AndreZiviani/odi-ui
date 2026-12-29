@@ -1089,6 +1089,12 @@ button.mib-row:focus-visible { outline-offset: -2px; }
 .logline.bad .lvl, .logline.bad .msg { color: var(--red-ink); }
 
 /* --- narrow --- */
+/* One row for the header: the name of the stick is in the title of the tab too,
+   and the help button keeps its icon and its tooltip. */
+@media (min-width: 721px) and (max-width: 900px) {
+  .top, .top-end { gap: 8px; }
+  .device, .helptoggle span { display: none; }
+}
 @media (max-width: 900px) {
   .status-grid { grid-template-columns: minmax(0, 1fr); }
   .status-side { grid-row: auto; grid-column: auto; }

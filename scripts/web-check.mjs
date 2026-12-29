@@ -8947,6 +8947,7 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
     let list = rules(0), good = true;
     globalThis.fetch = async (path) => {
       const r = await real(path);
+      if (good === null && /cmd=services/.test(path)) throw new Error('no answer');
       return /cmd=services/.test(path) ? { ok: true, status: 200, json: async () => (good ? { ok: true, raw: list } : { ok: false, raw: 'omcid does not answer\n' }) } : r;
     };
     S.VALUES = {};
@@ -8971,7 +8972,7 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
     sync = 12;
     ok(await line({ held: { held: false }, way: { way: 'unanswered' } }) === '|set VLAN 12.' && asked.filter((x) => x === 'services').length === 1,
        'router line: the read made for a router without an answer serves it too');
-    sync = 13; good = false;
+    sync = 13; good = null;
     ok(await line({ held: { held: false }, way: { way: 'unanswered' } }) === '|' && asked.filter((x) => x === 'services').length === 1,
        'router line: also when that read failed');
     good = true; sync = 14; doc.hidden = true;
