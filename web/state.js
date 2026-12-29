@@ -87,6 +87,12 @@ function identityReported() {
   return S.FW.switches && imageAware() ? identitySwitchOn() : undefined;
 }
 
+/* Whether omcid reports a key now: the identity ones only with the switch on. */
+function reportedNow(name) {
+  const set = settingOf(name);
+  return !(set && /omci-identity\.on/.test(set.reader)) || identitySwitchOn();
+}
+
 /* Pending edits, keyed by name. Kept out of the DOM so switching tabs or
    re-filtering cannot silently drop a change the user has typed -- and read
    back by renderValue, so a re-render shows the edit rather than the stored
@@ -423,5 +429,5 @@ async function readValues(opts) {
 export {
   S, EDITS, readValues, pwGate, provenance, applyOf, dependsUnmet, gatesOthers, dropIgnoredEdits, decodeMask, vlanTag, vlanRisk, waitingVlanRisk, leavesOltRules,
   VLAN_SET, vlanChoice, vlanPicked, vlanNow, twoTags, outerKnown, cfgNum,
-  CLASS_LABEL, CLASS_RANK, CLASS_MEANS, CLASS_CONFIRMS, costBadge, imageAware, settingOf, IDENTITY_SWITCH, identitySwitchOn, identityReported,
+  CLASS_LABEL, CLASS_RANK, CLASS_MEANS, CLASS_CONFIRMS, costBadge, imageAware, settingOf, IDENTITY_SWITCH, identitySwitchOn, identityReported, reportedNow,
 };

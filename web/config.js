@@ -11,7 +11,7 @@
 import { $, el, get, createHelpToggle } from './dom.js';
 import {
   S, EDITS, VLAN_SET, provenance, applyOf, dependsUnmet, gatesOthers, dropIgnoredEdits, decodeMask,
-  CLASS_LABEL, CLASS_MEANS, costBadge, imageAware, settingOf, identitySwitchOn, twoTags, vlanPicked, outerKnown,
+  CLASS_LABEL, CLASS_MEANS, costBadge, imageAware, settingOf, identitySwitchOn, reportedNow, twoTags, vlanPicked, outerKnown,
 } from './state.js';
 import { hexAscii, snFromHex, snToHex, validateInput, valueProblem, serverWarning, mgmtVlanWarning, mgmtVlanSuspended } from './validate.js';
 import { renderFixedMeEditor } from './expert.js';
@@ -478,6 +478,10 @@ function renderValue(row, raw, readonly = false) {
     if (again) again.focus();
     document.dispatchEvent(new Event('edits-changed'));
   };
+  /* The switch above the rows says it once; a value typed here is out of its sight on a phone. */
+  const untold = el('div', 's-aside s-warn', 'The OLT will not see this value: the stick reports the image defaults. '
+    + 'To change that, use "Report the stored identity" at the top of this page.');
+  untold.hidden = !EDITS.has(row.name);
   input.oninput = input.onchange = () => {
     const vidWasLocked = gatesOthers(row.name) && vidLocked();
     /* A serial number typed or pasted as 16 hex digits becomes the form the
@@ -489,6 +493,7 @@ function renderValue(row, raw, readonly = false) {
     if (same) EDITS.delete(row.name); else EDITS.set(row.name, v);
     input.classList.toggle('changed', !same);
     undo.hidden = same;
+    untold.hidden = same;
     validateInput(row, input);
     if (follow) follow(v);
     /* A key others depend on locks or unlocks them: redraw, and keep the
@@ -515,6 +520,7 @@ function renderValue(row, raw, readonly = false) {
   input.classList.toggle('changed', EDITS.has(row.name));
   validateInput(row, input);
   box.append(input, undo, why);
+  if (!reportedNow(row.name)) box.append(untold);
 
   /* The rows left out until this one is on. */
   const more = gatesOthers(row.name) ? S.SCHEMA.filter((r) => settingOf(r.name) && offered(r) && leftOut(r)

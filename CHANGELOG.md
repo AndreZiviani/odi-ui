@@ -15,6 +15,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - An empty field says what the stick does without a value, where that is known. The cost legend is one line. On a
   phone the *?* and the folds are easier to hit. *Download encrypted backup* is the main button. Tests:
   `scripts/web-check.mjs`.
+- ONU identity: while the stick reports the image defaults, a field that you change says that the OLT will not see the
+  value. This replaces the *Not reported* tag on every row. Test: `scripts/web-check.mjs`.
 
 - `settings.tsv` has two more columns, which `/api/settings` serves: `rare` for a setting that few lines need, and
   `empty` for what the image does while a setting without options has no value.

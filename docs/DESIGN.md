@@ -203,7 +203,8 @@ the accepted values, who reads it and what it used to be are behind *Details*.
 A sentence already said is not said again: the two files were written apart
 and the page used to print several explanations twice. What is wrong *now*, a
 stored key that the firmware is ignoring, stays visible. That the identity
-switch is off is said once, by the switch above the rows it is about.
+switch is off is said once, by the switch above the rows it is about, and again under
+a field while it holds a change that the OLT will not see.
 
 **Rarely needed.** A key with `rare` set in `settings.tsv` is in a closed fold
 at the end of its subtab, `Rarely needed (n)`, on an image with that table. It

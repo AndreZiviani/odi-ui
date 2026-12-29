@@ -9351,6 +9351,24 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
     ok(list(c, /identity_keys\[\] = \{([^}]*)\}/) === list(page, /const WITHHELD = \[([^\]]*)\]/), 'empty: the withheld keys are the ones confd withholds');
   }
 
+  /* A changed identity value that the OLT does not get says so at its field. */
+  const untold = (n) => { let hit = null; for (const h of GROUP_HOSTS) walk(doc.querySelector(h), (x) => { if (x.classList && x.classList.contains('setting') && x.dataset.name === n) walk(x, (y) => { if (y.tagName === 'div' && /^The OLT will not see this value/.test(y.textContent) && !y.hidden) hit = y; }); }); return !!hit; };
+  const type = (n, v) => { const f = field(n); f.value = v; f.oninput(); };
+  const gated = SETT.filter((r) => /omci-identity\.on/.test(r.reader)).map((r) => r.name);
+  reset({ GPON_ONU_MODEL: 'IGD', HW_HWVER: 'HW-2.1' });
+  ok(gated.length === 7 && gated.every((n) => !untold(n)), 'not reported: no row says it before a change, the switch above does');
+  for (const n of gated) type(n, '7');
+  ok(gated.every(untold), 'not reported: every identity field that is changed says that the OLT will not see it');
+  renderAll();
+  ok(gated.every(untold), 'not reported: also when the rows are drawn again');
+  type('GPON_ONU_MODEL', 'IGD');
+  ok(!untold('GPON_ONU_MODEL'), 'not reported: gone with the change');
+  type('LOID', 'x');
+  ok(!untold('LOID'), 'not reported: not on a key that the switch does not hold back');
+  reset({}, { switches: { 'omci-identity.on': true } });
+  for (const n of gated) type(n, '7');
+  ok(gated.every((n) => !untold(n)), 'not reported: nothing with the switch on');
+
   /* Other firmware. */
   reset();
   S.SETTINGS = Object.fromEntries(SETT.filter((r) => !rare.includes(r.name) || r.name === 'LOID_OLD').map((r) => [r.name, r]));
