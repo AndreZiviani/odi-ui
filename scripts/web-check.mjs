@@ -585,6 +585,14 @@ ok(true, 'renderStatus runs against a diag capture');
     const note = doc.querySelector('#stalenote');
     const pill = doc.querySelector('#linepill');
     doc.title = 'ODI DFP-34X-2C2';
+    {
+      /* A page of its own, to which the stick never answered. */
+      const first = await import(join(root, 'web', 'status.js') + '?first');
+      doc.querySelector('#lc-head').textContent = 'Reading the line';
+      first.markFailed(t);
+      ok(doc.querySelector('#lc-head').textContent === 'No answer from the stick' && !rootData.stale,
+         'answer: a first poll that fails ends "Reading the line"');
+    }
     markFresh(t);
     ok(!checkStale(t + 30000) && !rootData.stale && note.textContent === '',
        'stale: one poll still waiting for its answer does not mark the figures old');

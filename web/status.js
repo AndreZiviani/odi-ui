@@ -902,6 +902,8 @@ function holdLive(on, now) {
 function markFailed(now) {
   if (HELD_AT !== null) return;
   if (LAST_OK !== null) paintStale(true, now);
+  /* No answer since the page was opened: no old figures, but no line being read either. */
+  else paintHead('warn', 'No answer from the stick');
 }
 /* Cheap, no request: true while the figures are old. */
 function checkStale(now) {
