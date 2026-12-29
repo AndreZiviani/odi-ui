@@ -6,6 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- Config > VLAN: the two answers with an outer VLAN no longer say that they are little tried. Both work on a real line
+  (odi-oss #520). Both are still marked experimental.
+
 ## v1.29.0 (2026-12-29)
 
 - README: the screenshots show the current page, with one more of *Watch live*. `scripts/readme-shots.mjs` takes the whole

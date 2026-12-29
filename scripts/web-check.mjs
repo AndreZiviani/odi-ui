@@ -5384,8 +5384,8 @@ EDITS.clear();
   /* The warnings before a save. */
   const enter = vlanRisk(LINE.olt, LINE.outer, null);
   ok(/rules of the OLT stop/.test(enter) && /VLAN 4001 around the VLAN the router sends/.test(enter) && /needs a restart/.test(enter) && /passes as is/.test(enter)
-     && /every other service of the line stops/.test(enter) && /IGMP snooping/.test(enter) && /untagged address only/.test(enter) && /not been tried on a real line yet/.test(enter)
-     && /works on one line so far/.test(vlanRisk(LINE.olt, LINE.both, null)) && !/not been tried/.test(vlanRisk(LINE.olt, LINE.both, null)),
+     && /every other service of the line stops/.test(enter) && /IGMP snooping/.test(enter) && /untagged address only/.test(enter)
+     && /untagged address only/.test(vlanRisk(LINE.olt, LINE.both, null)) && !/real line|one line/.test(enter + vlanRisk(LINE.olt, LINE.both, null)),
      'vlanRisk: an outer VLAN from the rules of the OLT says all it stops, and the restart');
   ok(leavesOltRules(LINE.olt, LINE.outer) && leavesOltRules(LINE.olt, LINE.both) && !leavesOltRules(LINE.stick, LINE.both),
      'vlanRisk: two tags after the rules of the OLT are compared with them');
@@ -5420,7 +5420,7 @@ EDITS.clear();
   doc.dispatchEvent(new Event('edits-changed'));
   ok(!invalidEdits().length && drawn().some((t) => /VLAN 4001 outside VLAN 35/.test(t)), 'VLAN choice: and the drawing says both VLANs for a screen reader as they are typed: ' + drawn().join(' / '));
   ok(/Works only after a restart/.test(allText('#set-vlan')) && /every other service of the line stops/.test(allText('#set-vlan')) && /untagged address only/.test(allText('#set-vlan'))
-     && /Experimental: it works on one line so far\..*/.test(allText('#set-vlan')) && allText('#set-vlan').split('not tried on a real line yet').length === 2, 'VLAN choice: the cost and what stops are on the page before the save');
+     && allText('#set-vlan').split('Experimental.').length === 3 && !/works on one line|on a real line/.test(allText('#set-vlan')), 'VLAN choice: the cost and what stops are on the page before the save');
   radio('olt').onchange(); radio('outer').onchange();
   ok(EDITS.get('VLAN_MANU_OUTER_VID') === '4001', 'VLAN choice: a number typed is there again after a look at another choice');
   radio('stick').onchange();
