@@ -22,6 +22,8 @@ const rule = (id, dir, gem, how) => `service id=${id} state=live dir=${dir} kind
 
 /* A line with one internet service, which the stick tags, and multicast. */
 const ANSWERS = {
+  /* The VLAN filters: the one in use and the one the Config shot types. */
+  'omci?cmd=me&me=84': json(['110', '120'].map((vid, i) => `=================================\nEntityID: 0x0${i + 4}\nFilterTbl[0]: PRI 0,CFI 0, VID ${vid}\nFwdOp:  0x10\nNumOfEntries: 1\n=================================\n`).join('')),
   'omci?cmd=services': json(rule(0, 3, 1027, 'outer_action=pass inner_action=push wan_outer=none wan_inner=none pon_outer=none pon_inner=110')
     + rule(1, 2, 1026, 'outer_action=pass inner_action=pass wan_outer=none wan_inner=1900 pon_outer=none pon_inner=1900')
     + 'summary live=2 pending=0 dry_run=0 rebuild_pending=0 refused=0\n'),
