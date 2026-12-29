@@ -45,9 +45,10 @@ async function open(width, height, theme, hash) {
     const path = r.url().split('/api/')[1] || '';
     if (ANSWERS[path]) return r.respond({ contentType: 'application/json', body: ANSWERS[path] });
     if (path === 'light') {
-      /* A bend straightened after a while: worse, gone, better. */
+      /* A bend straightened after a while: worse, gone, better. It ends at the
+         level of the status stub, which the rest of the page shows. */
       const t = n++;
-      const v = t < 30 ? -25.6 + Math.sin(t * 1.7) * 0.07 : t < 35 ? '-inf' : -21.4 + Math.sin(t * 1.3) * 0.06;
+      const v = t < 30 ? -22.62 + Math.sin(t * 1.7) * 0.07 : t < 35 ? '-inf' : -18.42 + Math.sin(t * 1.3) * 0.02;
       return r.respond({ contentType: 'application/json', body: json(`Rx Power: ${v} dBm\n`) });
     }
     return r.continue();
