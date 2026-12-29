@@ -38,15 +38,15 @@ From the qemu preview (`scripts/preview.sh`) with recorded fixtures; identifiers
 
 | Status | Config |
 |---|---|
-| ![Status: receive and transmit levels on the class B+ window, registration, transceiver, forwarding](docs/screenshots/ui-status.png) | ![Config, VLAN subtab: each setting with its apply cost, and the save bar](docs/screenshots/ui-config.png) |
+| ![Status: a headline that says the line is up and what to set on the router, receive and transmit levels on the class B+ window, registration, and the stick drawn from fibre to router](docs/screenshots/ui-status.png) | ![Config, VLAN subtab: what does your router send, one answer picked, what each answer puts on the fibre and at the router, and the save bar](docs/screenshots/ui-config.png) |
 | **Learned addresses** | **OMCI services** |
-| ![Forwarding rates and the MAC table the switch learned, with a multicast group](docs/screenshots/ui-mactable.png) | ![OMCI services: what the OLT provisioned, one card per managed entity](docs/screenshots/ui-services.png) |
+| ![Forwarding rates and the MAC table the switch learned, with a multicast group](docs/screenshots/ui-mactable.png) | ![OMCI services: each service drawn from the fibre to the router, with what the stick does to its VLAN](docs/screenshots/ui-services.png) |
 | **Firmware** | **Trial boot** |
 | ![Firmware: both partitions, what each holds, and the stock-firmware warning](docs/screenshots/ui-firmware.png) | ![A trial boot: the banner on every page, with Commit to this image](docs/screenshots/ui-trial.png) |
 | **What committing means** | **Light theme** |
 | ![Firmware during a trial, with the What committing means disclosure open](docs/screenshots/ui-committing.png) | ![Status page in the light theme](docs/screenshots/ui-status-light.png) |
-| **Phone width** | |
-| ![Config at phone width, stacked rows and the save bar](docs/screenshots/ui-config-mobile.png) | |
+| **Phone width** | **Watch live** |
+| ![Config at phone width: the VLAN answers stacked, and the save bar](docs/screenshots/ui-config-mobile.png) | ![Watch live on the Receive meter: the level once a second over two minutes, 4.2 dB better than at the start](docs/screenshots/ui-light.png) |
 
 ## Getting it
 

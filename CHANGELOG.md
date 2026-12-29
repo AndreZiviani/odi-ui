@@ -6,6 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- README: the screenshots show the current page, with one more of *Watch live*. `scripts/readme-shots.mjs` takes the whole
+  set again from the preview, which now also has unicast counters and a build manifest.
+
 - Status, Receive: *Watch live* reads the level once a second while you clean or move a connector. The meter follows, a
   line shows the last two minutes over the same green, yellow and red as the meter, and a sentence says how much better or
   worse it is than when you started. It stops by itself after ten minutes, in a hidden tab and on another view. While the
