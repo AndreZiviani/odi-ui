@@ -9073,6 +9073,47 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
      'identity snapshot: keep re-renders the rows afterwards');
 }
 
+/* --- identity snapshot: the table ------------------------------------------ */
+{
+  const { snapshotTaken, snapshotRows } = await import(join(root, 'web', 'snapshot.js'));
+  const { S } = await import(join(root, 'web', 'state.js'));
+  const keep = S.META;
+  S.META = { GPON_SN: { label: 'Serial number' }, LOID: { label: 'LOID' } };
+  const row = (key, captured, current) => ({ key, captured, current });
+  const read = (...keys) => {
+    const [said, table] = snapshotRows(keys);
+    return { said: textOf(said), warn: said.className.includes('warn'),
+             rows: table.children.at(-1).children.map((tr) => tr.children.map(textOf).join(' ')) };
+  };
+  const same = read(row('GPON_SN', 'present', 'same'), row('MAC_KEY', 'absent', 'absent'));
+  ok(same.said === 'Nothing has changed since the capture.' && !same.warn, 'identity snapshot: says that nothing changed: ' + same.said);
+  ok(same.rows.join('|') === 'Serial numberGPON_SN Same|MAC_KEY Not set',
+     'identity snapshot: a row has the name, the key once, and its state: ' + same.rows.join('|'));
+  const one = read(row('GPON_SN', 'present', 'different'), row('LOID', 'present', 'same'));
+  ok(one.said === 'Changed since the capture: Serial number.' && one.warn && /Changed$/.test(one.rows[0]),
+     'identity snapshot: names what changed: ' + one.said);
+  const all = read(row('GPON_SN', 'present', 'absent'), row('LOID', 'absent', 'present'), row('MAC_KEY', 'present', 'different'));
+  ok(all.said === 'Changed since the capture: Serial number, LOID and MAC_KEY.'
+     && /Removed$/.test(all.rows[0]) && /Added since$/.test(all.rows[1]),
+     'identity snapshot: one that is gone and one that is new count as changed: ' + all.said + ' ' + all.rows.join('|'));
+  ok(/later$/.test(read(row('LOID', 'present', 'later')).rows[0]) && read(row('LOID', 'present', 'later')).warn,
+     'identity snapshot: a state this page does not know is shown as it is, never as Same');
+  ok(snapshotTaken({ image: 'unknown', taken: 'unknown' }) === ''
+     && snapshotTaken({ image: 'v1.24.0', taken: 'unknown' }) === 'Captured by image v1.24.0.'
+     && snapshotTaken({ image: 'unknown', taken: '2026-12-28T10:20:30Z' }) === 'Captured on 2026-12-28 10:20 UTC.'
+     && snapshotTaken({ image: 'v1.24.0', taken: '2026-12-28T10:20:30Z' }) === 'Captured on 2026-12-28 10:20 UTC by image v1.24.0.',
+     'identity snapshot: the image and the time are said only when known');
+  ok(/an empty one too,[^<]*A setting the stick\s+did not hold at the capture is left as it is\./.test(readFileSync(join(root, 'web', 'index.html'), 'utf8')),
+     'identity snapshot: says that restoring empties what was empty, and keeps only what was not held');
+  const src = readFileSync(join(root, 'web', 'app.js'), 'utf8');
+  ok(/Promise\.all\(\[get\('\/api\/identity-snapshot'[^\]]*\), META_READY\]\)/.test(src)
+     && /S\.META\[m\.name\] = m;\n\s*metaLoaded\(\);/.test(src) && /catch \(e\) \{ metaLoaded\(\);/.test(src),
+     'identity snapshot: the table waits for the names, on an address that names the view too');
+  const th = snapshotRows([row('LOID', 'present', 'same')])[1].children.at(-1).children[0].children[0];
+  ok(th.tagName.toUpperCase() === 'TH' && th.getAttribute('scope') === 'row', 'identity snapshot: the setting is the header of its row');
+  S.META = keep;
+}
+
 /* --- the link check: what it reads while nothing goes out ------------------ */
 {
   /* Only while nothing goes out, and the tables once for each MIB. */

@@ -15,6 +15,7 @@ import { routerSay } from './lanes.js';
 import { linkCheck, trackLink, omciState, unanswered, heldNow, deadEnd } from './linkcheck.js';
 import { parseOmci, fetchMe, omciBusy } from './omci.js';
 import { renderAll, showConfig, viewOf, renderDeviceNameFallback } from './config.js';
+import { snapshotTaken, snapshotRows } from './snapshot.js';
 import { showVlan, vlanPoll } from './delivery.js';
 import { save, refreshSaveBar, saveoutIdle, renderIdentitySwitch, offer, clearAnswers, applyOmci, omciCost, UNREAD } from './save.js';
 import { renderFirmware, wireFirmware, renderTrial } from './firmware.js';
@@ -47,6 +48,11 @@ const OLD = {
   advanced: 'config/stock', services: 'omci/services', mib: 'omci/mib',
   tools: 'system/logs', admin: 'system/access', firmware: 'system/firmware',
 };
+
+/* Settled by init() once the names of the settings are in, or cannot be had. A
+   view named by the address is shown before that. */
+let metaLoaded;
+const META_READY = new Promise((done) => { metaLoaded = done; });
 
 /* What a view needs the first time it is shown. The OMCI and firmware views
    read the device, so they load on sight rather than at boot: seven forks of
@@ -317,22 +323,13 @@ async function renderIdentitySnapshot() {
   $('#identity-keep-confirm').checked = false;
   $('#identity-keep-go').disabled = true;
   try {
-    const j = await get('/api/identity-snapshot', { timeout: 10000 });
+    const [j] = await Promise.all([get('/api/identity-snapshot', { timeout: 10000 }), META_READY]);
     if (!j.available || !Array.isArray(j.keys)) return;
-    $('#identity-snapshot-meta').textContent = `Image: ${j.image}; captured: ${j.taken}`;
-    const t = el('table');
-    const head = el('tr');
-    for (const col of ['Key', 'First captured', 'Current']) head.append(el('th', '', col));
-    t.append(head);
-    for (const row of j.keys) {
-      const tr = el('tr');
-      if (row.current === 'different' || row.current === 'present' ||
-          (row.captured === 'present' && row.current === 'absent')) tr.className = 'warn';
-      tr.append(el('td', 'mono', row.key), el('td', '', row.captured), el('td', '', row.current));
-      t.append(tr);
-    }
+    const meta = $('#identity-snapshot-meta');
+    meta.textContent = snapshotTaken(j);
+    meta.hidden = !meta.textContent;
     rows.textContent = '';
-    rows.append(t);
+    rows.append(...snapshotRows(j.keys));
     box.hidden = false;
   } catch (e) { /* no snapshot or older firmware */ }
 }
@@ -774,13 +771,14 @@ let INIT_HOSTLINK = null;
     S.FW = init.firmware || {};
     INIT_HOSTLINK = init.hostlink || null;
     for (const m of st.meta) S.META[m.name] = m;
+    metaLoaded();
     for (const r of st.settings) S.SETTINGS[r.name] = r;
     for (const c of st.consumers) S.CONS[c.name] = c;
     for (const b of st.baseline) S.BASELINE[b.name] = b.value;
     for (const f of st.features) (S.FEATURES[f.mask] ||= []).push(f);
     renderAll();
     renderIdentitySwitch();
-  } catch (e) { renderDeviceNameFallback(); fail(e); }
+  } catch (e) { metaLoaded(); renderDeviceNameFallback(); fail(e); }
   await checkAuth(S.FW);
   renderSetupEntry();
   /* The host-link banner, from what /api/init already brought. */

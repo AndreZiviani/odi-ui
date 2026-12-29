@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- Config, Identity: *First captured identity* starts with one line that says whether anything changed since the capture,
+  and what. The table under it has the name of each setting, as the row header, and a short state, in place of the unstyled
+  *present* and *same* columns. *Removed* is a setting the stick no longer holds; one that only lost its text is
+  *Changed*. The image and the time are left out when the stick does not know them. Each
+  of the two actions has its tick box and its button together. The text under the table says that restoring also
+  empties a setting that was empty at the capture, and keeps one the stick did not hold then. Test: `scripts/web-check.mjs`. A page
+  opened or reloaded on this view waits for the names of the settings before it draws the table.
+
 - The header stays on one row from 721 to 900 px: the device name and the words of *Full help* are left out there.
 
 - Status starts with the answer: a headline in plain words (*The line is up*, *No usable light on the fibre*, *Connecting to

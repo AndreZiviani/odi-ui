@@ -826,6 +826,16 @@ table.diff input[type=checkbox] { width: 18px; height: 18px; flex: none; }
   table.diff label.check { align-items: flex-start; min-height: 32px; }
 }
 
+/* The captured identity: a name with its key, and one word for what became of it. */
+table.snap { min-width: 0; width: 100%; max-width: 640px; }
+table.snap th:last-child, table.snap td:last-child { padding-right: 0; text-align: right; white-space: nowrap; }
+table.snap td, table.snap tbody th { vertical-align: middle; }
+table.snap tbody th { font-weight: 400; font-size: inherit; color: var(--ink); border-bottom: 1px solid var(--line); }
+.snap-name { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; }
+.snap-name .mono { font-size: 12px; color: var(--ink-3); overflow-wrap: anywhere; }
+.snap-quiet { color: var(--ink-3); }
+.snap-act { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; margin: 16px 0 0; }
+
 /* Errors and drops: fixed number columns, so a growing figure moves nothing. */
 table.data.err { table-layout: fixed; width: 100%; max-width: 760px; min-width: 0; }
 table.err thead th:not(:first-child), table.err td { width: 8.5em; text-align: right; overflow-wrap: anywhere; }
