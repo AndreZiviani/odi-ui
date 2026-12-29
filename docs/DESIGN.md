@@ -557,7 +557,7 @@ and `laneWords()` are pure.
   or on *Read again*. None of this is polled.
 - **The upload limit** is the peak rate (PIR, bytes/s) of the traffic descriptor
   (class 280) that the GEM port CTP of the lane names for the way up. ME 268 is
-  read before the lanes and not again for its card, so the cost is one request
+  read before the lanes and not again for its table when the fold is open, so the cost is one request
   for ME 280, and only when a GEM port names one. No limit is said for a peak of 0
   or one past the fibre (1244 Mbit/s). Whether the stick applies it is the stored
   `OMCI_GEM_US_RATE`, said once under the lanes. The lane names the GEM port, as
@@ -631,7 +631,8 @@ card of what the OLT asked for, in one closed fold, *The setup with your
 provider, table by table*. Each is a run of `omcicli` on the stick, so they
 are read only while the fold is open, after the lanes, once for each read of
 the lanes: *Read again* leaves the fold as it is and reads them only if it is
-open. ME 268 is the answer the lanes already read, when they read it.
+open. ME 268 is not read twice in a row: with the fold open it is the answer the
+lanes just read. A fold opened later reads it again, as that answer may be old.
 
 - the software version the OLT sees &mdash; the only version string the ISP
   gets, and the one `chk_swver_fix.sh` rewrites at boot

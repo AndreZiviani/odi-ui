@@ -3127,7 +3127,7 @@ reregister : none
 {
   const KEPT = { ...OMCI };
   const stub = globalThis.fetch;
-  const TABLES = '7,131,84,171,47,262';
+  const TABLES = '7,131,84,171,47,262';   /* and 268, when the lanes did not just read it */
   let fw = 0, held = null, release = null;
   globalThis.fetch = async (p, o) => {
     if (p === '/api/firmware') fw++;
@@ -3161,8 +3161,13 @@ reregister : none
   await open(false);
   ok(asked() === 'services,state,268' && fw === 0, 'fold: nor by closing it');
   reset();
+  /* The OLT added a GEM port since the lanes were read. */
+  const gems = OMCI[268];
+  OMCI[268] = '268 GemPortCtp 1\n    PortID                   0fa1\n1 rows\n';
   await open(true);
-  ok(asked() === TABLES && fw === 1 && tables.children.length === 7, 'fold: opening reads the tables, the GEM ports as the lanes read them');
+  ok(asked() === TABLES + ',268' && fw === 1 && tables.children.length === 7 && /by GEM port id: 4001/.test(states()),
+     'fold: opening reads the tables, the GEM ports as they are now');
+  OMCI[268] = gems;
   reset();
   await open(true);
   await open(false);
@@ -3179,7 +3184,7 @@ reregister : none
   ok(asked() === 'services,state,268' && fw === 0 && fold.open === false, 'fold: Read again with it closed reads no table');
   reset();
   await open(true);
-  ok(asked() === TABLES && tables.children.length === 7 && !/Reading/.test(states()), 'fold: and opening it then reads them for that read');
+  ok(asked() === TABLES + ',268' && tables.children.length === 7 && !/Reading/.test(states()), 'fold: and opening it then reads them for that read');
 
   /* Opened while the lanes are still being read. */
   fold.open = false;
@@ -3201,7 +3206,7 @@ reregister : none
   await open(false);
   release();
   await run[0];
-  ok(asked() === TABLES && !/Reading/.test(states()), 'fold: closed during the read, it ends, once');
+  ok(asked() === TABLES + ',268' && !/Reading/.test(states()), 'fold: closed during the read, it ends, once');
 
   /* Another tab, and back, during a table read. */
   fold.open = true;
@@ -3227,7 +3232,7 @@ reregister : none
   await renderServices(true);
   reset();
   await open(true);
-  ok(asked() === TABLES && /Could not read.*timed out/.test(states()) && /Vendor/.test(states()), 'fold: a failed read is said, and the other tables are read');
+  ok(asked() === TABLES + ',268' && /Could not read.*timed out/.test(states()) && /Vendor/.test(states()), 'fold: a failed read is said, and the other tables are read');
   reset();
   await open(false);
   await open(true);

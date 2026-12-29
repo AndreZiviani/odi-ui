@@ -556,7 +556,7 @@ async function readLanes() {
   /* A cut answer may stop inside a number. */
   out.asked = st.truncated ? st.raw.slice(0, st.raw.lastIndexOf('\n') + 1) : st.raw;
   const iw = s.rows.some((r) => r.dir === '2') ? await fetchMe('281') : null;
-  /* The GEM port table in the fold shows this same answer. */
+  /* The GEM port table shows this same answer when the fold is open. */
   if (s.rows.length) out.me268 = await fetchMe('268');
   if (iw) out.mcast = mcastGems(iw, out.me268);
   const named = usDescriptors(s.rows, out.me268);
@@ -834,7 +834,6 @@ let loaded = false;
 let RUN = 0;
 let DRAWN = 0;       /* the run whose lanes are on screen */
 let TABLED = 0;      /* the run whose tables were asked for */
-let ME268 = null;    /* the GEM port answer of the lanes */
 
 /*
  * A card is always in one of four states, and each says only what it knows:
@@ -847,7 +846,7 @@ let ME268 = null;    /* the GEM port answer of the lanes */
 async function renderServices(force) {
   const host = $('#services-cards');
   /* The fold is in the page and never redrawn, so it stays as it was left. */
-  $('#services-tables').ontoggle = readTables;
+  $('#services-tables').ontoggle = () => readTables();
 
   if (loaded && !force) return;
   loaded = true;
@@ -868,16 +867,16 @@ async function renderServices(force) {
   const asked = askedCard(ctx.asked);
   if (asked) host.append(asked);
   DRAWN = run;
-  ME268 = me268;
-  await readTables();
+  await readTables(me268);
 }
 
 /*
  * The tables behind the lanes. Each one is another omcicli run on the stick, so
  * they are read only while the fold is open, once for each read of the lanes and
- * after them.
+ * after them. `me268` is the GEM port answer of the lanes, when the tables follow
+ * right after it: a fold opened later reads its own, as that answer may be old.
  */
-async function readTables() {
+async function readTables(me268) {
   const run = RUN;
   if (!$('#services-tables').open || DRAWN !== run || TABLED === run) return;
   TABLED = run;
@@ -901,7 +900,7 @@ async function readTables() {
   try { ENV = (await get('/api/firmware')).env || {}; } catch (e) { ENV = {}; }
 
   for (const { c, card, src, body } of slots) {
-    const dump = c.me === '268' && ME268 ? ME268 : await fetchMe(c.me);
+    const dump = c.me === '268' && me268 ? me268 : await fetchMe(c.me);
     if (run !== RUN) return;
     card.classList.remove('reading');
     card.removeAttribute('aria-busy');
