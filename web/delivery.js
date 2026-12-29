@@ -468,6 +468,7 @@ function renderDelivery(host, row, redraw) {
     const body = el('div', 'deliver-body');
     body.id = 'vlan-help-' + c;
     const about = el('p', 's-help', help);
+    if (twoTags(c)) about.append(el('b', '', ' Experimental.'));
     body.append(about);
     if (no) body.append(el('p', 's-warn', no));
     PARTS[c] = el('div', '');

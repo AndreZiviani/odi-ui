@@ -533,7 +533,7 @@ next one that uses them. Values no choice writes still read as one: any type but
 that stages the value that fits.
 
 - The two choices with an outer VLAN are off, with the reason, on a firmware
-  without the key (`outer_vid` of `/api/firmware`). The outer VLAN field is marked experimental.
+  without the key (`outer_vid` of `/api/firmware`). They are marked experimental.
 - The drawing of a choice is the frame on both sides of the stick, with the tag
   boxes of the service lanes, and follows the numbers while they are typed.
 - **In force** is what `omcicli vlan` says (`/api/omci?cmd=vlan`), never worked out

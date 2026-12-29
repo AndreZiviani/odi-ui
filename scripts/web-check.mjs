@@ -5420,7 +5420,7 @@ EDITS.clear();
   doc.dispatchEvent(new Event('edits-changed'));
   ok(!invalidEdits().length && drawn().some((t) => /VLAN 4001 outside VLAN 35/.test(t)), 'VLAN choice: and the drawing says both VLANs for a screen reader as they are typed: ' + drawn().join(' / '));
   ok(/Works only after a restart/.test(allText('#set-vlan')) && /every other service of the line stops/.test(allText('#set-vlan')) && /untagged address only/.test(allText('#set-vlan'))
-     && !/real line|one line/.test(allText('#set-vlan')), 'VLAN choice: the cost and what stops are on the page before the save');
+     && allText('#set-vlan').split('Experimental.').length === 3 && !/real line|one line/.test(allText('#set-vlan')), 'VLAN choice: the cost and what stops are on the page before the save');
   radio('olt').onchange(); radio('outer').onchange();
   ok(EDITS.get('VLAN_MANU_OUTER_VID') === '4001', 'VLAN choice: a number typed is there again after a look at another choice');
   radio('stick').onchange();
