@@ -2876,8 +2876,9 @@ check "it needs the credential" 401 \
 	"$(code "http://127.0.0.1:$PORT/api/l2")"
 # The receive level alone, for Watch live: one command in one diag run.
 light() { curl -s -u "$AUTH" "http://127.0.0.1:$PORT/api/light"; }
+r=$(light)
 check "light: the receive level, and nothing else is asked" "yes 1" \
-	"$(r=$(light); err "$r" '{"ok":true,"raw":"RTK.0> pon get transceiver rx-power\u000a  Rx Power          : -18.42 dBm') $(printf '%s' "$r" | grep -oE 'pon get|mib dump' | wc -l | tr -d ' ')"
+	"$(err "$r" '{"ok":true,"raw":"RTK.0> pon get transceiver rx-power\u000a  Rx Power          : -18.42 dBm') $(printf '%s' "$r" | grep -oE 'pon get|mib dump' | wc -l | tr -d ' ')"
 check "light needs the credential" 401 \
 	"$(code "http://127.0.0.1:$PORT/api/light")"
 mv /bin/diag /tmp/diag.kept
