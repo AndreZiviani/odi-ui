@@ -14,6 +14,7 @@ import { parsePorts } from './flow.js';
 import { linkCheck, trackLink, omciState, unanswered, heldNow, deadEnd } from './linkcheck.js';
 import { parseOmci, fetchMe } from './omci.js';
 import { renderAll, renderDeviceNameFallback } from './config.js';
+import { snapshotTaken, snapshotRows } from './snapshot.js';
 import { showVlan, vlanPoll } from './delivery.js';
 import { save, refreshSaveBar, saveoutIdle, renderIdentitySwitch, offer, clearAnswers, applyOmci, omciCost, UNREAD } from './save.js';
 import { renderFirmware, wireFirmware, renderTrial } from './firmware.js';
@@ -311,20 +312,11 @@ async function renderIdentitySnapshot() {
   try {
     const j = await get('/api/identity-snapshot', { timeout: 10000 });
     if (!j.available || !Array.isArray(j.keys)) return;
-    $('#identity-snapshot-meta').textContent = `Image: ${j.image}; captured: ${j.taken}`;
-    const t = el('table');
-    const head = el('tr');
-    for (const col of ['Key', 'First captured', 'Current']) head.append(el('th', '', col));
-    t.append(head);
-    for (const row of j.keys) {
-      const tr = el('tr');
-      if (row.current === 'different' || row.current === 'present' ||
-          (row.captured === 'present' && row.current === 'absent')) tr.className = 'warn';
-      tr.append(el('td', 'mono', row.key), el('td', '', row.captured), el('td', '', row.current));
-      t.append(tr);
-    }
+    const meta = $('#identity-snapshot-meta');
+    meta.textContent = snapshotTaken(j);
+    meta.hidden = !meta.textContent;
     rows.textContent = '';
-    rows.append(t);
+    rows.append(...snapshotRows(j.keys));
     box.hidden = false;
   } catch (e) { /* no snapshot or older firmware */ }
 }
