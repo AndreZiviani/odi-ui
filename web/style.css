@@ -335,7 +335,18 @@ main { padding: 24px 24px 120px; }
 .hint { color: var(--ink-3); font-size: 14px; }
 .state-note { font-size: 14px; color: var(--ink-2); }
 .state-note.bad { color: var(--red-ink); }
-#lc-finding p, #lc-help { margin: 6px 0 0; }
+/* The answer of the page, before its instruments. The room of a line that works
+   (the headline, a line of words, the one about the router) is kept from the
+   first paint, so the meters do not move when a poll changes the words. */
+.answer, .answer.good, .answer.warn, .answer.bad { color: var(--ink); }
+.answer { --dot: var(--ink-3); max-width: 72ch; min-height: 88px; margin: 4px 0 28px; }
+.answer.good { --dot: var(--green); }
+.answer.warn { --dot: var(--yellow); }
+.answer.bad { --dot: var(--red); }
+#lc-head { position: relative; margin: 0; padding-left: 24px; font-size: 22px; line-height: 1.3; }
+#lc-head::before { content: ""; position: absolute; left: 0; top: 9px; width: 12px; height: 12px; border-radius: 50%; background: var(--dot); }
+.answer p { margin: 6px 0 0; font-size: 15px; }
+#lc-finding { color: var(--ink-2); }
 #lc-finding .todo { color: var(--ink); }
 #lc-finding a { overflow-wrap: anywhere; margin-right: 6px; }
 /* The link check: one row per stage, a mark, the name and its evidence. */
@@ -343,7 +354,7 @@ main { padding: 24px 24px 120px; }
 .stages li { display: grid; grid-template-columns: 1.2em minmax(0, 9em) minmax(0, 1fr); gap: 6px; align-items: baseline; }
 .stages .mark { font-weight: 600; text-align: center; }
 .stages .ev { color: var(--ink-2); overflow-wrap: anywhere; }
-.stages li.ok .mark { color: var(--green); }
+.stages li.ok .mark { color: var(--green-ink); }
 .stages li.fail .mark { color: var(--red-ink); }
 .stages li.wait .mark, .stages li.unknown .mark { color: var(--ink-2); }
 
@@ -593,7 +604,7 @@ h3.sec { margin: 24px 0 0; padding-bottom: 6px; color: var(--ink-2); font-size: 
    One row, the way light and frames travel: fibre, the stick (optics, the
    SoC, the host lane), the router. The fibre is the one coloured line, in
    the jacket yellow; inside the stick the links are dashed, electrical. */
-.overview { display: grid; grid-template-columns: auto 96px minmax(0, 1fr) 32px auto; align-items: center; margin: 4px 0 24px; }
+.overview { display: grid; grid-template-columns: auto 96px minmax(0, 1fr) 32px auto; align-items: center; margin: 0 0 28px; padding-top: 28px; border-top: 1px solid var(--line); }
 .ov-part { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; min-width: 0; padding: 10px 12px;
   background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); color: var(--ink);
   font: inherit; text-align: left; cursor: pointer; }
@@ -670,8 +681,11 @@ h3.sec { margin: 24px 0 0; padding-bottom: 6px; color: var(--ink-2); font-size: 
 }
 
 /* --- status --- */
-.status-grid { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(260px, 1fr); gap: 32px 48px; margin-bottom: 8px; }
-.optics { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr)); gap: 28px 48px; }
+.status-grid { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(260px, 1fr); grid-template-rows: auto 1fr; gap: 0 48px; }
+/* The registration takes both rows on the right, the facts go under the meters. */
+.status-side { grid-row: 1 / 3; grid-column: 2; }
+.status-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr)); gap: 0 48px; align-items: start; }
+.optics { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr)); gap: 28px 48px; margin-bottom: 28px; }
 .status-side .block:first-child { border-top: 0; padding-top: 0; }
 
 .meter { --state: var(--ink-3); }
@@ -744,6 +758,9 @@ h3.sec { margin: 24px 0 0; padding-bottom: 6px; color: var(--ink-2); font-size: 
 .dim.tight, .dim.tight span { color: var(--yellow-ink); border-color: var(--yellow); }
 .dim.tight { background-image: linear-gradient(var(--yellow), var(--yellow)); }
 .dim.over, .dim.over span { color: var(--red-ink); border-color: var(--red); }
+/* Outside the window the figure hangs inward, or the edge of the page cuts it. */
+.dim.lo span { left: 0; transform: none; }
+.dim.hi span { left: auto; right: 0; transform: none; }
 .dim.over { background-image: linear-gradient(var(--red), var(--red)); }
 .m-note { font-size: 12.5px; color: var(--ink-3); margin: 6px 0 0; text-align: center; }
 
@@ -756,6 +773,8 @@ h3.sec { margin: 24px 0 0; padding-bottom: 6px; color: var(--ink-2); font-size: 
 .ladder li:last-child { border-radius: 0 var(--r) var(--r) 0; }
 .ladder li.done { color: var(--ink-2); background: color-mix(in srgb, var(--green) 14%, var(--well)); }
 .ladder li.here { color: var(--on-fill); background: var(--green); border-color: var(--green); }
+/* Green only for O5, the last: the steps before it are on the way. */
+.ladder li.here:not(:last-child) { background: var(--yellow); border-color: var(--yellow); }
 
 /* The shared PON section: the figure as the meters show theirs, a bar from
    an empty to a full PON. */
@@ -770,7 +789,8 @@ h3.sec { margin: 24px 0 0; padding-bottom: 6px; color: var(--ink-2); font-size: 
 .pon-fill.mid { background: var(--yellow-ink); }
 .pon-fill.hi { background: var(--red); }
 
-.env { display: grid; grid-template-columns: max-content 1fr; gap: 8px 16px; margin: 0; }
+.env { display: grid; grid-template-columns: max-content 1fr; gap: 8px 16px; align-items: baseline; margin: 0; }
+#lineup, #ranging, #losnote { margin-top: 12px; }
 .env dt { color: var(--ink-2); font-size: 14px; }
 .env dd { margin: 0; font-size: 14px; }
 .env dd.num { font: 700 15px var(--readout); }
@@ -1077,8 +1097,15 @@ button.mib-row:focus-visible { outline-offset: -2px; }
 .logline.bad .lvl, .logline.bad .msg { color: var(--red-ink); }
 
 /* --- narrow --- */
+/* One row for the header: the name of the stick is in the title of the tab too,
+   and the help button keeps its icon and its tooltip. */
+@media (min-width: 721px) and (max-width: 900px) {
+  .top, .top-end { gap: 8px; }
+  .device, .helptoggle span { display: none; }
+}
 @media (max-width: 900px) {
   .status-grid { grid-template-columns: minmax(0, 1fr); }
+  .status-side { grid-row: auto; grid-column: auto; }
   .block-row, #errblock[hidden] + .traffic { grid-auto-flow: row; grid-template-columns: minmax(0, 1fr); }
   .sub > .block-row:first-child > .block + .block { border-top: 1px solid var(--line); }
 }
@@ -1111,6 +1138,7 @@ button.mib-row:focus-visible { outline-offset: -2px; }
   .s-field > .s-aside { margin-top: 6px; }
   .legend, .dim em { display: none; }
   .device { font-size: 14px; }
+  .answer { min-height: 110px; }
   .fme-table td:nth-child(4) input, .routes-table td:nth-child(1) input, .routes-table td:nth-child(2) input { width: 100%; }
   .subtabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
   .subtabs [role=tab] { white-space: nowrap; }
