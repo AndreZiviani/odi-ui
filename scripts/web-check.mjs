@@ -9022,6 +9022,15 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
   [globalThis.fetch, S.VALUES, Date.now] = keep;
   Object.assign(app.LINK, keep[3]);
   ok(/dead: LINK\.dead/.test(readFileSync(join(root, 'web', 'app.js'), 'utf8')), 'nothing goes out: the status poll passes it on');
+  {
+    const src = readFileSync(join(root, 'web', 'app.js'), 'utf8');
+    ok(/safe: safeModeNow\(\), trial: identityTrialPhase\(\) \}\)/.test(src), 'answer: the status poll passes safe mode and the login trial on');
+    ok(/LINK\.at !== LINK\.say\.at && VIEW === 'status' && !document\.hidden/.test(src), 'router line: the rules are read for the Status view only');
+    ok(/s\.key === 'services'\)\.status === 'ok' \? say : ''/.test(src), 'router line: only once the services are set up');
+    const { trackLink } = await import(join(root, 'web', 'linkcheck.js'));
+    const { f } = trackLink(null, { facts: { state: 'O1' }, st: {}, ports: null, at: 1, safe: true, trial: 'watching' });
+    ok(f.safe === true && f.trial === 'watching', 'answer: and the link check gets them');
+  }
 }
 
 /* --- the first password, with the values lost right after it --------------- */
@@ -9152,6 +9161,7 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
   await tick();
   ok(/^The line came up with the new ISP login\./.test(band()) && /for 7 minutes more/.test(band()) && shown() === 'keep,back',
      'login trial: while the stick watches the line both buttons are there: ' + band());
+  ok(it.identityTrialPhase() === 'watching', 'login trial: the headline of Status is told of it');
   after = null; answer = { ok: false, output: 'identity-trial: not now: the ONU is not in O5 with services\n' };
   await btn('keep').onclick();
   ok(sent.at(-1) === '/api/identity-trial action=keep' && /Not kept: not now: the ONU/.test(textOf(btn('out'))) && shown() === 'keep,back',
@@ -9169,6 +9179,7 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
   await tick();
   ok(/^The new ISP login is stored\./.test(band()) && shown() === 'dismiss' && !polls.length && S.VALUES.GPON_SN === 'ABCD00000002',
      'login trial: at the end the stored values are read again and nothing is polled');
+  ok(it.identityTrialPhase() === '', 'login trial: and the headline of Status is free of it');
   btn('dismiss').onclick();
   await it.renderIdentityTrial();
   ok(box.hidden, 'login trial: a dismissed result stays away');
