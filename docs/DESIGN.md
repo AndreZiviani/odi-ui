@@ -693,7 +693,7 @@ in hex and decimal, attribute count), and **Attributes** of the selected entity,
 parsed or as the lines the device printed for it. On a phone the panes are shown
 one at a time, each with a way back.
 
-The table list is every class odi-oss's OMCI model holds (82), each with its
+The table list is every class odi-oss's OMCI model holds (105), each with its
 official name: the plugins' own description, which odi-oss spells as G.988 does
 where they differ, and the classes the stock firmware lacks (46) or our image
 adds (65529). `scripts/gen-mib-classes.py` writes the rows into
