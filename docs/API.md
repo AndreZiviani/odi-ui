@@ -27,7 +27,8 @@ its own password dialog. Without a credential, a `GET` that accepts
 All writes refuse a cross-site `Origin`, and (for `/api/config`) read every
 value back before reporting success.
 
-confd serves one request at a time. A route that runs a child process holds
+confd serves one request at a time; the one exception is `/api/flash-backup`,
+which a child of its own sends. A route that runs a child process holds
 every other request until it answers, up to the bound it is given (in
 `src/confd.h`): `/api/status` and `/api/l2` run `diag` (3 s),
 `/api/light` too (1.5 s); `/api/ping` runs
@@ -456,6 +457,32 @@ Refused regardless of schema: `LAN_SDS_MODE`, `LAN_SPEED_MODE`, `FIBER_MODE`.
                                           there is no ping in the image or it did not end
     GET  /api/l2                         `diag l2-table get entry address valid`
                                           (stock and odi-oss, different column sets)
+    GET  /api/flash-backup               the whole flash as one file: the partitions
+                                          boot, env, env2, config, k0, r0, k1, r1, in
+                                          that order, each found by name in /proc/mtd
+                                          and read from /dev/mtdNro. The bytes are
+                                          those of the ssh recipe of odi-oss
+                                          (docs/FLASHING.md). application/octet-stream,
+                                          attachment, Content-Length. It holds the
+                                          identity, the password hash, the ssh host
+                                          keys and the line logins, so it is refused
+                                          like /api/backup: 403 under the built-in
+                                          default, 503 when the credential file cannot
+                                          be read. 409 while another one is downloading
+                                          or a firmware write is running; 500 when a
+                                          partition is missing or its node cannot be
+                                          opened; 503 when no process can be started.
+                                          All of those come before any 200. A read that
+                                          fails afterwards closes the connection short
+                                          of the Content-Length. Sent by a child of
+                                          confd at nice 19, so other requests are
+                                          answered meanwhile; the child is ended after
+                                          15 minutes, and a client that takes nothing
+                                          for 15 s is dropped. While it runs, a
+                                          firmware write (action=write) is 409.
+                                          Nothing holds back a setting saved during the
+                                          download: the config partition is read in the
+                                          first part of the file.
     GET  /api/diag                       the diagnostics bundle, a tar.gz download:
                                           runs the image /etc/scripts/diag-bundle.sh
                                           (odi-oss; it collects and redacts) and

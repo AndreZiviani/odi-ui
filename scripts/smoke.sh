@@ -4339,6 +4339,130 @@ check "a longer line is cut to 200 bytes and the string stays closed" yes \
 kill $PDAEMON; wait $PDAEMON 2>/dev/null || true
 rm -rf "$PFX"
 
+echo "== the whole flash download"
+# /proc/mtd and the read-only nodes come from a -L prefix, as for the previous
+# boot above. The node numbers are out of flash order on purpose, the aliases
+# and a second k0 are there to be ignored, and the writable nodes hold other
+# bytes, so a read of one shows in the sum. The third argument cuts the bound on
+# the sending child to 8 s.
+FPFX=/tmp/flash-root
+FPORT=$((PORT + 2))
+F="http://127.0.0.1:$FPORT/api/flash-backup"
+rm -rf "$FPFX"; mkdir -p "$FPFX/proc" "$FPFX/dev"
+PARTS='3 boot 00040000
+5 env 00002000
+4 env2 00002000
+0 config 0003c000
+9 k0 0014c000
+10 r0 00274000
+1 k1 0014c000
+2 r1 00274000'
+{
+	echo 'dev:    size   erasesize  name'
+	echo "$PARTS" | while read -r n name size; do printf 'mtd%s: %s 00001000 "%s"\n' "$n" "$size" "$name"; done
+	printf 'mtd6: 0014c000 00001000 "linux"\nmtd7: 00274000 00001000 "rootfs"\n'
+	printf 'mtd8: 00001000 00001000 "Partition_008"\nmtd11: 00001000 00001000 "k0"\n'
+} > /tmp/flash.mtd
+cp /tmp/flash.mtd "$FPFX/proc/mtd"
+: > /tmp/flash.want
+while read -r n name size; do
+	head -c $((0x$size)) /dev/urandom > "$FPFX/dev/mtd${n}ro"
+	head -c $((0x$size)) /dev/urandom > "$FPFX/dev/mtd$n"
+	cat "$FPFX/dev/mtd${n}ro" >> /tmp/flash.want
+done <<P
+$PARTS
+P
+head -c 4096 /dev/urandom > "$FPFX/dev/mtd11ro"
+flashd() {
+	qemu-mips-static -L "$FPFX" "$BIN" "$FPORT" "$HWMON" 8 &
+	FDAEMON=$!
+	for _ in $(seq 40); do
+		curl -fsS -u "$AUTH" -o /dev/null "http://127.0.0.1:$FPORT/api/schema" && break
+		sleep 0.25
+	done
+}
+# The pid of the child of the daemon, empty when it has none.
+child() {
+	for st in /proc/[0-9]*/stat; do
+		awk -v p="$FDAEMON" '{ pid = $1; sub(/^.*\) /, "") } $2 == p && $1 != "Z" { print pid }' "$st" 2>/dev/null || true
+	done | head -n 1
+}
+# A client that asks for the download, takes a little and then nothing.
+stall() {
+	rm -f /tmp/flash.stalled
+	python3 - "$FPORT" "$AUTH" <<'PY' &
+import base64, socket, sys, time
+s = socket.socket()
+s.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 4096)
+s.connect(("127.0.0.1", int(sys.argv[1])))
+a = base64.b64encode(sys.argv[2].encode()).decode()
+s.sendall(("GET /api/flash-backup HTTP/1.1\r\nHost: 127.0.0.1\r\nAuthorization: Basic %s\r\n\r\n" % a).encode())
+s.recv(64)
+open("/tmp/flash.stalled", "w").close()
+time.sleep(40)
+PY
+	STALL=$!
+	for _ in $(seq 40); do [ -e /tmp/flash.stalled ] && break; sleep 0.25; done
+}
+flashd
+rm -f /tmp/flash.got
+hdr=$(curl -s -u "$AUTH" -D - -o /tmp/flash.got "$F" | tr -d '\r')
+check "flash backup: served" yes "$(err "$hdr" 'HTTP/1.1 200 OK')"
+check "  as a download" yes "$(err "$hdr" 'Content-Disposition: attachment; filename="odi-flash-backup.bin"')"
+check "  of the sum of the eight partitions" yes "$(err "$hdr" 'Content-Length: 8388608')"
+check "  in flash order, by name, from the read-only nodes" "$(md5sum < /tmp/flash.want)" "$(md5sum < /tmp/flash.got)"
+check "  and again, the first one being done" 200 "$(code -u "$AUTH" "$F")"
+check "  it needs the credential" 401 "$(code "$F")"
+check "  and is a GET only" 405 "$(code -u "$AUTH" -X POST "$F")"
+check "  nor from another site" 403 "$(code -u "$AUTH" -H 'Sec-Fetch-Site: cross-site' "$F")"
+mv /etc/config/confd.auth /etc/config/confd.auth.kept
+check "  refused under the built-in password" 403 "$(code -u admin:admin "$F")"
+printf 'login=default\n' > /var/run/safe-mode
+printf 'admin:admin' > /etc/config/confd.auth
+check "  and on a safe-mode boot that opens it" 403 "$(code -u admin:admin "$F")"
+rm -f /var/run/safe-mode
+mv /etc/config/confd.auth.kept /etc/config/confd.auth
+# A node shorter than /proc/mtd says stands for a read that fails midway: curl
+# exit 18 is a body short of its Content-Length.
+cp "$FPFX/dev/mtd1ro" /tmp/flash.node
+head -c 4096 /tmp/flash.node > "$FPFX/dev/mtd1ro"
+rc=0; curl -s -u "$AUTH" -o /tmp/flash.got "$F" || rc=$?
+check "a read that ends early cuts the answer short of its length" 18 "$rc"
+check "  after what was read" yes "$([ "$(wc -c < /tmp/flash.got)" -lt 8388608 ] && echo yes || echo no)"
+rm -f "$FPFX/dev/mtd1ro"
+check "a node that cannot be opened is a 500, before any 200" 500 "$(code -u "$AUTH" "$F")"
+check "  that names the partition" yes "$(err "$(curl -s -u "$AUTH" "$F")" 'read-only node of partition k1')"
+cp /tmp/flash.node "$FPFX/dev/mtd1ro"
+grep -v '"env2"' /tmp/flash.mtd > "$FPFX/proc/mtd"
+check "a partition missing from /proc/mtd is a 500" 500 "$(code -u "$AUTH" "$F")"
+check "  that names it" yes "$(err "$(curl -s -u "$AUTH" "$F")" 'no partition named env2')"
+cp /tmp/flash.mtd "$FPFX/proc/mtd"
+printf 'running %s 1\n' "$$" > /tmp/fwu.state
+check "refused while a firmware write runs" 409 "$(code -u "$AUTH" "$F")"
+rm -f /tmp/fwu.state
+stall
+C=$(child)
+check "a stalled download does not hold the server" 200 \
+	"$(code --max-time 3 -u "$AUTH" "http://127.0.0.1:$FPORT/api/schema")"
+check "  one download at a time" 409 "$(code --max-time 3 -u "$AUTH" "$F")"
+check "  no firmware write meanwhile" yes \
+	"$(err "$(curl -s --max-time 3 -u "$AUTH" -X POST -d 'action=write&partition=1' "http://127.0.0.1:$FPORT/api/firmware")" 'a flash backup is downloading')"
+check "  the sending child runs at nice 19" 19 "$(awk '{ sub(/^.*\) /, ""); print $17 }' "/proc/$C/stat")"
+# The send timeout of the socket is 15 s: gone before that is the alarm.
+sleep 10
+check "  and is ended by its own bound" gone "$([ -n "$(child)" ] && echo alive || echo gone)"
+check "  after which another is served" 200 "$(code -u "$AUTH" "$F")"
+kill $STALL 2>/dev/null || true; wait $STALL 2>/dev/null || true
+stall
+C=$(child)
+kill $FDAEMON; wait $FDAEMON 2>/dev/null || true
+flashd
+check "confd starts again while the child of the old one still sends" 200 \
+	"$(code --max-time 3 -u "$AUTH" "http://127.0.0.1:$FPORT/api/schema")"
+kill $STALL "$C" 2>/dev/null || true; wait $STALL 2>/dev/null || true
+kill $FDAEMON; wait $FDAEMON 2>/dev/null || true
+rm -rf "$FPFX" /tmp/flash.mtd /tmp/flash.want /tmp/flash.got /tmp/flash.node /tmp/flash.stalled
+
 echo "== an idle client must not take the server down"
 # Single-threaded and serial, so a peer that connects and never sends used to
 # block every other request indefinitely -- a port scanner holding a socket, or

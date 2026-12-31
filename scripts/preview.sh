@@ -191,7 +191,14 @@ NV
     mkdir -p $Q/proc $Q/dev $Q/etc
     # What the image is made of, as odi-oss writes it at a build.
     printf "image=ODI-260910-6861b53\nbuilt=2026-09-10T12:00Z\nkernel=6.18.71\nexporter=v1.13.1\nconfd=v1.28.0\n" > $Q/etc/odi-build
-    printf "dev:    size   erasesize  name\nmtd4: 00148000 00010000 \"k0\"\nmtd5: 00274000 00010000 \"r0\"\nmtd6: 00148000 00010000 \"k1\"\nmtd7: 00274000 00010000 \"r1\"\n" > $Q/proc/mtd
+    printf "dev:    size   erasesize  name\n" > $Q/proc/mtd
+    n=0
+    for p in boot:00040000 env:00002000 env2:00002000 config:0003c000 k0:0014c000 r0:00274000 k1:0014c000 r1:00274000; do
+      printf "mtd%s: %s 00001000 \"%s\"\n" $n ${p#*:} ${p%:*} >> $Q/proc/mtd
+      # Made-up bytes for the whole flash download.
+      head -c $((0x${p#*:})) /dev/urandom > $Q/dev/mtd${n}ro
+      n=$((n + 1))
+    done
     uimage() { # name, build time as 8 hex digits
       { printf "\047\005\031\126\000\000\000\000"; printf "$(printf %s "$2" | sed "s/../\\\\x&/g")"
         head -c 20 /dev/zero; printf "%s" "$1"; head -c $((32 - ${#1})) /dev/zero; }

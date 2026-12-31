@@ -145,6 +145,9 @@ function showAuth() {
   $('#backup-go').disabled = on;
   $('#backup-plain').hidden = on;
   $('#backup-plain-help').hidden = on;
+  $('#flash-locked').hidden = !on;
+  /* Not while a download runs: restore.js holds the button then. */
+  $('#flash-go').disabled = on || $('#flash-go').dataset.busy === '1';
   $('#reset-locked').hidden = !on;
   $('#reset-go').disabled = on;
   /* The gate came or went (a save, or the first read of the firmware): show

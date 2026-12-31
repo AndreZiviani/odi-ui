@@ -441,8 +441,82 @@ function wireBackup() {
   };
 }
 
+/* A little longer than confd lets the download run (FLASH_BACKUP_MAX_S, 15 minutes). */
+const FLASH_WAIT_MS = 16 * 60 * 1000;
+
+const FLASH_CUT = 'The download stopped before the end, so nothing was saved. Try again.';
+
+/*
+ * Fetch the whole flash and hand it to the browser only when all of it is
+ * here. A plain download link would save the error text of a refusal under
+ * the name of the backup, or leave a cut file to be taken for a whole one.
+ */
+async function saveFlash(progress) {
+  const r = await send('/api/flash-backup', { cache: 'no-store' }, FLASH_WAIT_MS);
+
+  if (!r.ok) throw new Error((await r.text()).trim() || 'download failed: HTTP ' + r.status);
+  const want = Number(r.headers.get('Content-Length'));
+  const parts = [];
+  let got = 0;
+
+  try {
+    const reader = r.body.getReader();
+
+    for (;;) {
+      const { done, value } = await reader.read();
+
+      if (done) break;
+      parts.push(value);
+      got += value.length;
+      progress(got, want);
+    }
+  } catch (e) {
+    throw new Error(FLASH_CUT);
+  }
+  if (!want || got !== want) throw new Error(FLASH_CUT);
+  const stamp = new Date().toISOString().slice(0, 10);
+  const a = document.createElement('a');
+
+  a.href = URL.createObjectURL(new Blob(parts, { type: 'application/octet-stream' }));
+  a.download = `odi-flash-${location.hostname}-${stamp}.bin`;
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+  return got;
+}
+
+function wireFlash() {
+  const out = $('#flash-out');
+  const go = $('#flash-go');
+
+  go.onclick = async () => {
+    const said = line(null, 'Reading the flash…');
+    const mb = (n) => (n / 1048576).toFixed(1);
+
+    out.textContent = '';
+    out.append(said);
+    go.disabled = true;
+    go.dataset.busy = '1';
+    try {
+      const size = await saveFlash((got, want) => {
+        said.textContent = `Reading the flash… ${mb(got)} of ${mb(want)} MB`;
+      });
+
+      out.textContent = '';
+      out.append(line('good', `Saved, ${size} bytes. Keep it private.`));
+    } catch (e) {
+      out.textContent = '';
+      out.append(line('bad', String(e.message || e)));
+    }
+    delete go.dataset.busy;
+    go.disabled = false;
+  };
+}
+
 function wireRestore() {
   wireBackup();
+  wireFlash();
   const file = $('#restore-file');
   const out = $('#restore-out');
   const go = $('#restore-go');
@@ -637,4 +711,4 @@ function wireRestore() {
   };
 }
 
-export { parseBackup, parseSwitches, classify, renderPlan, ticked, identityQuestion, wireRestore, saveBackup, backupText, applyAndRefresh, orderPairs };
+export { parseBackup, parseSwitches, classify, renderPlan, ticked, identityQuestion, wireRestore, saveBackup, saveFlash, backupText, applyAndRefresh, orderPairs };

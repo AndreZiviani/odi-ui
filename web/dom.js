@@ -94,11 +94,12 @@ async function get(path, { timeout = ANSWER_MS } = {}) {
 
 /* fetch() that gives up too, headers and body, for the requests get() does
    not make. A POST given up may still be carried out by the stick.
+   `wait` (ms) is longer for a download the stick takes longer to send.
    Not AbortSignal.timeout(): Safari 15 and Chrome 102 do not have it. */
-function send(path, init = {}) {
+function send(path, init = {}, wait = ANSWER_MS) {
   const ctl = new AbortController();
-  setTimeout(() => ctl.abort(new Error('No answer in ' + ANSWER_MS / 1000 + ' s. The stick may still have done it: '
-    + 'reload the page and check before you try again.')), ANSWER_MS);
+  setTimeout(() => ctl.abort(new Error('No answer in ' + wait / 1000 + ' s. The stick may still have done it: '
+    + 'reload the page and check before you try again.')), wait);
   return fetch(path, { ...init, signal: ctl.signal });
 }
 
