@@ -7762,10 +7762,33 @@ const githubCalls = [];
     return base(path, ...rest);
   };
 }
+const routed = [];
+globalThis.window.addEventListener = (t, f) => { if (t === 'hashchange') routed.push(f); };
 await import(join(root, 'web', 'app.js'));
 await new Promise((r) => setTimeout(r, 50));
 ok(true, 'app.js bootstraps without throwing');
 ok(githubCalls.length === 0, 'updates: a stick running a non-release image never contacts GitHub');
+
+{
+  /* The whole-flash button follows the same rule as the backup, and a redraw
+     of the page does not give it back while a download runs. */
+  const keep = S.FW;
+  const go = doc.querySelector('#flash-go');
+  const note = doc.querySelector('#flash-locked');
+  const draw = (defaultauth) => { S.FW = { defaultauth, authsaved: true }; for (const f of routed) f(); };
+
+  draw(true);
+  ok(routed.length > 0 && go.disabled === true && note.hidden === false,
+     'flash backup: off, and the page says why, under the built-in password');
+  draw(false);
+  ok(go.disabled === false && note.hidden === true, 'flash backup: on with a password of the owner');
+  go.dataset.busy = '1';
+  draw(false);
+  ok(go.disabled === true, 'flash backup: stays off through a redraw while a download runs');
+  delete go.dataset.busy;
+  draw(false);
+  S.FW = keep;
+}
 
 {
   /* Removing an SSH key sends the line as it was listed beside its number, so
