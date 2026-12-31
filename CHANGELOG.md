@@ -6,8 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+## v1.30.0 (2026-12-31)
+
 - System > Logs & tools: the text about the diagnostics bundle no longer says that the last four characters of the serial number,
-  the MACs and the LOID stay readable. The next odi-oss masks them whole. (odi-oss #552)
+  the MACs and the LOID stay readable. odi-oss v1.25.0 masks them whole. (odi-oss #552)
 
 - Config > VLAN: the first answer is now called *Automatic, the stick follows the OLT*. It said to choose it when the provider
   gave no VLAN, which is wrong: with it the stick can add the VLAN of the provider by itself. OMCI > Services
@@ -19,7 +21,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   port, or those three when not created) is answered from the rows alone. The help of *Vendor-private entities* points there, and no longer
   mentions a product string that odi-oss does not send any more. (odi-oss #552)
 
-- MIB browser: 23 more classes in the list. The next odi-oss adds six of them (51, 135, 276, 292, 425 and 426). The other
+- MIB browser: 23 more classes in the list. odi-oss v1.25.0 adds six of them (51, 135, 276, 292, 425 and 426). The other
   17, for voice and 802.1X (290), were missing from the list; odi-oss already knew them. With an older odi-oss a class it
   does not know shows as empty.
 
