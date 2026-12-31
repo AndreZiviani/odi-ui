@@ -2900,7 +2900,7 @@ Object.assign(OMCI, SAVED);
       /^Untagged on the fibre \| passes as is both ways/], 'VLAN_MANU_OUTER_VID around the tag of the router: its VLAN matters, though the rule takes any');
   ok(!/does not reach/.test(restWords(lanes(around))) && /has to tag/.test(restWords(lanes(around))), 'lanes: and no VLAN of the router is said to be left out');
   is([restWords(lanes([{ dir: 1, us_gem: 700, inner_action: 'push', pon_inner: 2 }]))],
-     [/^Leave the router without a VLAN: traffic it tags does not reach your provider\.$/], 'every lane takes untagged frames: the router is told to set no VLAN');
+     [/^Leave the router without a VLAN: what it sends on a VLAN does not reach your provider\.$/], 'every lane takes untagged frames: the router is told to set no VLAN');
   is([restWords(lanes([pass(1001, 700)]))], [/has to tag what it sends\. Any other VLAN set on the router does not reach your provider\.$/], 'a lane with a VLAN of the router: any other one is lost');
   is(say(both({ wan_outer: 1001, wan_inner: 100, pon_outer: 1001, pon_inner: 100 })), [/Set two tags on the router \(QinQ\), VLAN 1001 outside VLAN 100/], 'two tags the router has to send');
   is(say([{ dir: 1, us_gem: 700, inner_action: 'push', pon_inner: 1001 }, { dir: 1, us_gem: 700, inner_action: 'rewrite', wan_inner: 0, pon_inner: 1001 }]),

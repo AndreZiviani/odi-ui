@@ -348,7 +348,7 @@ function restWords(lanes) {
   const anyVid = up.some((l) => l.kind === 'any' || (l.kind === 'tags' && l.wan[0] === null && l.wan[1] === '*'));
   return (noTag ? '' : 'No rule takes untagged frames, so the router has to tag what it sends. ')
     + (anyVid ? '' : up.every((l) => l.kind === 'tags' && bare(l.wan))
-      ? 'Leave the router without a VLAN: traffic it tags does not reach your provider.'
+      ? 'Leave the router without a VLAN: what it sends on a VLAN does not reach your provider.'
       : 'Any other VLAN set on the router does not reach your provider.');
 }
 

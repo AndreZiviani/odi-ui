@@ -34,8 +34,8 @@ const TPID = 'SVLAN_TPID_8100';
 
 /* id, the choice, what it means, the rows it uses. */
 const CHOICES = [
-  ['olt', 'Automatic, the stick follows the OLT', 'The stick adds, removes or changes the VLAN by the rules the OLT sends. The link above shows what to set on the '
-    + 'router. With no rules, tags pass as they come.', []],
+  ['olt', 'Automatic, the stick follows the OLT', 'The stick adds, removes or changes the VLAN by the rules the OLT sends. Once it is in force, the link above shows '
+    + 'what to set on the router. With no rules, the stick changes no tag.', []],
   ['stick', 'Untagged, the stick adds the VLAN', 'The stick puts the VLAN on what the router sends, and takes it off what comes back.', [VID, PRI]],
   ['router', 'Tagged with the VLAN, the stick passes it on', 'You set the VLAN on the WAN of the router. The stick changes no tag.', []],
   ['outer', 'Tagged, and the stick adds an outer VLAN', 'For a line with two VLANs: the router sends the one of your provider, and the stick puts the one of the network '
