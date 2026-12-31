@@ -456,7 +456,7 @@ const VLAN_CHOICES = [
   ['stick', 'The stick tags it',
     'The stick tags untagged frames with a VLAN ID and priority, and your router sends them untagged.'],
   ['olt', 'Let the OLT decide',
-    'The stick follows the VLAN rule the OLT provisions. Choose this when your ISP did not give you a VLAN.'],
+    'The stick adds, removes or changes the VLAN by the rules the OLT sends. With no rules, it changes no tag.'],
 ];
 
 function stepVlan(body) {

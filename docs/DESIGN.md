@@ -517,7 +517,7 @@ values is `vlanChoice()` in `web/state.js`.
 
 | choice | type | mode | VLAN ID | outer VLAN | `SVLAN_TPID_8100` |
 | --- | --- | --- | --- | --- | --- |
-| What the OLT set up | 0, or what is stored when not 1 | kept | kept | empty | 0 when it leaves two tags, else kept |
+| Automatic, the stick follows the OLT | 0, or what is stored when not 1 | kept | kept | empty | 0 when it leaves two tags, else kept |
 | Untagged, the stick adds the VLAN | 1 | 1 | typed | empty | 0 |
 | Tagged with the VLAN, the stick passes it on | 1 | 0 | kept | empty | 0 |
 | Tagged, and the stick adds an outer VLAN | 1 | 0 | kept | typed | 1 |

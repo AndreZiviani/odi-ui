@@ -9,6 +9,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - System > Logs & tools: the text about the diagnostics bundle no longer says that the last four characters of the serial number,
   the MACs and the LOID stay readable. The next odi-oss masks them whole. (odi-oss #552)
 
+- Config > VLAN: the first answer is now called *Automatic, the stick follows the OLT*. It said to choose it when the provider
+  gave no VLAN, which is wrong: with it the stick can add the VLAN of the provider by itself. OMCI > Services
+  now says in plain words what happens to traffic the router sends on another VLAN, and the Setup wizard
+  no longer says either to choose *Let the OLT decide* when the provider gave no VLAN.
+
 - Config > ONU identity: the help of *Fixed entity answers* says that a row can change one attribute of the vendor-private
   entities 350, 370 and 373, which odi-oss v1.25.0 allows, and that a class that is left out (VoIP with no phone
   port, or those three when not created) is answered from the rows alone. The help of *Vendor-private entities* points there, and no longer
