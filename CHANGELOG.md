@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- Config > ONU identity: the help of *Fixed entity answers* says that a row can change one attribute of the vendor-private
+  entities 350, 370 and 373, which odi-oss v1.25.0 allows. The help of *Vendor-private entities* points there, and no longer
+  mentions a product string that odi-oss does not send any more. (odi-oss #552)
+
 - MIB browser: 23 more classes in the list. The next odi-oss adds six of them (51, 135, 276, 292, 425 and 426). The other
   17, for voice and 802.1X (290), were missing from the list; odi-oss already knew them. With an older odi-oss a class it
   does not know shows as empty.
