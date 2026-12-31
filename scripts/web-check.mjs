@@ -6791,8 +6791,8 @@ ok(inputsOf('#sections') > 100,
   const { parseVoip } = await import(join(root, 'web', 'phone.js'));
   const masked = [
     'port 0x201 (voice CTP 0x1)',
-    '  sip user 0x1: aor MASKED-5678, display name MASKED-mple',
-    '  sip user login 0x3: username MASKED-user, password set (8 bytes), realm example.net',
+    '  sip user 0x1: aor MASKED, display name MASKED',
+    '  sip user login 0x3: username MASKED, password set (8 bytes), realm example.net',
     '  sip agent 0x1',
     '    proxy sip:proxy.example.net',
     '    registrar registrar.example.net',
@@ -6806,7 +6806,7 @@ ok(inputsOf('#sections') > 100,
   const v = parseVoip(masked);
   const rows = Object.fromEntries(v.ports[0].rows);
   ok(v.ports.length === 1 && v.ports[0].status === 'config done (14)', 'phone: one port, its line status');
-  ok(rows['SIP user'] === 'MASKED-5678' && rows.Password === 'set (8 bytes)' && rows.Realm === 'example.net',
+  ok(rows['SIP user'] === 'MASKED' && rows.Password === 'set (8 bytes)' && rows.Realm === 'example.net',
      'phone: the masked user and password are shown as printed');
   ok(rows.Proxy === 'sip:proxy.example.net' && rows.Registrar === 'registrar.example.net' && rows['SIP port'] === '5060/udp',
      'phone: proxy, registrar and port');
@@ -8800,7 +8800,7 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
      && /pauses its live updates/.test(dtext()) && /does not answer other requests/.test(dtext())
      && /Elapsed: 0 s/.test(dtext()) && dBar.hidden === false && dClose.hidden === true && dActs.hidden === true,
      'bundle: the dialog says what it builds, how long it takes, that the page pauses, and shows the counter and the activity bar');
-  ok(/masked to their last four characters/.test(textOf(dMask)) && dMask.children.at(-1).href === BUNDLE_DOC
+  ok(/LOID are masked/.test(textOf(dMask)) && dMask.children.at(-1).href === BUNDLE_DOC
      && dMask.children.at(-1).rel === 'noopener' && BUNDLE_DOC === 'https://github.com/AndreZiviani/odi-oss/blob/main/docs/DIAGNOSTICS.md',
      'bundle: the dialog says what is masked and links the docs page');
   markFresh(1e9);

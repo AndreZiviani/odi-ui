@@ -268,7 +268,7 @@ Refused regardless of schema: `LAN_SDS_MODE`, `LAN_SPEED_MODE`, `FIBER_MODE`.
                                           or {"ok":false,"error"} with the raw text
                                           (no omcicli, timeout, refused). The masked
                                           view only: number, display name and login
-                                          are shortened (`MASKED-` and the last four
+                                          are masked (`MASKED`; before odi-oss v1.25.0 with the last four
                                           characters), the password is only said to be
                                           set. The argv is fixed, so no field can add
                                           `--secrets`

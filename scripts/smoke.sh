@@ -345,8 +345,8 @@ if [ "$1" = voip ]; then
 		echo "  sip user login 0x3: username voipuser, password SIPPASS9, realm example.net"
 	else
 		echo "port 0x201 (voice CTP 0x1)"
-		echo "  sip user 0x1: aor MASKED-5678, display name MASKED-mple"
-		echo "  sip user login 0x3: username MASKED-user, password set (8 bytes), realm example.net"
+		echo "  sip user 0x1: aor MASKED, display name MASKED"
+		echo "  sip user login 0x3: username MASKED, password set (8 bytes), realm example.net"
 	fi
 	echo "  sip agent 0x1"
 	echo "    proxy sip:proxy.example.net"
@@ -3014,7 +3014,7 @@ check "GET /api/voip answers" 200 "$(code -u "$AUTH" "$V")"
 check "GET /api/voip runs omcicli voip, no flag" yes \
 	"$(err "$(curl -s -u "$AUTH" "$V")" 'ARGV: voip\u000a')"
 check "GET /api/voip shows the masked view" yes \
-	"$(err "$(curl -s -u "$AUTH" "$V")" 'MASKED-5678')"
+	"$(err "$(curl -s -u "$AUTH" "$V")" 'aor MASKED')"
 check "GET /api/voip never prints the password" none \
 	"$(curl -s -u "$AUTH" "$V" | grep -c SIPPASS9 | sed 's/^0$/none/')"
 check "GET /api/voip ignores a stray secrets field" none \
