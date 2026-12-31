@@ -2577,7 +2577,7 @@ ok(JSON.stringify(rw) === JSON.stringify(wantRw), 'ME 171 rewrite rows: double-t
 if (JSON.stringify(rw) !== JSON.stringify(wantRw)) console.log(rw);
 const rwText = textOf(tables);
 ok(/calls it VLAN 7 on your side/.test(rwText), 'the rewrite still leads with the translation');
-ok(/With What the OLT set up the stick applies these rules: your router tags VLAN 7 and the stick sends it as VLAN 196 on the fibre/.test(rwText)
+ok(/With Automatic the stick applies these rules: your router tags VLAN 7 and the stick sends it as VLAN 196 on the fibre/.test(rwText)
    && /sends untagged frames where the stick adds the VLAN, and tags VLAN 196 where the stick passes it on\./.test(rwText),
    'the translation note names the choices of Config, VLAN');
 ok(!/Realtek|most common thing to get wrong|try the other/.test(rwText), 'the stale chipset note is gone');
@@ -2898,7 +2898,10 @@ Object.assign(OMCI, SAVED);
   is(say([...around, { rule_gen: 1, us_gem: 657, ds_gem: 657 }], { values: { VLAN_CFG_TYPE: '1' } }),
      [/^VLAN 4000 outside any VLAN on the fibre \| adds VLAN 4000 toward the operator; removes VLAN 4000 toward the router \| Set on the router the VLAN your provider expects, which the rule does not name; the stick adds VLAN 4000 around it\. \| $/,
       /^Untagged on the fibre \| passes as is both ways/], 'VLAN_MANU_OUTER_VID around the tag of the router: its VLAN matters, though the rule takes any');
-  ok(!/no lane names/.test(restWords(lanes(around))) && /has to tag/.test(restWords(lanes(around))), 'lanes: and no VLAN of the router is said to be left out');
+  ok(!/does not reach/.test(restWords(lanes(around))) && /has to tag/.test(restWords(lanes(around))), 'lanes: and no VLAN of the router is said to be left out');
+  is([restWords(lanes([{ dir: 1, us_gem: 700, inner_action: 'push', pon_inner: 2 }]))],
+     [/^Leave the router without a VLAN: what it sends on a VLAN does not reach your provider\.$/], 'every lane takes untagged frames: the router is told to set no VLAN');
+  is([restWords(lanes([pass(1001, 700)]))], [/has to tag what it sends\. Any other VLAN set on the router does not reach your provider\.$/], 'a lane with a VLAN of the router: any other one is lost');
   is(say(both({ wan_outer: 1001, wan_inner: 100, pon_outer: 1001, pon_inner: 100 })), [/Set two tags on the router \(QinQ\), VLAN 1001 outside VLAN 100/], 'two tags the router has to send');
   is(say([{ dir: 1, us_gem: 700, inner_action: 'push', pon_inner: 1001 }, { dir: 1, us_gem: 700, inner_action: 'rewrite', wan_inner: 0, pon_inner: 1001 }]),
      [/^VLAN 1001 .*Frames tagged VLAN 0 .* go the same way.*toward the operator only/], 'untagged and priority-tagged frames with one result are one lane');

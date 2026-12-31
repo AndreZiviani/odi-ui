@@ -341,7 +341,7 @@ function renderExtVlan(box, dump) {
     box.append(el('p', 'me-lead', 'The OLT expects VLAN ' + translated.to
       + ' on the fibre and calls it VLAN ' + translated.from + ' on your side.'));
     box.append(note('Which VLAN your router should tag depends on the choice in Config, VLAN. '
-      + 'With What the OLT set up the stick applies these rules: your router '
+      + 'With Automatic the stick applies these rules: your router '
       + 'tags VLAN ' + translated.from + ' and the stick sends it as VLAN ' + translated.to
       + ' on the fibre. With the others the rules are not applied: your router sends untagged frames where the stick adds the VLAN, '
       + 'and tags VLAN ' + translated.to + ' where the stick passes it on.'));
