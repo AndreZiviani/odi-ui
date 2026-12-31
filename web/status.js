@@ -383,6 +383,8 @@ function lastDrop(state, st, now = Date.now()) {
     : 'on ' + when.toLocaleDateString([], { day: 'numeric', month: 'short' });
   const parts = [when.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) + ' ' + day,
     Object.prototype.hasOwnProperty.call(DROP_CAUSES, d.cause) ? DROP_CAUSES[d.cause] : 'cause not known'];
+  /* The record lost the later drops: how long this one lasted is not known. */
+  if (d.again === '1') return parts.join(', ') + ', and it dropped again after that';
   let back = whole(d.back_ms);
   /* Back after the record closed: the O5 under way began then. */
   const inState = whole(st.in_state_s);

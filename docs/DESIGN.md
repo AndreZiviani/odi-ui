@@ -1984,7 +1984,9 @@ headline's to say. There is no list, and nothing is stored: confd picks the last
 drop out of `/proc/odi_gpon/drops` (RAM of the kernel). The kernel renders that
 whole file on each open, up to some 150 KB, so confd opens it only when the O5
 transition totals of the status file changed, and keeps the result in its
-own memory. The stick gives the drop in seconds of uptime; the page turns it
+own memory. A record that filled up in a burst of drops may miss the lines
+of the later ones; the row then says it dropped again and gives no duration.
+The stick gives the drop in seconds of uptime; the page turns it
 into a time of day with the clock of the browser, so a stick without NTP shows
 no wrong time. The first registration after a boot is not a drop.
 

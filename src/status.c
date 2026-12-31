@@ -518,7 +518,9 @@ static void emit_prev_boot(int fd, char *buf, unsigned long cap)
  *   "last_drop":{"at":"41230","cause":"los","back_ms":"12040"}
  *
  * back_ms is missing while the line is not back, and when it came back after
- * the record closed. Nothing is emitted without the odi-oss driver.
+ * the record closed. A record that filled up loses lines: when a later exit
+ * it counted is not among them, "again":"1" stands for back_ms, as the drop
+ * reported was not the last one. Nothing is emitted without the odi-oss driver.
  *
  * The record is /proc/odi_gpon/drops, which the kernel renders whole on every
  * open (up to some 150 KB). So it is read only when the transition totals of
@@ -526,6 +528,8 @@ static void emit_prev_boot(int fd, char *buf, unsigned long cap)
  */
 struct drop_scan {
 	unsigned long age_s, exit_ms, back_ms;
+	/* Exits the record counts whose lines were not read yet. */
+	long unread;
 	char cause[32];
 	int seen, back;
 };
@@ -581,6 +585,15 @@ static void drop_line(struct drop_scan *s, const char *line)
 		s->back = 0;
 		s->seen = 1;
 		take_word(line, " cause ", s->cause, sizeof(s->cause));
+		/* The drop itself, and the further exits counted in "more". */
+		while (*p && !spre(p, " more "))
+			p++;
+		sec = -1;
+		if (*p) {
+			p += 6;
+			sec = take_num(&p);
+		}
+		s->unread = sec < 0 ? 1 : 1 + sec;
 		return;
 	}
 	/* "  +12.040 state O1 O5 cause ..."; what led up to the drop has "-". */
@@ -598,6 +611,7 @@ static void drop_line(struct drop_scan *s, const char *line)
 	if (exit && p[11] != '5') {
 		s->exit_ms = (unsigned long)ms;
 		s->back = 0;
+		s->unread--;
 		take_word(line, " cause ", s->cause, sizeof(s->cause));
 	} else if (!exit && p[11] == '5' && !s->back) {
 		s->back_ms = (unsigned long)ms - s->exit_ms;
@@ -683,7 +697,9 @@ static void emit_last_drop(int fd)
 	put_u32_fd(fd, at);
 	put_fd(fd, "\",\"cause\":\"");
 	put_fd(fd, s.cause);
-	if (s.back) {
+	if (s.unread > 0) {
+		put_fd(fd, "\",\"again\":\"1");
+	} else if (s.back) {
 		put_fd(fd, "\",\"back_ms\":\"");
 		put_u32_fd(fd, s.back_ms);
 	}

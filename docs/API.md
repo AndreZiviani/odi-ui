@@ -355,7 +355,9 @@ Refused regardless of schema: `LAN_SDS_MODE`, `LAN_SPEED_MODE`, `FIBER_MODE`.
                                           /proc/odi_gpon/drops: `at` in seconds of
                                           uptime, `cause` as on the kernel
                                           event=onu_state line, `back_ms` missing while
-                                          not back or when the record closed first;
+                                          not back or when the record closed first,
+                                          and "again":"1" in its place when a full
+                                          record lost the lines of a later exit;
                                           the record is read only when the O5
                                           transition totals changed),
                                           `pon_id` (/proc/odi_gpon/status "pon_id ", odi-oss:

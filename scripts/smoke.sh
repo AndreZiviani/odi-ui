@@ -4361,8 +4361,23 @@ check "the record is not read again while the totals stand" yes "$(err "$(pstatu
 drop_status 4 3
 check "a new exit reads it again; not back has no back_ms" yes \
 	"$(err "$(pstatus)" '"last_drop":{"at":"990","cause":"los"}')"
+# A full record lost the lines of a later exit: the one read is not the last.
+printf '%s\n' 'drops 6 kept 1 pre_ms 60000 post_ms 120000' \
+	'drop 4 at_ms 990000 age_s 10 to O6 cause los side line events 384 lost 9 more 2 done' \
+	'  +0.000 state O5 O6 cause los side line' \
+	'  +1.000 state O6 O5 cause popup side olt' \
+	'  +2.000 state O5 O6 cause los side line' > "$PFX/proc/odi_gpon/drops"
+drop_status 6 6
+check "an exit the record lost gives again, and no back_ms" yes \
+	"$(err "$(pstatus)" '"last_drop":{"at":"992","cause":"los","again":"1"}')"
+# What a stick with no drop yet has: these 43 bytes.
+printf 'drops 0 kept 0 pre_ms 60000 post_ms 120000\n\n' > "$PFX/proc/odi_gpon/drops"
+drop_status 7 6
+r=$(pstatus)
+case $r in *last_drop*) r="yes: $r" ;; *'"o5_ms"'*) r=no ;; esac
+check "an empty record with an exit counted gives no member" no "$r"
 rm "$PFX/proc/odi_gpon/drops"
-drop_status 5 4
+drop_status 8 7
 r=$(pstatus)
 case $r in *last_drop*) r="yes: $r" ;; *'"o5_ms"'*) r=no ;; esac
 check "a record that cannot be read gives no member, not an old one" no "$r"
