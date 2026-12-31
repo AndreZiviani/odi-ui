@@ -339,10 +339,8 @@ function lineUp(state, st) {
   const drop = lastDrop(state, st);
   if (drop !== null) {
     const dt = el('dt', null, 'Last drop');
-    dt.title = 'The last time the line left O5 since the stick restarted. Only that one is kept.';
-    const dd = el('dd', null, drop);
-    if (!drop.startsWith('None')) dd.append(el('em', null, ' (since the restart)'));
-    host.append(dt, dd);
+    dt.title = 'The last time the line left O5 since the stick restarted. Only that one is shown.';
+    host.append(dt, el('dd', null, drop));
   }
   host.hidden = t === null && drop === null;
 }

@@ -519,7 +519,7 @@ ok(true, 'renderStatus runs against a diag capture');
   ok(drop('none') === 'None since the stick restarted', 'last drop: none');
   ok(drop(undefined) === null && drop(los, 'O5', { uptime: undefined }) === null, 'last drop: no member, no row');
   renderStatus(o5, null, { in_state_s: '100', uptime: '100000', last_drop: los });
-  ok(textOf(lineup()).startsWith('Line up1 minLast drop') && textOf(lineup()).endsWith('back after 12 s (since the restart)')
+  ok(textOf(lineup()).startsWith('Line up1 minLast drop') && textOf(lineup()).endsWith('light lost, back after 12 s')
      && !lineup().querySelector('.bad, .warn'), 'last drop: under Line up, in no alarm colour');
   renderStatus('', null, { last_drop: 'none' });
   ok(textOf(lineup()) === 'Last dropNone since the stick restarted' && lineup().hidden === false,
