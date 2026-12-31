@@ -9,8 +9,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - System > Backup & reset: *Download whole flash* saves everything on the flash (boot environment, settings area, both
   firmware partitions) as one file, the same bytes as the ssh recipe of odi-oss. It is a last resort copy, put back by
   hand over SSH, and it holds passwords and keys, so it is refused like the settings backup while the built-in password
-  is in force. New route `GET /api/flash-backup`. The page stays usable during the download; a firmware write waits for
-  it to end. (odi-oss #743)
+  is in force. New route `GET /api/flash-backup`. The page stays usable during the download, and refuses a firmware write
+  until it ends; a write started over SSH is not held back. (odi-oss #743)
 
 ## v1.30.0 (2026-12-31)
 
