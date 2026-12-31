@@ -4361,6 +4361,10 @@ check "the record is not read again while the totals stand" yes "$(err "$(pstatu
 drop_status 4 3
 check "a new exit reads it again; not back has no back_ms" yes \
 	"$(err "$(pstatus)" '"last_drop":{"at":"990","cause":"los"}')"
+printf '%s\n' '  +3.000 state O6 O5 cause popup side olt' >> "$PFX/proc/odi_gpon/drops"
+drop_status 4 4
+check "the line back reads it again, with no new exit" yes \
+	"$(err "$(pstatus)" '"last_drop":{"at":"990","cause":"los","back_ms":"3000"}')"
 # A full record lost the lines of a later exit: the one read is not the last.
 printf '%s\n' 'drops 6 kept 1 pre_ms 60000 post_ms 120000' \
 	'drop 4 at_ms 990000 age_s 10 to O6 cause los side line events 384 lost 9 more 2 done' \
