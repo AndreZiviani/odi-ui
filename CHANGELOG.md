@@ -6,6 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- System > Logs & tools: the text about the diagnostics bundle no longer says that the last four characters of the serial number,
+  the MACs and the LOID stay readable. The next odi-oss masks them whole. (odi-oss #552)
+
 - Config > VLAN: the first answer is now called *Automatic, the stick follows the OLT*. It said to choose it when the provider
   gave no VLAN, which is wrong: with it the stick can add the VLAN of the provider by itself. OMCI > Services
   now says in plain words what happens to traffic the router sends on another VLAN, and the Setup wizard
