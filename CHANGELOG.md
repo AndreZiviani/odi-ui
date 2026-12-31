@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- MIB browser: 23 more classes in the list. The next odi-oss adds six of them (51, 135, 276, 292, 425 and 426). The other
+  17, for voice and 802.1X (290), were missing from the list; odi-oss already knew them. With an older odi-oss a class it
+  does not know shows as empty.
+
 - Config > VLAN: the two answers with an outer VLAN no longer say that they are little tried. Both work on a real line
   (odi-oss #520). Both are still marked experimental.
 
