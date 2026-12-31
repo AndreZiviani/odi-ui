@@ -349,6 +349,15 @@ Refused regardless of schema: `LAN_SDS_MODE`, `LAN_SPEED_MODE`, `FIBER_MODE`.
                                           O5 since boot), `o5_o2` ("onu_transitions O5 O2 ",
                                           odi-oss: how often the OLT deactivated the ONU
                                           in O5 since boot; absent until it first did),
+                                          `last_drop` (odi-oss: "none" with no exit
+                                          from O5 since boot, else {"at","cause",
+                                          "back_ms"} of the last one, from
+                                          /proc/odi_gpon/drops: `at` in seconds of
+                                          uptime, `cause` as on the kernel
+                                          event=onu_state line, `back_ms` missing while
+                                          not back or when the record closed first;
+                                          the record is read only when the O5
+                                          transition totals changed),
                                           `pon_id` (/proc/odi_gpon/status "pon_id ", odi-oss:
                                           what the OLT says of itself, "odn_class N
                                           reach_extender N tol N id HEX ms N"; absent

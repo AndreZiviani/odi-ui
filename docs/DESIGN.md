@@ -1977,6 +1977,17 @@ stick may have restarted with other settings), or an apply on this page
 hidden, and a run made for a router without an answer is used for it. A rule changed
 from a shell or another browser with no change of the MIB shows after a reload.
 
+*Last drop*, under *Line up*, is one quiet row about the last exit from O5 since
+the stick restarted: time of day, cause in plain words and how long until O5
+again, or that there was none. It is never coloured: what is wrong now is the
+headline's to say. There is no list, and nothing is stored: confd picks the last
+drop out of `/proc/odi_gpon/drops` (RAM of the kernel). The kernel renders that
+whole file on each open, up to some 150 KB, so confd opens it only when the O5
+transition totals of the status file changed, and keeps the result in its
+own memory. The stick gives the drop in seconds of uptime; the page turns it
+into a time of day with the clock of the browser, so a stick without NTP shows
+no wrong time. The first registration after a boot is not a drop.
+
 ## The look
 
 A field instrument for one fibre line: see that the line is healthy at a

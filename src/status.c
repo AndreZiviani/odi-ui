@@ -509,6 +509,187 @@ static void emit_prev_boot(int fd, char *buf, unsigned long cap)
 		emit_member(fd, "prev_boot", line, n);
 }
 
+/*
+ * The last drop out of O5, for one row on Status: when (in seconds of uptime,
+ * so no wall clock is involved), why, and how long until O5 again. Only the
+ * last one: no list is built. Nothing is written anywhere.
+ *
+ *   "last_drop":"none"
+ *   "last_drop":{"at":"41230","cause":"los","back_ms":"12040"}
+ *
+ * back_ms is missing while the line is not back, and when it came back after
+ * the record closed. Nothing is emitted without the odi-oss driver.
+ *
+ * The record is /proc/odi_gpon/drops, which the kernel renders whole on every
+ * open (up to some 150 KB). So it is read only when the transition totals of
+ * the status file say the line left O5, or came back, since the last read.
+ */
+struct drop_scan {
+	unsigned long age_s, exit_ms, back_ms;
+	char cause[32];
+	int seen, back;
+};
+
+/* The decimal number at *p, moving *p past it; -1 without a digit. */
+static long take_num(const char **p)
+{
+	long v = 0;
+
+	if (**p < '0' || **p > '9')
+		return -1;
+	for (; **p >= '0' && **p <= '9'; (*p)++)
+		v = v * 10 + (**p - '0');
+	return v;
+}
+
+/* The word after `key` on the line, letters, digits and _ only. */
+static void take_word(const char *line, const char *key, char *out, unsigned long cap)
+{
+	unsigned long n = 0, k = slen(key);
+
+	while (*line && !spre(line, key))
+		line++;
+	if (*line)
+		for (line += k; n + 1 < cap && ((*line >= 'a' && *line <= 'z') ||
+		     (*line >= '0' && *line <= '9') || *line == '_'); line++)
+			out[n++] = *line;
+	out[n] = 0;
+}
+
+/*
+ * One line of the file. A "drop <seq> ..." line starts a record, oldest
+ * first, so the last one read wins. Its events carry their offset from the
+ * drop; a further exit from O5 while it collected is one of them.
+ */
+static void drop_line(struct drop_scan *s, const char *line)
+{
+	const char *p = line;
+	long sec, ms;
+	int exit;
+
+	if (spre(line, "drop ")) {
+		while (*p && !spre(p, " age_s "))
+			p++;
+		if (!*p)
+			return;
+		p += 7;
+		sec = take_num(&p);
+		if (sec < 0)
+			return;
+		s->age_s = (unsigned long)sec;
+		s->exit_ms = 0;
+		s->back = 0;
+		s->seen = 1;
+		take_word(line, " cause ", s->cause, sizeof(s->cause));
+		return;
+	}
+	/* "  +12.040 state O1 O5 cause ..."; what led up to the drop has "-". */
+	if (!s->seen || !spre(line, "  +"))
+		return;
+	p += 3;
+	sec = take_num(&p);
+	if (sec < 0 || *p++ != '.')
+		return;
+	ms = take_num(&p);
+	if (ms < 0 || !spre(p, " state O") || !p[8] || p[9] != ' ' || p[10] != 'O')
+		return;
+	ms += sec * 1000;
+	exit = p[8] == '5';
+	if (exit && p[11] != '5') {
+		s->exit_ms = (unsigned long)ms;
+		s->back = 0;
+		take_word(line, " cause ", s->cause, sizeof(s->cause));
+	} else if (!exit && p[11] == '5' && !s->back) {
+		s->back_ms = (unsigned long)ms - s->exit_ms;
+		s->back = 1;
+	}
+}
+
+static int read_drops(struct drop_scan *s)
+{
+	char buf[1024], line[192];
+	unsigned long n = 0, total = 0;
+	long fd, got, i;
+
+	s->seen = 0;
+	fd = syscall3(__NR_open, (long)GPON_DROPS, O_RDONLY, 0);
+	if (fd < 0)
+		return 0;
+	while (total < (512UL << 10) &&
+	       (got = syscall3(__NR_read, fd, (long)buf, sizeof(buf))) > 0) {
+		total += (unsigned long)got;
+		for (i = 0; i < got; i++) {
+			if (buf[i] != '\n') {
+				if (n + 1 < sizeof(line))
+					line[n++] = buf[i];
+				continue;
+			}
+			line[n] = 0;
+			n = 0;
+			drop_line(s, line);
+		}
+	}
+	syscall3(__NR_close, fd, 0, 0);
+	return s->seen;
+}
+
+static void emit_last_drop(int fd)
+{
+	/* What was read last, and the totals it was read at. */
+	static struct drop_scan s;
+	static unsigned long at, exits_read, entries_read;
+	char buf[4096];
+	unsigned long exits = 0, entries = 0, len, up;
+	const char *p;
+	long n;
+
+	if (read_file(GPON_STATUS, buf, sizeof(buf)) <= 0 ||
+	    !find_line(buf, "onu_state_ms O5 ", &len))
+		return;
+	/* "onu_transitions O5 O6 2": only those that happened are printed. */
+	for (p = buf; *p; p++) {
+		if ((p != buf && p[-1] != '\n') || !spre(p, "onu_transitions O") ||
+		    !p[17] || p[18] != ' ' || p[19] != 'O' || !p[20] || p[21] != ' ')
+			continue;
+		len = p[17] == '5';
+		if (len == (unsigned long)(p[20] == '5'))
+			continue;
+		p += 22;
+		n = take_num(&p);
+		if (n > 0 && len)
+			exits += (unsigned long)n;
+		else if (n > 0)
+			entries += (unsigned long)n;
+		p--;
+	}
+	if (!exits) {
+		put_fd(fd, ",\"last_drop\":\"none\"");
+		return;
+	}
+	if (exits != exits_read || entries != entries_read) {
+		exits_read = 0;
+		if (read_file(UPTIME_FILE, buf, sizeof(buf)) <= 0)
+			return;
+		p = buf;
+		n = take_num(&p);
+		if (n < 0 || !read_drops(&s))
+			return;
+		up = (unsigned long)n + s.exit_ms / 1000;
+		at = up > s.age_s ? up - s.age_s : 0;
+		exits_read = exits;
+		entries_read = entries;
+	}
+	put_fd(fd, ",\"last_drop\":{\"at\":\"");
+	put_u32_fd(fd, at);
+	put_fd(fd, "\",\"cause\":\"");
+	put_fd(fd, s.cause);
+	if (s.back) {
+		put_fd(fd, "\",\"back_ms\":\"");
+		put_u32_fd(fd, s.back_ms);
+	}
+	put_fd(fd, "\"}");
+}
+
 static void emit_overview(int fd)
 {
 	char buf[2048];
@@ -532,6 +713,7 @@ static void emit_overview(int fd)
 	emit_line(fd, "o5_ms", GPON_STATUS, "onu_state_ms O5 ", buf, sizeof(buf));
 	emit_line(fd, "o5_o2", GPON_STATUS, "onu_transitions O5 O2 ", buf, sizeof(buf));
 	emit_line(fd, "pon_id", GPON_STATUS, "pon_id ", buf, sizeof(buf));
+	emit_last_drop(fd);
 	emit_line(fd, "ranging", GPON_STATUS, "ranging_time ", buf, sizeof(buf));
 	emit_line(fd, "host_link", HOSTLINK_LINK, "", buf, sizeof(buf));
 	emit_line(fd, "host_mode", SERDES_STATE, "running=", buf, sizeof(buf));

@@ -4323,6 +4323,51 @@ printf '%s\n' 'previous boot: boot=1 slot=0 build=x crumb=y/1 reason=panic' > "$
 check "and read once: a later change is not picked up" yes \
 	"$(err "$(curl -s -u "$AUTH" "http://127.0.0.1:$PPORT/api/status")" 'reason=wdt_client:omcid"')"
 kill $PDAEMON; wait $PDAEMON 2>/dev/null || true
+
+echo "== the last drop out of O5, from the odi-oss drop record"
+printf '%s\n' '1000.50 1.00' > "$PFX/proc/uptime"
+drop_status() { # exits, entries
+	printf '%s\n' 'state 5 (O5)' 'onu_state_ms O5 6752' 'onu_transitions O4 O5 1' \
+		"onu_transitions O5 O6 $1" "onu_transitions O6 O5 $2" > "$PFX/proc/odi_gpon/status"
+}
+# Two records; in the last one a second exit while it collected is the last.
+printf '%s\n' 'drops 3 kept 2 pre_ms 60000 post_ms 120000' \
+	'drop 1 at_ms 100000 age_s 900 to O6 cause lof side line events 2 lost 0 more 0 done' \
+	'  +0.000 state O5 O6 cause lof side line' \
+	'  +5.000 state O6 O5 cause popup side olt' \
+	'drop 2 at_ms 700000 age_s 300 to O6 cause deactivate_onu_id side olt events 6 lost 0 more 1 done' \
+	'  -20.000 state O4 O5 cause ranging_time side olt' \
+	'  +0.000 state O5 O6 cause deactivate_onu_id side olt' \
+	'  +2.000 state O6 O5 cause popup side olt' \
+	'  +40.000 state O5 O6 cause los side line' \
+	'  +41.000 ploam ds type 0x03 onu_id 0x0d count 1 over_ms 0' \
+	'  +52.040 state O6 O5 cause popup side olt' > "$PFX/proc/odi_gpon/drops"
+drop_status 0 0
+qemu-mips-static -L "$PFX" "$BIN" "$PPORT" "$HWMON" &
+PDAEMON=$!
+for _ in $(seq 40); do
+	curl -fsS -u "$AUTH" -o /dev/null "http://127.0.0.1:$PPORT/api/schema" && break
+	sleep 0.25
+done
+pstatus() { curl -s -u "$AUTH" "http://127.0.0.1:$PPORT/api/status"; }
+check "no exit from O5 is no drop, whatever the record says" yes "$(err "$(pstatus)" '"last_drop":"none"')"
+drop_status 3 3
+check "the last exit of the last record, with the time until O5 again" yes \
+	"$(err "$(pstatus)" '"last_drop":{"at":"740","cause":"los","back_ms":"12040"}')"
+printf '%s\n' 'drops 4 kept 1 pre_ms 60000 post_ms 120000' \
+	'drop 4 at_ms 990000 age_s 10 to O6 cause los side line events 1 lost 0 more 0 collecting' \
+	'  +0.000 state O5 O6 cause los side line' > "$PFX/proc/odi_gpon/drops"
+check "the record is not read again while the totals stand" yes "$(err "$(pstatus)" '"at":"740"')"
+drop_status 4 3
+check "a new exit reads it again; not back has no back_ms" yes \
+	"$(err "$(pstatus)" '"last_drop":{"at":"990","cause":"los"}')"
+rm "$PFX/proc/odi_gpon/drops"
+drop_status 5 4
+r=$(pstatus)
+case $r in *last_drop*) r="yes: $r" ;; *'"o5_ms"'*) r=no ;; esac
+check "a record that cannot be read gives no member, not an old one" no "$r"
+kill $PDAEMON; wait $PDAEMON 2>/dev/null || true
+rm "$PFX/proc/uptime"
 printf 'previous boot: %0300d reason=x\n' 0 > "$PFX/proc/odi_ramlog_prev"
 qemu-mips-static -L "$PFX" "$BIN" "$PPORT" "$HWMON" &
 PDAEMON=$!

@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- Status: a *Last drop* row under *Line up* says when the line last dropped, why, and how long until it was back,
+  for example "14:02 today, light lost, back after 12 s", or that there was none since the stick restarted. Only the
+  last one is shown and nothing is stored. The time comes from the clock of the browser, so it does not need NTP on
+  the stick. It needs the odi-oss driver; `/api/status` has a new `last_drop` member.
+
 ## v1.30.0 (2026-12-31)
 
 - System > Logs & tools: the text about the diagnostics bundle no longer says that the last four characters of the serial number,
