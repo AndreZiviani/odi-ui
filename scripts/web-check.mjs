@@ -7042,6 +7042,7 @@ ok(inputsOf('#sections') > 100,
   let STATE = 'O5';
   let GEMS = '';
   let MIB_SYNC = 5;
+  let RESETS = '';
   globalThis.fetch = async (path, init = {}) => {
     const [key] = String(path).split('?');
     const method = init.method || 'GET';
@@ -7085,7 +7086,7 @@ ok(inputsOf('#sections') > 100,
     }
     if (key === '/api/status') return ans({ raw: diag(STATE, '-18.42', false) });
     if (key === '/api/omci') return ans({ ok: true, raw: /cmd=services/.test(path) ? SERVICES : /cmd=vlan/.test(path) ? VLAN_RUNS
-      : /cmd=state/.test(path) ? `onu state  : O5\nmib sync   : ${MIB_SYNC}\n` : /me=268/.test(path) ? GEMS : '' });
+      : /cmd=state/.test(path) ? `onu state  : O5\nmib sync   : ${MIB_SYNC}\n${RESETS}` : /me=268/.test(path) ? GEMS : '' });
     return keepFetch(path, init);
   };
   const posts = (k) => calls.filter((c) => c.key === k && c.method === 'POST');
@@ -7775,6 +7776,10 @@ ok(inputsOf('#sections') > 100,
       ok(one().hidden && !cleared, `wizard router line: a run of ${verb} that failed is asked again`);
     }
     globalThis.fetch = answering;
+    RESETS = 'mib resets : olt 9 local 0 olt in last 600 s 9 loop yes\n';
+    await run(); await run(); await run(); await run();
+    ok(one().hidden && !cleared, 'wizard router line: not said in a MIB reset loop');
+    RESETS = '';
     STATE = 'O2';
     SERVICES = READY;
     await run();

@@ -44,7 +44,7 @@ import { identityTrialActive } from './identitytrial.js';
 import { installedRules, parseServices } from './services.js';
 import { routerSay } from './lanes.js';
 import { waitingRisk, drawing } from './delivery.js';
-import { linkCheck, onuIdOf, pwOf, omciState } from './linkcheck.js';
+import { linkCheck, onuIdOf, pwOf, omciState, LOOP_RESETS } from './linkcheck.js';
 
 const MARKER = 'confd.setup';
 const SECRETS = ['GPON_PLOAM_PASSWD', 'LOID_PASSWD', 'LOID_PASSWD_OLD'];
@@ -784,6 +784,9 @@ async function readRouter(L) {
   L.same = mib === L.mib ? L.same + 1 : 1;
   L.mib = mib;
   if (L.same < SETTLE_POLLS) return false;
+  /* Status says nothing in a MIB reset loop either: the rules are about to go. */
+  const r = state.resets;
+  if (r && r.loop && r.recent >= LOOP_RESETS) return false;
   const v = await (await wfetch('/api/omci?cmd=services')).json();
   if (v.ok === false) return false;
   const s = parseServices(v.raw);
