@@ -94,7 +94,11 @@ function classify(backup, switches) {
     + 'reach the stock firmware too.');
   else if (want === '1' && !ownOn()) plan.notes.push('The file keeps the VLAN tag settings and the OMCC version for this firmware '
     + 'only. The stock firmware keeps the ones the stick has now: the file does not hold them.');
-  else if (goesOff) plan.notes.push('The file turns "Keep separate from the stock firmware" off. ' + OWN_OFF_RISK);
+  else if (goesOff) {
+    plan.notes.push('The file turns "Keep separate from the stock firmware" off. ' + OWN_OFF_RISK
+      + (OWN_KEYS.some((k) => backup.has(k)) ? ' The values of the file for these settings are then written to the shared '
+        + 'ones, so the stock firmware gets them too.' : ''));
+  }
   else if (want === undefined && ownOn() && OWN_KEYS.some((k) => backup.has(k))) {
     plan.notes.push('This stick keeps the VLAN tag settings and the OMCC version for this firmware only: the values of the file '
       + 'go there, and the stock firmware keeps its own.');

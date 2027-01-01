@@ -530,7 +530,7 @@ folded with the rarely needed ones while it is off, and shown only when
   shows before the write. A Save that turns it off and changes one of the five
   is refused: the page judged that change against the own values. A restore
   that turns it off writes all five of the file, also those equal to the own
-  ones.
+  ones, so the stock firmware gets them, and the review says so.
 - Off is an omci apply. With the identity switch on it is *Apply now*, which
   drops the line only if omcid has to register again. With the switch off omcid
   compares no OMCC version, and `apply.sh omci-live` runs with the save.

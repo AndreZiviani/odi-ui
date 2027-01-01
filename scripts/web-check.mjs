@@ -10416,6 +10416,8 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
   const note = doc.createElement('div');
   renderPlan(plan, note);
   ok(/turns "Keep separate/.test(textOf(note)), 'restore: and says so');
+  ok(/stock firmware gets them too/.test(textOf(note)), 'restore: and that the stock firmware gets the values of the file');
+  ok(!/gets them too/.test(classify(file({ ODI_OWN_LINE: '0' })).notes.join()), 'restore: no such line for a file without those values');
   plan = classify(file({ ...five, VLAN_MANU_TAG_VID: '40' }));
   ok(plan.change.map(([k]) => k).join() === 'VLAN_MANU_TAG_VID' && /for this firmware only/.test(plan.notes.join()), 'restore: a file without the switch writes into the own copy');
   set({});
