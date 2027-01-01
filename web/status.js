@@ -781,6 +781,7 @@ function renderStatus(raw, chip, st) {
   pill.hidden = false;
   reconcile(pill, el('i', 'dot'), el('span', null, state || 'No state'),
     ...(rx.value !== null ? [el('span', 'num', signed(rx.value, 1) + ' dBm')] : []));
+  RX_MARK = rx.verdict;
   paintPill();
 
   renderFlow(s['mib dump counter port all'] || '');
@@ -989,14 +990,26 @@ function paintHead(cls, head) {
   paintPill();
 }
 
-/* The colour and the tooltip of the header pill are those of the headline,
-   decided here only. Neutral until the first headline. */
+/*
+ * The colour and the tooltip of the header pill, decided here only: those of
+ * the headline, and neutral until the first one. One thing it adds: the
+ * headline speaks of the light only outside the window, so a good line with a
+ * receive level the meter marks (RX_MARK) is yellow here, on every view.
+ */
 const PILL = { good: 'ok', warn: 'warn', bad: 'bad' };
 let HEADLINE = null;
+let RX_MARK = 'none';    /* the verdict of the receive meter at the last poll */
+const RX_SAID = { warn: 'near the edge of the window', bad: 'outside the window' };
 function paintPill() {
   const pill = $('#linepill');
-  pill.className = 'linepill' + (HEADLINE ? ' ' + PILL[HEADLINE.cls] : '');
-  pill.title = HEADLINE ? HEADLINE.head + '. See Status.' : '';
+  let cls = HEADLINE ? PILL[HEADLINE.cls] : '';
+  let also = '';
+  if (cls === 'ok' && RX_SAID[RX_MARK]) {
+    cls = 'warn';
+    also = ', receive level ' + RX_SAID[RX_MARK];
+  }
+  pill.className = 'linepill' + (cls ? ' ' + cls : '');
+  pill.title = HEADLINE ? HEADLINE.head + also + '. See Status.' : '';
 }
 function paintAnswer({ cls, head, what, todo, links, seen }) {
   paintHead(cls, head);
