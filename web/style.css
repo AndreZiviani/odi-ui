@@ -1155,15 +1155,16 @@ button.mib-row:focus-visible { outline-offset: -2px; }
 .logline.bad .lvl, .logline.bad .msg { color: var(--red-ink); }
 
 /* --- narrow --- */
-/* The words of the header closer together, so that Help adds no row. */
-@media (max-width: 900px) {
+/* The words of the header closer together, so that Help adds no row. The
+   whole header, Setup and Full help included, needs 1080px at full spacing. */
+@media (max-width: 1079px) {
+  .top-end { gap: 2px; }
   .top-end .quiet { padding-inline: 6px; }
 }
 /* One row for the header: the name of the stick is in the title of the tab too,
    and the help button keeps its icon and its tooltip. */
 @media (min-width: 721px) and (max-width: 900px) {
   .top { gap: 8px; }
-  .top-end { gap: 2px; }
   .device, .helptoggle span { display: none; }
 }
 @media (max-width: 900px) {
@@ -1240,7 +1241,6 @@ button.mib-row:focus-visible { outline-offset: -2px; }
   .logline.timed .msg { grid-column: 1 / -1; }
   .logline .lvl, .logline .ts { font-size: 11px; }
   .logline .ts { text-align: left; min-width: 0; }
-  .top-end { gap: 2px; }
   .helptoggle span, .linepill .num { display: none; }
 }
 /* A finger needs more than the drawn size: the ? is reached around it, and a
