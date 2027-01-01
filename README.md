@@ -21,7 +21,7 @@ project for this stick.
   underneath it.
 - **System** — both firmware partitions and what each one holds, image upload
   and write, one-shot trial boot; credentials and SSH keys; backup, restore,
-  reset; kernel log and ping.
+  reset; kernel log and ping; links to the guides and for reporting a problem.
 
 On the **stock/OEM firmware**, `confd` runs alongside the vendor's `boa`, on
 its own port — it does not replace it. On the **odi-oss image**, `boa` is

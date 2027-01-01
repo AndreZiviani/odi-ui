@@ -13,7 +13,7 @@
  *
  *   node scripts/web-check.mjs        (via make check)
  */
-import { readFileSync, readdirSync } from 'fs';
+import { existsSync, readFileSync, readdirSync } from 'fs';
 import { fileURLToPath, URL as NodeURL } from 'url';
 import { dirname, join } from 'path';
 
@@ -10121,6 +10121,70 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
   ok(stores.length === 0 && !/Storage|indexedDB|cookie|method:/.test(src), 'live: nothing is stored, here or on the stick');
   for (const [k, d] of had) { if (d) Object.defineProperty(globalThis, k, d); else delete globalThis[k]; }
   [globalThis.fetch, globalThis.setTimeout, globalThis.clearTimeout, performance.now, S.REBOOTING, S.BUNDLING] = keep;
+}
+
+/* --- Help: links only, from one table, and nothing asked of GitHub --------- */
+{
+  const T = await import(join(root, 'web', 'tools.js'));
+  const { lastCheck } = await import(join(root, 'web', 'status.js'));
+  const read = (f) => readFileSync(join(root, 'web', f), 'utf8');
+  const repo = 'https://github.com/AndreZiviani/odi-oss';
+  const all = [...(T.HELP_READ || []), ...(T.HELP_ASK || [])];
+  const urls = all.map((l) => l[2]);
+  ok(all.length === 13 && new Set(urls).size === urls.length
+     && all.every(([name, line, url]) => name && /[.?]$/.test(line) && url.startsWith(repo + '/')), 'help: one table of links, each with a name and a line');
+  const docs = (T.HELP_READ || []).map((l) => l[2]);
+  ok(docs.length === 10 && docs.every((u) => /\/blob\/main\/docs\/(guide\/[a-z-]+|DIAGNOSTICS)\.md$/.test(u)) && docs.includes(T.BUNDLE_DOC),
+     'help: what to read is a page under docs/, the bundle page included');
+  ok((T.HELP_ASK || []).map((l) => l[2].slice(repo.length)).join(' ') === '/issues/new?template=bug.yml /discussions/new?category=q-a /discussions/new?category=ideas',
+     'help: the bug form, a question and an idea');
+  /* With a checkout of odi-oss, every page must be in it. */
+  const oss = process.env.ODI_OSS;
+  if (oss) {
+    const missing = docs.map((u) => u.split('/blob/main/')[1]).filter((p) => !existsSync(join(oss, p)));
+    ok(missing.length === 0, 'help: every linked page is in ' + oss + (missing.length ? ', missing ' + missing.join(' ') : ''));
+  }
+
+  const keepFetch = globalThis.fetch;
+  const keepFw = S.FW;
+  let asked = 0;
+  globalThis.fetch = async () => { asked++; throw new Error('no request expected'); };
+  S.FW = null;
+  T.renderHelp?.();
+  T.renderHelp?.();
+  const links = (id) => doc.querySelector(id).children.map((li) => li.children[0]);
+  const drawn = [...links('#help-read'), ...links('#help-ask')];
+  ok(drawn.length === 13 && drawn.every((a) => a.target === '_blank' && a.rel === 'noreferrer noopener'),
+     'help: drawn once, each in a new tab with no referrer');
+  ok(asked === 0, 'help: nothing is fetched to draw it');
+  /* The versions arrive after the page opened: the bug form is filled when reached for. */
+  const bug = links('#help-ask')[0];
+  ok(bug && bug.href === T.HELP_ASK[0][2], 'help: with nothing known the bug form opens empty');
+  S.FW = { build: { image: 'v1.24.0' } };
+  bug?.onpointerdown();
+  ok(bug && bug.href === T.reportUrl(S.FW.build, lastCheck()) && new URL(bug.href).searchParams.get('version') === 'v1.24.0' && bug.onfocus === bug.onpointerdown,
+     'help: the bug form is filled the way the bundle dialog fills it');
+  /* The button of this view builds the bundle, and is the one held meanwhile. */
+  const button = doc.querySelector('#help-diag');
+  let got = null;
+  globalThis.fetch = async (url) => {
+    got = got || [url, button.disabled];
+    return { ok: false, status: 501, json: async () => ({ error: 'no script' }) };
+  };
+  button.onclick?.();
+  await new Promise((r) => setTimeout(r, 20));
+  ok(got && got[0] === '/api/diag' && got[1] === true && button.disabled === false, 'help: its button builds the diagnostics bundle');
+  globalThis.fetch = keepFetch;
+  S.FW = keepFw;
+
+  const html = read('index.html');
+  ok(/<a id="help-open" class="button quiet" href="#system\/help">Help<\/a>/.test(html) && /id="s-help"[^>]*data-sub="help"/.test(html)
+     && /<a class="help-link" href="#system\/help">Help<\/a>\s*<\/footer>/.test(html), 'help: reached from the header, its subtab and the foot');
+  ok(/links open on GitHub, so they need internet/.test(html), 'help: says the links need internet');
+  ok(/'system\/help': \(\) => renderHelp\(\),/.test(read('app.js')), 'help: drawn when shown');
+  ok(/body\.pwgate #help-open, body\.pwgate \.help-link/.test(read('style.css')), 'help: no entry while the password is to be set');
+  ok(['index.html', 'login.html'].every((f) => read(f).includes(`<a href="${repo}" target="_blank" rel="noopener noreferrer">`)),
+     'help: the foot link to the project sends no referrer either');
 }
 
 console.log(failed ? `\n${failed} failed` : '\nweb modules ok');

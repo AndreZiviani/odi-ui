@@ -39,6 +39,7 @@
   </nav>
   <div class="top-end">
     <button id="setup-open" class="quiet" type="button" hidden>Setup</button>
+    <a id="help-open" class="button quiet" href="#system/help">Help</a>
     <button id="helptoggle" class="quiet helptoggle" type="button" aria-pressed="false" hidden title="Show the help for every field">
       <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></svg>
       <span>Full help</span>
@@ -522,6 +523,7 @@
       <button role="tab" id="st-system-access" aria-controls="s-access" data-sub="access">Access</button>
       <button role="tab" id="st-system-backup" aria-controls="s-backup" data-sub="backup">Backup &amp; reset</button>
       <button role="tab" id="st-system-logs" aria-controls="s-logs" data-sub="logs">Logs &amp; tools</button>
+      <button role="tab" id="st-system-help" aria-controls="s-help" data-sub="help">Help</button>
     </nav>
 
     <!-- Firmware -->
@@ -890,9 +892,29 @@ Does the stock firmware work on the same line:</pre>
         <div id="ping-out"></div>
       </section>
     </div>
+
+    <div class="sub" id="s-help" role="tabpanel" aria-labelledby="st-system-help" data-sub="help" hidden>
+      <p class="lede">The links open on GitHub, so they need internet on this computer.</p>
+      <section class="block">
+        <h2>Read</h2>
+        <ul class="helplinks" id="help-read"></ul>
+      </section>
+      <section class="block">
+        <h2>Ask or report</h2>
+        <ol class="helpsteps">
+          <li>Look at <a href="#status">Status</a>: the top of the page says what the stick found.</li>
+          <li>Download the diagnostics bundle.
+            <div><button id="help-diag" type="button">Download diagnostics</button></div>
+            <div id="help-out"></div></li>
+          <li>Open a form below and attach the file. Posting needs a GitHub account.</li>
+        </ol>
+        <ul class="helplinks" id="help-ask"></ul>
+      </section>
+    </div>
   </section>
   <footer class="pagefoot">
     <a href="https://github.com/AndreZiviani/odi-oss" target="_blank" rel="noopener noreferrer">odi-oss on GitHub</a>
+    <a class="help-link" href="#system/help">Help</a>
   </footer>
 </main>
 

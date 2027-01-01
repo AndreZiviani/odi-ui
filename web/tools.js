@@ -1,6 +1,7 @@
 /*
  * The two diagnostics that need a device rather than a config file: what the
  * kernel has been complaining about, and whether this stick can reach anything.
+ * And System, Help: where to read and where to report.
  */
 
 import { $, el, get, send } from './dom.js';
@@ -306,8 +307,32 @@ async function bundleFailure(res, err) {
   return { why, output: String(j.output || '').trim().slice(-600), ssh: res.status !== 501 };
 }
 
+/*
+ * Every link of System, Help, as name, line under it and address. Only links:
+ * the page asks GitHub for nothing. web-check.mjs holds each docs/ path to a
+ * checkout of odi-oss when ODI_OSS names one.
+ */
+const REPO = 'https://github.com/AndreZiviani/odi-oss';
+const guide = (name) => `${REPO}/blob/main/docs/guide/${name}.md`;
 /* What the bundle holds and masks: the page text says it in short, this is the long form. */
-const BUNDLE_DOC = 'https://github.com/AndreZiviani/odi-oss/blob/main/docs/DIAGNOSTICS.md';
+const BUNDLE_DOC = REPO + '/blob/main/docs/DIAGNOSTICS.md';
+const HELP_READ = [
+  ['Getting started', 'How do I get from a new stick to working internet?', guide('getting-started')],
+  ['VLANs', 'Which VLAN setting does my line need?', guide('vlans')],
+  ['Settings, explained', 'What does a setting do, and which ones can I leave alone?', guide('settings')],
+  ['When something does not work', 'No light, not registered, no internet or drops: what now?', guide('troubleshooting')],
+  ['Updating and going back', 'How do I update, and how do I get the old release back?', guide('updating')],
+  ['Reach the stick from your network', 'How do I open this page from my home network?', guide('router')],
+  ['Monitoring without Prometheus', 'How do I keep an eye on the stick?', guide('monitoring')],
+  ['Provider notes from users', 'What worked for other people with my provider?', guide('providers')],
+  ['Glossary', 'What do OLT, O5 or OMCI mean?', guide('glossary')],
+  ['The diagnostics bundle', 'What is in the file I attach to a report, and what is hidden?', BUNDLE_DOC],
+];
+const HELP_ASK = [
+  ['Report a bug', 'Something does not work. The form opens with what this page knows filled in.', REPO + '/issues/new?template=bug.yml'],
+  ['Ask a question', 'How do I do something, or is this expected?', REPO + '/discussions/new?category=q-a'],
+  ['Suggest a feature', 'Something you would like the stick to do.', REPO + '/discussions/new?category=ideas'],
+];
 const BUNDLE_FILE = 'odi-diag.tar.gz';
 /* How long the dialog stays after a good bundle, unless it is closed first. */
 const BUNDLE_CLOSE_MS = 8000;
@@ -329,7 +354,7 @@ function maskNote() {
  * build date, as a local build can be called anything. The ISP is for the user
  * to write.
  */
-const REPORT_FORM = 'https://github.com/AndreZiviani/odi-oss/issues/new';
+const REPORT_FORM = REPO + '/issues/new';
 const STAGE_WORDS = { ok: 'ok', fail: 'failed', wait: 'waiting', unknown: 'not known' };
 
 function versionName(v) {
@@ -376,7 +401,8 @@ async function downloadBundle(d = {}) {
   const save = d.save || saveBlob;
   const later = d.later || ((f, ms) => setTimeout(f, ms));
   const unlater = d.unlater || ((h) => clearTimeout(h));
-  const btn = $('#diag-go');
+  /* The button that asked: System, Help has one of its own. */
+  const btn = d.btn || $('#diag-go');
   const out = $('#diag-out');
   const reload = $('#log-reload');
   const dlg = $('#diag-dialog');
@@ -506,6 +532,33 @@ async function downloadBundle(d = {}) {
   }
 }
 
+/* A link of System, Help. The address of the stick is not told to GitHub. */
+function helpLink([name, line, url]) {
+  const li = el('li');
+  const a = el('a', null, name);
+  a.href = url;
+  a.target = '_blank';
+  a.rel = 'noreferrer noopener';
+  li.append(a, el('span', 'help', line));
+  return li;
+}
+
+let helpDrawn = false;
+
+function renderHelp() {
+  if (helpDrawn) return;
+  helpDrawn = true;
+  $('#help-read').append(...HELP_READ.map(helpLink));
+  const ask = HELP_ASK.map(helpLink);
+  $('#help-ask').append(...ask);
+  /* Filled when reached for: the versions and the state can arrive after the
+     view is drawn, as when the page opens on it. */
+  const bug = ask[0].children[0];
+  bug.onpointerdown = bug.onfocus = () => { bug.href = reportUrl((S.FW || {}).build || {}, lastCheck()); };
+  const btn = $('#help-diag');
+  btn.onclick = () => downloadBundle({ btn }).catch((e) => $('#help-out').append(el('div', 'bad', String(e.message || e))));
+}
+
 let wired = false;
 
 function renderTools() {
@@ -529,4 +582,4 @@ function renderTools() {
   renderLog();
 }
 
-export { reportUrl, logTime, renderLogLines, renderTools, downloadBundle, BUNDLE_WAIT_MS, BUNDLE_SSH, BUNDLE_DOC, BUNDLE_FILE, BUNDLE_CLOSE_MS };
+export { renderHelp, HELP_READ, HELP_ASK, reportUrl, logTime, renderLogLines, renderTools, downloadBundle, BUNDLE_WAIT_MS, BUNDLE_SSH, BUNDLE_DOC, BUNDLE_FILE, BUNDLE_CLOSE_MS };
