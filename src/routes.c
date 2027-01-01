@@ -2973,8 +2973,12 @@ void serve(int conn)
 				/* image=slot: the upload holds a partition cut
 				 * out of a whole-flash file, without a flasher of
 				 * its own. Every refusal below is the same. */
-				form_get(body, "image", image, sizeof(image));
-				if (image[0] && !seq(image, "slot")) {
+				/* Named and not "slot" is refused, a value too
+				 * long for the buffer included. */
+				image[0] = 0;
+				if (form_has(body, "image") &&
+				    (!form_get(body, "image", image, sizeof(image)) ||
+				     !seq(image, "slot"))) {
 					respond(conn, "400 Bad Request", "application/json", 0);
 					put_fd(conn, "{\"error\":\"image must be slot or absent\"}");
 					return;

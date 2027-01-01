@@ -2402,6 +2402,10 @@ check "  nor onto an armed partition" yes \
 rm -f /tmp/nv.tryactive
 check "an unknown image kind is refused" 400 \
 	"$(code -u "$AUTH" -X POST -d "action=write&partition=1&sha256=$LOCAL_SHA&image=flash" "http://127.0.0.1:$PORT/api/firmware")"
+for bad in slot-and-more ""; do
+	check "  as is image=$bad" 400 \
+		"$(code -u "$AUTH" -X POST -d "action=write&partition=1&sha256=$LOCAL_SHA&image=$bad" "http://127.0.0.1:$PORT/api/firmware")"
+done
 check "  and none of these ran the starter" no "$([ -e /tmp/starter.args ] && echo yes || echo no)"
 fwfw() { curl -s -u "$AUTH" "http://127.0.0.1:$PORT/api/firmware"; }
 check "an image without the flasher offers no slot restore" yes "$(err "$(fwfw)" '"slot_restore":false')"
