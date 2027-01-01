@@ -517,6 +517,10 @@ static void emit_prev_boot(int fd, char *buf, unsigned long cap)
  *   "last_drop":"none"
  *   "last_drop":{"at":"41230","cause":"los","back_ms":"12040"}
  *
+ * "then":"los" is added when the light went before the line was back and the
+ * drop had another cause. A fibre pulled slowly looks like that: the OLT stops
+ * hearing the stick and deactivates it a moment before the light is gone.
+ *
  * back_ms is missing while the line is not back, and when it came back after
  * the record closed. A record that filled up loses lines: when a later exit
  * it counted is not among them, "again":"1" stands for back_ms, as the drop
@@ -537,7 +541,7 @@ struct drop_scan {
 	/* Exits the record counts whose lines were not read yet. */
 	long unread;
 	char cause[32];
-	int seen, back;
+	int seen, back, los;
 };
 
 /* The decimal number at *p, moving *p past it; -1 without a digit. */
@@ -589,6 +593,7 @@ static void drop_line(struct drop_scan *s, const char *line)
 		s->age_s = (unsigned long)sec;
 		s->exit_ms = 0;
 		s->back = 0;
+		s->los = 0;
 		s->seen = 1;
 		take_word(line, " cause ", s->cause, sizeof(s->cause));
 		/* The drop itself, and the further exits counted in "more". */
@@ -617,11 +622,18 @@ static void drop_line(struct drop_scan *s, const char *line)
 	if (exit && p[11] != '5') {
 		s->exit_ms = (unsigned long)ms;
 		s->back = 0;
+		s->los = 0;
 		s->unread--;
 		take_word(line, " cause ", s->cause, sizeof(s->cause));
 	} else if (!exit && p[11] == '5' && !s->back) {
 		s->back_ms = (unsigned long)ms - s->exit_ms;
 		s->back = 1;
+	} else if (!exit && p[11] == '1' && !s->back) {
+		char why[32];
+
+		take_word(line, " cause ", why, sizeof(why));
+		if (seq(why, "los"))
+			s->los = 1;
 	}
 }
 
@@ -712,6 +724,8 @@ static void emit_last_drop(int fd)
 	put_u32_fd(fd, at);
 	put_fd(fd, "\",\"cause\":\"");
 	put_fd(fd, s.cause);
+	if (s.los && !seq(s.cause, "los"))
+		put_fd(fd, "\",\"then\":\"los");
 	if (s.unread > 0) {
 		put_fd(fd, "\",\"again\":\"1");
 	} else if (s.back) {

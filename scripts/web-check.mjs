@@ -512,6 +512,8 @@ ok(true, 'renderStatus runs against a diag capture');
   ok(drop({ ...los, back_ms: '125000' }).endsWith('back after 2 min 5 s'), 'last drop: minutes');
   ok(drop({ at: '96520', cause: 'los' }, 'O5', { in_state_s: '3000' }).endsWith('light lost, back after 8 min'),
      'last drop: back after the record closed, from the time in O5');
+  ok(drop({ at: '96520', cause: 'deactivate_onu_id', then: 'los', back_ms: '18772' }).endsWith('the OLT deactivated the stick, then the light was lost, back after 19 s'),
+    'a fibre pulled slowly names the light too');
   ok(drop({ at: '96520', cause: 'deactivate_onu_id' }, 'O2').endsWith('the OLT deactivated the stick, not back yet'),
      'last drop: still out of O5');
   ok(drop({ at: '96520', cause: 'brand_new' }, null) === at(14, 2) + ' today, cause not known',

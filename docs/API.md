@@ -354,7 +354,9 @@ Refused regardless of schema: `LAN_SDS_MODE`, `LAN_SPEED_MODE`, `FIBER_MODE`.
                                           "back_ms"} of the last one, from
                                           /proc/odi_gpon/drops: `at` in seconds of
                                           uptime, `cause` as on the kernel
-                                          event=onu_state line, `back_ms` missing while
+                                          event=onu_state line, "then":"los" added when
+                                          the light went before the line was back and
+                                          was not the cause, `back_ms` missing while
                                           not back or when the record closed first,
                                           and "again":"1" in its place when a full
                                           record lost the lines of a later exit;

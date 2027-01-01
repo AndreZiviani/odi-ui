@@ -4389,23 +4389,35 @@ up_s 1045
 drop_status 6 6
 check "an exit the record lost gives again, and no back_ms" yes \
 	"$(err "$(pstatus)" '"last_drop":{"at":"1037","cause":"los","again":"1"}')"
+# A fibre pulled by hand, as recorded on a stick: the OLT gives up first.
+printf '%s\n' 'drops 7 kept 1 pre_ms 60000 post_ms 120000' \
+	'drop 7 at_ms 1040000 age_s 20 to O2 cause deactivate_onu_id side olt events 9 lost 0 more 0 done' \
+	'  +0.000 state O5 O2 cause deactivate_onu_id side olt' \
+	'  +2.596 los on state O2' \
+	'  +2.596 state O2 O1 cause los side line' \
+	'  +14.812 state O1 O2 cause los_cleared side line' \
+	'  +18.772 state O4 O5 cause ranging_time side olt' > "$PFX/proc/odi_gpon/drops"
+up_s 1060
+drop_status 7 7
+check "the light lost after the OLT gave up is named too" yes \
+	"$(err "$(pstatus)" '"last_drop":{"at":"1040","cause":"deactivate_onu_id","then":"los","back_ms":"18772"}')"
 # What a stick with no drop yet has: these 43 bytes.
 printf 'drops 0 kept 0 pre_ms 60000 post_ms 120000\n\n' > "$PFX/proc/odi_gpon/drops"
-up_s 1060
+up_s 1075
 drop_status 7 6
 check "an empty record with an exit counted gives no member" no "$(no_member)"
 rm "$PFX/proc/odi_gpon/drops"
-up_s 1075
+up_s 1090
 drop_status 8 7
 check "a record that cannot be read gives no member, not an old one" no "$(no_member)"
 # A return that cannot be read drops what was read before, also until 15 s pass.
 printf '%s\n' 'drops 8 kept 1 pre_ms 60000 post_ms 120000' \
-	'drop 8 at_ms 1080000 age_s 10 to O6 cause los side line events 1 lost 0 more 0 collecting' \
+	'drop 8 at_ms 1095000 age_s 10 to O6 cause los side line events 1 lost 0 more 0 collecting' \
 	'  +0.000 state O5 O6 cause los side line' > "$PFX/proc/odi_gpon/drops"
-up_s 1090
-check "a readable record again" yes "$(err "$(pstatus)" '"last_drop":{"at":"1080","cause":"los"}')"
-rm "$PFX/proc/odi_gpon/drops"
 up_s 1105
+check "a readable record again" yes "$(err "$(pstatus)" '"last_drop":{"at":"1095","cause":"los"}')"
+rm "$PFX/proc/odi_gpon/drops"
+up_s 1120
 drop_status 8 8
 check "the read for a return fails: no member" no "$(no_member)"
 check "nor on the next poll, with nothing kept from before" no "$(no_member)"
