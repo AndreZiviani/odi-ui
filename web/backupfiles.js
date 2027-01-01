@@ -138,6 +138,23 @@ function whichStick(backup, values) {
   return keys.every((k) => backup.get(k).toLowerCase() === values[k].toLowerCase()) ? 'same' : 'other';
 }
 
+/* What a file of names or keys would put on the stick, to judge it by before
+   ticking. A key comment is whatever its owner typed, so the end of the key
+   itself goes with it. */
+function listing(name, bytes) {
+  if (name !== 'dropbear.d/authorized_keys' && name !== 'confd.hosts') return '';
+  const lines = new TextDecoder().decode(bytes).split(/[\r\n]+/).filter((l) => l.trim() && !l.startsWith('#'));
+  const keys = name !== 'confd.hosts';
+  const shown = lines.map((l) => {
+    if (!keys) return l;
+    const m = /(?:^|\s)(?:ssh|ecdsa|sk)-\S+\s+([A-Za-z0-9+/=]+)\s*(.*)$/.exec(l);
+
+    return m ? (m[2] ? m[2] + ' ' : '') + '(…' + m[1].slice(-8) + ')' : l.slice(0, 40);
+  });
+
+  return (keys ? 'Keys in the backup: ' : 'Names in the backup: ') + shown.join(', ');
+}
+
 const sameBytes = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
 
 /*
@@ -200,6 +217,9 @@ function renderFiles(plan, host) {
     pick.set(r.name, box);
     lab.append(box, el('span', null, r.label), el('span', 'tag changed', STATE[r.state]));
     li.append(lab, el('p', 'help', r.note));
+    const what = listing(r.name, r.bytes);
+
+    if (what) li.append(el('p', 'help mono', what));
     list.append(li);
   }
   host.append(list);
@@ -258,8 +278,9 @@ function calibrationQuestion(rows, which) {
 /* The question before writing keys or the identity of a stick that may be
    another one. */
 function foreignQuestion(rows) {
-  return 'Write ' + rows.map((r) => r.label).join(', ') + ' from a backup that may belong to another stick?\n\n'
-    + 'Two sticks would share what tells them apart.';
+  return 'Write ' + rows.map((r) => r.label).join(', ') + ' from a backup that may belong to another stick?'
+    + (rows.some((r) => r.kind === 'keys') ? '\n\nWhoever holds the listed keys can then sign in to this stick as root.' : '')
+    + (rows.some((r) => r.kind !== 'keys') ? '\n\nTwo sticks would share what tells them apart.' : '');
 }
 
 export { parseFiles, whichStick, planFiles, renderFiles, writeFile, calibrationQuestion, foreignQuestion, KNOWN };

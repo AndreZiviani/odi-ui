@@ -10245,6 +10245,16 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
   ok(asks.length === 2 && /another stick/.test(asks[0]) && /SSH host key/.test(asks[0]) && /ANOTHER STICK/.test(asks[1])
      && writes() === 'europa.data,dropbear.d/ed25519', 'files: a foreign key and a foreign calibration are each asked about');
 
+  await load(file(ID, [['dropbear.d/authorized_keys', '# c\nssh-ed25519 AAAAC3NzaTAILTAIL you@laptop\n'], ['confd.hosts', 'a.example.net\n']]),
+    { ...here, GPON_SN: 'ODIX00000009' });
+  ok(/Keys in the backup: you@laptop \(…TAILTAIL\)/.test(textOf(out)) && /Names in the backup: a\.example\.net/.test(textOf(out)),
+     'files: the row shows which keys and names it would write');
+  boxFor('SSH keys that may sign in').checked = true;
+  log.length = 0;
+  await go();
+  ok(/sign in to this stick as root/.test(log[0][1]) && !/share what tells them apart/.test(log[0][1]),
+     'files: keys of another stick are asked about as what they are, a way in');
+
   await load(BACK);
   answers = { 'europa.data': { ok: false, error: 'not enough free space on the config partition; nothing was written' } };
   await go();
