@@ -4951,6 +4951,29 @@ ok(['188:0x8001:0:00', '188:0x8001:17:00', '188:0x8001:001:00x', '188:0x10000:1:
   ok(/Not read: ME 262/.test(textOf(doc.querySelector('#topo-facts'))),
      'topology: no T-CONT at all is taken for a read that came back incomplete');
 
+  /* A pointer into a table that was not read is not said to name nothing. */
+  {
+    const facts = () => textOf(doc.querySelector('#topo-facts'));
+    ok(!/does not exist/.test(facts()), 'topology: with ME 262 not read, no T-CONT pointer is said to name nothing');
+    for (const c of ['266', '130']) {
+      OMCI[262] = fx('topology-isp1/262.txt');
+      OMCI[c] = { ok: false, error: 'refused' };
+      await renderTopology(true);
+      ok(new RegExp('Not read: ME ' + c).test(facts()) && !/does not exist|omcid reads each/.test(facts()),
+         `topology: with ME ${c} not read, no pointer is said to name nothing and no TP type 3 note is drawn from it`);
+      ok(!/no p-bit points anywhere/.test(textOf(tg)), `topology: with ME ${c} not read, no mapper is said to point nowhere`);
+      OMCI[c] = fx(`topology-isp1/${c}.txt`);
+    }
+  }
+
+  /* TP type 3 may name an IW TP or a mapper: with the IW TPs unread and no
+     mapper of that id, neither is said to be missing. */
+  {
+    const g = buildGraph({ ...line('isp1'), 266: { instances: [] },
+      130: { ...d130, instances: d130.instances.filter((i) => parseInt(i.id, 16) !== 2) } }, new Set(['266']));
+    ok(g.dangling.length === 0, 'topology: a TP type 3 pointer is not judged while the IW TPs are unread');
+  }
+
   /* Nothing to draw: the notes of the read before do not stay. */
   for (const c of TOPO) OMCI[c] = '0 rows\n';
   await renderTopology(true);

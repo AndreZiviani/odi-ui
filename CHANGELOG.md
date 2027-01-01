@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- OMCI > Topology: a pointer into a table that could not be read is no longer reported as naming an entity that does not exist.
+
 ## v1.30.0 (2026-12-31)
 
 - System > Logs & tools: the text about the diagnostics bundle no longer says that the last four characters of the serial number,
