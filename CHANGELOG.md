@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- Development: `scripts/shot.mjs` gets past the sign-in page and the password step again.
 - The pill in the header now has the colour of the headline on Status. During a normal registration it was red while the headline was yellow. Its tooltip says the headline.
 - Status, the stick drawing: with loss of signal the fibre line is grey instead of yellow, and the Optics dot is no longer green.
 - Setup wizard: the step title no longer gets a blue box that makes it look like a text field when the dialog opens by itself or by keyboard. It still takes the focus.

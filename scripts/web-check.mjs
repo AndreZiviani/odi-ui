@@ -5226,6 +5226,17 @@ ok(['188:0x8001:0:00', '188:0x8001:17:00', '188:0x8001:001:00x', '188:0x10000:1:
   ok(rules.some((r) => /outline: none;/.test(r)) && !rules.some((r) => /outline: (?!none)/.test(r)),
      'wizard: the step heading shows no focus ring');
 }
+/* scripts/shot.mjs signs in on the sign-in page, not with Basic auth, and by
+   ids the two pages have. */
+{
+  const shot = readFileSync(join(root, 'scripts', 'shot.mjs'), 'utf8');
+  const has = (page, ids) => {
+    const html = readFileSync(join(root, 'web', page), 'utf8');
+    return ids.every((id) => html.includes(`id="${id}"`) && shot.includes(`'#${id}'`));
+  };
+  ok(!/page\.authenticate/.test(shot) && has('login.html', ['user', 'pass', 'signin-go'])
+     && has('index.html', ['pw-pass', 'pw-pass2', 'pw-save']), 'shot.mjs: signs in on the page and saves a password at the gate');
+}
 /* The header row has the height of the line pill before the pill is shown,
    so the page under it does not move down while it loads. That height is the
    pill's line (its font size times the body line height), its padding and
