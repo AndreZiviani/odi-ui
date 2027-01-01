@@ -1968,6 +1968,11 @@ it what it means and what to do. Rules for its words:
   router can switch the port off together with the light.
 - The dot repeats the colour, the words carry the meaning.
 
+Under the ladder, one sentence says what the stick does in the state (`STATE_SAYS`
+in `web/status.js`, after the state descriptions of G.984.3 and what the driver
+does); O5 has none, as the headline speaks for it. It stays when the link checks
+show, which hide the older note there.
+
 Under the *Registered* check, while it fails, one row says whether the PLOAM password
 was in play (`pwSays()` in `web/linkcheck.js`, from `ploam_pw`). *Asked and sent* is
 said when a Password message was pushed, which the driver does only for a request

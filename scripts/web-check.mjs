@@ -666,6 +666,19 @@ ok(true, 'renderStatus runs against a diag capture');
     markFresh(t + 214000);
     renderLinkCheck(null);
     ok(doc.querySelector('#answer').hidden, 'answer: no headline for an image that reports too little');
+    {
+      const line = doc.querySelector('#statesay');
+      const at = (state) => { renderStatus(raw.replace('(O5)', '(' + state + ')'), null, null); return line.hidden ? '' : line.textContent; };
+      renderLinkCheck(linkCheck(base));
+      const said = ['O1', 'O2', 'O3', 'O4', 'O6', 'O7'].map(at);
+      ok(new Set(said).size === 6 && said.every((x) => /^The .*\.$/.test(x)) && !line.hidden,
+         'state sentence: one each for O1 to O4, O6 and O7, beside the link check');
+      ok(at('O5') === '' && line.hidden, 'state sentence: none in O5');
+      ok(/serial numbers/.test(at('O3')) && /laser is off/.test(at('O7')), 'state sentence: it says what the stick does');
+      at('O5');
+      ok(/<ol class="ladder" id="ladder"[^>]*><\/ol>\s*<p class="statesay" id="statesay"/.test(readFileSync(join(root, 'web', 'index.html'), 'utf8')),
+         'state sentence: under the ladder, outside what the link check hides');
+    }
     if (own) Object.defineProperty(h, 'textContent', own); else delete h.textContent;
   }
 
