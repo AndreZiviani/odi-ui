@@ -10492,6 +10492,8 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
     t = await page({ ...FW, env, fallback });
     ok(re.test(t) && !buttons().length, `restore: no button for ${what}`);
   }
+  t = await page({ ...FW, write: { state: 'running', slot: '1', rc: '', log: '' } });
+  ok(/being written/.test(t) && !buttons().length, 'restore: no button while a write runs');
   /* A slow read of an earlier choice does not replace a later one. */
   await page(FW);
   let release;
@@ -10581,6 +10583,24 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
      'restore: an upload that arrived changed is not written');
   globalThis.XMLHttpRequest = keepX; globalThis.fetch = keepFetch; globalThis.confirm = keepConfirm;
   fwm.followDeps.get = keepGet;
+
+  /* A restore upload replaces the file of an earlier upload on the stick. */
+  globalThis.XMLHttpRequest = class { constructor() { this.upload = {}; } open() {}
+    send(body) { this.status = 200; this.responseText = JSON.stringify({ ok: true, bytes: body.length,
+      sha256: createHash('sha256').update(body).digest('hex') }); this.onload(); } };
+  globalThis.fetch = async (path, opts) => (opts && opts.method === 'POST'
+    ? { ok: true, status: 200, json: async () => ({ ok: false, error: 'refused' }) } : keepFetch(path, opts));
+  const offered = () => /Write the uploaded image here/.test(textOf(doc.querySelector('#parts')));
+  await page(FW);
+  fwm.sendImage(Object.assign(new Uint8Array(1024), { name: 'i.tar' }), doc.querySelector('#fw-upload-out'));
+  await fwm.renderFirmware();
+  const before = offered();
+  await page(FW);
+  globalThis.confirm = () => true;
+  await buttons()[0].onclick();
+  await fwm.renderFirmware();
+  ok(before && !offered(), 'restore: the card no longer offers to write the replaced upload');
+  globalThis.XMLHttpRequest = keepX; globalThis.fetch = keepFetch; globalThis.confirm = keepConfirm;
 
   /* The Try question of a partition holding the stock firmware. */
   const stockFW = { ...FW, env: { sw_active: '0', sw_commit: '0', sw_tryactive: '2' },
