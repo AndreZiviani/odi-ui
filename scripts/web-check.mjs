@@ -10222,7 +10222,13 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
   await load(BACK);
   yes = (t) => !/calibration/.test(t);
   await go();
-  ok(writes() === '' && !log.some(([k]) => k === 'download'), 'files: a no to the calibration question writes nothing');
+  ok(writes() === 'dropbear.d/ed25519,confd.hosts' && boxFor('Laser calibration (europa.data)').checked === false
+     && /calibration is left out/.test(textOf(out)), 'files: a no to the calibration question skips only the calibration: ' + writes());
+  await load(BACK, here);
+  for (const label of ['SSH host key', 'Extra host names of this page']) boxFor(label).checked = false;
+  yes = (t) => !/calibration/.test(t);
+  await go();
+  ok(writes() === '' && !log.some(([k]) => k === 'download'), 'files: with nothing else ticked, a no writes nothing and saves nothing');
 
   await load(BACK, { ...here, GPON_SN: 'ODIX00000009' });
   ok(/from another stick/.test(textOf(out)), 'files: another stick is named');

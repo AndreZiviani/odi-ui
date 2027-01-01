@@ -246,7 +246,7 @@ function calibrationQuestion(rows, which) {
         + 'send at the wrong power, damage it or disturb other subscribers on the fibre.'
         : 'The page cannot tell whether the backup is from this stick. The calibration of another unit can make the '
           + 'laser send at the wrong power, damage it or disturb other subscribers on the fibre.')
-    + '\n\nOnly continue if this file was made on this very unit.';
+    + '\n\nWrite it only if this file was made on this very unit. Skipping it leaves the rest of the restore as it is.';
 }
 
 /* The question before writing keys or the identity of a stick that may be

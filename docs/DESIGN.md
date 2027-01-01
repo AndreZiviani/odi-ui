@@ -1267,7 +1267,8 @@ from the stick, and saves a backup of the stick before the first write, which is
 the way back. It ticks only files the stick lacks, and only when the serial
 number and MAC address of the backup are the ones the stick holds: calibration,
 keys and identity of another unit do not belong on this one. Calibration is
-always asked for in a dialog of its own. A stick whose settings were erased has
+always asked for in a dialog of its own, and a no there leaves out the
+calibration alone. A stick whose settings were erased has
 no serial number to compare, so nothing is ticked there; the owner ticks.
 
 ### Writing

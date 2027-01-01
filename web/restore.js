@@ -687,7 +687,7 @@ function wireRestore() {
     const sws = ticked(plan.switches);
     const pairs = [...plan.change, ...ids];
     const boxes = BOXES;
-    const files = chosenFiles();
+    let files = chosenFiles();
 
     if (!pairs.length && !sws.length && !files.length) return;
     /* Identity items are what the OLT authenticates this ONU by: written onto
@@ -701,8 +701,15 @@ function wireRestore() {
     const marks = files.filter((r) => ['hostkey', 'keys', 'identity'].includes(r.kind));
     if (marks.length && FILES.which !== 'same'
         && !(await ask(foreignQuestion(marks), { action: 'Write them', danger: true }))) return;
-    if (calib.length
-        && !(await ask(calibrationQuestion(calib, FILES.which), { action: 'Write calibration', danger: true }))) return;
+    /* A no leaves out the calibration, and nothing else. */
+    if (calib.length && !(await ask(calibrationQuestion(calib, FILES.which),
+      { action: 'Write calibration', back: 'Skip calibration', danger: true }))) {
+      for (const r of calib) boxes.get(r.name).checked = false;
+      files = files.filter((r) => !calib.includes(r));
+      out.append(line('warn', 'The calibration is left out.'));
+      update();
+      if (!pairs.length && !sws.length && !files.length) return;
+    }
     /* Another file may have been chosen while a dialog was open. */
     if (PLAN !== plan) return;
     BUSY = true;
