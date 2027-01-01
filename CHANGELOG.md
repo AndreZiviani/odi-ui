@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - An optional language picker on the sign-in page and beside the theme button. English stays built in. A temporary dictionary failure keeps the saved choice. Nested warnings update when switching languages. Additional dictionaries ship with the assets without recompiling confd.
 - Russian translations for the web UI, including the setup wizard and schema help, with checks for numeric option labels.
+- A translator's guide, dictionary checks and an optional browser test for repeated language changes, pending edits and delayed responses.
 
 ## v1.30.0 (2026-12-31)
 

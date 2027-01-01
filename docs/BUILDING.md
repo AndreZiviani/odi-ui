@@ -107,18 +107,9 @@ Everything lands in
 `/etc/config/confd/` — `mtd3`, jffs2, the one partition `fwu.sh` never writes —
 so it survives reboots and reflashes.
 
-**It is not a small payload.** The binary plus the 36 web and schema files
-were about 96 KB when this was written; now the binary alone is about 130 KB,
-and because the binary is staged as `confd.new` before being renamed over the
-live one, it counts twice at the peak. jffs2 is log-structured too, so
-overwriting a file does not free its old blocks until garbage collection — even
-re-deploying identical content can transiently need the whole payload again.
-`deploy.sh` therefore computes what it needs from the actual files and refuses
-below that. For this tree it asks for about **456 KB**, more than the whole
-240 KB partition, so it refuses on every stick. The estimate is deliberately
-pessimistic (each file rounded up to a 4 KB block, the binary counted twice),
-and nobody has measured on a stick whether the full UI really fits, so the
-override path is closed until that is done.
+The size of the payload depends on the dictionaries in the build.
+`deploy.sh` counts them with the other assets and refuses a deploy if the
+partition cannot hold it. See the jffs2 estimate below.
 
 That check used to be a hardcoded `-ge 80`, which was *less* than the payload:
 it passed and then filled the partition. It also passed when `df` returned
@@ -136,8 +127,9 @@ The odi-oss image bakes a `confd` release and its assets in (odi-oss
 `src/fetch-releases.sh`) and runs it under init (`svc-confd.sh`); the
 stock-based image of `odi-sandbox` copies them from a checkout of this repo and
 starts `confd` from `rc35`. Either way a flashed stick serves this without
-anything being started by hand. Until such an image is flashed, the deploy above is what puts it there —
-and it does not survive a reboot.
+anything being started by hand. On odi-oss a reboot starts the image binary
+again. The asset overrides survive it. Keep the binary and the assets together,
+including the [language files](LOCALIZATION.md).
 
 ## Sizing a deploy against jffs2, not against your disk
 
@@ -168,19 +160,21 @@ Two things that still bite:
 make check      # the files against each other, no device needed
 ```
 
-Eight checks (the `check` target of the Makefile), none of which needs a device:
+The `check` target runs these checks without a device.
 
 | | |
 |---|---|
 | `check-schema.py` | `keys.tsv`, `meta.tsv`, `consumers.tsv` and `settings.tsv` against each other |
-| `check-assets.py` | `web/` against the daemon's `web_assets[]` table, both directions |
+| `check-assets.py` | `web/` against the static table and packaged dictionary names, both directions |
+| `language-files.sh` | build the private dictionary list for the asset bundle and preview |
 | `check-api-doc.sh` | `docs/API.md` against the routes |
 | `parser-check.sh` | the `flash all` parsers in `scripts/` against the daemon's, on a captured odi-oss dump |
 | `uimage-test.sh`, `sha256-test.sh` | the uImage header check and the SHA-256, HMAC and PBKDF2 code, built for the host |
 | `crypto-check.mjs` | the backup encryption against known vectors and `openssl` |
 | `web-check.mjs` | loads the whole module graph against fixture data and renders |
+| `i18n-check.mjs`, `check-languages.py` | language changes, English fallback and [dictionary checks](LOCALIZATION.md) |
 
-The last two exist because splitting the UI into modules moved a class of
+The asset and web module checks exist because splitting the UI into modules moved a class of
 mistake from obvious to silent. A missing export, an import that resolves to
 `undefined`, an import cycle leaving a binding uninitialised, or a module the
 daemon will not serve — every one produces a blank page and a console error
