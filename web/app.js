@@ -339,7 +339,6 @@ function foldIdentitySnapshot() {
 export async function renderIdentitySnapshot() {
   const box = $('#identity-snapshot');
   const rows = $('#identity-snapshot-rows');
-  box.hidden = true;
   SNAP_DIFFERS = null;
   $('#identity-restore-confirm').checked = false;
   $('#identity-restore-go').disabled = true;
@@ -352,7 +351,7 @@ export async function renderIdentitySnapshot() {
   const there = !!(j && j.available && Array.isArray(j.keys));
   /* The answer of a restore or keep stays, also when the stick cannot be asked again. */
   const answer = !!$('#identity-restore-result').textContent;
-  if (!there && !answer) return;
+  if (!there && !answer) { box.hidden = true; return; }
   const state = there ? snapshotState(j.keys) : null;
   const meta = $('#identity-snapshot-meta');
   meta.textContent = there ? snapshotTaken(j) : '';
@@ -363,9 +362,9 @@ export async function renderIdentitySnapshot() {
   const sum = $('#identity-snapshot-sum');
   sum.textContent = state ? state.said : 'could not check';
   sum.className = state && !state.differs.length ? 'snap-quiet' : 'warn';
-  /* Both are called: snapshotOpen also forgets what went away. */
-  const wanted = state ? snapshotOpen(state.differs) : true;
-  box.open = answer || wanted;
+  /* A redraw never closes it: only the owner does. */
+  const wanted = !!state && snapshotOpen(state.differs);
+  box.open = !!(box.open || wanted || answer);
   box.hidden = false;
 }
 

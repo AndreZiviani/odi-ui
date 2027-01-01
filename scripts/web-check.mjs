@@ -9519,6 +9519,15 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
   click();
   ok(box.open === false, 'identity fold: and a click does not fail');
 
+  /* A redraw leaves in sight, and open, what the owner has open. */
+  box.open = undefined;
+  await show(...same);
+  click();
+  const redraw = app.renderIdentitySnapshot();
+  ok(box.hidden === false, 'identity fold: a redraw does not hide the section, which would drop the focus');
+  await redraw;
+  ok(box.open === true, 'identity fold: nor close it, also when nothing is stored');
+
   const html = readFileSync(join(root, 'web', 'index.html'), 'utf8');
   ok(/<details class="expert" id="identity-snapshot" hidden>\s*<summary id="identity-snapshot-head">First captured identity/.test(html),
      'identity fold: a details element that looks like Expert settings');
