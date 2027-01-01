@@ -635,6 +635,8 @@ h3.sec { margin: 24px 0 0; padding-bottom: 6px; color: var(--ink-2); font-size: 
 .ov-out .unit { font-size: 12px; }
 .ov-line { align-self: center; }
 .ov-glass { position: relative; height: 4px; border-radius: 2px; background: var(--yellow); }
+/* Loss of signal: no light on the fibre. */
+.ov-glass.dark { background: var(--line-2); }
 /* In service: light runs down the fibre towards the stick. */
 .ov-glass.flowing {
   background: repeating-linear-gradient(90deg, var(--yellow) 0 10px, color-mix(in srgb, var(--yellow) 45%, transparent) 10px 16px) 0 0 / 16px 100%;

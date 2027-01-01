@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- Status, the stick drawing: with loss of signal the fibre line is grey instead of yellow, and the Optics dot is no longer green.
 - Setup wizard: the step title no longer gets a blue box that makes it look like a text field when the dialog opens by itself or by keyboard. It still takes the focus.
 - On a phone the subtabs now wrap to a second row. Before, the last ones were cut off or off the screen, also the selected one, with no sign that the row scrolls.
 - OMCI > Topology: a pointer into a table that could not be read is no longer reported as naming an entity that does not exist.

@@ -188,7 +188,7 @@ function renderOverview(f) {
     [txv === null ? 'Laser —' : `Laser ${signed(txv, 2)} dBm`],
     [f.temp === null ? 'Module —' : `Module ${signed(f.temp, 1)} °C`],
     ['↓ 1490 nm  ↑ 1310 nm', 'ov-sub'],
-  ], f.tx.verdict, scrollTo('#tx'));
+  ], f.los && f.tx.verdict === 'ok' ? 'none' : f.tx.verdict, scrollTo('#tx'));
 
   const busy = cpuBusy(f.st.cpu);
   const cpu = part('ov-cpu', 'CPU', [[busy === null ? 'measuring' : busy.toFixed(0) + ' % busy']],
@@ -237,7 +237,7 @@ function renderOverview(f) {
      and up below, and the line moves while the ONU is in service. The same
      figures are in the Switch part, so the line stays out of the way of a
      screen reader. */
-  const fibreLine = el('div', 'ov-line ov-glass' + (f.state === 'O5' && !f.los ? ' flowing' : ''));
+  const fibreLine = el('div', 'ov-line ov-glass' + (f.los ? ' dark' : f.state === 'O5' ? ' flowing' : ''));
   fibreLine.setAttribute('aria-hidden', 'true');
   if (r && r.down !== null && r.up !== null) {
     fibreLine.append(el('span', 'ov-rate down', '\u2193 ' + bitrate(r.down)),

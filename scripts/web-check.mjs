@@ -546,6 +546,17 @@ ok(true, 'renderStatus runs against a diag capture');
     ok(line.className === 'ov-line ov-glass flowing' && textOf(line) === '\u2193 240 kbit/s\u2191 48.0 kbit/s',
        'overview: in service the fibre line moves and carries the two rates of the fibre side');
   }
+  {
+    const line = () => doc.querySelector('#overview').children[1].className;
+    const optics = () => doc.querySelector('#overview').children[2].children[1].children[0].children[0].className;
+    const alarm = (v) => raw + 'RTK.0> gpon get alarm-status\n  LOS Alarm         : ' + v + '\n';
+    renderStatus(alarm('clear'), null, null);
+    ok(line() === 'ov-line ov-glass flowing' && optics() === 'dot ok', 'overview: with signal the line carries light and the optics dot is green');
+    renderStatus(alarm('raise'), null, null);
+    ok(line() === 'ov-line ov-glass dark' && optics() === 'dot none', 'overview: with loss of signal the line is dark and the optics dot is not green');
+    ok(/\.ov-glass\.dark \{ background: var\(--line-2\); \}/.test(readFileSync(join(root, 'web', 'style.css'), 'utf8')),
+       'overview: a dark line is grey');
+  }
   t += 10000;
   renderStatus(raw2, null, { raw: raw2, host_link: '0' });
   ok(/Memory—/.test(ov()) && /ONU-ID —/.test(ov()) && /No link/.test(ov()) && /CPUmeasuring/.test(ov()),
