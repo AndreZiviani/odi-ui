@@ -10198,6 +10198,8 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
   ok(/@media \(max-width: 1079px\) \{\s*\.top-end \{ gap: 2px; \}\s*\.top-end \.quiet \{ padding-inline: 6px; \}/.test(read('style.css')),
      'help: the header words sit closer below 1080px, so that Help adds no row');
   ok(/'system\/help': \(\) => renderHelp\(\),/.test(read('app.js')), 'help: drawn when shown');
+  ok(html.indexOf('id="help-open"') < html.indexOf('id="setup-open"') && html.indexOf('id="setup-open"') < html.indexOf('id="helptoggle"'),
+    'help: Setup stands between the word Help and the ? of the full help');
   ok(/body\.pwgate #help-open, body\.pwgate \.help-link/.test(read('style.css')), 'help: no entry while the password is to be set');
   ok(['index.html', 'login.html'].every((f) => read(f).includes(`<a href="${repo}" target="_blank" rel="noopener noreferrer">`)),
      'help: the foot link to the project sends no referrer either');
