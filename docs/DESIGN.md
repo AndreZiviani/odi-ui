@@ -106,7 +106,8 @@ link from a warning, a guide or another view.
   receive and transmit levels as instruments (see "The look"), the registration
   ladder, the transceiver, the drawing of the stick, forwarding rates, and the
   MAC addresses the switch has learned. A pill in the header repeats the ONU
-  state and the receive level on every view.
+  state and the receive level on every view, in the colour of the headline
+  of that answer.
 - **Config** &mdash; grouped by what someone changing the line thinks about,
   not by the schema section a key lives in:
   - *Line* &mdash; `GPON_SN`, the PLOAM password, the four LOID keys, and the odi-only

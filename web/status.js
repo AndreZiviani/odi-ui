@@ -779,12 +779,9 @@ function renderStatus(raw, chip, st) {
   /* The header pill: the two facts that say the line is up, on every view. */
   const pill = $('#linepill');
   pill.hidden = false;
-  const ok = state === 'O5' && rx.verdict !== 'none';
-  /* A registered line with light outside the window works: yellow, as the headline. */
-  pill.className = 'linepill ' + (ok ? (/warn|bad/.test(rx.verdict) ? 'warn' : 'ok') : 'bad');
   reconcile(pill, el('i', 'dot'), el('span', null, state || 'No state'),
     ...(rx.value !== null ? [el('span', 'num', signed(rx.value, 1) + ' dBm')] : []));
-  pill.title = !ok ? 'Not healthy: see Status' : 'Registered, receive level ' + (rx.verdict === 'bad' ? 'outside the window' : 'in window');
+  paintPill();
 
   renderFlow(s['mib dump counter port all'] || '');
   renderPon(st, state);
@@ -985,9 +982,21 @@ function renderLinkCheck(r) {
  * changes, so a screen reader says it once for each state, not with each poll.
  */
 function paintHead(cls, head) {
+  HEADLINE = { cls, head };
   $('#answer').className = 'answer ' + cls;
   const h = $('#lc-head');
   if (h.textContent !== head) h.textContent = head;
+  paintPill();
+}
+
+/* The colour and the tooltip of the header pill are those of the headline,
+   decided here only. Neutral until the first headline. */
+const PILL = { good: 'ok', warn: 'warn', bad: 'bad' };
+let HEADLINE = null;
+function paintPill() {
+  const pill = $('#linepill');
+  pill.className = 'linepill' + (HEADLINE ? ' ' + PILL[HEADLINE.cls] : '');
+  pill.title = HEADLINE ? HEADLINE.head + '. See Status.' : '';
 }
 function paintAnswer({ cls, head, what, todo, links, seen }) {
   paintHead(cls, head);

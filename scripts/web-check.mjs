@@ -516,18 +516,26 @@ ok(true, 'renderStatus runs against a diag capture');
   Date.now = () => t;
   {
     /* The colour of the header pill is the one of the headline. */
-    const pill = (rx, st = 'O5') => {
-      renderStatus(raw.replace('-18.42', rx).replace('(O5)', '(' + st + ')'), null, null);
-      return doc.querySelector('#linepill').className;
+    const { lineFacts, renderLinkCheck } = await import(join(root, 'web', 'status.js'));
+    const { linkCheck, trackLink } = await import(join(root, 'web', 'linkcheck.js'));
+    const pill = (rx, st = 'O5', los = 'clear') => {
+      const answer = raw.replace('-18.42', rx).replace('(O5)', '(' + st + ')')
+        + 'RTK.0> gpon get alarm-status\n  LOS Alarm         : ' + los + '\n';
+      renderStatus(answer, null, null);
+      renderLinkCheck(linkCheck(trackLink(null, { facts: lineFacts(answer), st: {}, ports: null, at: t }).f));
+      return [doc.querySelector('#linepill').className, doc.querySelector('#answer').className].join('|');
     };
-    ok(pill('-18.42') === 'linepill ok' && pill('-28.10') === 'linepill warn' && pill('-18.42', 'O3') === 'linepill bad',
-       'pill: green in O5, yellow in O5 with light outside the window, red outside O5');
+    ok(pill('-18.42') === 'linepill ok|answer good' && pill('-28.10') === 'linepill warn|answer warn',
+       'pill: green in O5, yellow in O5 with light outside the window, as the headline');
+    ok(pill('-18.42', 'O3') === 'linepill warn|answer warn', 'pill: yellow during a normal registration, as the headline');
+    ok(pill('-40.00', 'O1', 'raise') === 'linepill bad|answer bad', 'pill: red without light, as the headline');
+    pill('-18.42', 'O3');
+    renderStatus(raw.replace('(O5)', '(O3)'), null, null);
+    ok(doc.querySelector('#linepill').className === 'linepill warn', 'pill: the next poll keeps the colour of the headline until it changes');
     ok(/\.ladder li\.here:not\(:last-child\) \{ background: var\(--yellow\)/.test(readFileSync(join(root, 'web', 'style.css'), 'utf8')),
        'ladder: only O5 is green');
     pill('-28.10');
-    ok(/outside the window$/.test(doc.querySelector('#linepill').title), 'pill: its tooltip does not say in window then');
-    pill('-18.42');
-    ok(/in window$/.test(doc.querySelector('#linepill').title), 'pill: and does with good light');
+    ok(/but the light is weak\. See Status\.$/.test(doc.querySelector('#linepill').title), 'pill: its tooltip says the headline');
   }
   renderStatus(raw, { celsius: 52.4 }, st('100 0 100 800 0 0 0 0 0 0'));
   ok(/Fibre−18\.4dBm/.test(ov()) && /Laser 2\.15 dBm/.test(ov()) && /Module 45\.5 °C/.test(ov())
