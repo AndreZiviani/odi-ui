@@ -265,8 +265,13 @@ function renderPlan(plan, host, withFiles) {
   const n = plan.change.length + plan.identity.length + plan.switches.length;
 
   if (!n) {
+    /* With files in the backup, what is said here is about the settings only:
+       the list below may still have something to write. */
+    const left = 'every difference is one a restore leaves out.';
+
     host.append(plan.invalid.length || plan.refused.length
-      ? line('bad', 'Nothing in this backup can be restored: every difference is one a restore leaves out.')
+      ? (withFiles ? line('warn', 'No setting of this backup can be restored: ' + left)
+        : line('bad', 'Nothing in this backup can be restored: ' + left))
       : line('good', withFiles ? 'The settings in this backup match what the stick already holds.'
         : 'This backup matches what the stick already holds. Nothing to restore.'));
     renderSkipped(plan, host);

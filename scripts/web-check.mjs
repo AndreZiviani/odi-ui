@@ -10250,6 +10250,10 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
   ok(/cannot be compared or restored now: refused/.test(textOf(out)) && !boxFor('SSH host key'),
      'files: with the backup refused, no file can be ticked');
 
+  await load(file(ID + '<Value Name="GPON_SN" Value="!"/>', SAVED), { ...here, GPON_SN: 'ODIX00000009' });
+  ok(/No setting of this backup can be restored/.test(textOf(out)) && !/Nothing in this backup/.test(textOf(out)),
+     'files: with files listed, what cannot be restored is said of the settings only');
+
   await load(BACK.slice(0, -40));
   ok(/damaged or cut/.test(textOf(out)) && doc.querySelector('#restore-go').disabled === true, 'files: a cut backup offers nothing');
 
