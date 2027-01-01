@@ -808,7 +808,7 @@ line, or whose sizes or hashes do not match, is cut or damaged and the page
 reads nothing from it.
 
 To take the files out without the page or the stick, from the plain file (run
-in an empty folder; a `/` in a name becomes `_`):
+in an empty folder; a `/` in a name becomes `_`, and an empty file is not made):
 
     awk '/^<!-- odi-file name=/ { f = substr($3, 6); gsub("/", "_", f); next }
          /^-->/ { f = "" }
