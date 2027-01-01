@@ -319,6 +319,7 @@ main { padding: 24px 24px 120px; }
 .wiz-review dd { margin: 2px 0 0; overflow-wrap: anywhere; }
 .wiz-old { color: var(--ink-3); }
 .wiz-out > div { margin: 6px 0; font-size: 14px; }
+.wiz-router { margin: 0 0 12px; font-size: 15px; }
 .wiz-foot { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin-top: 18px; }
 .wiz-foot .quiet { margin-left: auto; }
 @media (max-width: 720px) {

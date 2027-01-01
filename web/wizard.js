@@ -41,9 +41,10 @@ import { withPairs, encode, applyOmci, offerLater, readBack, omciCost, ALL_WAITI
 import { OPTICS, STATES, drawLadder, lineFacts } from './status.js';
 import { parseOmci } from './omci.js';
 import { identityTrialActive } from './identitytrial.js';
-import { installedRules } from './services.js';
+import { installedRules, parseServices } from './services.js';
+import { routerSay } from './lanes.js';
 import { waitingRisk } from './delivery.js';
-import { linkCheck, onuIdOf, pwOf } from './linkcheck.js';
+import { linkCheck, onuIdOf, pwOf, omciState } from './linkcheck.js';
 
 const MARKER = 'confd.setup';
 const SECRETS = ['GPON_PLOAM_PASSWD', 'LOID_PASSWD', 'LOID_PASSWD_OLD'];
@@ -52,6 +53,9 @@ const POLL_MS = 3000;
    the hint says what usually holds it back. */
 const STALL_POLLS = 12;
 const MAX_POLLS = 100;
+/* Polls in a row with the same MIB before the line for the router is read:
+   the OLT can still be writing the rules when the first GEM port shows. */
+const SETTLE_POLLS = 3;
 
 const W = {
   open: false, auto: false, steps: [], step: '', phase: 'edit', f: {},
@@ -543,8 +547,10 @@ function stepLive(body) {
   const hint = el('p', 'state-note');
   hint.setAttribute('role', 'status');
   const svc = el('p', 'hint');
-  W.live = { ol, hint, svc, facts: null, gem: null };
-  body.append(ol, hint, svc);
+  const say = el('p', 'wiz-router');
+  say.hidden = true;
+  W.live = { ol, hint, svc, say, router: '', same: 0, mib: '', facts: null, gem: null };
+  body.append(ol, hint, svc, say);
   const change = el('button', null, 'Change the login');
   change.type = 'button';
   change.onclick = () => {
@@ -738,12 +744,35 @@ function paintLive() {
   L.svc.textContent = L.gem === null ? '' : L.gem
     ? `Services: the OLT provisioned ${L.gem} GEM port${L.gem === 1 ? '' : 's'}.`
     : 'Services: the OLT has not provisioned any yet.';
+  const said = L.facts && L.facts.state === 'O5' && L.gem ? L.router : '';
+  L.say.hidden = !said;
+  L.say.textContent = '';
+  if (said) L.say.append(el('b', null, 'On your router: '), document.createTextNode(said));
+}
+
+/*
+ * What to set on the router, by the rule of the Status view (routerSay), once
+ * the MIB has stayed the same for SETTLE_POLLS polls. True when nothing more is
+ * to be read: the line is said, or this image cannot give one.
+ */
+async function readRouter(L) {
+  const state = omciState((await (await wfetch('/api/omci?cmd=state')).json()).raw);
+  if (!state) return true;
+  const mib = JSON.stringify([state.mibSync, state.resets && [state.resets.olt, state.resets.local], L.gem]);
+  L.same = mib === L.mib ? L.same + 1 : 1;
+  L.mib = mib;
+  if (L.same < SETTLE_POLLS) return false;
+  const s = parseServices((await (await wfetch('/api/omci?cmd=services')).json()).raw);
+  if (s && (s.summary.rebuild_pending !== '0' || s.summary.pending !== '0')) return false;
+  L.router = s ? routerSay(s, S.VALUES) : '';
+  return true;
 }
 
 async function pollLive() {
   const L = W.live;
   if (!L || !W.open) { clearInterval(W.timer); return; }
   W.polls++;
+  let done = false;
   try {
     const j = await (await wfetch('/api/status')).json();
     L.facts = j.error ? null : lineFacts(j.raw);
@@ -753,11 +782,12 @@ async function pollLive() {
     if (L.facts && L.facts.state === 'O5') {
       const m = await (await wfetch('/api/omci?cmd=me&me=268')).json();
       L.gem = m.ok === false ? null : parseOmci(m.raw || '').instances.length;
-    }
+      if (L.gem) done = await readRouter(L);
+    } else { L.mib = ''; L.same = 0; }
   } catch (e) { L.facts = null; }
   if (W.live !== L) return;
   paintLive();
-  if ((L.facts && L.facts.state === 'O5' && L.gem) || W.polls >= MAX_POLLS) clearInterval(W.timer);
+  if (done || W.polls >= MAX_POLLS) clearInterval(W.timer);
 }
 
 /* ---------------------------------------------------------------- wiring */

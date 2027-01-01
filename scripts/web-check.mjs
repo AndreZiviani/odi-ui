@@ -6948,6 +6948,8 @@ ok(inputsOf('#sections') > 100,
   let VLAN_RUNS = 'vlan mode   1\n';
   let SERVICES = '';
   let STATE = 'O5';
+  let GEMS = '';
+  let MIB_SYNC = 5;
   globalThis.fetch = async (path, init = {}) => {
     const [key] = String(path).split('?');
     const method = init.method || 'GET';
@@ -6990,7 +6992,8 @@ ok(inputsOf('#sections') > 100,
       return ans({ ok: true });
     }
     if (key === '/api/status') return ans({ raw: diag(STATE, '-18.42', false) });
-    if (key === '/api/omci') return ans({ ok: true, raw: /cmd=services/.test(path) ? SERVICES : /cmd=vlan/.test(path) ? VLAN_RUNS : '' });
+    if (key === '/api/omci') return ans({ ok: true, raw: /cmd=services/.test(path) ? SERVICES : /cmd=vlan/.test(path) ? VLAN_RUNS
+      : /cmd=state/.test(path) ? `onu state  : O5\nmib sync   : ${MIB_SYNC}\n` : /me=268/.test(path) ? GEMS : '' });
     return keepFetch(path, init);
   };
   const posts = (k) => calls.filter((c) => c.key === k && c.method === 'POST');
@@ -7573,6 +7576,70 @@ ok(inputsOf('#sections') > 100,
      && sw['confd.setup'] !== true && W.phase === 'edit' && /SSH key: refused/.test(body()),
      'key refused: no config write, no marker, the refusal shown');
 
+  /* the router line of the last step: as Status, once the MIB stays the same */
+  {
+    const keepTimers = [globalThis.setInterval, globalThis.clearInterval];
+    let tickFn = null, cleared = false;
+    globalThis.setInterval = (f) => { tickFn = f; cleared = false; return 7; };
+    globalThis.clearInterval = (id) => { if (id === 7) cleared = true; };
+    const ROW = (dir) => `service id=${dir} state=live kind=forward dir=${dir} rule_gen=5 us_gem=700 ds_gem=700 tcont_me=32769 outer_action=pass `
+      + 'inner_action=push wan_outer=none wan_inner=none pon_outer=none pon_inner=1001';
+    const sum = (p) => `summary live=2 pending=0 dry_run=0 rebuild_pending=${p} refused=0\n`;
+    const READY = ROW(1) + '\n' + ROW(2) + '\n' + sum(0);
+    const one = () => all(doc.querySelector('#wizard-body'), (n) => n.className === 'wiz-router')[0];
+    const settle = () => new Promise((r) => setTimeout(r, 5));
+    const run = async () => { calls = []; await tickFn(); await settle(); };
+    GEMS = ['=================================', 'GemPortCtp', '=================================', 'EntityID: 0x0001',
+      '=================================', ''].join('\n');
+    reset();
+    SERVICES = READY;
+    wz.openWizard(true);
+    await tick();
+    type('wiz-sshkey', KEY2);
+    await wz.next(); await wz.next(); await wz.next();
+    await click('#wizard-next');
+    await settle();
+    ok(W.phase === 'live' && one().hidden && !cleared, 'wizard router line: not said from the first look, and it goes on asking');
+    MIB_SYNC = 6;
+    await run();
+    await run();
+    ok(one().hidden && !cleared, 'wizard router line: a MIB that changed starts the wait over');
+    await run();
+    ok(!one().hidden && textOf(one()) === 'On your router: set no VLAN, the stick adds the tag.' && cleared,
+       'wizard router line: said once the MIB stays, as Status says it, and then it stops asking: ' + textOf(one()));
+    await wz.exitWizard();
+    reset();
+    SERVICES = ROW(1) + '\n' + sum(0);
+    wz.openWizard(true);
+    await tick();
+    type('wiz-sshkey', KEY2);
+    await wz.next(); await wz.next(); await wz.next();
+    await click('#wizard-next');
+    await settle();
+    await run(); await run();
+    ok(one().hidden && cleared, 'wizard router line: absent when the rules do not settle it');
+    await wz.exitWizard();
+    reset();
+    SERVICES = READY.replace(sum(0), sum(1));
+    wz.openWizard(true);
+    await tick();
+    type('wiz-sshkey', KEY2);
+    await wz.next(); await wz.next(); await wz.next();
+    await click('#wizard-next');
+    await settle();
+    await run(); await run();
+    ok(one().hidden && !cleared, 'wizard router line: rules being rebuilt are waited for');
+    STATE = 'O2';
+    SERVICES = READY;
+    await run();
+    STATE = 'O5';
+    await run();
+    ok(one().hidden, 'wizard router line: a drop out of O5 starts the wait over');
+    await wz.exitWizard();
+    [globalThis.setInterval, globalThis.clearInterval] = keepTimers;
+    SERVICES = '';
+    GEMS = '';
+  }
   /* the SSH key: shown against what is installed, checked like System, Access, added through /api/sshkeys */
   reset();
   INSTALLED = [KEY];
