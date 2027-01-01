@@ -8,7 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - System > Backup & reset: the settings backup now carries the other files of the settings area too: the password hash,
   the SSH host key and sign-in keys, the first captured identity, extra host names, switch files, and the stock laser
-  calibration where the stick has it. It stays one text file, encrypted as before, and older backups restore as before.
+  calibration where the stick has it. It stays one text file, encrypted as before (the text by the button says what a plain one gives away), and older backups restore as before.
   Restore lists each file as same, different or not on the stick, shows the sign-in keys and host names it holds, and
   writes only the ticked ones: no file is ticked for a
   backup of another stick, calibration asks in a dialog of its own (a no skips it alone), and the web password and the start-up switches are

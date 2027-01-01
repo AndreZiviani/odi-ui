@@ -10317,6 +10317,9 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
     globalThis.Blob = stub;
   }
 
+  ok(/plain file holds the SSH private key/.test(readFileSync(join(root, 'web', 'index.html'), 'utf8').replace(/\s+/g, ' ')),
+     'files: the plain download names the private key it gives away');
+
   await load(BACK.slice(0, -40));
   ok(/damaged or cut/.test(textOf(out)) && doc.querySelector('#restore-go').disabled === true, 'files: a cut backup offers nothing');
 
