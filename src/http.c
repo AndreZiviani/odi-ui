@@ -2228,13 +2228,15 @@ cut:
 }
 
 /*
- * Every asset, in one list. Adding a module to the UI is a line here and a file
+ * Every fixed asset, in one list. Adding a module to the UI is a line here and a file
  * in web/ -- and scripts/check-assets.py asserts those two agree, because a
  * file with no row is dead weight on a jffs2 partition that is already half
  * spent, and a row with no file is a 404 nobody notices until the page is
  * blank.
  */
 const struct web_asset web_assets[] = {
+	{ "/i18n.js",       "i18n.js",     "application/javascript" },
+	{ "/languages.json", "languages.json", "application/json" },
 	{ "/",              "index.html",  "text/html; charset=utf-8" },
 	{ "/index.html",    "index.html",  "text/html; charset=utf-8" },
 	{ "/login",         "login.html",  "text/html; charset=utf-8" },
@@ -2275,10 +2277,49 @@ const struct web_asset web_assets[] = {
 	{ 0, 0, 0 },
 };
 
+/* Dictionary literals come from the installed bundle so adding a language
+ * needs no new binary. Never open a request-derived path, even if the
+ * manifest is corrupt. Copy the matched basename before serve_static
+ * reuses filebuf. A missing list leaves the built-in page intact. */
+static int serve_dictionary(int fd, const char *path)
+{
+	char name[17]; /* lang-xxx-xx.json and NUL */
+	long i, start = 0, n;
+
+	n = read_file(WEB_DIR_OVR "languages.list", filebuf, sizeof(filebuf));
+	if (n < 0)
+		n = read_file(WEB_DIR "languages.list", filebuf, sizeof(filebuf));
+	for (i = 0; i < n; i++) {
+		long j, len;
+
+		if (filebuf[i] != '\n')
+			continue;
+		len = i - start;
+		start = i + 1;
+		if (len < 12 || len >= (long)sizeof(name))
+			continue;
+		for (j = 0; j < len; j++)
+			name[j] = filebuf[i - len + j];
+		name[len] = 0;
+		if (!spre(name, "lang-") || !seq(name + len - 5, ".json"))
+			continue;
+		for (j = 5; j < len - 5; j++)
+			if ((name[j] < 'a' || name[j] > 'z') && name[j] != '-')
+				break;
+		if (j == len - 5 && seq(path + 1, name)) {
+			serve_static(fd, name, "application/json");
+			return 1;
+		}
+	}
+	return 0;
+}
+
 int serve_asset(int fd, const char *path)
 {
 	unsigned long i;
 
+	if (spre(path, "/lang-"))
+		return serve_dictionary(fd, path);
 	for (i = 0; web_assets[i].url; i++) {
 		if (!seq(path, web_assets[i].url))
 			continue;

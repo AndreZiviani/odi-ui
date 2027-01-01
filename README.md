@@ -32,6 +32,10 @@ generation, MIB vs config semantics, the OMCI feature bitmasks, firmware trial
 boot, authentication model, and more) and [`docs/API.md`](docs/API.md) for the
 HTTP API reference.
 
+English is built in. Choose a language next to the theme button or on the
+sign-in page. The choice stays in that browser. See
+[`docs/LOCALIZATION.md`](docs/LOCALIZATION.md) to add a translation.
+
 ## Screenshots
 
 From the qemu preview (`scripts/preview.sh`) with recorded fixtures; identifiers are placeholders.

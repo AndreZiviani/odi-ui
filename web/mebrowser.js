@@ -15,6 +15,7 @@
  * not lying to you. Nothing here decides what an attribute means.
  */
 
+import { message, phrase, trText, setText, setAttr } from './i18n.js';
 import { $, el } from './dom.js';
 import { fetchOmci, fetchMe, unavailable } from './omci.js';
 import { meProblem, entityProblem } from './validate.js';
@@ -152,17 +153,18 @@ const CLASSES = [
  */
 const CATALOG = CLASSES.map(([classId, name, title]) => ({
   name,
-  title,
+  official: title,
+  title: message('mib.class.' + classId, title),
   classId,
   query: String(classId),
   entity: '',
 }));
 
 const DUMPS = [
-  ['conn', 'Data path connections'],
-  ['srvflow', 'Data path service flows'],
-  ['qmap', 'T-CONT queue mapping'],
-  ['tasks', 'OMCI tasks'],
+  ['conn', trText('mebrowser.dataPathConnections')`Data path connections`],
+  ['srvflow', trText('mebrowser.dataPathServiceFlows')`Data path service flows`],
+  ['qmap', trText('mebrowser.tContQueueMapping')`T-CONT queue mapping`],
+  ['tasks', trText('mebrowser.omciTasks')`OMCI tasks`],
 ];
 
 const DEFAULT_TABLE = 84;   /* VLAN tag filter data */
@@ -205,9 +207,9 @@ const attributeCount = (instance) => entityAttributes(instance).length + instanc
    said nothing, or listed its tables instead, has not said "0". */
 function entityCountCell(table) {
   const key = dumpKey(table);
-  if (browser.reading.has(key)) return { text: '…', cls: 'mib-dim', title: 'Reading' };
+  if (browser.reading.has(key)) return { text: '…', cls: 'mib-dim', title: trText('mebrowser.reading')`Reading` };
   const dump = browser.dumps.get(key);
-  if (!dump) return { text: '–', cls: 'mib-dim', title: 'Not read yet' };
+  if (!dump) return { text: '–', cls: 'mib-dim', title: trText('mebrowser.notReadYet')`Not read yet` };
   const problem = unavailable(dump);
   if (problem) return { text: '?', cls: 'bad', title: problem };
   return { text: String(dump.instances.length), cls: dump.instances.length ? '' : 'mib-dim', title: '' };
@@ -220,7 +222,7 @@ function rowButton(rowKey, cells, selected, onSelect) {
   if (selected) button.setAttribute('aria-current', 'true');
   for (const cell of cells) {
     const span = el('span', cell.cls || '', cell.text);
-    if (cell.title) span.title = cell.title;
+    if (cell.title) setAttr(span, 'title', cell.title);
     /* A second, smaller line: the vendor's table name under the official one. */
     if (cell.sub) span.append(el('small', 'mib-sub', cell.sub));
     button.append(span);
@@ -265,7 +267,8 @@ function tableMatches(table, filter) {
   if (!filter) return true;
   if (/^\d+$/.test(filter)) return String(table.classId).startsWith(filter);
   const wanted = filter.toLowerCase();
-  return table.title.toLowerCase().includes(wanted) || table.name.toLowerCase().includes(wanted);
+  return table.official.toLowerCase().includes(wanted) || String(table.title).toLowerCase().includes(wanted)
+    || table.name.toLowerCase().includes(wanted);
 }
 
 function renderTables() {
@@ -273,17 +276,17 @@ function renderTables() {
   const filter = String($('#me-filter').value || '').trim();
   const shown = CATALOG.filter((table) => tableMatches(table, filter));
 
-  $('#me-n-tables').textContent = filter ? `${shown.length} of ${CATALOG.length}` : String(CATALOG.length);
+  setText($('#me-n-tables'), filter ? trText('mebrowser.of')`${shown.length} of ${CATALOG.length}` : String(CATALOG.length));
   rebuildList(list, () => {
     if (!shown.length) {
-      list.append(el('p', 'hint mib-empty', 'No table matches that. Look up reads a class id or name that is not listed.'));
+      list.append(el('p', 'hint mib-empty', trText('mebrowser.noTableMatchesThatLook')`No table matches that. Look up reads a class id or name that is not listed.`));
       return;
     }
     for (const table of shown) {
       list.append(rowButton(
         String(table.classId),
         [{ text: String(table.classId), cls: '' },
-          { text: table.title, sub: table.name, cls: 'mib-name', title: `${table.title} (${table.name})` }, entityCountCell(table)],
+          { text: table.title, sub: table.name, cls: 'mib-name', title: phrase(() => `${table.title} (${table.name})`) }, entityCountCell(table)],
         browser.table === table,
         () => openTable(table),
       ));
@@ -318,7 +321,7 @@ function fillEntities(list) {
   source.textContent = '';
   $('#me-n-entities').textContent = '';
   if (!table) {
-    list.append(el('p', 'hint mib-empty', 'Pick a table.'));
+    list.append(el('p', 'hint mib-empty', trText('mebrowser.pickATable')`Pick a table.`));
     return;
   }
 
@@ -327,17 +330,17 @@ function fillEntities(list) {
   const dump = browser.dumps.get(key);
 
   if (browser.reading.has(key)) {
-    source.textContent = command;
-    list.append(el('p', 'hint mib-empty', 'Reading…'));
+    setText(source, command);
+    list.append(el('p', 'hint mib-empty', trText('delivery.reading')`Reading…`));
     return;
   }
   if (!dump) return;
 
   /* The name the device answered with, not the one asked for: that is what
      keeps a wrong class id from being quietly mislabelled. */
-  source.textContent = dump.name && dump.name !== table.name
-    ? command + ', which the device calls ' + dump.name
-    : command;
+  setText(source, dump.name && dump.name !== table.name
+    ? trText('mebrowser.whichTheDeviceCalls')`${command}, which the device calls ${dump.name}`
+    : command);
 
   const problem = unavailable(dump);
   if (problem) {
@@ -346,15 +349,14 @@ function fillEntities(list) {
     return;
   }
   if (dump.truncated)
-    list.append(el('p', 'me-note bad', 'Truncated: this table is longer than the daemon will hold, '
-      + 'so the last entities are missing. Look up one entity id to read it in full.'));
-  $('#me-n-entities').textContent = String(dump.instances.length);
+    list.append(el('p', 'me-note bad', trText('mebrowser.truncatedThisTableIsLonger')`Truncated: this table is longer than the daemon will hold, so the last entities are missing. Look up one entity id to read it in full.`));
+  setText($('#me-n-entities'), String(dump.instances.length));
   if (!dump.instances.length) {
     /* Not "the OLT created none": omcid has answered 0 rows for entities the
        ONU always has, so an empty answer is only what the MIB said. */
     list.append(el('p', 'hint mib-empty', dump.rows === 0
-      ? 'The MIB answered 0 rows for this table.'
-      : 'No entities in this dump.'));
+      ? trText('mebrowser.theMibAnswered0Rows')`The MIB answered 0 rows for this table.`
+      : trText('mebrowser.noEntitiesInThisDump')`No entities in this dump.`));
     if (dump.raw) list.append(rawDetails(dump.raw));
     return;
   }
@@ -375,7 +377,7 @@ function fillEntities(list) {
 
 function rawDetails(raw) {
   const details = el('details', 'me-raw');
-  details.append(el('summary', '', 'Raw output'), el('pre', '', raw));
+  details.append(el('summary', '', trText('l2.rawOutput')`Raw output`), el('pre', '', raw));
   return details;
 }
 
@@ -396,13 +398,13 @@ function renderAttributes() {
   for (const [view, button] of [['parsed', $('#me-view-parsed')], ['raw', $('#me-view-raw')]])
     button.setAttribute('aria-pressed', String(browser.attributeView === view));
   if (!instance) {
-    body.append(el('p', 'hint mib-empty', 'Pick an entity.'));
+    body.append(el('p', 'hint mib-empty', trText('mebrowser.pickAnEntity')`Pick an entity.`));
     return;
   }
-  $('#me-n-attrs').textContent = 'entity ' + entityHex(instance);
+  setText($('#me-n-attrs'), trText('mebrowser.entity')`entity ${entityHex(instance)}`);
 
   if (browser.attributeView === 'raw') {
-    body.append(el('pre', 'mib-pre', instance.raw || dump.raw || '(no output)'));
+    body.append(el('pre', 'mib-pre', instance.raw || dump.raw || trText('l2.noOutput')`(no output)`));
     return;
   }
   const attributes = entityAttributes(instance);
@@ -412,9 +414,9 @@ function renderAttributes() {
     if (group.attrs.length) body.append(keyValues(group.attrs));
   }
   if (!attributes.length && !instance.groups.length)
-    body.append(el('p', 'hint', 'This entity printed no attributes beyond its id.'));
+    body.append(el('p', 'hint', trText('mebrowser.thisEntityPrintedNoAttributes')`This entity printed no attributes beyond its id.`));
   if (instance.truncated)
-    body.append(el('p', 'me-note bad', 'omcid cut this row short: the attributes above are not all of it.'));
+    body.append(el('p', 'me-note bad', trText('mebrowser.omcidCutThisRowShort')`omcid cut this row short: the attributes above are not all of it.`));
 }
 
 function renderAll() {
@@ -476,12 +478,12 @@ async function lookUp() {
   const status = $('#me-status');
 
   if (!query) {
-    status.textContent = 'Type a class id or a table name to look up.';
+    setText(status, trText('mebrowser.typeAClassIdOr')`Type a class id or a table name to look up.`);
     return;
   }
   const problem = meProblem(query) || entityProblem(entity);
   if (problem) {
-    status.textContent = 'Look up needs ' + problem + '.';
+    setText(status, trText('mebrowser.lookUpNeeds')`Look up needs ${problem}.`);
     return;
   }
   status.textContent = '';
@@ -518,12 +520,12 @@ async function countEntities() {
   }
   browser.counting = true;
   browser.stopCounting = false;
-  button.textContent = 'Stop counting';
+  setText(button, trText('mebrowser.stopCounting')`Stop counting`);
   let done = 0;
   let stoppedBy = '';
   for (const table of CATALOG) {
     if (browser.stopCounting) break;
-    status.textContent = `Counting entities: ${done} of ${CATALOG.length} tables read…`;
+    setText(status, trText('mebrowser.countingEntitiesOfTablesRead')`Counting entities: ${done} of ${CATALOG.length} tables read…`);
     if (!browser.dumps.has(dumpKey(table))) {
       const dump = await readTable(table);
       /* Empty is not enough to stop on: a name this omcicli does not know
@@ -538,11 +540,11 @@ async function countEntities() {
     renderTables();
   }
   browser.counting = false;
-  button.textContent = 'Count entities';
-  status.textContent = stoppedBy
-    ? `Stopped after ${done} tables. ${stoppedBy}`
-    : browser.stopCounting ? `Stopped after ${done} of ${CATALOG.length} tables.`
-      : `Counted all ${CATALOG.length} tables.`;
+  setText(button, trText('omci.countEntities')`Count entities`);
+  setText(status, stoppedBy
+    ? trText('mebrowser.stoppedAfterTables')`Stopped after ${done} tables. ${stoppedBy}`
+    : browser.stopCounting ? trText('mebrowser.stoppedAfterOfTables')`Stopped after ${done} of ${CATALOG.length} tables.`
+      : trText('mebrowser.countedAllTables')`Counted all ${CATALOG.length} tables.`);
   renderAll();
 }
 
@@ -553,14 +555,14 @@ async function countEntities() {
 async function loadDump(what, label) {
   const host = $('#me-out');
   host.textContent = '';
-  host.append(el('p', 'hint', 'Reading…'));
+  host.append(el('p', 'hint', trText('delivery.reading')`Reading…`));
   const dump = await fetchOmci({ cmd: 'dump', what });
   host.textContent = '';
   host.append(el('p', 'me-src', 'omcicli dump ' + what + ' (' + label + ')'));
   if (!dump.ok && dump.error) host.append(el('p', 'me-note bad', dump.error));
   if (dump.truncated)
-    host.append(el('p', 'me-note bad', 'Truncated: this dump is longer than the daemon will hold.'));
-  host.append(el('pre', '', dump.raw || '(no output)'));
+    host.append(el('p', 'me-note bad', trText('mebrowser.truncatedThisDumpIsLonger')`Truncated: this dump is longer than the daemon will hold.`));
+  host.append(el('pre', '', dump.raw || trText('l2.noOutput')`(no output)`));
 }
 
 function renderMeBrowser() {

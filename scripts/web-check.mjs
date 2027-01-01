@@ -414,7 +414,7 @@ ok(true, 'renderStatus runs against a diag capture');
      && /id="chipbanner" class="trial hot"/.test(readFileSync(join(root, 'web', 'index.html'), 'utf8'))
      && textOf(doc.querySelector('#chip-text')) === 'The chip is very hot (112 °C, limit 110 °C). Check the airflow around the router\'s SFP cage.',
      'chip temp: the critical alarm raises the header bar with the reading and the limit');
-  ok(/<a id="chip-open" class="button" href="#status">/.test(readFileSync(join(root, 'web', 'index.html'), 'utf8')),
+  ok(/<a id="chip-open" class="button" href="#status"[^>]*>/.test(readFileSync(join(root, 'web', 'index.html'), 'utf8')),
      'chip temp: the bar action carries the shared button class, as the other bars do');
   renderStatus(raw, { celsius: 112, crit_alarm: true });
   ok(textOf(doc.querySelector('#chip-text')).startsWith('The chip is very hot (112 °C). '),
@@ -1359,7 +1359,7 @@ ok(!/^<\d>/.test(logbox.children[0].textContent), 'the priority prefix is not sh
     }), 'findings: every fault has a meaning, the evidence of its stage, one thing to do, and its own pages');
     ok(Object.keys(st.PAGES).every((k) => {
       const [tab, sub] = k.split('/');
-      const name = new RegExp(`data-tab="${tab}">([^<]*)<`).exec(html)[1] + ', ' + new RegExp(`id="st-${tab}-${sub}"[^>]*>([^<]*)<`).exec(html)[1];
+      const name = new RegExp(`data-tab="${tab}"[^>]*>([^<]*)<`).exec(html)[1] + ', ' + new RegExp(`id="st-${tab}-${sub}"[^>]*>([^<]*)<`).exec(html)[1];
       return st.PAGES[k] === name.replace('&amp;', '&');
     }), 'findings: the linked pages exist, under the names the tabs show');
     ok(run({}).finding.seen === '' && run({}).finding.todo === '' && !run({}).finding.links.length
@@ -1870,7 +1870,7 @@ ok(members('0x0') === 'no ports', 'an empty mask says so');
 {
   const html = readFileSync(join(root, 'web', 'index.html'), 'utf8');
   const css = readFileSync(join(root, 'web', 'style.css'), 'utf8');
-  ok(/<div class="grid2">\s*<label>Password <input id="backup-pass"[^>]*><\/label>\s*<label>Again <input id="backup-pass2"[^>]*><\/label>[\s\S]*?<button id="backup-go" type="button" class="primary">[^<]*<\/button>\s*<button id="backup-plain" type="button">[^<]*<\/button>\s*<\/div>/.test(html)
+  ok(/<div class="grid2">\s*<label[^>]*>Password <input id="backup-pass"[^>]*><\/label>\s*<label[^>]*>Again <input id="backup-pass2"[^>]*><\/label>[\s\S]*?<button id="backup-go" type="button" class="primary"[^>]*>[^<]*<\/button>\s*<button id="backup-plain" type="button"[^>]*>[^<]*<\/button>\s*<\/div>/.test(html)
      && /\.grid2 \{ display: grid; grid-template-columns: repeat\(2, max-content\)/.test(css)
      && /\.grid2 \{ grid-template-columns: minmax\(0, 1fr\); \}/.test(css),
      'backup: the two fields and the two downloads share a two-column grid, each button under a field, one column on a phone');
@@ -3011,7 +3011,7 @@ Object.assign(OMCI, SAVED);
     const drop = { ...pass(1001, 700), kind: 'drop', dir: '1', us_gem: '?', ds_gem: '?' };
     const [, card, name] = /see (VLAN translation), under (.+), below\./.exec(await read([drop])) || [];
     ok(card && textOf(tables).includes(card)
-       && readFileSync(join(root, 'web', 'index.html'), 'utf8').includes('<summary>' + name + ', table by table</summary>'),
+       && readFileSync(join(root, 'web', 'index.html'), 'utf8').replace(/<summary data-i18n="[^"]+">/g, '<summary>').includes('<summary>' + name + ', table by table</summary>'),
        'lanes: a note that points at a table names the fold and the table');
   }
   OMCI.conn = OMCI.conn.replace(/ctagMode 24/g, 'ctagMode 8');
@@ -3918,7 +3918,7 @@ ok(slotKind({ slots: { 1: {} } }, '1').kind === 'unknown', 'an unreadable slot i
   {
     const login = readFileSync(join(root, 'web', 'login.html'), 'utf8');
     const forgot = (login.match(/<details[^>]*id="forgot"[\s\S]*?<\/details>/) || [''])[0];
-    ok(/<summary>Forgot your password\?<\/summary>/.test(forgot),
+    ok(/<summary[^>]*>Forgot your password\?<\/summary>/.test(forgot),
        'sign-in: the page has a Forgot your password? section');
     ok(forgot && !/<(script|form|button|a|input)\b/.test(forgot),
        'sign-in: and it is static: nothing in it sends or writes anything');
@@ -4003,7 +4003,7 @@ ok(slotKind({ slots: { 1: {} } }, '1').kind === 'unknown', 'an unreadable slot i
      && doc.querySelector('#reseed-text').children[0].tagName === 'strong'
      && textOf(doc.querySelector('#reseed-text').children[0]) === 'Settings recreated.',
      'recreated store: one line with a bold head');
-  ok(/<a class="button" href="#config\/line">Line settings<\/a>\s*<a class="button" href="#system\/backup">/.test(html)
+  ok(/<a class="button" href="#config\/line"[^>]*>Line settings<\/a>\s*<a class="button" href="#system\/backup"[^>]*>/.test(html)
      && /data-sub="line"/.test(html) && /data-sub="backup"/.test(html),
      'recreated store: the bar has buttons to the Line settings and to Backup & reset, which exist');
   wireHostlink();
@@ -7848,7 +7848,7 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
     ok(await nm({ name: 'x' }, 500) === DEVICE_TEXT, 'sign-in name: an error answer falls back');
     ok(await readDeviceName(async () => { throw new Error('unavailable'); }) === DEVICE_TEXT, 'sign-in name: no answer falls back');
     const lh = readFileSync(join(root, 'web', 'login.html'), 'utf8');
-    ok(/<title>Sign in<\/title>/.test(lh) && /<p class="device"><\/p>/.test(lh), 'sign-in name: the served page has no fixed name to flash');
+    ok(/<title[^>]*>Sign in<\/title>/.test(lh) && /<p class="device"><\/p>/.test(lh), 'sign-in name: the served page has no fixed name to flash');
   }
   ok(await readPonState(async () => { throw new Error('unavailable'); }) === null, 'sign-in PON: old firmware hides state');
   ok(loginOutcome(200, { ok: true }).ok, 'sign-in: 200 with ok is a sign-in');
@@ -9571,7 +9571,7 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
 
   ok(/^\s*renderIdentityTrial\(\);/m.test(readFileSync(join(root, 'web', 'app.js'), 'utf8')) && /^wireIdentityTrial\(\);/m.test(readFileSync(join(root, 'web', 'app.js'), 'utf8')),
      'login trial: the page asks once when it opens');
-  ok(/identityTrialActive\(\) \? 'On a line that works, change the login in Config, Line/.test(readFileSync(join(root, 'web', 'wizard.js'), 'utf8')),
+  ok(/identityTrialActive\(\) \? trText\('[^']+'\)`On a line that works, change the login in Config, Line/.test(readFileSync(join(root, 'web', 'wizard.js'), 'utf8')),
      'login trial: the wizard says where it is');
   const html = readFileSync(join(root, 'web', 'index.html'), 'utf8');
   for (const id of ['idtrial', 'idtrial-text', 'idtrial-keep', 'idtrial-back', 'idtrial-dismiss', 'idtrial-out']) {

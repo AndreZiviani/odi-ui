@@ -71,6 +71,10 @@ in that state waits up to 1.6 s more before it is answered: see DESIGN.md,
     GET  /login                          the sign-in page (and /login.js, /style.css),
                                           no credential needed; `303` to `/` when the
                                           browser already has a live session
+    GET  /i18n.js                        language picker, no credential needed
+    GET  /languages.json                 list of languages, no credential needed
+    GET  /lang-<code>.json               dictionary, only for files in the packaged
+                                          asset table, no credential needed
     GET  /api/pon-state                   no credential needed; 204 when disabled (default),
                                           else 200 {"state":"registered|not_registered|unknown"};
                                           no-store, host and cross-site checks apply

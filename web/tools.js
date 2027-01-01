@@ -3,6 +3,7 @@
  * kernel has been complaining about, and whether this stick can reach anything.
  */
 
+import { messageError, errorText, textNode, ending, trText, setText, setAttr } from './i18n.js';
 import { $, el, get, send } from './dom.js';
 import { S } from './state.js';
 import { holdLive, lastCheck } from './status.js';
@@ -42,7 +43,7 @@ const localHms = (d) => p2(d.getHours()) + ':' + p2(d.getMinutes()) + ':' + p2(d
 
 function logTime(us, clock) {
   if (us === null || us === undefined || !Number.isFinite(us)) return null;
-  const boot = (us / 1e6).toFixed(3) + ' s after boot';
+  const boot = trText('tools.sAfterBoot')`${(us / 1e6).toFixed(3)} s after boot`;
   const up = Number(clock && clock.uptime_us);
   const now = Number(clock && clock.now_us);
   if (!(clock && clock.synced) || !Number.isFinite(up) || !Number.isFinite(now) || up <= 0)
@@ -106,7 +107,7 @@ function renderLogLines(text, host, opts = {}) {
     const row = el('div', 'logline ' + (timed ? 'timed ' : '') + cls);
     if (timed) {
       const ts = el('span', 'ts', time ? time.text : '');
-      if (time) ts.title = time.title;
+      if (time) setAttr(ts, 'title', time.title);
       row.append(ts);
     }
     row.append(el('span', 'lvl', lvl), el('span', 'msg', body));
@@ -128,12 +129,10 @@ const SAY_AFTER_MS = 800;
 let shown = null;
 let sayTimer = null;
 
-const plural = (n, word) => n + ' ' + word + (n === 1 ? '' : 's');
-
 function say(text) {
   clearTimeout(sayTimer);
   if (!text) { $('#log-said').textContent = ''; return; }
-  sayTimer = setTimeout(() => { $('#log-said').textContent = text; }, SAY_AFTER_MS);
+  sayTimer = setTimeout(() => { setText($('#log-said'), text); }, SAY_AFTER_MS);
 }
 
 function applyLogFilter() {
@@ -154,16 +153,17 @@ function applyLogFilter() {
     }
     box.hidden = !!wanted && !n;
     if (wanted && n) {
-      text = `${n} of ${plural(rows.length, 'line')}`;
+      text = trText('tools.linesShown')`${n} of ${rows.length} line${ending(rows.length === 1 ? '' : 's')}`;
     } else if (wanted) {
       const b = beats.filter(has).length;
-      text = `No log line contains \u201c${typed}\u201d.`;
-      if (b) text = `No log line shown contains \u201c${typed}\u201d. ` + plural(b, 'hidden heartbeat line')
-        + (b === 1 ? ' does: tick Show heartbeats to see it.' : ' do: tick Show heartbeats to see them.');
+      text = trText('tools.noLogLineContains')`No log line contains “${typed}”.`;
+      if (b) text = b === 1
+        ? trText('tools.oneHiddenMatch')`No log line shown contains “${typed}”. ${b} hidden heartbeat line does: tick Show heartbeats to see it.`
+        : trText('tools.hiddenMatches')`No log line shown contains “${typed}”. ${b} hidden heartbeat lines do: tick Show heartbeats to see them.`;
     }
     box.scrollTop = box.scrollHeight;
   }
-  count.textContent = text;
+  setText(count, text);
   count.hidden = !text;
   say(text);
 }
@@ -182,37 +182,40 @@ async function renderLog() {
      rather than empty the pane for a read that would only fail. */
   if (S.BUNDLING) return;
 
-  host.textContent = 'Reading…';
+  setText(host, trText('delivery.reading')`Reading…`);
   forgetLog();
   let d;
   try { d = await get('/api/log'); } catch (e) {
     forgetLog();
     host.textContent = '';
-    host.append(el('p', 'callout bad', 'Could not read the log: ' + String(e.message || e)));
+    host.append(el('p', 'callout bad', trText('tools.couldNotReadTheLog')`Could not read the log: ${errorText(e)}`));
     return;
   }
   host.textContent = '';
   /* A second read may have drawn a log while this one was waiting. */
   forgetLog();
 
-  if (d.error) { host.append(el('p', 'callout bad', d.error)); return; }
+  if (d.error) {
+    host.append(el('p', 'callout bad', d.error === 'the kernel would not hand over its log buffer'
+      ? trText('tools.logUnavailable')`the kernel would not hand over its log buffer` : d.error));
+    return;
+  }
   if (!String(d.raw || '').trim()) {
-    host.append(el('p', 'hint', 'The ring buffer is empty.'));
+    host.append(el('p', 'hint', trText('tools.theRingBufferIsEmpty')`The ring buffer is empty.`));
     return;
   }
   if (d.truncated)
-    host.append(el('p', 'hint', 'Only the newest part of the buffer fits here; the oldest lines were dropped.'));
+    host.append(el('p', 'hint', trText('tools.onlyTheNewestPartOf')`Only the newest part of the buffer fits here; the oldest lines were dropped.`));
 
   const box = el('div', 'log');
   box.tabIndex = 0;
-  box.setAttribute('aria-label', 'Kernel log');
+  setAttr(box, 'aria-label', trText('logs.kernelLog')`Kernel log`);
   const r = renderLogLines(d.raw, box, { heartbeats: $('#log-heartbeat').checked, lines: d.lines, clock: d });
   if (Array.isArray(d.lines))
-    host.append(el('p', 'hint', d.synced ? 'Times are in this browser time zone, which can differ from logread and date on the stick '
-      + 'when its POSIX_TZ_STRING names another zone; hover one for UTC and the time since boot.'
-      : 'Times are seconds since boot; they turn into clock times once NTP has set the clock.'));
+    host.append(el('p', 'hint', d.synced ? trText('tools.timesAreInThisBrowser')`Times are in this browser time zone, which can differ from logread and date on the stick when its POSIX_TZ_STRING names another zone; hover one for UTC and the time since boot.`
+      : trText('tools.timesAreSecondsSinceBoot')`Times are seconds since boot; they turn into clock times once NTP has set the clock.`));
   host.append(box);
-  if (r.hidden) host.append(el('p', 'hint', r.hidden + ' heartbeat line' + (r.hidden === 1 ? '' : 's') + ' hidden.'));
+  if (r.hidden) host.append(el('p', 'hint', trText('tools.heartbeatLineHidden')`${r.hidden} heartbeat line${ending(r.hidden === 1 ? '' : 's')} hidden.`));
   /* Newest last, like a terminal. Scroll there so a refresh lands on what just
      happened rather than on what happened at boot. */
   box.scrollTop = box.scrollHeight;
@@ -232,7 +235,7 @@ async function runPing() {
   const bad = pingProblem(host);
   if (bad) { out.append(el('div', 'bad', bad)); return; }
   btn.disabled = true;
-  out.append(el('div', 'hint', `Pinging ${host}\u2026`));
+  out.append(el('div', 'hint', trText('tools.pinging')`Pinging ${host}…`));
   try {
     const r = await send('/api/ping', {
       method: 'POST',
@@ -244,9 +247,9 @@ async function runPing() {
     /* An error from the daemon and a silent host are different findings: one
        sends you to the image, the other to the network. */
     if (j.error) out.append(el('div', 'bad', j.error));
-    else if (!j.ok) out.append(el('div', 'bad', 'No reply.'));
+    else if (!j.ok) out.append(el('div', 'bad', trText('tools.noReply')`No reply.`));
   } catch (e) {
-    out.append(el('div', 'bad', String(e.message || e)));
+    out.append(el('div', 'bad', errorText(e)));
   } finally {
     btn.disabled = false;
   }
@@ -274,8 +277,7 @@ async function runPing() {
  * both), or the page would give up on a bundle confd is still going to deliver.
  */
 const BUNDLE_WAIT_MS = 200000;
-const BUNDLE_SSH = 'To get it another way, log in over ssh, run /etc/scripts/diag-bundle.sh '
-  + 'and copy /tmp/odi-diag.tar.gz to your computer.';
+const BUNDLE_SSH = trText('tools.toGetItAnotherWay')`To get it another way, log in over ssh, run /etc/scripts/diag-bundle.sh and copy /tmp/odi-diag.tar.gz to your computer.`;
 
 function saveBlob(blob, name) {
   const a = document.createElement('a');
@@ -292,12 +294,12 @@ function saveBlob(blob, name) {
 async function bundleFailure(res, err) {
   if (!res) {
     return { why: err && err.name === 'AbortError'
-      ? `the stick did not answer in ${BUNDLE_WAIT_MS / 1000} s`
-      : 'the stick did not answer (' + String((err && err.message) || err) + ')', output: '', ssh: true };
+      ? trText('tools.theStickDidNotAnswer')`the stick did not answer in ${BUNDLE_WAIT_MS / 1000} s`
+      : trText('tools.theStickDidNotAnswerMore')`the stick did not answer (${errorText(err)})`, output: '', ssh: true };
   }
   let j = {};
   try { j = await res.json(); } catch (e) { /* not JSON */ }
-  const why = j.error || 'HTTP ' + res.status;
+  const why = j.error || trText('tools.http')`HTTP ${res.status}`;
   /* 501: this image has no script, so the ssh route has nothing to run either. */
   return { why, output: String(j.output || '').trim().slice(-600), ssh: res.status !== 501 };
 }
@@ -310,7 +312,7 @@ const BUNDLE_CLOSE_MS = 8000;
 
 /* The note under every state of the dialog: what is masked, and where it is written down. */
 function maskNote() {
-  const a = el('a', null, 'What the bundle holds and what is masked');
+  const a = el('a', null, trText('tools.whatTheBundleHoldsAnd')`What the bundle holds and what is masked`);
   a.href = BUNDLE_DOC;
   a.target = '_blank';
   a.rel = 'noopener';
@@ -326,40 +328,39 @@ function maskNote() {
  * to write.
  */
 const REPORT_FORM = 'https://github.com/AndreZiviani/odi-oss/issues/new';
-const STAGE_WORDS = { ok: 'ok', fail: 'failed', wait: 'waiting', unknown: 'not known' };
+const STAGE_WORDS = { ok: 'ok', fail: trText('firmware.failed')`failed`, wait: 'waiting', unknown: trText('tools.notKnown')`not known` };
 
 function versionName(v) {
   const m = /^(v\d+\.\d+\.\d+(-(beta|rc)\.\d+)?|odi-oss-\d{6})(?!\d)/.exec(v || '');
-  if (!m) return v ? 'own build' : '';
-  return m[0] === v ? v : m[0] + ' (own build)';
+  if (!m) return v ? trText('tools.ownBuild')`own build` : '';
+  return m[0] === v ? v : trText('tools.ownBuildMore')`${m[0]} (own build)`;
 }
 
 function reportUrl(build, check) {
   const image = versionName(build.image);
   const ui = versionName(build.confd);
   const facts = [];
-  if (ui) facts.push('Web UI: ' + ui);
+  if (ui) facts.push(trText('tools.webUi')`Web UI: ${ui}`);
   if (check) {
-    if (check.state) facts.push('ONU state: ' + check.state);
-    facts.push('Link check: ' + check.stages.map((s) => s.name + ' ' + STAGE_WORDS[s.status]).join(', '));
-    facts.push('Finding: ' + check.finding.head + '. ' + check.finding.what);
+    if (check.state) facts.push(trText('tools.onuState')`ONU state: ${check.state}`);
+    facts.push(trText('tools.linkCheck')`Link check: ${check.stages.map((s) => s.name + ' ' + STAGE_WORDS[s.status]).join(', ')}`);
+    facts.push(trText('tools.finding')`Finding: ${check.finding.head}. ${check.finding.what}`);
   }
   const q = new URLSearchParams({ template: 'bug.yml' });
   if (image) q.set('version', image);
-  if (facts.length) q.set('what', '\n\nFrom the web page of the stick:\n- ' + facts.join('\n- '));
+  if (facts.length) q.set('what', trText('tools.fromTheWebPageOf')`\n\nFrom the web page of the stick:\n- ${facts.join('\n- ')}`);
   return REPORT_FORM + '?' + q;
 }
 
 /* rel: GitHub is not told the address of the stick, and gets no handle on this page. */
 function reportNote(onfocus) {
-  const p = el('p', 'help', 'To report a problem: ');
-  const a = el('a', null, 'Open a bug report on GitHub');
+  const p = el('p', 'help', trText('tools.toReportAProblem')`To report a problem: `);
+  const a = el('a', null, trText('tools.openABugReportOn')`Open a bug report on GitHub`);
   a.href = reportUrl((S.FW || {}).build || {}, lastCheck());
   a.target = '_blank';
   a.rel = 'noreferrer noopener';
   a.onfocus = onfocus;
-  p.append(a, `. The form opens with the firmware version, the state and the link check filled in. `
-    + `Nothing is posted until you send it there, so read it first. Drag ${BUNDLE_FILE} into it yourself.`);
+  p.append(a, textNode(trText('tools.theFormOpensWithThe')`. The form opens with the firmware version, the state and the link check filled in. Nothing is posted until you send it there, so read it first. Drag ${BUNDLE_FILE} into it yourself.`));
   return p;
 }
 
@@ -387,7 +388,7 @@ async function downloadBundle(d = {}) {
   const modal = typeof dlg.showModal === 'function';
   const t0 = now();
   const secs = () => Math.floor((now() - t0) / 1000);
-  const paint = () => { clock.textContent = `Elapsed: ${secs()} s`; };
+  const paint = () => { setText(clock, trText('tools.elapsedS')`Elapsed: ${secs()} s`); };
 
   /* Not dismissible while it builds: the page behind is paused and the stick
      answers nothing else, so hiding the window would only leave a dead page
@@ -418,7 +419,7 @@ async function downloadBundle(d = {}) {
     btn.disabled = true;
     reload.disabled = true;
     out.textContent = '';
-    title.textContent = 'Building the diagnostics bundle';
+    setText(title, trText('page.buildingTheDiagnosticsBundle')`Building the diagnostics bundle`);
     bar.hidden = false;
     clock.hidden = false;
     close.hidden = true;
@@ -428,12 +429,10 @@ async function downloadBundle(d = {}) {
     /* The counter changes every second and is hidden from a screen reader, so
        the live region speaks the explanation once, not every tick. */
     body.append(
-      el('p', null, 'It is collecting the logs, the line and OMCI state, and the settings with passwords removed.'),
-      el('p', null, 'This usually takes under a minute, and up to about 3 minutes on a busy stick.'),
-      el('p', null, 'The page pauses its live updates meanwhile, and the stick does not answer other requests. '
-        + 'When the bundle is ready the file is saved by itself, and this window shows the result.'));
-    mask.textContent = 'The serial number, the MACs and the LOID are masked and every '
-      + 'password is removed, so the file can go in a public issue. ';
+      el('p', null, trText('tools.itIsCollectingTheLogs')`It is collecting the logs, the line and OMCI state, and the settings with passwords removed.`),
+      el('p', null, trText('tools.thisUsuallyTakesUnderA')`This usually takes under a minute, and up to about 3 minutes on a busy stick.`),
+      el('p', null, trText('tools.thePagePausesItsLive')`The page pauses its live updates meanwhile, and the stick does not answer other requests. When the bundle is ready the file is saved by itself, and this window shows the result.`));
+    setText(mask, trText('tools.theSerialNumberTheMacs')`The serial number, the MACs and the LOID are masked and every password is removed, so the file can go in a public issue. `);
     const link = maskNote();
     mask.append(link);
     dlg.oncancel = (e) => { if (building) e.preventDefault(); };
@@ -450,7 +449,7 @@ async function downloadBundle(d = {}) {
     let blob = null;
     if (res && res.ok) {
       try { blob = await res.blob(); } catch (e) { err = e; }
-      if (blob && !blob.size) { blob = null; err = new Error('the bundle came back empty'); }
+      if (blob && !blob.size) { blob = null; err = messageError(trText('tools.theBundleCameBackEmpty')`the bundle came back empty`); }
     }
     const took = secs();
     /* The same words go in the dialog and on the page, which keeps the answer
@@ -459,21 +458,20 @@ async function downloadBundle(d = {}) {
     let nodes;
     if (blob) {
       save(blob, BUNDLE_FILE);
-      head = 'The diagnostics bundle is ready';
-      nodes = (atLink) => [el('div', 'good', `The bundle is ready (${Math.max(1, Math.round(blob.size / 1024))} KB, built in ${took} s). `
-        + `The download has started: look for ${BUNDLE_FILE} in your downloads folder.`), reportNote(atLink)];
+      head = trText('tools.theDiagnosticsBundleIsReady')`The diagnostics bundle is ready`;
+      nodes = (atLink) => [el('div', 'good', trText('tools.theBundleIsReadyKb')`The bundle is ready (${Math.max(1, Math.round(blob.size / 1024))} KB, built in ${took} s). The download has started: look for ${BUNDLE_FILE} in your downloads folder.`), reportNote(atLink)];
     } else {
       const f = await bundleFailure(res && !res.ok ? res : null, err);
-      head = 'The bundle could not be made';
+      head = trText('tools.theBundleCouldNotBe')`The bundle could not be made`;
       nodes = () => {
-        const n = [el('div', 'bad', `The bundle could not be made: ${f.why}.`)];
+        const n = [el('div', 'bad', trText('tools.theBundleCouldNotBemade')`The bundle could not be made: ${f.why}.`)];
         if (f.output) n.push(el('pre', null, f.output));
         if (f.ssh) n.push(el('div', 'hint', BUNDLE_SSH));
         return n;
       };
     }
     building = false;
-    title.textContent = head;
+    setText(title, head);
     bar.hidden = true;
     clock.hidden = true;
     body.textContent = '';
@@ -519,7 +517,7 @@ function renderTools() {
       applyLogFilter();
     };
     $('#ping-go').onclick = runPing;
-    $('#diag-go').onclick = () => downloadBundle().catch((e) => $('#diag-out').append(el('div', 'bad', String(e.message || e))));
+    $('#diag-go').onclick = () => downloadBundle().catch((e) => $('#diag-out').append(el('div', 'bad', errorText(e))));
     $('#ping-host').onkeydown = (e) => { if (e.key === 'Enter') runPing(); };
   }
   renderLog();

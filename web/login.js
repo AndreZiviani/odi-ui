@@ -10,20 +10,22 @@
  * On success the page goes where the browser was headed. A redirect keeps the
  * location hash, so /#config/vlan comes back to Config > VLAN.
  */
+import { setTitle, trText, setText, wireLanguage } from './i18n.js';
 
 const $ = (s) => document.querySelector(s);
 
 function say(cls, text) {
   const m = $('#signin-msg');
   m.className = cls;
-  m.textContent = text;
+  setText(m, text);
 }
 
 /* What the page says for an answer from /api/login. Pure, for make check. */
 export function loginOutcome(status, body) {
   if (status === 200 && body && body.ok) return { ok: true };
+  if (status === 401 && body?.error === 'wrong username or password') return { ok: false, text: trText('login.incorrect')`Wrong username or password.` };
   if (body && body.error) return { ok: false, text: body.error[0].toUpperCase() + body.error.slice(1) + '.' };
-  return { ok: false, text: `The stick answered ${status}.` };
+  return { ok: false, text: trText('login.theStickAnswered')`The stick answered ${status}.` };
 }
 
 /* Each request is given up after 200 s, as on the other pages (ANSWER_MS in
@@ -56,9 +58,9 @@ export async function readPonState(f = fetch) {
     if (r.status !== 200) return null;
     const j = await r.json();
     switch (j && j.state) {
-      case 'registered': return 'Fibre: registered';
-      case 'not_registered': return 'Fibre: not registered';
-      case 'unknown': return 'Fibre: status unknown';
+      case 'registered': return trText('login.fibreRegistered')`Fibre: registered`;
+      case 'not_registered': return trText('login.fibreNotRegistered')`Fibre: not registered`;
+      case 'unknown': return trText('login.fibreStatusUnknown')`Fibre: status unknown`;
     }
   } catch (e) { /* unavailable: omit the indicator */ }
   return null;
@@ -84,10 +86,10 @@ async function onSubmit(ev) {
   ev.preventDefault();
   const user = $('#user').value.trim();
   const pass = $('#pass');
-  if (!user || !pass.value) { say('bad', 'Enter the username and the password.'); return; }
+  if (!user || !pass.value) { say('bad', trText('login.enterTheUsernameAndThe')`Enter the username and the password.`); return; }
   const go = $('#signin-go');
   go.disabled = true;
-  say('', 'Signing in…');
+  say('', trText('login.signingIn')`Signing in…`);
   try {
     const out = await signIn(user, pass.value);
     if (out.ok) { location.replace('/' + location.hash); return; }
@@ -95,20 +97,21 @@ async function onSubmit(ev) {
     pass.value = '';
     pass.focus();
   } catch (e) {
-    say('bad', 'No answer from the stick. Check that it is still reachable, then try again.');
+    say('bad', trText('login.noAnswerFromTheStick')`No answer from the stick. Check that it is still reachable, then try again.`);
   }
   go.disabled = false;
 }
 
 if (typeof document !== 'undefined' && $('#signin')) {
-  if (new URLSearchParams(location.search).has('out')) say('good', 'You have been signed out.');
+  wireLanguage();
+  if (new URLSearchParams(location.search).has('out')) say('good', trText('login.youHaveBeenSignedOut')`You have been signed out.`);
   $('#signin').addEventListener('submit', onSubmit);
   readDeviceName().then((text) => {
     const h = $('.device');
-    if (h) h.textContent = text;
-    document.title = 'Sign in \u00b7 ' + text;
+    if (h) setText(h, text);
+    setTitle(trText('login.signInMore')`Sign in · ${text}`);
   });
   readPonState().then((label) => {
-    if (label) { const p = $('#login-pon-state'); p.textContent = label; p.hidden = false; }
+    if (label) { const p = $('#login-pon-state'); setText(p, label); p.hidden = false; }
   });
 }

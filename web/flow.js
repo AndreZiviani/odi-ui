@@ -3,6 +3,7 @@
  * traffic is actually crossing the ONU.
  */
 
+import { trText } from './i18n.js';
 import { $, el, bitrate } from './dom.js';
 
 /*
@@ -52,15 +53,15 @@ function renderFlow(text) {
 
   const side = (id, role, cls) => {
     const d = el('div', 'side' + (cls ? ' ' + cls : ''));
-    d.append(el('div', 'role', role), el('div', 'port', 'Port ' + id));
+    d.append(el('div', 'role', role), el('div', 'port', trText('flow.port')`Port ${id}`));
     const dl = el('dl');
     const p = ports[id] || {};
     for (const [k, label] of [['ifInOctets', 'in'], ['ifOutOctets', 'out']]) {
       const r = rate(id, k);
       dl.append(el('dt', null, label),
-                el('dd', 'num', r === null ? 'measuring' : bitrate(r)));
+                el('dd', 'num', r === null ? trText('flow.measuring')`measuring` : bitrate(r)));
     }
-    dl.append(el('dt', null, 'dropped'),
+    dl.append(el('dt', null, trText('flow.dropped')`dropped`),
               el('dd', 'num', Number(p.dot1dTpPortInDiscards || 0).toLocaleString()));
     d.append(dl);
     return d;
@@ -69,11 +70,11 @@ function renderFlow(text) {
   const host = $('#flow');
   host.textContent = '';
   if (!Object.keys(ports).length) {
-    host.append(el('p', 'hint', 'No counters reported.'));
+    host.append(el('p', 'hint', trText('flow.noCountersReported')`No counters reported.`));
     PREV = null;
     return;
   }
-  host.append(side('2', 'Fibre'), el('div', 'mirror', '\u21c4'), side('0', 'Host', 'right'));
+  host.append(side('2', trText('flow.fibre')`Fibre`), el('div', 'mirror', '\u21c4'), side('0', trText('flow.host')`Host`, 'right'));
   PREV = { at: now, ports };
 }
 

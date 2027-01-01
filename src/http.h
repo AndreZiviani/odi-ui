@@ -120,7 +120,8 @@ unsigned long url_skip(const char *in, unsigned long i);
 void serve_static(int fd, const char *name, const char *ctype);
 
 /*
- * The complete set of files this daemon will serve, and the only set.
+ * The static table and the dictionary literals in languages.list together
+ * are the complete set of files this daemon will serve.
  *
  * A table rather than an if-chain because the web UI is many modules now, but
  * the security property is the reason it is a table of LITERALS: the request

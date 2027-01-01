@@ -7,6 +7,7 @@
  * after it.
  */
 
+import { joined, ending, trText, setText, setAttr } from './i18n.js';
 import { S, EDITS, dependsUnmet, VLAN_SET, vlanNow, twoTags } from './state.js';
 
 function rangeBad(row, raw) {
@@ -14,7 +15,7 @@ function rangeBad(row, raw) {
   if (!m || !m.range || raw === '' || raw === undefined) return null;
   const [lo, hi] = m.range.split('-').map(Number);
   const n = Number(raw);
-  if (!Number.isFinite(n) || n < lo || n > hi) return `outside ${lo}\u2013${hi}`;
+  if (!Number.isFinite(n) || n < lo || n > hi) return trText('validate.outside')`outside ${lo}–${hi}`;
   return null;
 }
 
@@ -39,22 +40,22 @@ const isAny = (v) => v === '' || String(v).toLowerCase() === 'any';
 function fixedMeRowProblems(r) {
   const p = {};
   if (!/^\d{1,5}$/.test(r.cls) || Number(r.cls) < 1 || Number(r.cls) > 65535) {
-    p.cls = 'class: a decimal number, 1\u201365535';
+    p.cls = trText('validate.classADecimalNumber1')`class: a decimal number, 1–65535`;
   }
   if (isAny(r.inst) !== isAny(r.attr)) {
-    const both = 'instance and attribute are either both \u201cany\u201d or both set';
+    const both = trText('validate.instanceAndAttributeAreEither')`instance and attribute are either both “any” or both set`;
     if (isAny(r.inst)) p.inst = both; else p.attr = both;
   } else if (!isAny(r.inst)) {
     const hexInst = /^0[xX][0-9a-fA-F]{1,4}$/.test(r.inst);
     if (!hexInst && !(/^\d{1,5}$/.test(r.inst) && Number(r.inst) <= 65535)) {
-      p.inst = 'instance: 0\u201365535, decimal or 0x hex';
+      p.inst = trText('validate.instance065535DecimalOr')`instance: 0–65535, decimal or 0x hex`;
     }
     if (!/^\d{1,2}$/.test(r.attr) || Number(r.attr) < 1 || Number(r.attr) > 16) {
-      p.attr = 'attribute: a decimal number, 1\u201316';
+      p.attr = trText('validate.attributeADecimalNumber1')`attribute: a decimal number, 1–16`;
     }
   }
   if (!/^(0[xX])?([0-9a-fA-F]{2}){1,25}$/.test(r.hex)) {
-    p.hex = 'bytes: hex of 1 to 25 bytes (an even count of digits)';
+    p.hex = trText('validate.bytesHexOf1To')`bytes: hex of 1 to 25 bytes (an even count of digits)`;
   }
   return p;
 }
@@ -78,25 +79,24 @@ function routeDestProblem(dest, ctx = defaultCtx) {
   const d = quadNum(q);
   const len = Number(m[2]);
   const hit = subs.find((s) => s.net === d && s.text.endsWith(`/${len}`));
-  return hit ? `destination ${dest} is the network the stick is on: the kernel already routes it, `
-    + 'and a route there would cut the stick off when it is removed' : null;
+  return hit ? trText('validate.destinationIsTheNetworkThe')`destination ${dest} is the network the stick is on: the kernel already routes it, and a route there would cut the stick off when it is removed` : null;
 }
 
 /* What is wrong between rows that are each fine, or null: too many, a class
    in both forms, a class twice in the legacy form, a slot twice. */
 function fixedMeSetProblem(rows) {
-  if (rows.length > FME_MAX_ENTRIES) return `at most ${FME_MAX_ENTRIES} entries`;
+  if (rows.length > FME_MAX_ENTRIES) return trText('validate.atMostEntries')`at most ${FME_MAX_ENTRIES} entries`;
   const seen = new Map();
   for (const r of rows) {
     const cls = Number(r.cls);
     const slot = isAny(r.inst) ? 'any' : instNum(r.inst) + ':' + Number(r.attr);
     const prev = seen.get(cls) || new Set();
     if (prev.has(slot)) {
-      return slot === 'any' ? `class ${cls} is listed twice`
-        : `class ${cls}, instance ${slot.split(':')[0]}, attribute ${slot.split(':')[1]} is listed twice`;
+      return slot === 'any' ? trText('validate.classIsListedTwice')`class ${cls} is listed twice`
+        : trText('validate.classInstanceAttributeIsListed')`class ${cls}, instance ${slot.split(':')[0]}, attribute ${slot.split(':')[1]} is listed twice`;
     }
     if ((slot === 'any' && prev.size) || (slot !== 'any' && prev.has('any'))) {
-      return `class ${cls} is in both forms: all instances, and a single instance`;
+      return trText('validate.classIsInBothForms')`class ${cls} is in both forms: all instances, and a single instance`;
     }
     prev.add(slot);
     seen.set(cls, prev);
@@ -112,7 +112,7 @@ function fixedMeParse(raw) {
     const f = e.split(':');
     if (f.length === 2) return { cls: f[0], inst: 'any', attr: 'any', hex: f[1], bad: null };
     if (f.length === 4) return { cls: f[0], inst: f[1], attr: f[2], hex: f[3], bad: null };
-    return { cls: f[0], inst: '', attr: '', hex: f.slice(1).join(':'), bad: 'not CLASS:HEX or CLASS:INSTANCE:ATTR:HEX' };
+    return { cls: f[0], inst: '', attr: '', hex: f.slice(1).join(':'), bad: trText('validate.notClassHexOrClass')`not CLASS:HEX or CLASS:INSTANCE:ATTR:HEX` };
   });
 }
 
@@ -124,12 +124,12 @@ function fixedMeSerialise(rows) {
     .join(',');
 }
 
-const FME_HELP = `up to ${FME_MAX_ENTRIES} entries, CLASS:HEX or CLASS:INSTANCE:ATTR:HEX, separated by commas or spaces`;
+const FME_HELP = trText('validate.upToEntriesClassHex')`up to ${FME_MAX_ENTRIES} entries, CLASS:HEX or CLASS:INSTANCE:ATTR:HEX, separated by commas or spaces`;
 
 /* RTK_DEVINFO_SPECVER, the stock FwdOp override, as omcid and src/mib.c read
    it: up to 12 entries separated by commas or spaces, INSTANCE[:FWDOP], each
    number decimal or 0x hex (instance 0..65535, code 0..255), no instance twice. */
-const FWDOP_HELP = 'up to 12 entries, ENTITY or ENTITY:FWDOP (e.g. 0x1102:0x00), separated by commas';
+const FWDOP_HELP = trText('validate.upTo12EntriesEntity')`up to 12 entries, ENTITY or ENTITY:FWDOP (e.g. 0x1102:0x00), separated by commas`;
 function fwdopNum(s, maxdig, max) {
   const m = /^0[xX]([0-9a-fA-F]{1,4})$/.exec(s);
   const n = m ? parseInt(m[1], 16) : new RegExp(`^\\d{1,${maxdig}}$`).test(s) ? Number(s) : NaN;
@@ -143,11 +143,11 @@ function fwdopProblem(raw) {
   for (const [n, p] of parts.entries()) {
     const [inst, code, extra] = p.split(':');
     const i = fwdopNum(inst, 5, 65535);
-    if (i === null || extra !== undefined) return `entry ${n + 1}: ${FWDOP_HELP}`;
+    if (i === null || extra !== undefined) return trText('validate.entry')`entry ${n + 1}: ${FWDOP_HELP}`;
     if (code !== undefined && fwdopNum(code, 3, 255) === null) {
-      return `entry ${n + 1}: the FwdOp is 0x00 to 0xff`;
+      return trText('validate.entryTheFwdopIs0x00')`entry ${n + 1}: the FwdOp is 0x00 to 0xff`;
     }
-    if (seen.has(i)) return `entry ${n + 1}: entity ${inst} is already listed`;
+    if (seen.has(i)) return trText('validate.entryEntityIsAlreadyListed')`entry ${n + 1}: entity ${inst} is already listed`;
     seen.add(i);
   }
   return null;
@@ -165,7 +165,7 @@ function fwdopProblem(raw) {
  * {dest, gw} as typed.
  */
 const ROUTES_MAX = 8;
-const ROUTES_FORM = 'each route is DEST via GATEWAY, separated by commas, e.g. default via 192.168.1.254';
+const ROUTES_FORM = trText('validate.eachRouteIsDestVia')`each route is DEST via GATEWAY, separated by commas, e.g. default via 192.168.1.254`;
 const quadNum = (q) => ((q[0] << 24) | (q[1] << 16) | (q[2] << 8) | q[3]) >>> 0;
 
 /* The string of the key as rows, tolerating extra spaces and a space after the
@@ -194,16 +194,16 @@ function routeRowProblems(r) {
     const m = /^([0-9.]+)\/(0|[1-9]\d?)$/.exec(r.dest);
     const q = m && quadOf(m[1]);
     if (!q || Number(m[2]) > 32) {
-      p.dest = 'destination: default, or a network like 10.0.0.0/8 (prefix 0 to 32)';
+      p.dest = trText('validate.destinationDefaultOrANetwork')`destination: default, or a network like 10.0.0.0/8 (prefix 0 to 32)`;
     } else {
       const len = Number(m[2]);
       const mask = len ? (0xffffffff << (32 - len)) >>> 0 : 0;
       if ((quadNum(q) & ~mask) >>> 0) {
-        p.dest = `destination: ${r.dest} has host bits set; the network is ${[24, 16, 8, 0].map((s) => (quadNum(q) & mask) >>> s & 255).join('.')}/${len}`;
+        p.dest = trText('validate.destinationHasHostBitsSet')`destination: ${r.dest} has host bits set; the network is ${[24, 16, 8, 0].map((s) => (quadNum(q) & mask) >>> s & 255).join('.')}/${len}`;
       }
     }
   }
-  if (!quadOf(r.gw)) p.gw = 'gateway: an IPv4 address like 192.168.1.254';
+  if (!quadOf(r.gw)) p.gw = trText('validate.gatewayAnIpv4AddressLike')`gateway: an IPv4 address like 192.168.1.254`;
   return p;
 }
 
@@ -277,12 +277,11 @@ function routeGatewayProblem(gw, ctx = defaultCtx) {
   const g = quadNum(q);
   const inside = subs.filter((s) => (g & s.mask) >>> 0 === s.net);
   if (!inside.length) {
-    return `gateway ${gw} is not inside ${subs.map((s) => s.text).join(' or ')}, `
-      + 'the management subnet' + (subs.length > 1 ? 's' : '') + ': the stick cannot reach it';
+    return trText('validate.gatewayIsNotInsideThe')`gateway ${gw} is not inside ${joined(subs.map((s) => s.text), trText('state.or')` or `)}, the management subnet${ending(subs.length > 1 ? 's' : '')}: the stick cannot reach it`;
   }
-  if (subs.some((s) => s.ip === g)) return `gateway ${gw} is the address of the stick itself`;
+  if (subs.some((s) => s.ip === g)) return trText('validate.gatewayIsTheAddressOf')`gateway ${gw} is the address of the stick itself`;
   if (inside.every((s) => g === s.net || g === ((s.net | ~s.mask) >>> 0))) {
-    return `gateway ${gw} is the network or broadcast address of the subnet, which no host can use`;
+    return trText('validate.gatewayIsTheNetworkOr')`gateway ${gw} is the network or broadcast address of the subnet, which no host can use`;
   }
   return null;
 }
@@ -290,11 +289,11 @@ function routeGatewayProblem(gw, ctx = defaultCtx) {
 /* What is wrong between rows that are each fine, or null: too many, a
    destination twice (default and 0.0.0.0/0 are the same one). */
 function routesSetProblem(rows) {
-  if (rows.length > ROUTES_MAX) return `at most ${ROUTES_MAX} routes`;
+  if (rows.length > ROUTES_MAX) return trText('validate.atMostRoutes')`at most ${ROUTES_MAX} routes`;
   const seen = new Set();
   for (const r of rows) {
     const key = r.dest === 'default' ? '0.0.0.0/0' : r.dest;
-    if (seen.has(key)) return `${r.dest} is listed twice`;
+    if (seen.has(key)) return trText('validate.isListedTwice')`${r.dest} is listed twice`;
     seen.add(key);
   }
   return null;
@@ -306,24 +305,24 @@ function routesProblem(raw, ctx = defaultCtx) {
   if (!rows.length || routesSerialise(rows) !== raw.replace(/, /g, ',')) return ROUTES_FORM;
   for (const [n, r] of rows.entries()) {
     const why = Object.values(routeRowProblems(r))[0];
-    if (why) return `route ${n + 1}: ${why}`;
+    if (why) return trText('validate.route')`route ${n + 1}: ${why}`;
   }
   const set = routesSetProblem(rows);
   if (set) return set;
   for (const [n, r] of rows.entries()) {
     const why = routeDestProblem(r.dest, ctx) || routeGatewayProblem(r.gw, ctx);
-    if (why) return `route ${n + 1}: ${why}`;
+    if (why) return trText('validate.route')`route ${n + 1}: ${why}`;
   }
   return null;
 }
 
 function fixedMeProblem(raw) {
   if (raw === '') return null;
-  if (!/^[^ ,]+([ ,]+[^ ,]+)*$/.test(raw)) return 'a separator with no entry beside it; ' + FME_HELP;
+  if (!/^[^ ,]+([ ,]+[^ ,]+)*$/.test(raw)) return trText('validate.aSeparatorWithNoEntry')`a separator with no entry beside it; ${FME_HELP}`;
   const rows = fixedMeParse(raw);
   for (const [n, r] of rows.entries()) {
     const why = r.bad || fixedMeRowProblem(r);
-    if (why) return `entry ${n + 1}: ${why}`;
+    if (why) return trText('validate.entry')`entry ${n + 1}: ${why}`;
   }
   return fixedMeSetProblem(rows);
 }
@@ -376,8 +375,8 @@ function hostMaskProblem(name, raw, ctx = defaultCtx) {
   const ones = host.every((x, i) => x === 255 - mk[i]);
   if (!zero && !ones) return null;
   return isAddr
-    ? 'the network or broadcast address of the netmask, which no host can use'
-    : 'a netmask that makes the management address its network or broadcast address';
+    ? trText('validate.theNetworkOrBroadcastAddress')`the network or broadcast address of the netmask, which no host can use`
+    : trText('validate.aNetmaskThatMakesThe')`a netmask that makes the management address its network or broadcast address`;
 }
 
 /*
@@ -405,7 +404,7 @@ const NET_KEYS = ['LAN_IP_ADDR', 'LAN_SUBNET', 'LAN_ENABLE_IP2', 'LAN_IP_ADDR2',
    not the other way round). A ctx can say it itself: ctx.trial. */
 let trialProbe = () => false;
 function setTrialProbe(f) { trialProbe = f; }
-const DNS_HELP = 'one to three IPv4 addresses separated by single spaces, none twice';
+const DNS_HELP = trText('validate.oneToThreeIpv4Addresses')`one to three IPv4 addresses separated by single spaces, none twice`;
 
 /* The unusable ranges of a server address: 0.x, loopback, multicast and
    reserved (224 and up). `what` names the kind of server; src/routes.c
@@ -413,20 +412,20 @@ const DNS_HELP = 'one to three IPv4 addresses separated by single spaces, none t
 function serverRangeProblem(a, what) {
   const o1 = a >>> 24;
   return o1 === 0 || o1 === 127 || o1 >= 224
-    ? `${quadText(a)} cannot be a ${what}: use the address of a server on your network` : null;
+    ? trText('validate.cannotBeAUseThe')`${quadText(a)} cannot be a ${what}: use the address of a server on your network` : null;
 }
 
 /* The addresses of a DNS_SERVERS string, or a reason it is not a list. */
 function dnsListParse(raw) {
   if (raw === '') return { addrs: [] };
   const parts = raw.split(' ');
-  if (parts.length > 3) return { why: 'at most three servers: ' + DNS_HELP };
+  if (parts.length > 3) return { why: trText('validate.atMostThreeServers')`at most three servers: ${DNS_HELP}` };
   const addrs = [];
   for (const [n, p] of parts.entries()) {
     const q = quadOf(p);
-    if (!q) return { why: `entry ${n + 1}: must be an IPv4 address (four numbers 0–255 separated by dots, without leading zeros), ${DNS_HELP}` };
+    if (!q) return { why: trText('validate.entryMustBeAnIpv4')`entry ${n + 1}: must be an IPv4 address (four numbers 0–255 separated by dots, without leading zeros), ${DNS_HELP}` };
     const a = quadNum(q);
-    if (addrs.includes(a)) return { why: `${p} is listed twice: ${DNS_HELP}` };
+    if (addrs.includes(a)) return { why: trText('validate.isListedTwiceMore')`${p} is listed twice: ${DNS_HELP}` };
     addrs.push(a);
   }
   return { addrs };
@@ -452,9 +451,9 @@ function serverReachProblem(a, ctx = defaultCtx) {
   const subs = mgmtSubnets(ctx);
   if (!subs) return null;
   for (const s of subs) {
-    if (a === s.ip) return `Not the stick itself: ${quadText(a)} is the address of the stick, use the address of a server`;
+    if (a === s.ip) return trText('validate.notTheStickItselfIs')`Not the stick itself: ${quadText(a)} is the address of the stick, use the address of a server`;
     if (((a & s.mask) >>> 0) === s.net && (a === s.net || a === ((s.net | ~s.mask) >>> 0))) {
-      return `${quadText(a)} is the network or broadcast address of the stick subnet, which no server can have`;
+      return trText('validate.isTheNetworkOrBroadcast')`${quadText(a)} is the network or broadcast address of the stick subnet, which no server can have`;
     }
   }
   if (subs.some((s) => ((a & s.mask) >>> 0) === s.net)) return null;
@@ -462,7 +461,7 @@ function serverReachProblem(a, ctx = defaultCtx) {
      the same request or stored: the firmware turns it off. */
   const rv = ctx.get('LAN_ROUTES') || '';
   if (!routesProblem(rv, ctx) && routeCovers(rv).some((c) => ((a & c.mask) >>> 0) === c.dest)) return null;
-  return `No route to ${quadText(a)}: use an address on the stick subnet, or add a static route to it`;
+  return trText('validate.noRouteToUseAn')`No route to ${quadText(a)}: use an address on the stick subnet, or add a static route to it`;
 }
 
 /* DNS_SERVERS as it will be after the save: the pending value when it is
@@ -485,7 +484,7 @@ function serverProblem(name, raw, ctx = defaultCtx) {
     addrs = l.addrs;
     /* The firmware drops 0.x, loopback, multicast and reserved entries. */
     for (const a of addrs) {
-      const why = serverRangeProblem(a, 'DNS server');
+      const why = serverRangeProblem(a, trText('validate.dnsServer')`DNS server`);
       if (why) return why;
     }
   } else {
@@ -493,10 +492,10 @@ function serverProblem(name, raw, ctx = defaultCtx) {
     const q = quadOf(host);
     if (!q) {
       return effectiveDns(ctx) ? null
-        : 'A host name needs a DNS server: set DNS servers first, or use an IP address';
+        : trText('validate.aHostNameNeedsA')`A host name needs a DNS server: set DNS servers first, or use an IP address`;
     }
     addrs = [quadNum(q)];
-    const bad = serverRangeProblem(addrs[0], name === 'NTP_SERVER' ? 'time server' : 'log server');
+    const bad = serverRangeProblem(addrs[0], name === 'NTP_SERVER' ? trText('validate.timeServer')`time server` : trText('validate.logServer')`log server`);
     if (bad) return bad;
   }
   /* With the trial the daemon judges against the STORED addresses and routes:
@@ -509,8 +508,7 @@ function serverProblem(name, raw, ctx = defaultCtx) {
     const why = serverReachProblem(a, judge);
     if (!why) continue;
     if (trial && !serverReachProblem(a, ctx)) {
-      return `${quadText(a)} is reachable only through the route or address you are editing, `
-        + 'which are not stored yet: save them first (Try, then Keep), then save this server';
+      return trText('validate.isReachableOnlyThroughThe')`${quadText(a)} is reachable only through the route or address you are editing, which are not stored yet: save them first (Try, then Keep), then save this server`;
     }
     return why;
   }
@@ -539,7 +537,7 @@ function keyRuleProblem(name, raw, ctx = defaultCtx) {
   if (VLAN_KEYS.includes(name)) return mgmtVlanProblem(name, raw, ctx);
   if (name === 'OMCI_VEIP_SLOT_ID') {
     return /^\d+$/.test(raw) && Number(raw) === 128
-      ? 'slot 128 is not usable: omcid ignores it (2 to 254, not 128)' : null;
+      ? trText('validate.slot128IsNotUsable')`slot 128 is not usable: omcid ignores it (2 to 254, not 128)` : null;
   }
   if (!['LAN_IP_ADDR', 'LAN_SUBNET', 'LAN_ENABLE_IP2', 'LAN_IP_ADDR2', 'LAN_SUBNET2'].includes(name)) return null;
   const val = (k, def) => {
@@ -549,7 +547,7 @@ function keyRuleProblem(name, raw, ctx = defaultCtx) {
   if (name !== 'LAN_SUBNET' && name !== 'LAN_SUBNET2'
       && val('LAN_ENABLE_IP2', '0') === '1' && val('LAN_IP_ADDR2', '') !== ''
       && val('LAN_IP_ADDR', '192.168.1.1') === val('LAN_IP_ADDR2', '')) {
-    return 'the same as the other management address: the second address would silently not be added';
+    return trText('validate.theSameAsTheOther')`the same as the other management address: the second address would silently not be added`;
   }
   /* The static routes keep their gateways inside the management subnets, and
      the firmware turns the routes off when one is not: so an address change
@@ -561,8 +559,7 @@ function keyRuleProblem(name, raw, ctx = defaultCtx) {
       const after = { get: (k) => (k === name ? raw : ctx.get(k)) };
       for (const r of routesParse(routes)) {
         if (routeGatewayProblem(r.gw, after)) {
-          return `the static routes use the gateway ${r.gw}, which would no longer be a usable `
-            + 'gateway on the management subnet: change the static routes in the same save';
+          return trText('validate.theStaticRoutesUseThe')`the static routes use the gateway ${r.gw}, which would no longer be a usable gateway on the management subnet: change the static routes in the same save`;
         }
       }
     }
@@ -584,8 +581,8 @@ function keyRuleProblem(name, raw, ctx = defaultCtx) {
  *    the second address is usable, the second one.
  */
 const VLAN_KEYS = ['MGMT_VLAN', 'MGMT_VLAN_ADDR'];
-const VLAN_VID_HELP = 'a VLAN ID from 2 to 4094, or 0 (or empty) for off';
-const VLAN_ADDR_HELP = 'an address and prefix length like 192.168.40.2/30 (length 8 to 30)';
+const VLAN_VID_HELP = trText('validate.aVlanIdFrom2')`a VLAN ID from 2 to 4094, or 0 (or empty) for off`;
+const VLAN_ADDR_HELP = trText('validate.anAddressAndPrefixLength')`an address and prefix length like 192.168.40.2/30 (length 8 to 30)`;
 
 /* The VID as a number (0 for off), or null when it is not one. */
 function vlanVid(raw) {
@@ -599,7 +596,7 @@ function vlanVid(raw) {
    digits only, 1 to 7 characters, the value 2 to 4094; leading zeros are
    allowed (0210 is 210). Empty is off. src/mib.c (mcast_vid_parse) is the
    daemon copy. The VID as a number (0 for off), or null when it is not one. */
-const MCAST_VID_HELP = 'a VLAN ID from 2 to 4094 in digits (leading zeros allowed, at most 7 characters), or empty for off';
+const MCAST_VID_HELP = trText('validate.aVlanIdFrom2to')`a VLAN ID from 2 to 4094 in digits (leading zeros allowed, at most 7 characters), or empty for off`;
 function mcastVid(raw) {
   if (raw === '') return 0;
   if (!/^[0-9]{1,7}$/.test(raw)) return null;
@@ -612,14 +609,14 @@ function vlanAddrParse(raw) {
   if (raw === '') return null;
   const m = /^([0-9.]+)\/([1-9]\d?)$/.exec(raw);
   const q = m && quadOf(m[1]);
-  if (!q) return { why: 'must be ' + VLAN_ADDR_HELP };
+  if (!q) return { why: trText('validate.mustBe')`must be ${VLAN_ADDR_HELP}` };
   const len = Number(m[2]);
-  if (len < 8 || len > 30) return { why: 'the length must be 8 to 30: ' + VLAN_ADDR_HELP };
-  if (q[0] < 1 || q[0] > 223 || q[0] === 127) return { why: 'not an address the stick can use (it must start with 1–223, not 127)' };
+  if (len < 8 || len > 30) return { why: trText('validate.theLengthMustBe8')`the length must be 8 to 30: ${VLAN_ADDR_HELP}` };
+  if (q[0] < 1 || q[0] > 223 || q[0] === 127) return { why: trText('validate.notAnAddressTheStick')`not an address the stick can use (it must start with 1–223, not 127)` };
   const mask = (0xffffffff << (32 - len)) >>> 0;
   const ip = quadNum(q);
   if (!((ip & ~mask) >>> 0) || ((ip | mask) >>> 0) === 0xffffffff) {
-    return { why: `${raw} is the network or broadcast address of its network, not an address the stick can have` };
+    return { why: trText('validate.isTheNetworkOrBroadcastaddress')`${raw} is the network or broadcast address of its network, not an address the stick can have` };
   }
   return { ip, len, mask, net: (ip & mask) >>> 0 };
 }
@@ -643,13 +640,13 @@ function vlanKeepOut(ctx = defaultCtx) {
   };
   const out = [];
   const one = sub(val('LAN_IP_ADDR', '192.168.1.1'), val('LAN_SUBNET', '255.255.255.0'));
-  if (one) out.push({ ...one, what: 'management subnet' });
+  if (one) out.push({ ...one, what: trText('validate.managementSubnet')`management subnet` });
   const two = val('LAN_ENABLE_IP2', '0') === '1' && sub(val('LAN_IP_ADDR2', ''), val('LAN_SUBNET2', '255.255.255.0'));
   /* network.sh: valid_mask (255 first, ones then zeros, not /31 or /32) and valid_host. */
   const maskOk = (mm) => (mm >>> 24) === 255 && (((~mm) >>> 0) & (((~mm) >>> 0) + 1)) === 0 && (mm & 3) === 0;
   if (two && maskOk(two.mask) && two.first >= 1 && two.first <= 223 && two.first !== 127
       && ((two.ip & ~two.mask) >>> 0) && ((two.ip | two.mask) >>> 0) !== 0xffffffff) {
-    out.push({ ...two, what: 'second management subnet' });
+    out.push({ ...two, what: trText('validate.secondManagementSubnet')`second management subnet` });
   }
   return out;
 }
@@ -677,15 +674,14 @@ function mgmtVlanProblem(name, raw, ctx = defaultCtx) {
   const svc = ctx.serviceVids !== undefined ? ctx.serviceVids : S.FW && S.FW.service_vids;
   /* Not the one the stick already keeps out: that is the saved setting, and network.sh leaves it alone. */
   const held = S.FW && S.FW.mgmt_vlan_clash;
-  if (vidInList(svc, vid) && vid !== held) return `VLAN ${vid} is used by the OLT for a service: pick another VLAN ID`;
+  if (vidInList(svc, vid) && vid !== held) return trText('validate.vlanIsUsedByThe')`VLAN ${vid} is used by the OLT for a service: pick another VLAN ID`;
   const addr = vlanAddrParse(get('MGMT_VLAN_ADDR') === undefined ? '' : get('MGMT_VLAN_ADDR'));
   if (!addr || addr.why) {
-    return 'the management VLAN needs its address (' + VLAN_ADDR_HELP + '): set the address on the '
-      + 'management VLAN in the same save, or turn the VLAN off';
+    return trText('validate.theManagementVlanNeedsIts')`the management VLAN needs its address (${VLAN_ADDR_HELP}): set the address on the management VLAN in the same save, or turn the VLAN off`;
   }
   const clash = vlanOverlap(addr, vlanKeepOut({ ...ctx, get }));
   if (clash) {
-    return `the address on the management VLAN overlaps the ${clash.what} ${quadText((clash.ip & clash.mask) >>> 0)}: pick another network`;
+    return trText('validate.theAddressOnTheManagement')`the address on the management VLAN overlaps the ${clash.what} ${quadText((clash.ip & clash.mask) >>> 0)}: pick another network`;
   }
   return vlanRoutesProblem(get, ctx);
 }
@@ -700,8 +696,7 @@ function vlanRoutesProblem(get, ctx) {
   const raw = get('LAN_ROUTES');
   if (!raw || ctx.noRoutes) return null;
   const why = routesProblem(raw, { ...ctx, get });
-  return why ? `the static routes would be turned off with this setting (${why}): `
-    + 'change or remove those routes first (Static routes, Try, Keep), then this setting' : null;
+  return why ? trText('validate.theStaticRoutesWouldBe')`the static routes would be turned off with this setting (${why}): change or remove those routes first (Static routes, Try, Keep), then this setting` : null;
 }
 
 /* What the page says under the VLAN address when the stored keys would be
@@ -710,7 +705,7 @@ function vlanRoutesProblem(get, ctx) {
 function mgmtVlanWarning(name, get = (k) => S.VALUES[k]) {
   if (name !== 'MGMT_VLAN_ADDR' || !vlanVid(get('MGMT_VLAN') || '')) return null;
   const why = mgmtVlanProblem(name, get(name) || '', { get, trial: false, noRoutes: true });
-  return why ? 'The saved management VLAN is off in the stick now: ' + why : null;
+  return why ? trText('validate.theSavedManagementVlanIs')`The saved management VLAN is off in the stick now: ${why}` : null;
 }
 
 /* What the page says under the VLAN ID while the stick keeps the stored
@@ -718,9 +713,7 @@ function mgmtVlanWarning(name, get = (k) => S.VALUES[k]) {
    reports it in /api/firmware); null when it is on, off, or not known. */
 function mgmtVlanSuspended(name, fw = S.FW) {
   if (name !== 'MGMT_VLAN' || !fw || !fw.mgmt_vlan_clash) return null;
-  return `Suspended now: the OLT uses VLAN ${fw.mgmt_vlan_clash} for a service, so the stick keeps the management VLAN off. `
-    + 'The saved setting is kept, and the VLAN comes back by itself when the OLT stops using it. '
-    + 'Pick another VLAN ID to use it now.';
+  return trText('validate.suspendedNowTheOltUses')`Suspended now: the OLT uses VLAN ${fw.mgmt_vlan_clash} for a service, so the stick keeps the management VLAN off. The saved setting is kept, and the VLAN comes back by itself when the OLT stops using it. Pick another VLAN ID to use it now.`;
 }
 
 /* Whether a connection to `host` (an address of the stick) is over the stored
@@ -733,18 +726,17 @@ function onMgmtVlan(host, get = (k) => S.VALUES[k]) {
 }
 
 /* host or host:port for busybox ntpd -p and syslogd -R (src/mib.c, hostport). */
-const HOSTPORT_HELP = 'must be a host or host:port: letters, digits, dots and hyphens, '
-  + 'port 1\u201365535, no spaces or quotes';
+const HOSTPORT_HELP = trText('validate.mustBeAHostOr')`must be a host or host:port: letters, digits, dots and hyphens, port 1–65535, no spaces or quotes`;
 function hostportProblem(raw) {
   const m = /^([A-Za-z0-9.-]+)(?::(\d{1,5}))?$/.exec(raw);
   if (!m || m[1].length > 253 || (m[2] !== undefined && (Number(m[2]) < 1 || Number(m[2]) > 65535))) {
     return HOSTPORT_HELP;
   }
   if (/^[0-9.]+$/.test(m[1])) {
-    return quadOf(m[1]) ? null : 'a name of digits and dots must be a whole IPv4 address, like 192.0.2.1';
+    return quadOf(m[1]) ? null : trText('validate.aNameOfDigitsAnd')`a name of digits and dots must be a whole IPv4 address, like 192.0.2.1`;
   }
   if (!m[1].split('.').every((l) => /^[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?$/.test(l))) {
-    return 'each part of a name is 1 to 63 letters, digits or hyphens, and does not start or end with a hyphen';
+    return trText('validate.eachPartOfAName')`each part of a name is 1 to 63 letters, digits or hyphens, and does not start or end with a hyphen`;
   }
   return null;
 }
@@ -752,9 +744,9 @@ function hostportProblem(raw) {
 /* The three characters flash refuses, and anything that is not printable. */
 const BAD_TEXT = /["<&]/;
 function textProblem(raw, max) {
-  if (!/^[\x20-\x7e]*$/.test(raw)) return 'printable ASCII only (no accents, tabs or line breaks)';
-  if (BAD_TEXT.test(raw)) return 'a quote, < or & cannot be stored';
-  if (raw.length > max) return `at most ${max} characters`;
+  if (!/^[\x20-\x7e]*$/.test(raw)) return trText('validate.printableAsciiOnlyNoAccents')`printable ASCII only (no accents, tabs or line breaks)`;
+  if (BAD_TEXT.test(raw)) return trText('validate.aQuoteOrCannotBe')`a quote, < or & cannot be stored`;
+  if (raw.length > max) return trText('validate.atMostCharacters')`at most ${max} characters`;
   return null;
 }
 
@@ -776,30 +768,30 @@ function valueProblem(row, raw, ctx = defaultCtx) {
   }
   if (EMPTY_OK_KEYS.includes(row.name) && raw === '') return null;
   if (raw === '' || raw === undefined) {
-    return 'cannot be empty \u2014 this key needs a value';
+    return trText('validate.cannotBeEmptyThisKey')`cannot be empty — this key needs a value`;
   }
   if (row.type === 'int') {
-    if (!/^\d+$/.test(raw)) return 'must be a whole number';
-    if (raw.length > 10 || Number(raw) > 4294967295) return 'at most 4294967295 (10 digits)';
+    if (!/^\d+$/.test(raw)) return trText('validate.mustBeAWholeNumber')`must be a whole number`;
+    if (raw.length > 10 || Number(raw) > 4294967295) return trText('validate.atMost429496729510Digits')`at most 4294967295 (10 digits)`;
   }
   if (row.type === 'ipv4' && !quadOf(raw)) {
-    return 'must be four numbers 0\u2013255 separated by dots, without leading zeros';
+    return trText('validate.mustBeFourNumbers0')`must be four numbers 0–255 separated by dots, without leading zeros`;
   }
   if (row.type === 'ipv4host' || row.type === 'netmask') {
     /* Four numbers, no leading zeros (busybox ifconfig reads 010 as octal). */
     const oct = raw.split('.');
     if (oct.length !== 4 || !oct.every((o) => /^(0|[1-9]\d{0,2})$/.test(o) && Number(o) <= 255)) {
-      return 'must be four numbers 0–255 separated by dots, without leading zeros';
+      return trText('validate.mustBeFourNumbers0')`must be four numbers 0–255 separated by dots, without leading zeros`;
     }
     const n = oct.map(Number);
     if (row.type === 'ipv4host' && (n[0] < 1 || n[0] > 223 || n[0] === 127)) {
-      return 'not an address the stick can use (it must start with 1–223, not 127)';
+      return trText('validate.notAnAddressTheStick')`not an address the stick can use (it must start with 1–223, not 127)`;
     }
     if (row.type === 'netmask') {
       const m = ((n[0] << 24) | (n[1] << 16) | (n[2] << 8) | n[3]) >>> 0;
       const inv = (~m) >>> 0;
       if ((inv & (inv + 1)) !== 0 || n[0] !== 255 || (m & 3) !== 0) {
-        return 'not a netmask the stick can use: ones then zeros, from /8 to /30 (255.255.255.0)';
+        return trText('validate.notANetmaskTheStick')`not a netmask the stick can use: ones then zeros, from /8 to /30 (255.255.255.0)`;
       }
     }
     const pairBad = hostMaskProblem(row.name, raw, ctx);
@@ -810,25 +802,25 @@ function valueProblem(row, raw, ctx = defaultCtx) {
     if (bad) return bad;
   }
   if (row.type === 'ascii14' && !/^[\x20-\x7e]{1,14}$/.test(raw)) {
-    return 'at most 14 printable ASCII characters';
+    return trText('validate.atMost14PrintableAscii')`at most 14 printable ASCII characters`;
   }
   if (row.type === 'ascii14' && /["<&]/.test(raw)) {
-    return 'a quote, < or & cannot be stored';
+    return trText('validate.aQuoteOrCannotBe')`a quote, < or & cannot be stored`;
   }
   if (row.type === 'ascii4' && !/^[\x20-\x7e]{4}$/.test(raw)) {
-    return 'exactly 4 printable ASCII characters';
+    return trText('validate.exactly4PrintableAsciiCharacters')`exactly 4 printable ASCII characters`;
   }
   if (row.type === 'ascii4' && /["<&]/.test(raw)) {
-    return 'a quote, < or & cannot be stored';
+    return trText('validate.aQuoteOrCannotBe')`a quote, < or & cannot be stored`;
   }
   if (row.type === 'tzstr') {
     /* The same rule as tz.sh on the stick and tzstr in src/mib.c. */
     if (/[^A-Za-z0-9+,./:-]/.test(raw)) {
-      return 'only letters, digits and + - , . / : are allowed (no spaces; write the zone name as letters, not as <-03>)';
+      return trText('validate.onlyLettersDigitsAndAre')`only letters, digits and + - , . / : are allowed (no spaces; write the zone name as letters, not as <-03>)`;
     }
-    if (raw.length > 64) return 'at most 64 characters';
+    if (raw.length > 64) return trText('validate.atMost64Characters')`at most 64 characters`;
     if (!/^[A-Za-z]{3,}[-+]?[0-9]/.test(raw)) {
-      return 'start with a zone name of three or more letters, then the offset, for example ICT-7';
+      return trText('validate.startWithAZoneName')`start with a zone name of three or more letters, then the offset, for example ICT-7`;
     }
   }
   if (row.type === 'fixedme') return fixedMeProblem(raw);
@@ -837,32 +829,32 @@ function valueProblem(row, raw, ctx = defaultCtx) {
     const l = dnsListParse(raw);
     if (l.why) return l.why;
   }
-  if (row.type === 'vlanid' && vlanVid(raw) === null) return 'must be ' + VLAN_VID_HELP;
-  if (row.type === 'mcastvid' && mcastVid(raw) === null) return 'must be ' + MCAST_VID_HELP;
+  if (row.type === 'vlanid' && vlanVid(raw) === null) return trText('validate.mustBe')`must be ${VLAN_VID_HELP}`;
+  if (row.type === 'mcastvid' && mcastVid(raw) === null) return trText('validate.mustBe')`must be ${MCAST_VID_HELP}`;
   if (row.type === 'cidr4host') {
     const a = vlanAddrParse(raw);
     if (a && a.why) return a.why;
   }
   if (row.type === 'fwdop') return fwdopProblem(raw);
   if (row.type === 'mac' && !/^[0-9a-fA-F]{12}$/.test(raw)) {
-    return 'must be 12 hex digits, no separators';
+    return trText('validate.mustBe12HexDigits')`must be 12 hex digits, no separators`;
   }
   if (row.type === 'elanmac' && !/^[0-9a-fA-F]{12}$/.test(raw)) {
-    return 'must be 12 hex digits, no separators';
+    return trText('validate.mustBe12HexDigits')`must be 12 hex digits, no separators`;
   }
   if (row.type === 'elanmac' && (parseInt(raw[1], 16) & 1)) {
-    return 'a multicast address (the second digit must be even); the stick cannot use it';
+    return trText('validate.aMulticastAddressTheSecond')`a multicast address (the second digit must be even); the stick cannot use it`;
   }
-  if (row.type === 'elanmac' && /^0+$/.test(raw)) return 'all zeros is not an address';
+  if (row.type === 'elanmac' && /^0+$/.test(raw)) return trText('validate.allZerosIsNotAn')`all zeros is not an address`;
   if (row.type === 'gponsn' && SN_HEX16.test(snBare(raw)) && !snFromHex(raw)) {
-    return 'as 16 hex digits, the first eight must be the codes of four printable characters';
+    return trText('validate.as16HexDigitsThe')`as 16 hex digits, the first eight must be the codes of four printable characters`;
   }
   if (row.type === 'gponsn' && !SN_FORM.test(raw)) {
-    return 'four characters of vendor id and eight hex digits, 12 in all';
+    return trText('validate.fourCharactersOfVendorId')`four characters of vendor id and eight hex digits, 12 in all`;
   }
-  if (row.type === 'gponsn' && /["<&]/.test(raw)) return 'a quote, < or & cannot be stored';
+  if (row.type === 'gponsn' && /["<&]/.test(raw)) return trText('validate.aQuoteOrCannotBe')`a quote, < or & cannot be stored`;
   if (row.type === 'hex20' && !/^[0-9a-fA-F]{20}$/.test(raw)) {
-    return 'must be exactly 20 hex digits (10 bytes)';
+    return trText('validate.mustBeExactly20Hex')`must be exactly 20 hex digits (10 bytes)`;
   }
   const strN = /^str(\d+)$/.exec(row.type);
   if (strN) {
@@ -874,10 +866,10 @@ function valueProblem(row, raw, ctx = defaultCtx) {
     if (bad) return bad;
   }
   if (row.type === 'hex32' && !/^[0-9a-fA-F]{32}$/.test(raw)) {
-    return 'must be 32 hex digits';
+    return trText('validate.mustBe32HexDigits')`must be 32 hex digits`;
   }
   if (row.type === 'hexascii' && !/^([0-9a-fA-F]{2})+$/.test(raw)) {
-    return 'must be hex, a whole number of bytes';
+    return trText('validate.mustBeHexAWhole')`must be hex, a whole number of bytes`;
   }
 
   const m = S.META[row.name];
@@ -885,7 +877,7 @@ function valueProblem(row, raw, ctx = defaultCtx) {
   if (rule) return rule;
   if (m && m.options) {
     const allowed = m.options.split('|').map((p) => p.slice(0, p.indexOf('=')));
-    if (!allowed.includes(raw)) return 'not one of: ' + allowed.join(', ');
+    if (!allowed.includes(raw)) return trText('validate.notOneOf')`not one of: ${allowed.join(', ')}`;
   }
   return rangeBad(row, raw);
 }
@@ -944,11 +936,11 @@ function validateInput(row, input) {
      holds that falls outside its option list is shown as it is, not scolded. */
   const bad = EDITS.has(row.name) ? valueProblem(row, input.value) : null;
   input.classList.toggle('invalid', !!bad);
-  input.title = bad || '';
+  setAttr(input, 'title', bad || '');
   /* The same words under the field, where the row has a place for them
      (config.js renderValue), tied to the field for a screen reader. */
   if (input.why) {
-    input.why.textContent = bad || '';
+    setText(input.why, bad || '');
     input.why.hidden = !bad;
     if (bad) {
       input.setAttribute('aria-invalid', 'true');
@@ -969,7 +961,7 @@ function invalidEdits() {
     /* The page does not offer a key the firmware ignores; an edit to one can
        only be left over, and is refused rather than saved for nothing. */
     const unmet = row && dependsUnmet(row);
-    const why = unmet ? 'ignored by the firmware unless ' + unmet.join(' and ')
+    const why = unmet ? trText('validate.ignoredByTheFirmwareUnless')`ignored by the firmware unless ${joined(unmet, trText('common.and')` and `)}`
       : row && valueProblem(row, v);
     if (why) out.push([name, why]);
   }
@@ -988,12 +980,12 @@ function vlanPickProblems() {
   /* A stored number is no edit, so nothing else judges it: the factory store
      holds 65535, which the stick would put on every frame. */
   const vid = (k, low) => /^\d+$/.test(v[k] || '') && Number(v[k]) >= low && Number(v[k]) <= 4094;
-  if (adds && !EDITS.has('VLAN_MANU_TAG_VID') && !vid('VLAN_MANU_TAG_VID', 1)) out.push(['VLAN_MANU_TAG_VID', 'type the VLAN the stick adds, 1 to 4094']);
+  if (adds && !EDITS.has('VLAN_MANU_TAG_VID') && !vid('VLAN_MANU_TAG_VID', 1)) out.push(['VLAN_MANU_TAG_VID', trText('validate.typeTheVlanTheStick')`type the VLAN the stick adds, 1 to 4094`]);
   if (twoTags(id) && !vid('VLAN_MANU_OUTER_VID', 2)) {
-    if (!EDITS.get('VLAN_MANU_OUTER_VID')) out.push(['VLAN_MANU_OUTER_VID', 'type the outer VLAN, 2 to 4094']);
+    if (!EDITS.get('VLAN_MANU_OUTER_VID')) out.push(['VLAN_MANU_OUTER_VID', trText('validate.typeTheOuterVlan2')`type the outer VLAN, 2 to 4094`]);
   }
   else if (id === 'both' && Number(v.VLAN_MANU_OUTER_VID) === Number(v.VLAN_MANU_TAG_VID)) {
-    out.push(['VLAN_MANU_OUTER_VID', 'the outer VLAN has to differ from the inner one']);
+    out.push(['VLAN_MANU_OUTER_VID', trText('validate.theOuterVlanHasTo')`the outer VLAN has to differ from the inner one`]);
   }
   return out;
 }
@@ -1008,13 +1000,13 @@ function vlanPickProblems() {
 /* The sign-in for this page (set_credential in src/http.c). `again` is the
    repeat field; the daemon never sees it. */
 function passwordProblem(user, pass, again) {
-  if (user === '') return 'the username must be 1 to 64 characters';
-  if (user.includes(':')) return 'the username cannot contain a colon';
-  if (/[^\x21-\x7e]/.test(user)) return 'the username must be printable, with no spaces';
-  if (user.length > 64) return 'the username must be 1 to 64 characters';
-  if (/[^\x20-\x7e]/.test(pass)) return 'the password must be printable ASCII';
-  if (pass.length < 4 || pass.length > 128) return 'the password must be 4 to 128 characters';
-  if (again !== undefined && again !== pass) return 'the two passwords are not the same';
+  if (user === '') return trText('validate.theUsernameMustBe1')`the username must be 1 to 64 characters`;
+  if (user.includes(':')) return trText('validate.theUsernameCannotContainA')`the username cannot contain a colon`;
+  if (/[^\x21-\x7e]/.test(user)) return trText('validate.theUsernameMustBePrintable')`the username must be printable, with no spaces`;
+  if (user.length > 64) return trText('validate.theUsernameMustBe1')`the username must be 1 to 64 characters`;
+  if (/[^\x20-\x7e]/.test(pass)) return trText('validate.thePasswordMustBePrintable')`the password must be printable ASCII`;
+  if (pass.length < 4 || pass.length > 128) return trText('validate.thePasswordMustBe4')`the password must be 4 to 128 characters`;
+  if (again !== undefined && again !== pass) return trText('validate.theTwoPasswordsAreNot')`the two passwords are not the same`;
   return null;
 }
 
@@ -1022,13 +1014,11 @@ function passwordProblem(user, pass, again) {
    the lines already on the stick, for the duplicate. */
 const SSH_TYPES = ['ssh-ed25519', 'ssh-rsa', 'ecdsa-sha2-nistp256', 'ecdsa-sha2-nistp384',
   'ecdsa-sha2-nistp521', 'sk-ssh-ed25519@openssh.com', 'sk-ecdsa-sha2-nistp256@openssh.com'];
-const SSH_SHAPE = 'not an OpenSSH public key line: paste the whole contents of the .pub file, '
-  + 'TYPE BLOB and an optional comment, one line (ssh-ed25519, ssh-rsa, ecdsa-sha2-nistp256/384/521 '
-  + 'or an sk- type)';
+const SSH_SHAPE = trText('validate.notAnOpensshPublicKey')`not an OpenSSH public key line: paste the whole contents of the .pub file, TYPE BLOB and an optional comment, one line (ssh-ed25519, ssh-rsa, ecdsa-sha2-nistp256/384/521 or an sk- type)`;
 function sshKeyProblem(line, existing = []) {
-  if (line.length > 1000) return 'a key line is at most 1000 characters; a public key is far shorter, so this is not one';
+  if (line.length > 1000) return trText('validate.aKeyLineIsAt')`a key line is at most 1000 characters; a public key is far shorter, so this is not one`;
   if (/[^\x20-\x7e]/.test(line)) {
-    return 'a key is one line of printable text; remove the line breaks and anything that is not plain text';
+    return trText('validate.aKeyIsOneLine')`a key is one line of printable text; remove the line breaks and anything that is not plain text`;
   }
   const sp = line.indexOf(' ');
   const type = sp < 0 ? line : line.slice(0, sp);
@@ -1050,7 +1040,7 @@ function sshKeyProblem(line, existing = []) {
     if (!fields) {
       if (l !== type.length) return SSH_SHAPE;
       if (bytes.slice(pos, pos + l) !== type) {
-        return 'the key says one type outside and another inside; paste the line as ssh-keygen printed it';
+        return trText('validate.theKeySaysOneType')`the key says one type outside and another inside; paste the line as ssh-keygen printed it`;
       }
     }
     pos += l;
@@ -1058,7 +1048,7 @@ function sshKeyProblem(line, existing = []) {
   }
   if (fields < 2) return SSH_SHAPE;
   if (existing.some((l) => { const f = String(l).split(' '); return f[0] === type && f[1] === blob; })) {
-    return 'that key is already in the list';
+    return trText('validate.thatKeyIsAlreadyIn')`that key is already in the list`;
   }
   return null;
 }
@@ -1071,30 +1061,30 @@ const HOSTS_MAX_NAMES = 16;
 const HOST_SUFFIXES = ['.local', '.lan', '.localdomain', '.home.arpa', '.internal', '.localhost', '.home'];
 function hostNameProblem(raw, existing = []) {
   const name = String(raw).toLowerCase();
-  if (!name) return 'enter a host name, like stick.example.net';
-  if (name.length > HOST_NAME_MAX) return 'a host name is at most 120 characters';
-  if (/[[\]]/.test(name)) return 'an IP address is always answered and is not listed; list a name';
-  if (/[*?]/.test(name)) return 'no wildcards: list each name in full';
-  if (name.includes(':')) return 'no port: list the name alone, it is answered on any port';
-  if (/[^a-z0-9.-]/.test(name)) return 'a host name has letters, digits, hyphens and dots only, no spaces';
+  if (!name) return trText('validate.enterAHostNameLike')`enter a host name, like stick.example.net`;
+  if (name.length > HOST_NAME_MAX) return trText('validate.aHostNameIsAt')`a host name is at most 120 characters`;
+  if (/[[\]]/.test(name)) return trText('validate.anIpAddressIsAlways')`an IP address is always answered and is not listed; list a name`;
+  if (/[*?]/.test(name)) return trText('validate.noWildcardsListEachName')`no wildcards: list each name in full`;
+  if (name.includes(':')) return trText('validate.noPortListTheName')`no port: list the name alone, it is answered on any port`;
+  if (/[^a-z0-9.-]/.test(name)) return trText('validate.aHostNameHasLetters')`a host name has letters, digits, hyphens and dots only, no spaces`;
   const labels = name.split('.');
   if (labels.slice(0, -1).some((l) => !l) || (!labels[0] && labels.length > 1)) {
-    return 'a host name has no empty part: no leading dot, no two dots in a row';
+    return trText('validate.aHostNameHasNo')`a host name has no empty part: no leading dot, no two dots in a row`;
   }
   if (labels.some((l) => l.startsWith('-') || l.endsWith('-'))) {
-    return 'a part of a host name cannot start or end with a hyphen';
+    return trText('validate.aPartOfAHost')`a part of a host name cannot start or end with a hyphen`;
   }
-  if (labels.some((l) => l.length > 63)) return 'a part of a host name (between dots) is at most 63 characters';
-  if (!labels[labels.length - 1]) return 'no trailing dot: write the name without the final dot';
-  if (labels.length < 2) return 'a name without a dot is already answered; list a full name like stick.example.net';
+  if (labels.some((l) => l.length > 63)) return trText('validate.aPartOfAHostname')`a part of a host name (between dots) is at most 63 characters`;
+  if (!labels[labels.length - 1]) return trText('validate.noTrailingDotWriteThe')`no trailing dot: write the name without the final dot`;
+  if (labels.length < 2) return trText('validate.aNameWithoutADot')`a name without a dot is already answered; list a full name like stick.example.net`;
   if (/^[0-9]+$/.test(labels[labels.length - 1])) {
-    return 'an IP address is always answered and is not listed; list a name';
+    return trText('validate.anIpAddressIsAlways')`an IP address is always answered and is not listed; list a name`;
   }
   if (HOST_SUFFIXES.some((x) => name.endsWith(x))) {
-    return 'names ending in .local, .lan, .home.arpa and similar are already answered';
+    return trText('validate.namesEndingInLocalLan')`names ending in .local, .lan, .home.arpa and similar are already answered`;
   }
-  if (existing.some((l) => String(l).toLowerCase() === name)) return 'that name is already in the list';
-  if (existing.length >= HOSTS_MAX_NAMES) return 'the list is full: at most 16 names; remove one first';
+  if (existing.some((l) => String(l).toLowerCase() === name)) return trText('validate.thatNameIsAlreadyIn')`that name is already in the list`;
+  if (existing.length >= HOSTS_MAX_NAMES) return trText('validate.theListIsFullAt')`the list is full: at most 16 names; remove one first`;
   return null;
 }
 
@@ -1102,41 +1092,41 @@ function hostNameProblem(raw, existing = []) {
 function pingProblem(host) {
   const q = quadOf(host);
   if (!q || q[0] < 1 || q[0] > 223 || q[0] === 127) {
-    return 'an IPv4 address like 192.168.1.254, and only an address (no name, no leading zeros)';
+    return trText('validate.anIpv4AddressLike192')`an IPv4 address like 192.168.1.254, and only an address (no name, no leading zeros)`;
   }
   return null;
 }
 
 /* The MIB browser (/api/omci): a class id or table name, and a 16-bit entity. */
 function meProblem(me) {
-  if (!/^[A-Za-z0-9_]{1,39}$/.test(me)) return 'a class id (1 to 65535) or a table name: letters, digits and _';
-  if (/^\d+$/.test(me) && (Number(me) < 1 || Number(me) > 65535)) return 'a class id is 1 to 65535';
+  if (!/^[A-Za-z0-9_]{1,39}$/.test(me)) return trText('validate.aClassId1To')`a class id (1 to 65535) or a table name: letters, digits and _`;
+  if (/^\d+$/.test(me) && (Number(me) < 1 || Number(me) > 65535)) return trText('validate.aClassIdIs1')`a class id is 1 to 65535`;
   return null;
 }
 function entityProblem(entity) {
   if (entity === '') return null;
-  return /^(0[xX])?[0-9a-fA-F]{1,4}$/.test(entity) ? null : 'an entity id is hex, up to 4 digits (0 to ffff), or empty for all';
+  return /^(0[xX])?[0-9a-fA-F]{1,4}$/.test(entity) ? null : trText('validate.anEntityIdIsHex')`an entity id is hex, up to 4 digits (0 to ffff), or empty for all`;
 }
 
 /* The firmware upload: the same ceiling as UPLOAD_MAX in src/confd.h (make
    check compares them), and the tar header the daemon looks for. */
 const UPLOAD_MAX = 6 * 1024 * 1024;
 function uploadSizeProblem(size) {
-  if (!size) return 'that file is empty';
-  if (size > UPLOAD_MAX) return `an image is a few MB; this is ${(size / 1048576).toFixed(1)} MiB, and the limit is 6 MiB`;
+  if (!size) return trText('validate.thatFileIsEmpty')`that file is empty`;
+  if (size > UPLOAD_MAX) return trText('validate.anImageIsAFew')`an image is a few MB; this is ${(size / 1048576).toFixed(1)} MiB, and the limit is 6 MiB`;
   return null;
 }
 function tarProblem(head) {
   const u = head instanceof Uint8Array ? head : new Uint8Array(head);
   const magic = String.fromCharCode(...u.slice(257, 262));
   return u.length >= 512 && u[0] && magic === 'ustar'
-    ? null : 'that is not a tar archive; an image is the .tar that make image builds';
+    ? null : trText('validate.thatIsNotATar')`that is not a tar archive; an image is the .tar that make image builds`;
 }
 
 /* A backup is the `flash all` dump, tens of KB. */
 const RESTORE_MAX = 1024 * 1024;
 function restoreSizeProblem(size) {
-  return size > RESTORE_MAX ? `a backup is a few tens of KB; this file is ${(size / 1048576).toFixed(1)} MiB` : null;
+  return size > RESTORE_MAX ? trText('validate.aBackupIsAFew')`a backup is a few tens of KB; this file is ${(size / 1048576).toFixed(1)} MiB` : null;
 }
 
 export {

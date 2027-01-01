@@ -13,6 +13,7 @@
  * away by "Hide" or by leaving the tab.
  */
 
+import { errorText, trText, setText } from './i18n.js';
 import { $, el, get, send } from './dom.js';
 import { S } from './state.js';
 
@@ -29,37 +30,37 @@ function parseVoip(text) {
     if (!line) continue;
     if (line === 'no voice provisioned') { none = true; continue; }
     let m = /^port (0x[0-9a-f]+) \(voice CTP (0x[0-9a-f]+)\)$/.exec(line);
-    if (m) { cur = { head: 'Phone port ' + m[1], rows: [] }; ports.push(cur); continue; }
-    if (line === 'no port') { cur = { head: 'SIP user not on a phone port', rows: [] }; ports.push(cur); continue; }
+    if (m) { cur = { head: trText('phone.phonePort')`Phone port ${m[1]}`, rows: [] }; ports.push(cur); continue; }
+    if (line === 'no port') { cur = { head: trText('phone.sipUserNotOnA')`SIP user not on a phone port`, rows: [] }; ports.push(cur); continue; }
     if (!cur) continue;
     const add = (k, v) => cur.rows.push([k, v]);
 
     if ((m = /^sip user (0x[0-9a-f]+): aor (.*), display name (.*)$/.exec(line))) {
-      add('SIP user', m[2]); add('Display name', m[3]);
+      add(trText('phone.sipUser')`SIP user`, m[2]); add(trText('phone.displayName')`Display name`, m[3]);
     } else if (/^sip user -$/.test(line)) {
-      add('SIP user', 'none provisioned');
+      add(trText('phone.sipUser')`SIP user`, trText('phone.noneProvisioned')`none provisioned`);
     } else if ((m = /^sip user login (0x[0-9a-f]+): username (.*?), (password .*), realm (.*)$/.exec(line))) {
-      add('Login name', m[2]);
-      add('Password', m[3].replace(/^password /, ''));
-      add('Realm', m[4]);
+      add(trText('phone.loginName')`Login name`, m[2]);
+      add(trText('phone.password')`Password`, m[3].replace(/^password /, ''));
+      add(trText('phone.realm')`Realm`, m[4]);
     } else if ((m = /^(proxy|outbound proxy|registrar) (.*)$/.exec(line))) {
       add(m[1][0].toUpperCase() + m[1].slice(1), m[2]);
     } else if ((m = /^port (\d+\/\w+|\d+\/\?)$/.exec(line))) {
-      add('SIP port', m[1]);
+      add(trText('phone.sipPort')`SIP port`, m[1]);
     } else if ((m = /^dns (.*)$/.exec(line))) {
       add('DNS', m[1]);
     } else if ((m = /^expiry (\d+) s$/.exec(line))) {
-      add('Registration expiry', m[1] + ' s');
+      add(trText('phone.registrationExpiry')`Registration expiry`, m[1] + ' s');
     } else if ((m = /^media profile 0x[0-9a-f]+: codecs (.*), dtmf (.*)$/.exec(line))) {
-      add('Codecs', m[1]); add('DTMF', m[2]);
+      add(trText('phone.codecs')`Codecs`, m[1]); add('DTMF', m[2]);
     } else if ((m = /^rtp ports (\d+-\d+) dscp (\d+)$/.exec(line))) {
-      add('RTP ports', m[1] + ', DSCP ' + m[2]);
+      add(trText('phone.rtpPorts')`RTP ports`, trText('phone.dscp')`${m[1]}, DSCP ${m[2]}`);
     } else if ((m = /^voice vlan (.*)$/.exec(line))) {
-      add('Voice VLAN', m[1].replace(/^: /, ''));
+      add(trText('phone.voiceVlan')`Voice VLAN`, m[1].replace(/^: /, ''));
     } else if ((m = /^line status (.*)$/.exec(line))) {
       cur.status = m[1];
     } else if (!/^(sip agent|host part|voice service profile)\b/.test(line)) {
-      add('Other', line);
+      add(trText('config.other')`Other`, line);
     }
   }
   return { ports, none };
@@ -73,15 +74,14 @@ function drawLines(host, text) {
 
   host.textContent = '';
   if (none || !ports.length) {
-    host.append(el('p', 'me-state', 'No voice provisioned'),
-      el('p', 'hint', 'Phone ports are on, but the OLT has not provisioned a SIP line on them. '
-        + 'Many OLTs offer no voice at all; nothing is wrong with the stick.'));
+    host.append(el('p', 'me-state', trText('phone.noVoiceProvisioned')`No voice provisioned`),
+      el('p', 'hint', trText('phone.phonePortsAreOnBut')`Phone ports are on, but the OLT has not provisioned a SIP line on them. Many OLTs offer no voice at all; nothing is wrong with the stick.`));
     return;
   }
   for (const p of ports) {
     const card = el('section', 'me-card');
     card.append(el('h3', '', p.head));
-    card.append(el('p', 'me-state', p.status ? 'Line status: ' + p.status : 'Line status: not reported'));
+    card.append(el('p', 'me-state', p.status ? trText('phone.lineStatus')`Line status: ${p.status}` : trText('phone.lineStatusNotReported')`Line status: not reported`));
     const kv = el('dl', 'kv');
     for (const [k, v] of p.rows) kv.append(el('dt', '', k), el('dd', '', v));
     card.append(kv);
@@ -109,21 +109,21 @@ async function showSecrets() {
     });
     try { j = await r.json(); } catch (e) { /* not JSON */ }
   } catch (e) {
-    out.textContent = 'Could not reach the stick.';
+    setText(out, trText('phone.couldNotReachTheStick')`Could not reach the stick.`);
     return;
   }
   input.value = '';
   if (!r.ok) {
-    out.textContent = j.error || ('Refused (HTTP ' + r.status + ').');
+    setText(out, j.error || (trText('phone.refusedHttp')`Refused (HTTP ${r.status}).`));
     return;
   }
   if (!j.ok) {
-    out.textContent = j.error || 'omcicli did not answer.';
+    setText(out, j.error || trText('phone.omcicliDidNotAnswer')`omcicli did not answer.`);
     return;
   }
   secretText = j.raw;
   setSecretUi(false);
-  $('#phone-secrets').textContent = 'Hide secrets';
+  setText($('#phone-secrets'), trText('phone.hideSecrets')`Hide secrets`);
   drawLines($('#phone-lines'), secretText);
   /* This tab is the only holder; do not keep it past a change of page. */
   $('#phone-lines').dataset.secrets = '1';
@@ -133,7 +133,7 @@ function hideSecrets() {
   const shown = secretText !== null;
 
   secretText = null;
-  $('#phone-secrets').textContent = 'Show secrets';
+  setText($('#phone-secrets'), trText('omci.showSecrets')`Show secrets`);
   setSecretUi(false);
   $('#phone-msg').textContent = '';
   $('#phone-pass').value = '';
@@ -148,12 +148,12 @@ function hideSecrets() {
    password for this. The OLT is told it only while the key is on and it is
    fresh (the daemon's ttl); the card says which of those it is. */
 const REPORT_LABEL = {
-  none: 'not registered', registered: 'registered', in_session: 'in session',
-  failed_icmp: 'registration failed (ICMP error)', failed_tcp: 'registration failed (TCP error)',
-  failed_auth: 'registration failed (authentication)', failed_timeout: 'registration failed (timeout)',
-  failed_server: 'registration failed (server fail code)', failed_invite_icmp: 'invite failed (ICMP error)',
-  failed_invite_tcp: 'invite failed (TCP error)', failed_invite_auth: 'invite failed (authentication)',
-  failed_invite_timeout: 'invite failed (timeout)', failed_invite_server: 'invite failed (server fail code)',
+  none: trText('phone.notRegistered')`not registered`, registered: trText('phone.registered')`registered`, in_session: trText('phone.inSession')`in session`,
+  failed_icmp: trText('phone.registrationFailedIcmpError')`registration failed (ICMP error)`, failed_tcp: trText('phone.registrationFailedTcpError')`registration failed (TCP error)`,
+  failed_auth: trText('phone.registrationFailedAuthentication')`registration failed (authentication)`, failed_timeout: trText('phone.registrationFailedTimeout')`registration failed (timeout)`,
+  failed_server: trText('phone.registrationFailedServerFailCode')`registration failed (server fail code)`, failed_invite_icmp: trText('phone.inviteFailedIcmpError')`invite failed (ICMP error)`,
+  failed_invite_tcp: trText('phone.inviteFailedTcpError')`invite failed (TCP error)`, failed_invite_auth: trText('phone.inviteFailedAuthentication')`invite failed (authentication)`,
+  failed_invite_timeout: trText('phone.inviteFailedTimeout')`invite failed (timeout)`, failed_invite_server: trText('phone.inviteFailedServerFailCode')`invite failed (server fail code)`,
 };
 
 function drawReport(host, d) {
@@ -163,21 +163,20 @@ function drawReport(host, d) {
   const card = el('section', 'me-card');
 
   host.textContent = '';
-  card.append(el('h3', '', 'Router report'));
+  card.append(el('h3', '', trText('phone.routerReport')`Router report`));
   if (!ports.length) {
-    card.append(el('p', 'me-state', 'No report from the router'));
+    card.append(el('p', 'me-state', trText('phone.noReportFromTheRouter')`No report from the router`));
   } else {
     for (const p of ports) {
       const stale = p.age > ttl;
-      card.append(el('p', 'me-state', 'Port ' + p.port + ': ' + (REPORT_LABEL[p.state] || String(p.state).replace(/_/g, ' '))
-        + ', ' + p.age + ' s ago' + (stale ? ' (too old, ignored)' : '')));
+      card.append(el('p', 'me-state', trText('phone.portSAgo')`Port ${p.port}: ${REPORT_LABEL[p.state] || String(p.state).replace(/_/g, ' ')}, ${p.age} s ago${stale ? trText('phone.tooOldIgnored')` (too old, ignored)` : ''}`));
     }
   }
   const hint = el('p', 'hint', on
-    ? 'The OLT reads the router\'s state as the line status while a report is under ' + ttl + ' s old; otherwise "config done".'
-    : 'The OLT is told "config done". To let the router\'s state through, have the router post its state (docs/API.md, POST /api/voip/status) and turn on ');
+    ? trText('phone.theOltReadsTheRouter')`The OLT reads the router's state as the line status while a report is under ${ttl} s old; otherwise "config done".`
+    : trText('phone.theOltIsToldConfig')`The OLT is told "config done". To let the router's state through, have the router post its state (docs/API.md, POST /api/voip/status) and turn on `);
   if (!on) {
-    const a = el('a', null, 'Router-reported SIP line status');
+    const a = el('a', null, trText('phone.routerReportedSipLineStatus')`Router-reported SIP line status`);
     a.href = '#config/OMCI_VOIP_LINE_REPORT';
     hint.append(a, document.createTextNode('.'));
   }
@@ -204,19 +203,19 @@ async function renderPhone() {
   off.hidden = true;
   tools.hidden = false;
   lines.textContent = '';
-  lines.append(el('p', 'me-state', 'Reading…'));
+  lines.append(el('p', 'me-state', trText('delivery.reading')`Reading…`));
   let d;
   try {
     d = await get('/api/voip');
   } catch (e) {
     lines.textContent = '';
-    lines.append(el('p', 'me-state', 'Could not read'), el('p', 'hint', String(e.message || e)));
+    lines.append(el('p', 'me-state', trText('phone.couldNotRead')`Could not read`), el('p', 'hint', errorText(e)));
     return;
   }
   if (!d.ok) {
     lines.textContent = '';
-    lines.append(el('p', 'me-state', 'Could not read'),
-      el('p', 'hint', (d.error || 'omcicli failed') + '. This image may predate the phone view.'));
+    lines.append(el('p', 'me-state', trText('phone.couldNotRead')`Could not read`),
+      el('p', 'hint', trText('phone.thisImageMayPredateThe')`${d.error || trText('phone.omcicliFailed')`omcicli failed`}. This image may predate the phone view.`));
     return;
   }
   lastMasked = d.raw;

@@ -5,12 +5,13 @@
  * `get` throws on a non-2xx rather than returning a body, so a caller cannot
  * accidentally render an error page as data.
  */
+import { messageError, errorText, phrase, trText, setText, setAttr, bound } from './i18n.js';
 
 const $ = (s) => document.querySelector(s);
 const el = (tag, cls, text) => {
   const n = document.createElement(tag);
   if (cls) n.className = cls;
-  if (text !== undefined) n.textContent = text;
+  if (text !== undefined) setText(n, text);
   return n;
 };
 
@@ -31,12 +32,12 @@ function reconcile(host, ...nodes) {
     const o = a[i];
     if (!o) host.append(n);
     else if (o.nodeType === 3 && n.nodeType === 3) {
-      if (o.textContent !== n.textContent) o.textContent = n.textContent;
+      if (o.textContent !== n.textContent || bound(o) !== bound(n)) setText(o, bound(n));
     } else if (o.nodeType === 1 && n.nodeType === 1 && o.tagName === n.tagName
                && o.dataset.k === n.dataset.k) {
       if (o.className !== n.className) o.className = n.className;
       if (o.hidden !== n.hidden) o.hidden = n.hidden;
-      if (o.title !== n.title) o.title = n.title;
+      if (o.title !== n.title || bound(o, 'title') !== bound(n, 'title')) setAttr(o, 'title', bound(n, 'title'));
       reconcile(o, ...n.childNodes);
     } else o.replaceWith(n);
   });
@@ -49,12 +50,12 @@ function reconcile(host, ...nodes) {
 const failures = new Map();
 function paintFail() {
   const box = $('#err');
-  box.textContent = [...failures.values()].pop() || '';
+  setText(box, [...failures.values()].pop() || '');
   box.hidden = failures.size === 0;
 }
 function fail(e, who = 'page') {
   failures.delete(who);
-  failures.set(who, String(e && e.message ? e.message : e));
+  failures.set(who, e instanceof Error ? errorText(e) : e);
   paintFail();
 }
 function clearFail(who) {
@@ -85,7 +86,7 @@ async function get(path, { timeout = ANSWER_MS } = {}) {
     }
     return await r.json();
   } catch (e) {
-    if (ctl.signal.aborted) throw new Error(path + ' -> no answer in ' + Math.round(timeout / 1000) + ' s');
+    if (ctl.signal.aborted) throw messageError(trText('dom.noAnswerInS')`${path} -> no answer in ${Math.round(timeout / 1000)} s`);
     throw e;
   } finally {
     clearTimeout(timer);
@@ -97,8 +98,7 @@ async function get(path, { timeout = ANSWER_MS } = {}) {
    Not AbortSignal.timeout(): Safari 15 and Chrome 102 do not have it. */
 function send(path, init = {}) {
   const ctl = new AbortController();
-  setTimeout(() => ctl.abort(new Error('No answer in ' + ANSWER_MS / 1000 + ' s. The stick may still have done it: '
-    + 'reload the page and check before you try again.')), ANSWER_MS);
+  setTimeout(() => ctl.abort(messageError(trText('dom.noAnswerInSThe')`No answer in ${ANSWER_MS / 1000} s. The stick may still have done it: reload the page and check before you try again.`)), ANSWER_MS);
   return fetch(path, { ...init, signal: ctl.signal });
 }
 
@@ -130,8 +130,9 @@ const currentTheme = () => {
 function paintThemeToggle() {
   const to = currentTheme() === 'dark' ? 'light' : 'dark';
   const b = $('#themetoggle');
-  b.setAttribute('aria-label', 'Switch to ' + to + ' mode');
-  b.setAttribute('title', 'Switch to ' + to + ' mode');
+  const label = to === 'light' ? trText('page.switchToLightMode')`Switch to light mode` : trText('page.switchToDarkMode')`Switch to dark mode`;
+  setAttr(b, 'aria-label', label);
+  setAttr(b, 'title', label);
   /* setAttribute, not .hidden: an SVG element has no hidden property. */
   for (const [id, on] of [['#ico-sun', to === 'light'], ['#ico-moon', to === 'dark']]) {
     if (on) $(id).removeAttribute('hidden'); else $(id).setAttribute('hidden', '');
@@ -178,8 +179,8 @@ const bitrate = (n) => {
 function createHelpToggle(helpBox, fieldLabel) {
   const button = el('button', 'help-toggle', '?');
   button.type = 'button';
-  button.title = 'Help';
-  button.setAttribute('aria-label', 'Help: ' + fieldLabel);
+  setAttr(button, 'title', trText('dom.help')`Help`);
+  setAttr(button, 'aria-label', trText('dom.helpMore')`Help: ${fieldLabel}`);
   button.setAttribute('aria-expanded', 'false');
   if (helpBox.id) button.setAttribute('aria-controls', helpBox.id);
   button.addEventListener('click', () => {
@@ -219,31 +220,39 @@ function wireHelp() {
  * page has no modal dialog (scripts/web-check.mjs). `back` names the other
  * button. Resolves true or false; Escape and that button are false.
  */
-function ask(text, { action = 'Continue', back = 'Cancel', danger = false, badge = null, badgeText = '' } = {}) {
+function ask(text, { action = trText('page.continue')`Continue`, back = trText('page.cancel')`Cancel`, danger = false, badge = null, badgeText = '' } = {}) {
   const dlg = $('#ask-dialog');
   if (!dlg || typeof dlg.showModal !== 'function') {
     return Promise.resolve(confirm((badgeText ? badgeText + '\n\n' : '') + text));
   }
-  const paras = String(text).split('\n\n').map((p) => p.trim()).filter(Boolean);
-  if (paras.length > 1 && paras[paras.length - 1] === 'Continue?') paras.pop();
-  if (paras.length) paras[paras.length - 1] = paras[paras.length - 1].replace(/\s*Continue\?$/, '');
-  const title = paras.length > 1 && paras[0].endsWith('?') ? paras.shift() : '';
+  const paragraphs = () => {
+    const paras = String(text).split('\n\n').map((p) => p.trim()).filter(Boolean);
+    const tail = String(trText('common.continueQuestion')`Continue?`);
+    const last = paras.length - 1;
+    if (last >= 0 && paras[last].endsWith(tail)) {
+      paras[last] = paras[last].slice(0, -tail.length).trimEnd();
+      if (!paras[last]) paras.pop();
+    }
+    const title = paras.length > 1 && paras[0].endsWith('?') ? paras.shift() : '';
+    return { title, paras };
+  };
+  const { title, paras } = paragraphs();
 
   const head = $('#ask-head');
   head.textContent = '';
   if (badge) head.append(badge);
-  if (title) head.append(el('h2', null, title));
+  if (title) head.append(el('h2', null, phrase(() => paragraphs().title)));
   head.hidden = !badge && !title;
   /* A hidden heading names nothing: the dialog is then named by its action. */
-  if (head.hidden) { dlg.removeAttribute('aria-labelledby'); dlg.setAttribute('aria-label', action); }
+  if (head.hidden) { dlg.removeAttribute('aria-labelledby'); setAttr(dlg, 'aria-label', action); }
   else { dlg.removeAttribute('aria-label'); dlg.setAttribute('aria-labelledby', 'ask-head'); }
   const body = $('#ask-body');
   body.textContent = '';
-  for (const p of paras) if (p) body.append(el('p', null, p));
+  paras.forEach((p, i) => body.append(el('p', null, phrase(() => paragraphs().paras[i] || p))));
   const ok = $('#ask-ok');
   const cancel = $('#ask-cancel');
-  ok.textContent = action;
-  cancel.textContent = back;
+  setText(ok, action);
+  setText(cancel, back);
   ok.className = danger ? 'danger' : 'primary';
 
   return new Promise((resolve) => {

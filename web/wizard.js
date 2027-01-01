@@ -34,6 +34,7 @@
  * keeps what the stick holds, so an untouched secret is never rewritten.
  */
 
+import { errorText, joined, ending, trText, setText, textNode, setAttr } from './i18n.js';
 import { $, el, send } from './dom.js';
 import { S, imageAware, settingOf, vlanRisk, leavesOltRules, costBadge, pwGate, identityReported, vlanChoice, twoTags } from './state.js';
 import { valueProblem, sshKeyProblem, snFromHex } from './validate.js';
@@ -78,10 +79,10 @@ const check = (name, v) => { const r = rowOf(name); return r ? valueProblem(r, v
  * short hex zero-padded the way the image pads them. Empty means unchanged.
  * Never echoes the input.
  */
-const PLOAM_FORMS = 'Use 1 to 10 characters, or 20 hex digits, or 0x and 2 to 20 hex digits.';
+const PLOAM_FORMS = trText('wizard.use1To10Characters')`Use 1 to 10 characters, or 20 hex digits, or 0x and 2 to 20 hex digits.`;
 function ploamParse(raw) {
   if (raw === '') return { empty: true };
-  if (/[^\x20-\x7e]/.test(raw)) return { error: 'Printable ASCII only. ' + PLOAM_FORMS };
+  if (/[^\x20-\x7e]/.test(raw)) return { error: trText('wizard.printableAsciiOnly')`Printable ASCII only. ${PLOAM_FORMS}` };
   const hex = (h) => ({ hex: (h + '0'.repeat(20)).slice(0, 20).toLowerCase() });
   const isHex = (h) => /^[0-9a-fA-F]*$/.test(h);
   if (raw.length > 2 && /^0[xX]/.test(raw)) {
@@ -90,7 +91,7 @@ function ploamParse(raw) {
   }
   if (raw.length === 20) {
     return isHex(raw) ? hex(raw)
-      : { error: '20 characters are read as hex digits (0-9, a-f), and these are not. ' + PLOAM_FORMS };
+      : { error: trText('wizard.20CharactersAreReadAs')`20 characters are read as hex digits (0-9, a-f), and these are not. ${PLOAM_FORMS}` };
   }
   if (raw.length <= 10) {
     return hex([...raw].map((c) => c.charCodeAt(0).toString(16).padStart(2, '0')).join(''));
@@ -98,13 +99,13 @@ function ploamParse(raw) {
   return { error: PLOAM_FORMS };
 }
 
-const vidProblem = (v) => (!/^[1-9]\d{0,3}$/.test(v) || Number(v) > 4094 ? 'A VLAN ID is a whole number from 1 to 4094.' : null);
-const priProblem = (v) => (!/^[0-7]$/.test(v) ? 'The priority is a whole number from 0 to 7.' : null);
+const vidProblem = (v) => (!/^[1-9]\d{0,3}$/.test(v) || Number(v) > 4094 ? trText('wizard.aVlanIdIsA')`A VLAN ID is a whole number from 1 to 4094.` : null);
+const priProblem = (v) => (!/^[0-7]$/.test(v) ? trText('wizard.thePriorityIsAWhole')`The priority is a whole number from 0 to 7.` : null);
 
 /* What is wrong with each field of the ISP step and the VLAN step, null when fine. */
 function problems(f) {
   const p = {};
-  p.sn = f.sn === '' ? 'Enter the serial number your ISP gave you.' : check('GPON_SN', f.sn);
+  p.sn = f.sn === '' ? trText('wizard.enterTheSerialNumberYour')`Enter the serial number your ISP gave you.` : check('GPON_SN', f.sn);
   p.ploam = ploamParse(f.ploam).error || null;
   p.loid = f.loid === '' ? null : check('LOID', f.loid);
   p.loidpw = f.loidpw === '' ? null : check('LOID_PASSWD', f.loidpw);
@@ -172,8 +173,8 @@ function planChanges(f, V = S.VALUES) {
     const old = V[key];
     return {
       key, secret, label: (S.META[key] || {}).label || key,
-      old: secret ? (old ? 'set' : 'not set') : (old === undefined || old === '' ? 'not set' : old),
-      neu: secret ? '•••••• (hidden)' : neu,
+      old: secret ? (old ? 'set' : trText('config.notSetMore')`not set`) : (old === undefined || old === '' ? trText('config.notSetMore')`not set` : old),
+      neu: secret ? trText('wizard.hidden')`•••••• (hidden)` : neu,
       cls: (settingOf(key) || {}).apply || null,
     };
   });
@@ -303,7 +304,7 @@ function onCancel(ev) {
 /* ---------------------------------------------------------------- steps */
 
 const TITLES = {
-  access: 'Admin access', isp: 'Your ISP login', vlan: 'VLAN', review: 'Review and apply',
+  access: trText('wizard.adminAccess')`Admin access`, isp: trText('wizard.yourIspLogin')`Your ISP login`, vlan: 'VLAN', review: trText('wizard.reviewAndApply')`Review and apply`,
 };
 
 function go(id) {
@@ -318,8 +319,8 @@ function render() {
   const i = W.steps.indexOf(W.step);
   /* After an apply that rebuilt the connections in place nothing registers:
      the ladder then only shows where the line is. */
-  $('#wizard-title').textContent = live ? (W.rereg ? 'Registering with the OLT' : 'Line status') : TITLES[W.step];
-  $('#wizard-count').textContent = live ? 'Applied' : `Step ${i + 1} of ${W.steps.length}`;
+  setText($('#wizard-title'), live ? (W.rereg ? trText('wizard.registeringWithTheOlt')`Registering with the OLT` : trText('wizard.lineStatus')`Line status`) : TITLES[W.step]);
+  setText($('#wizard-count'), live ? trText('wizard.applied')`Applied` : trText('wizard.stepOf')`Step ${i + 1} of ${W.steps.length}`);
   const list = $('#wizard-steps');
   list.textContent = '';
   W.steps.forEach((s, n) => {
@@ -356,7 +357,7 @@ function textInput(value, onInput, opts = {}) {
   i.value = value;
   i.autocomplete = 'off';
   i.spellcheck = false;
-  if (opts.placeholder) i.placeholder = opts.placeholder;
+  if (opts.placeholder) setAttr(i, 'placeholder', opts.placeholder);
   i.oninput = () => { onInput(i.value); paint(); };
   return i;
 }
@@ -367,7 +368,7 @@ function showTick(input) {
   const c = el('input');
   c.type = 'checkbox';
   c.onchange = () => { input.type = c.checked ? 'text' : 'password'; };
-  l.append(c, document.createTextNode(' Show what I type'));
+  l.append(c, textNode(trText('wizard.showWhatIType')` Show what I type`));
   return l;
 }
 
@@ -375,19 +376,17 @@ function stepAccess(body) {
   /* Past the gate with the default still in force: a safe-mode boot after a
      save. confd adds no key for the rest of that boot. */
   if (S.FW.defaultauth) {
-    body.append(el('p', 'lede', 'This is a safe-mode boot: it runs on the built-in admin / admin until the '
-      + 'reboot, so it adds no SSH key. Add one after the reboot under System, Access, or go on.'));
+    body.append(el('p', 'lede', trText('wizard.thisIsASafeMode')`This is a safe-mode boot: it runs on the built-in admin / admin until the reboot, so it adds no SSH key. Add one after the reboot under System, Access, or go on.`));
     return;
   }
-  body.append(el('p', 'lede', 'This page has its own password. You can add an SSH key below, or go on.'));
-  body.append(el('h3', 'sec', 'SSH key'));
-  body.append(el('p', 'help', 'ssh logs in as root with keys only; there is no ssh password. Paste a public key '
-    + '(the contents of a .pub file) to add it, or leave this empty.'));
+  body.append(el('p', 'lede', trText('wizard.thisPageHasItsOwn')`This page has its own password. You can add an SSH key below, or go on.`));
+  body.append(el('h3', 'sec', trText('wizard.sshKey')`SSH key`));
+  body.append(el('p', 'help', trText('wizard.sshLogsInAsRoot')`ssh logs in as root with keys only; there is no ssh password. Paste a public key (the contents of a .pub file) to add it, or leave this empty.`));
   W.keysEl = el('p', 'hint');
   body.append(W.keysEl);
   paintKeys();
-  const k = field('wiz-sshkey', 'Add an SSH key (optional)', textInput(W.key, (v) => { W.key = v.trim(); }));
-  k.input.placeholder = 'ssh-ed25519 AAAA\u2026 comment';
+  const k = field('wiz-sshkey', trText('wizard.addAnSshKeyOptional')`Add an SSH key (optional)`, textInput(W.key, (v) => { W.key = v.trim(); }));
+  setAttr(k.input, 'placeholder', 'ssh-ed25519 AAAA\u2026 comment');
   W.msgs.key = k.msg;
   body.append(k.wrap);
 }
@@ -400,10 +399,10 @@ const keyLabel = (line) => {
 };
 function paintKeys() {
   if (!W.keysEl) return;
-  W.keysEl.textContent = W.keysErr ? `The installed keys could not be listed: ${W.keysErr}.`
+  setText(W.keysEl, W.keysErr ? trText('wizard.theInstalledKeysCouldNot')`The installed keys could not be listed: ${W.keysErr}.`
     : W.keys.length
-      ? `${W.keys.length} key${W.keys.length === 1 ? '' : 's'} installed: ${W.keys.map(keyLabel).join(', ')}.`
-      : 'No keys installed yet.';
+      ? trText('wizard.keyInstalled')`${W.keys.length} key${ending(W.keys.length === 1 ? '' : 's')} installed: ${W.keys.map(keyLabel).join(', ')}.`
+      : trText('wizard.noKeysInstalledYet')`No keys installed yet.`);
 }
 async function loadKeys() {
   W.keysErr = '';
@@ -411,7 +410,7 @@ async function loadKeys() {
     const j = await (await wfetch('/api/sshkeys')).json();
     W.keys = (j.keys || []).map((x) => x.line);
     /* A file the daemon will not list, too large or unreadable, is not "no keys". */
-    if (!j.keys) W.keysErr = j.error || 'no list came back';
+    if (!j.keys) W.keysErr = j.error || trText('wizard.noListCameBack')`no list came back`;
   } catch (e) { W.keys = []; }
   paintKeys();
   if (W.step === 'access') paint();
@@ -419,52 +418,48 @@ async function loadKeys() {
 
 function stepIsp(body) {
   const f = W.f;
-  body.append(el('p', 'lede', 'What your ISP gave you for this connection. A field already filled in is what '
-    + 'the stick holds now: leave it as it is unless your ISP says otherwise.'));
+  body.append(el('p', 'lede', trText('wizard.whatYourIspGaveYou')`What your ISP gave you for this connection. A field already filled in is what the stick holds now: leave it as it is unless your ISP says otherwise.`));
   /* 16 hex digits, the way a modem label gives the serial, become the stored form in the field. */
   const snIn = textInput(f.sn, (v) => {
     const conv = snFromHex(v);
     f.sn = conv || v.trim();
     if (conv) snIn.value = conv;
   });
-  const sn = field('wiz-sn', 'Serial number', snIn,
-    'Four letters and eight hex digits, such as ABCD0123ABCD. The same number as 16 hex digits, the modem ID '
-    + 'on the label of an ISP modem, is converted. A wrong serial keeps the stick off the line.');
-  const pl = field('wiz-ploam', 'PLOAM password (optional)',
+  const sn = field('wiz-sn', trText('overview.serialNumber')`Serial number`, snIn,
+    trText('wizard.fourLettersAndEightHex')`Four letters and eight hex digits, such as ABCD0123ABCD. The same number as 16 hex digits, the modem ID on the label of an ISP modem, is converted. A wrong serial keeps the stick off the line.`);
+  const pl = field('wiz-ploam', trText('wizard.ploamPasswordOptional')`PLOAM password (optional)`,
     textInput(f.ploam, (v) => { f.ploam = v; },
-      { secret: true, placeholder: S.VALUES.GPON_PLOAM_PASSWD ? 'Unchanged: a password is set' : 'None set' }),
-    'Many ISPs do not use one. 1 to 10 characters, or 20 hex digits, or 0x and up to 20 hex digits. '
-    + 'Leave it empty to keep what is stored.');
+      { secret: true, placeholder: S.VALUES.GPON_PLOAM_PASSWD ? trText('wizard.unchangedAPasswordIsSet')`Unchanged: a password is set` : trText('wizard.noneSet')`None set` }),
+    trText('wizard.manyIspsDoNotUse')`Many ISPs do not use one. 1 to 10 characters, or 20 hex digits, or 0x and up to 20 hex digits. Leave it empty to keep what is stored.`);
   const det = el('details', 'wiz-loid');
   det.open = Boolean(f.loid) || Boolean(f.loidpw);
-  det.append(el('summary', null, 'My ISP gave me a LOID'));
-  det.append(el('p', 'help', 'Only some ISPs use a LOID and its password. Leave both empty if yours did not.'));
+  det.append(el('summary', null, trText('wizard.myIspGaveMeA')`My ISP gave me a LOID`));
+  det.append(el('p', 'help', trText('wizard.onlySomeIspsUseA')`Only some ISPs use a LOID and its password. Leave both empty if yours did not.`));
   const li = field('wiz-loid', 'LOID', textInput(f.loid, (v) => { f.loid = v.trim(); }));
-  const lp = field('wiz-loidpw', 'LOID password',
+  const lp = field('wiz-loidpw', trText('wizard.loidPassword')`LOID password`,
     textInput(f.loidpw, (v) => { f.loidpw = v; },
-      { secret: true, placeholder: S.VALUES.LOID_PASSWD ? 'Unchanged: a password is set' : 'None set' }));
+      { secret: true, placeholder: S.VALUES.LOID_PASSWD ? trText('wizard.unchangedAPasswordIsSet')`Unchanged: a password is set` : trText('wizard.noneSet')`None set` }));
   det.append(li.wrap, lp.wrap, showTick(lp.input));
   W.msgs = { sn: sn.msg, ploam: pl.msg, loid: li.msg, loidpw: lp.msg };
   body.append(sn.wrap, pl.wrap, showTick(pl.input), det);
 }
 
-const KEEP_TWO = ['keep', 'Keep the two VLANs',
-  'The stick adds an outer VLAN, set on the Config page under VLAN. Change it there: it takes a restart of the stick.'];
+const KEEP_TWO = ['keep', trText('wizard.keepTheTwoVlans')`Keep the two VLANs`,
+  trText('wizard.theStickAddsAnOuter')`The stick adds an outer VLAN, set on the Config page under VLAN. Change it there: it takes a restart of the stick.`];
 const VLAN_CHOICES = [
-  ['router', 'My router tags the VLAN',
-    'The stick adds and removes no tag: the router sends its frames already tagged with the VLAN your ISP uses.'],
-  ['stick', 'The stick tags it',
-    'The stick tags untagged frames with a VLAN ID and priority, and your router sends them untagged.'],
-  ['olt', 'Let the OLT decide',
-    'The stick adds, removes or changes the VLAN by the rules the OLT sends. With no rules, it changes no tag.'],
+  ['router', trText('wizard.myRouterTagsTheVlan')`My router tags the VLAN`,
+    trText('wizard.theStickAddsAndRemoves')`The stick adds and removes no tag: the router sends its frames already tagged with the VLAN your ISP uses.`],
+  ['stick', trText('wizard.theStickTagsIt')`The stick tags it`,
+    trText('wizard.theStickTagsUntaggedFrames')`The stick tags untagged frames with a VLAN ID and priority, and your router sends them untagged.`],
+  ['olt', trText('wizard.letTheOltDecide')`Let the OLT decide`,
+    trText('wizard.theStickAddsRemovesOr')`The stick adds, removes or changes the VLAN by the rules the OLT sends. With no rules, it changes no tag.`],
 ];
 
 function stepVlan(body) {
   const f = W.f;
-  body.append(el('p', 'lede', 'Who puts the VLAN tag on your internet traffic? If you do not know, your '
-    + 'router settings or your ISP say: a VLAN ID in the router WAN settings means the router tags it.'));
+  body.append(el('p', 'lede', trText('wizard.whoPutsTheVlanTag')`Who puts the VLAN tag on your internet traffic? If you do not know, your router settings or your ISP say: a VLAN ID in the router WAN settings means the router tags it.`));
   const set = el('fieldset', 'wiz-choices');
-  set.append(el('legend', null, 'Who tags the VLAN'));
+  set.append(el('legend', null, trText('wizard.whoTagsTheVlan')`Who tags the VLAN`));
   const sub = el('div', 'wiz-stick');
   const keep = f.vlan === 'keep';
   for (const [id, label, help] of keep ? [KEEP_TWO, ...VLAN_CHOICES] : VLAN_CHOICES) {
@@ -479,9 +474,9 @@ function stepVlan(body) {
     row.append(r, el('strong', null, ' ' + label), el('span', 'help', help));
     set.append(row);
   }
-  const vid = field('wiz-vid', 'VLAN ID', textInput(f.vid, (v) => { f.vid = v.trim(); }), '1 to 4094.');
-  const pri = field('wiz-pri', 'Priority', textInput(f.pri, (v) => { f.pri = v.trim(); }),
-    '0 to 7; 0 unless your ISP says otherwise.');
+  const vid = field('wiz-vid', trText('wizard.vlanId')`VLAN ID`, textInput(f.vid, (v) => { f.vid = v.trim(); }), trText('wizard.1To4094')`1 to 4094.`);
+  const pri = field('wiz-pri', trText('wizard.priority')`Priority`, textInput(f.pri, (v) => { f.pri = v.trim(); }),
+    trText('wizard.0To70Unless')`0 to 7; 0 unless your ISP says otherwise.`);
   sub.hidden = f.vlan !== 'stick';
   sub.append(vid.wrap, pri.wrap);
   W.msgs = { vid: vid.msg, pri: pri.msg };
@@ -491,10 +486,10 @@ function stepVlan(body) {
 function stepReview(body) {
   const { pairs, rows } = planChanges(W.f);
   body.append(el('p', 'lede', rows.length || W.key
-    ? 'These are the changes. Nothing is written until you apply.'
-    : 'Nothing differs from what the stick holds, so there is nothing to write.'));
+    ? trText('wizard.theseAreTheChangesNothing')`These are the changes. Nothing is written until you apply.`
+    : trText('wizard.nothingDiffersFromWhatThe')`Nothing differs from what the stick holds, so there is nothing to write.`));
   const list = el('dl', 'wiz-review');
-  if (W.key) list.append(el('dt', null, 'SSH key'), el('dd', null, 'add ' + keyLabel(W.key)));
+  if (W.key) list.append(el('dt', null, trText('wizard.sshKey')`SSH key`), el('dd', null, trText('wizard.add')`add ${keyLabel(W.key)}`));
   for (const r of rows) {
     const dt = el('dt', null, r.label + ' ');
     dt.append(el('span', 's-key mono', r.key));
@@ -505,12 +500,7 @@ function stepReview(body) {
   }
   body.append(list);
   if (pairs.some(([k]) => (settingOf(k) || {}).apply === 'internet')) {
-    body.append(el('p', 'callout warn', 'The internet drops while the stick registers again with the OLT: '
-      + 'about ten seconds, then however long the OLT takes (typically under a minute). With a wrong serial '
-      + 'or PLOAM password it stays down until you correct it. '
-      /* The wizard stores the login: a new stick has none to go back to. */
-      + (identityTrialActive() ? 'On a line that works, change the login in Config, Line: it goes back by itself there. ' : '')
-      + ALL_WAITING));
+    body.append(el('p', 'callout warn', trText('wizard.theInternetDropsWhileThe')`The internet drops while the stick registers again with the OLT: about ten seconds, then however long the OLT takes (typically under a minute). With a wrong serial or PLOAM password it stays down until you correct it. ${identityTrialActive() ? trText('wizard.onALineThatWorks')`On a line that works, change the login in Config, Line: it goes back by itself there. ` : ''}${ALL_WAITING}`));
   }
   const after = { ...S.VALUES, ...Object.fromEntries(pairs) };
   const risk = vlanRisk(S.VALUES, after);
@@ -526,8 +516,8 @@ function stepReview(body) {
     const mine = W.asking = {};
     (async () => {
       const own = leaves ? vlanRisk(S.VALUES, after, await installedRules()) : risk;
-      const text = [own, live ? await waitingRisk(pairs, own) : null].filter(Boolean).join(' ');
-      warn.textContent = text;
+      const text = joined([own, live ? await waitingRisk(pairs, own) : null].filter(Boolean), ' ');
+      setText(warn, text);
       warn.hidden = !text;
       if (W.asking === mine) { W.asking = null; paint(); }
     })();
@@ -539,13 +529,13 @@ function stepReview(body) {
 /* The live view after the apply: the O1 to O5 ladder, the services and a hint. */
 function stepLive(body) {
   const ol = el('ol', 'ladder');
-  ol.setAttribute('aria-label', 'ONU state');
+  setAttr(ol, 'aria-label', trText('status.onuState')`ONU state`);
   const hint = el('p', 'state-note');
   hint.setAttribute('role', 'status');
   const svc = el('p', 'hint');
   W.live = { ol, hint, svc, facts: null, gem: null };
   body.append(ol, hint, svc);
-  const change = el('button', null, 'Change the login');
+  const change = el('button', null, trText('wizard.changeTheLogin')`Change the login`);
   change.type = 'button';
   change.onclick = () => {
     clearInterval(W.timer);
@@ -567,7 +557,7 @@ function paint() {
   const i = W.steps.indexOf(W.step);
   /* Not while it applies either: the answer, with its Try again, lands on this step. */
   $('#wizard-back').hidden = W.phase !== 'edit' || i <= 0;
-  const set = (id, text) => { if (W.msgs[id]) W.msgs[id].textContent = text || ''; };
+  const set = (id, text) => { if (W.msgs[id]) setText(W.msgs[id], text || ''); };
   let bad = null;
   if (W.step === 'access') {
     bad = W.key ? sshKeyProblem(W.key, W.keys) : null;
@@ -579,13 +569,13 @@ function paint() {
       : firstProblem({ vid: p.vid, pri: p.pri });
   }
   if (done) {
-    next.textContent = 'Finish';
+    setText(next, trText('wizard.finish')`Finish`);
     next.disabled = false;
   } else if (W.step === 'review') {
-    next.textContent = planChanges(W.f).pairs.length || W.key ? 'Apply' : 'Finish';
+    setText(next, planChanges(W.f).pairs.length || W.key ? trText('wizard.apply')`Apply` : trText('wizard.finish')`Finish`);
     next.disabled = W.phase === 'applying' || W.asking !== null;
   } else {
-    next.textContent = 'Next';
+    setText(next, trText('page.next')`Next`);
     next.disabled = Boolean(bad);
   }
 }
@@ -627,7 +617,7 @@ async function apply(pairs) {
     if (pairs.length) {
       const r = await post('/api/config', writeBody(pairs));
       if (r.status === 401) {
-        out.append(el('div', 'bad', 'The stick asked for a sign-in: reload this page.'));
+        out.append(el('div', 'bad', trText('wizard.theStickAskedForA')`The stick asked for a sign-in: reload this page.`));
         W.phase = 'edit';
         paint();
         return;
@@ -636,13 +626,13 @@ async function apply(pairs) {
       let failed = 0;
       for (const item of res.results || []) {
         if (!item.ok) failed++;
-        out.append(el('div', item.ok ? 'good' : 'bad', item.ok ? `${item.name}: saved` : `${item.name}: ${item.error}`));
+        out.append(el('div', item.ok ? 'good' : 'bad', item.ok ? trText('wizard.saved')`${item.name}: saved` : `${item.name}: ${item.error}`));
       }
       const omci = (res.needs || []).includes('omci');
       if (omci && W.waits !== 'full') W.waits = res.interrupts === false ? 'live' : 'full';
       await readBack(res, out);
       if (failed) {
-        out.append(el('div', 'bad', 'Some keys were not saved, so nothing was applied. Fix them, or use Config.'));
+        out.append(el('div', 'bad', trText('wizard.someKeysWereNotSaved')`Some keys were not saved, so nothing was applied. Fix them, or use Config.`));
         W.phase = 'edit';
         paint();
         return;
@@ -666,7 +656,7 @@ async function apply(pairs) {
           then: (full) => { W.waits = ''; if (W.open && W.phase === 'pending') { W.rereg = full; startLive(); } },
         });
         if (done === 'ok' || done === 'reregistered') W.waits = '';
-        pending = done === 'ok' || done === 'reregistered' ? '' : done === 'running' ? 'Not finished yet' : 'Saved, not applied';
+        pending = done === 'ok' || done === 'reregistered' ? '' : done === 'running' ? trText('wizard.notFinishedYet')`Not finished yet` : trText('wizard.savedNotApplied')`Saved, not applied`;
         /* The live view's title: the ONU registers again after a full
            apply, and after a live one that re-registered all the same. */
         W.rereg = res.interrupts !== false || done === 'reregistered';
@@ -674,14 +664,14 @@ async function apply(pairs) {
     }
     await setMarker();
   } catch (e) {
-    out.append(el('div', 'bad', String(e.message || e)));
+    out.append(el('div', 'bad', errorText(e)));
     W.phase = 'edit';
     paint();
     return;
   }
   if (pending) {
     W.phase = 'pending';
-    $('#wizard-count').textContent = pending;
+    setText($('#wizard-count'), pending);
     paint();
     for (const b of W.held.splice(0)) b.disabled = false;
     return;
@@ -703,12 +693,12 @@ function startLive() {
    duplicate). True once it is added; the key is then no longer pending. */
 async function addKey(out) {
   const bad = sshKeyProblem(W.key, W.keys);
-  if (bad) { out.append(el('div', 'bad', 'SSH key: ' + bad)); return false; }
+  if (bad) { out.append(el('div', 'bad', trText('wizard.sshKeyMore')`SSH key: ${bad}`)); return false; }
   const j = await (await post('/api/sshkeys', new URLSearchParams({ key: W.key }).toString())).json();
-  if (!j.ok) { out.append(el('div', 'bad', 'SSH key: ' + (j.error || 'refused'))); return false; }
+  if (!j.ok) { out.append(el('div', 'bad', trText('wizard.sshKeyMore')`SSH key: ${j.error || trText('app.refused')`refused`}`)); return false; }
   W.keys.push(W.key);
   W.key = '';
-  out.append(el('div', 'good', 'SSH key: added. dropbear reads the file on every login.'));
+  out.append(el('div', 'good', trText('wizard.sshKeyAddedDropbearReads')`SSH key: added. dropbear reads the file on every login.`));
   return true;
 }
 
@@ -717,7 +707,7 @@ async function addKey(out) {
 /* The line under the ladder for what the last reads said: the finding of the
    link check (linkcheck.js) for what the wizard reads. Pure. */
 function liveHint(facts, polls, more) {
-  if (!facts) return { cls: 'warn', text: 'No answer from the stick yet.' };
+  if (!facts) return { cls: 'warn', text: trText('linkcheck.noAnswerFromTheStickyet')`No answer from the stick yet.` };
   const m = more || {};
   /* In O5 the stall counts from reaching it: the provisioning starts there. */
   const stall = facts.state === 'O5' && m.o5Polls !== undefined ? m.o5Polls : polls;
@@ -734,10 +724,10 @@ function paintLive() {
   drawLadder(L.ol, L.facts && L.facts.state);
   const h = liveHint(L.facts, W.polls, { onuId: L.onuId, gem: L.gem === null ? undefined : L.gem, o5Polls: L.o5Polls || 0 });
   L.hint.className = 'state-note ' + h.cls;
-  L.hint.textContent = h.text;
-  L.svc.textContent = L.gem === null ? '' : L.gem
-    ? `Services: the OLT provisioned ${L.gem} GEM port${L.gem === 1 ? '' : 's'}.`
-    : 'Services: the OLT has not provisioned any yet.';
+  setText(L.hint, h.text);
+  setText(L.svc, L.gem === null ? '' : L.gem
+    ? trText('wizard.servicesTheOltProvisionedGem')`Services: the OLT provisioned ${L.gem} GEM port${ending(L.gem === 1 ? '' : 's')}.`
+    : trText('wizard.servicesTheOltHasNot')`Services: the OLT has not provisioned any yet.`);
 }
 
 async function pollLive() {

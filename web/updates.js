@@ -27,6 +27,7 @@
  * functions below, so make check can drive them.
  */
 
+import { messageError, errorText, ending, trText, textNode } from './i18n.js';
 import { $, el, createHelpToggle, send } from './dom.js';
 import { S } from './state.js';
 
@@ -220,7 +221,7 @@ function notesNode(body) {
       box.append(p);
     }
   }
-  if (more) box.append(el('p', 'hint', 'The notes continue on the release page.'));
+  if (more) box.append(el('p', 'hint', trText('updates.theNotesContinueOnThe')`The notes continue on the release page.`));
   return box;
 }
 
@@ -247,9 +248,9 @@ async function fetchList(fetchFn) {
       headers: { Accept: 'application/vnd.github+json' },
       credentials: 'omit', referrerPolicy: 'no-referrer', signal: ctl.signal,
     });
-    if (!r.ok) throw new Error('HTTP ' + r.status);
+    if (!r.ok) throw messageError(trText('tools.http')`HTTP ${r.status}`);
     const j = await r.json();
-    if (!Array.isArray(j)) throw new Error('not a list');
+    if (!Array.isArray(j)) throw messageError(trText('updates.notAList')`not a list`);
     return { rel: cleanList(j), full: j.length >= KEEP_RELEASES };
   } finally { clearTimeout(timer); }
 }
@@ -284,8 +285,8 @@ function olderCut(list, full, running) {
    older ones off. */
 function olderLine(offerLen, cut) {
   const n = offerLen - SHOW_RELEASES;
-  if (cut) return 'Older releases not shown';
-  return n > 0 ? `${n} older release${n === 1 ? '' : 's'} not shown` : '';
+  if (cut) return trText('updates.olderReleasesNotShown')`Older releases not shown`;
+  return n > 0 ? trText('updates.olderReleaseNotShown')`${n} older release${ending(n === 1 ? '' : 's')} not shown` : '';
 }
 
 const checkOn = (fw) => !((fw && fw.switches) || {})[SWITCH];
@@ -319,8 +320,8 @@ function renderBar() {
   if (bar.hidden) return;
   const p = $('#update-text');
   p.textContent = '';
-  p.append(el('strong', null, `odi-oss ${OFFER[0].tag} is available.`),
-    document.createTextNode(` This stick runs ${S.FW.running}.`));
+  p.append(el('strong', null, trText('updates.odiOssIsAvailable')`odi-oss ${OFFER[0].tag} is available.`),
+    textNode(trText('updates.thisStickRuns')` This stick runs ${S.FW.running}.`));
 }
 
 /* The last line of the dialog as a link to the full list, or null. */
@@ -343,9 +344,9 @@ function renderDialog() {
     const sec = el('section', 'update-rel');
     const head = el('h3');
     head.append(el('span', null, r.tag));
-    if (r.pre) head.append(el('span', 'tag warn', 'Pre-release'));
+    if (r.pre) head.append(el('span', 'tag warn', trText('updates.preRelease')`Pre-release`));
     if (r.date) head.append(el('span', 'update-date', r.date));
-    const a = el('a', null, 'GitHub release page');
+    const a = el('a', null, trText('updates.githubReleasePage')`GitHub release page`);
     a.setAttribute('href', r.url);
     a.setAttribute('rel', 'noopener noreferrer');
     a.setAttribute('target', '_blank');
@@ -398,20 +399,16 @@ function renderUpdateSwitch() {
   const host = $('#update-switch');
   host.textContent = '';
   const on = checkOn(S.FW);
-  const titleText = on ? 'Looking for new releases is on' : 'Looking for new releases is off';
+  const titleText = on ? trText('updates.lookingForNewReleasesIs')`Looking for new releases is on` : trText('updates.lookingForNewReleasesIsoff')`Looking for new releases is off`;
   const text = el('div', 'switch-text');
   const helpBox = el('div', 's-helpbox');
   helpBox.id = 'help-update-check';
-  helpBox.append(el('p', 's-help', 'When on, this page asks api.github.com for the list of odi-oss releases, '
-    + 'at most once a day, and shows a bar when one is newer than the image this stick runs. GitHub sees the '
-    + 'address of the browser that opens this page. The stick itself contacts nothing, and nothing is '
-    + 'downloaded or flashed by it.'));
-  helpBox.append(el('p', 's-help', 'The setting is kept on the stick, so it applies to every browser. '
-    + 'It does nothing on an image whose version is not a release name, such as a local build.'));
+  helpBox.append(el('p', 's-help', trText('updates.whenOnThisPageAsks')`When on, this page asks api.github.com for the list of odi-oss releases, at most once a day, and shows a bar when one is newer than the image this stick runs. GitHub sees the address of the browser that opens this page. The stick itself contacts nothing, and nothing is downloaded or flashed by it.`));
+  helpBox.append(el('p', 's-help', trText('updates.theSettingIsKeptOn')`The setting is kept on the stick, so it applies to every browser. It does nothing on an image whose version is not a release name, such as a local build.`));
   const title = el('div', 's-title');
   title.append(el('strong', 's-name', titleText), createHelpToggle(helpBox, titleText));
   text.append(title, helpBox);
-  const b = el('button', null, on ? 'Turn off' : 'Turn on');
+  const b = el('button', null, on ? trText('app.turnOff')`Turn off` : trText('access.turnOn')`Turn on`);
   b.type = 'button';
   b.onclick = async () => {
     b.disabled = true;
@@ -424,12 +421,12 @@ function renderUpdateSwitch() {
         body: new URLSearchParams({ name: SWITCH, on: on ? '1' : '0' }).toString(),
       });
       const res = await r.json();
-      if (!res.ok) { out.append(el('div', 'bad', res.error || 'refused')); return; }
+      if (!res.ok) { out.append(el('div', 'bad', res.error || trText('app.refused')`refused`)); return; }
       S.FW.switches = { ...(S.FW.switches || {}), [SWITCH]: res.on };
       if (res.on) { OFFER = []; CUT = false; renderBar(); } else { started = false; checkForUpdate(); }
       renderUpdateSwitch();
     } catch (e) {
-      out.append(el('div', 'bad', String(e.message || e)));
+      out.append(el('div', 'bad', errorText(e)));
     } finally { b.disabled = false; }
   };
   const acts = el('div', 'switch-acts');

@@ -9,16 +9,17 @@
  * and the Save gate holds, instead of one that quietly drops it.
  */
 
+import { trText, setText, setAttr } from './i18n.js';
 import { el } from './dom.js';
 import {
   fixedMeParse, fixedMeSerialise, fixedMeRowProblems, fixedMeSetProblem, FME_MAX_ENTRIES,
 } from './validate.js';
 
 const COLS = [
-  ['cls', 'Class', '188', 'Managed entity class, 1–65535'],
-  ['inst', 'Instance', 'any', 'Instance, 0–65535 or 0x hex. Empty or “any”: every instance, not in the MIB upload (then attribute is “any” too)'],
-  ['attr', 'Attribute', 'any', 'Attribute number, 1–16'],
-  ['hex', 'Bytes (hex)', '0011aa', 'The attribute value, 1 to 25 bytes, optional 0x'],
+  ['cls', trText('omci.class')`Class`, '188', trText('expert.managedEntityClass165535')`Managed entity class, 1–65535`],
+  ['inst', trText('expert.instance')`Instance`, 'any', trText('expert.instance065535Or0x')`Instance, 0–65535 or 0x hex. Empty or “any”: every instance, not in the MIB upload (then attribute is “any” too)`],
+  ['attr', trText('expert.attribute')`Attribute`, 'any', trText('expert.attributeNumber116')`Attribute number, 1–16`],
+  ['hex', trText('expert.bytesHex')`Bytes (hex)`, '0011aa', trText('expert.theAttributeValue1To')`The attribute value, 1 to 25 bytes, optional 0x`],
 ];
 
 const blank = (r) => r.cls === '' && r.hex === '' && (r.inst === '' || r.inst === 'any')
@@ -30,16 +31,16 @@ function renderFixedMeEditor(value, onChange) {
   const box = el('div', 'fme');
   const rows = fixedMeParse(value || '');
   const msg = el('p', 's-aside fme-msg');
-  const add = el('button', 'quiet', 'Add entry');
+  const add = el('button', 'quiet', trText('expert.addEntry')`Add entry`);
   add.type = 'button';
   const body = el('tbody');
 
   function paint() {
     const live = rows.filter((r) => !blank(r));
     let note = '';
-    if (!live.length) note = 'No entries: the stick answers unknown classes as it always did.';
+    if (!live.length) note = trText('expert.noEntriesTheStickAnswers')`No entries: the stick answers unknown classes as it always did.`;
     else note = fixedMeSetProblem(live) || '';
-    msg.textContent = note;
+    setText(msg, note);
     msg.classList.toggle('s-warn', !!note && !!live.length);
     add.disabled = rows.length >= FME_MAX_ENTRIES;
   }
@@ -49,7 +50,7 @@ function renderFixedMeEditor(value, onChange) {
     for (const input of tr.inputs) {
       const why = r.bad && input.dataset.col === 'cls' ? r.bad : bad[input.dataset.col];
       input.classList.toggle('invalid', !!why);
-      input.title = why || input.dataset.tip;
+      setAttr(input, 'title', why || input.dataset.tip);
     }
   }
 
@@ -60,13 +61,13 @@ function renderFixedMeEditor(value, onChange) {
       const input = el('input', 'mono');
       input.type = 'text';
       input.value = r[col];
-      input.placeholder = ph;
+      setAttr(input, 'placeholder', ph);
       input.spellcheck = false;
       input.autocomplete = 'off';
       input.dataset.col = col;
       input.dataset.tip = tip;
-      input.setAttribute('aria-label', label);
-      input.title = tip;
+      setAttr(input, 'aria-label', label);
+      setAttr(input, 'title', tip);
       input.oninput = input.onchange = () => {
         r[col] = input.value.trim();
         r.bad = null;
@@ -79,9 +80,9 @@ function renderFixedMeEditor(value, onChange) {
       td.append(input);
       tr.append(td);
     }
-    const rm = el('button', 'danger-quiet', 'Remove');
+    const rm = el('button', 'danger-quiet', trText('app.remove')`Remove`);
     rm.type = 'button';
-    rm.setAttribute('aria-label', 'Remove this entry');
+    setAttr(rm, 'aria-label', trText('expert.removeThisEntry')`Remove this entry`);
     rm.onclick = () => {
       rows.splice(rows.indexOf(r), 1);
       draw();

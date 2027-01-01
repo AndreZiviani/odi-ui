@@ -13,12 +13,13 @@
  * Clicking a part goes to the section that explains it.
  */
 
+import { phrase, joined, textNode, trText, setText } from './i18n.js';
 import { $, el, reconcile, bitrate } from './dom.js';
 import { parsePorts } from './flow.js';
 import { serdesShort } from './hostlink.js';
 
-const STATE_NAMES = { O1: 'Initial', O2: 'Standby', O3: 'Serial number', O4: 'Ranging',
-  O5: 'In service', O6: 'Intermittent', O7: 'Emergency stop' };
+const STATE_NAMES = { O1: trText('overview.initial')`Initial`, O2: trText('overview.standby')`Standby`, O3: trText('overview.serialNumber')`Serial number`, O4: trText('overview.ranging')`Ranging`,
+  O5: trText('overview.inService')`In service`, O6: trText('overview.intermittent')`Intermittent`, O7: trText('overview.emergencyStop')`Emergency stop` };
 
 /* A real minus sign, as the meters print it. */
 const signed = (v, d) => (v < 0 ? '−' : '') + Math.abs(v).toFixed(d);
@@ -105,7 +106,7 @@ const pickRates = (r15) => (LIVE && Date.now() - LIVE.at < LIVE_FRESH_MS ? LIVE.
 /* The two rates on the fibre line, and the Switch part: every second from
    the tick, so the figures are set where they stand rather than redrawn. */
 function paintRates(r) {
-  const rateText = (v) => (v === null || v === undefined ? 'measuring' : bitrate(v));
+  const rateText = (v) => (v === null || v === undefined ? trText('flow.measuring')`measuring` : bitrate(v));
   const line = $('#overview .ov-glass');
   if (line) {
     reconcile(line, ...(r && r.down !== null && r.up !== null
@@ -116,9 +117,9 @@ function paintRates(r) {
   const vals = document.querySelectorAll('#overview .ov-switch .ov-val');
   if (vals.length >= 2 && r) {
     /* Set only when it changed, so a selected figure that did not is kept. */
-    const set = (n, t) => { if (n.textContent !== t) n.textContent = t; };
-    set(vals[0], '\u2193 ' + rateText(r.down));
-    set(vals[1], '\u2191 ' + rateText(r.up));
+    const set = (n, t) => { if (n.textContent !== t) setText(n, t); };
+    set(vals[0], joined(['\u2193 ', rateText(r.down)]));
+    set(vals[1], joined(['\u2191 ', rateText(r.up)]));
   }
 }
 
@@ -136,7 +137,7 @@ function part(cls, name, lines, verdict, go) {
   b.type = 'button';
   b.dataset.k = cls;
   const head = el('span', 'ov-name');
-  head.append(el('i', 'dot ' + (verdict || 'none')), document.createTextNode(name));
+  head.append(el('i', 'dot ' + (verdict || 'none')), textNode(name));
   b.append(head);
   /* The first line is the figure of the part, the rest say more about it. */
   lines.forEach(([text, extra], i) => b.append(el('span', 'ov-val' + (extra ? ' ' + extra : i === 0 ? ' ov-main' : ''), text)));
@@ -168,10 +169,10 @@ function renderOverview(f) {
   fibre.type = 'button';
   fibre.dataset.k = 'ov-fibre';
   const fhead = el('span', 'ov-name');
-  fhead.append(el('i', 'dot ' + f.rx.verdict), document.createTextNode('Fibre'));
+  fhead.append(el('i', 'dot ' + f.rx.verdict), textNode(trText('flow.fibre')`Fibre`));
   const fval = el('span', 'ov-big');
   fval.append(el('span', 'num', rxv === null ? '—' : signed(rxv, 1)), el('span', 'unit', 'dBm'));
-  fibre.append(fhead, fval, el('span', 'ov-val ov-sub', f.los ? 'Loss of signal' : 'Light in'));
+  fibre.append(fhead, fval, el('span', 'ov-val ov-sub', f.los ? trText('overview.lossOfSignal')`Loss of signal` : trText('overview.lightIn')`Light in`));
   /* The fibre carries both directions: what the laser sends is the other
      half of it, said here as well as in the Optics part: a second figure
      with its name, under the first and smaller than it. */
@@ -179,50 +180,50 @@ function renderOverview(f) {
     /* The same pair as light in, a figure and its name, one size down. */
     const out = el('span', 'ov-big ov-out');
     out.append(el('span', 'num', signed(f.tx.value, 2)), el('span', 'unit', 'dBm'));
-    fibre.append(out, el('span', 'ov-val ov-sub', 'Light out'));
+    fibre.append(out, el('span', 'ov-val ov-sub', trText('overview.lightOut')`Light out`));
   }
   fibre.addEventListener('click', scrollTo('#rx'));
 
   const txv = f.tx.value;
-  const optics = part('ov-optics', 'Optics', [
-    [txv === null ? 'Laser —' : `Laser ${signed(txv, 2)} dBm`],
-    [f.temp === null ? 'Module —' : `Module ${signed(f.temp, 1)} °C`],
+  const optics = part('ov-optics', trText('overview.optics')`Optics`, [
+    [txv === null ? trText('overview.laser')`Laser —` : trText('overview.laserDbm')`Laser ${signed(txv, 2)} dBm`],
+    [f.temp === null ? trText('overview.module')`Module —` : trText('overview.moduleC')`Module ${signed(f.temp, 1)} °C`],
     ['↓ 1490 nm  ↑ 1310 nm', 'ov-sub'],
   ], f.tx.verdict, scrollTo('#tx'));
 
   const busy = cpuBusy(f.st.cpu);
-  const cpu = part('ov-cpu', 'CPU', [[busy === null ? 'measuring' : busy.toFixed(0) + ' % busy']],
+  const cpu = part('ov-cpu', 'CPU', [[busy === null ? trText('flow.measuring')`measuring` : trText('overview.busy')`${busy.toFixed(0)} % busy`]],
     busy === null ? 'none' : busy > 90 ? 'warn' : 'ok', scrollTo('#stickblock'));
 
   const total = kb(f.st.mem_total);
   const avail = kb(f.st.mem_avail);
-  const mem = part('ov-mem', 'Memory', [
-    [avail === null ? '—' : mib(avail) + ' free'],
-    ...(total === null ? [] : [['of ' + mib(total), 'ov-sub']]),
+  const mem = part('ov-mem', trText('overview.memory')`Memory`, [
+    [avail === null ? '—' : trText('overview.free')`${mib(avail)} free`],
+    ...(total === null ? [] : [[trText('overview.of')`of ${mib(total)}`, 'ov-sub']]),
   ], avail === null ? 'none' : avail < 4 * 1048576 ? 'warn' : 'ok', scrollTo('#stickblock'));
 
   const onuId = /^\s*(\d+)/.exec(f.st.onu_id || '');
   const gpon = part('ov-gpon', 'GPON', [
-    [f.state ? `${f.state} ${STATE_NAMES[f.state] || ''}`.trim() : 'No state'],
+    [f.state ? phrase(() => `${f.state} ${STATE_NAMES[f.state] || ''}`.trim()) : trText('overview.noState')`No state`],
     [onuId ? 'ONU-ID ' + onuId[1] : 'ONU-ID —', 'ov-sub'],
   ], !f.state ? 'none' : f.state === 'O5' ? 'ok' : 'bad', scrollTo('#ladder'));
 
   const r = pickRates(fibreRates(f.st.raw_counters));
-  const rateText = (v) => (v === null || v === undefined ? 'measuring' : bitrate(v));
-  const sw = part('ov-switch', 'Switch', [
-    ['↓ ' + rateText(r && r.down)],
-    ['↑ ' + rateText(r && r.up)],
+  const rateText = (v) => (v === null || v === undefined ? trText('flow.measuring')`measuring` : bitrate(v));
+  const sw = part('ov-switch', trText('overview.switch')`Switch`, [
+    [joined(['↓ ', rateText(r && r.down)])],
+    [joined(['↑ ', rateText(r && r.up)])],
   ], r ? 'ok' : 'none', scrollTo('#flow'));
 
   const link = typeof f.st.host_link === 'string' ? f.st.host_link.trim() : '';
   const linked = link === '1' ? true : link === '0' ? false : null;
   const mode = typeof f.st.host_mode === 'string' && f.st.host_mode.trim()
     ? serdesShort(f.st.host_mode.trim()) : null;
-  const lane = part('ov-lane', 'Host lane', [
+  const lane = part('ov-lane', trText('overview.hostLane')`Host lane`, [
     [mode || '—'],
   ], linked === null ? 'none' : linked ? 'ok' : 'bad', goTo('config/network'));
-  const router = part('ov-router', 'Router', [
-    [linked === null ? '—' : linked ? 'Linked' : 'No link'],
+  const router = part('ov-router', trText('overview.router')`Router`, [
+    [linked === null ? '—' : linked ? trText('overview.linked')`Linked` : trText('overview.noLink')`No link`],
   ], linked === null ? 'none' : linked ? 'ok' : 'bad', goTo('config/network'));
 
   const soc = el('div', 'ov-soc');
@@ -230,7 +231,7 @@ function renderOverview(f) {
   soc.append(el('span', 'ov-label', 'SoC' + chip), cpu, mem, gpon, sw);
 
   const stick = el('div', 'ov-stick');
-  stick.append(el('span', 'ov-label ov-stick-label', 'The stick'), optics, soc, lane);
+  stick.append(el('span', 'ov-label ov-stick-label', trText('overview.theStick')`The stick`), optics, soc, lane);
 
   /* The fibre between the wall and the stick carries what the Switch part
      counts on its fibre side: the two rates sit on the line, down above it

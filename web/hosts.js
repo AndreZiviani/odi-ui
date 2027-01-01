@@ -10,6 +10,7 @@
  * before the round trip. The file is read on every request: nothing restarts.
  */
 
+import { errorText, trText, setAttr } from './i18n.js';
 import { $, el, ask, get, send } from './dom.js';
 import { hostNameProblem } from './validate.js';
 
@@ -31,23 +32,23 @@ async function renderHosts() {
     const j = await get('/api/hosts');
     NAMES = j.hosts.map((h) => h.name);
     if (!j.hosts.length) {
-      box.append(el('p', 'hint', 'No names listed: the stick answers to its IP address and to the private names above only.'));
+      box.append(el('p', 'hint', trText('hosts.noNamesListedTheStick')`No names listed: the stick answers to its IP address and to the private names above only.`));
       return;
     }
     const ul = el('ul', 'hostlist');
     for (const h of j.hosts) {
       const li = el('li');
       li.append(el('span', 'h-name mono', h.name));
-      if (h.name.toLowerCase() === here()) li.append(el('span', 'h-here', 'you are using this name'));
-      const del = el('button', 'danger-quiet', 'Remove');
+      if (h.name.toLowerCase() === here()) li.append(el('span', 'h-here', trText('hosts.youAreUsingThisName')`you are using this name`));
+      const del = el('button', 'danger-quiet', trText('app.remove')`Remove`);
       del.type = 'button';
-      del.setAttribute('aria-label', 'Remove ' + h.name);
+      setAttr(del, 'aria-label', trText('hosts.remove')`Remove ${h.name}`);
       del.onclick = () => delHost(h.i, h.name);
       li.append(del);
       ul.append(li);
     }
     box.append(ul);
-  } catch (e) { box.append(el('div', 'bad', String(e.message || e))); }
+  } catch (e) { box.append(el('div', 'bad', errorText(e))); }
 }
 
 function hostsHint() {
@@ -67,12 +68,12 @@ async function addHost() {
   if (bad) { out.append(el('div', 'bad', bad)); return; }
   try {
     const j = await (await post({ name })).json();
-    if (!j.ok) { out.append(el('div', 'bad', j.error || 'refused')); return; }
+    if (!j.ok) { out.append(el('div', 'bad', j.error || trText('app.refused')`refused`)); return; }
     $('#host-new').value = '';
     $('#host-add').disabled = true;
     await renderHosts();
-    out.append(el('div', 'good', 'Added. The stick answers to ' + j.name + ' from now on; nothing to restart.'));
-  } catch (e) { out.append(el('div', 'bad', String(e.message || e))); }
+    out.append(el('div', 'good', trText('hosts.addedTheStickAnswersTo')`Added. The stick answers to ${j.name} from now on; nothing to restart.`));
+  } catch (e) { out.append(el('div', 'bad', errorText(e))); }
 }
 
 async function delHost(i, name) {
@@ -81,17 +82,15 @@ async function delHost(i, name) {
   /* Removing the name in the address bar ends that address: the page that is
      open stays, the next request to it is refused. The IP address still works. */
   if (name.toLowerCase() === here()
-      && !(await ask('Remove the name you are using?\n\nThis page is open at ' + name
-        + '. Once it is removed, that address stops answering and the page cannot load anything more. '
-        + 'The stick stays reachable by its IP address: open it there to sign in again.\n\nContinue?',
-      { action: 'Remove name', danger: true }))) return;
+      && !(await ask(trText('hosts.removeTheNameYouAre')`Remove the name you are using?\n\nThis page is open at ${name}. Once it is removed, that address stops answering and the page cannot load anything more. The stick stays reachable by its IP address: open it there to sign in again.\n\nContinue?`,
+      { action: trText('hosts.removeName')`Remove name`, danger: true }))) return;
   try {
     const j = await (await post({ delete: String(i), name })).json();
     /* Refused or not, the list is read again: a refusal is most often a list
        that no longer matches the file. */
-    if (!j.ok) out.append(el('div', 'bad', j.error || 'refused'));
+    if (!j.ok) out.append(el('div', 'bad', j.error || trText('app.refused')`refused`));
     await renderHosts();
-  } catch (e) { out.append(el('div', 'bad', String(e.message || e))); }
+  } catch (e) { out.append(el('div', 'bad', errorText(e))); }
 }
 
 /* Adding is refused while the built-in admin:admin is in force (http.c,

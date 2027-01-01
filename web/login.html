@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark light">
-<title>Sign in</title>
+<title data-i18n="login.signIn">Sign in</title>
 <!-- The same theme rule as index.html, before first paint. -->
 <script>try{var t=localStorage.getItem("odi-theme");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t}catch(e){}</script>
 <link rel="stylesheet" href="/style.css">
@@ -12,7 +12,7 @@
 </head>
 <body class="signin-page">
 <!--
-  The one page confd serves before a sign-in, with style.css and login.js.
+  The one page confd serves before a sign-in, with its static scripts, stylesheet and language resources.
   login.js posts the form to /api/login, which answers with the session
   cookie; without JavaScript the form does nothing, as the rest of the UI.
 -->
@@ -20,46 +20,47 @@
   <!-- Empty until /api/device-name answers: login.js writes the saved device name,
        or the fixed ODI DFP-34X-2C2 when there is none or the request fails. -->
   <p class="device"></p>
-  <h1>Sign in</h1>
+  <select id="language" aria-label="Language" data-i18n-aria-label="common.language" hidden></select>
+  <h1 data-i18n="login.signIn">Sign in</h1>
   <p id="login-pon-state" role="status" hidden></p>
   <p id="signin-msg" role="status"></p>
   <form id="signin" method="post" action="/api/login" novalidate>
-    <label>Username
+    <label data-i18n="login.username0">Username
       <input id="user" name="user" autocomplete="username" autocapitalize="none" spellcheck="false"
              required maxlength="64" value="admin">
     </label>
-    <label>Password
+    <label data-i18n="login.password0">Password
       <input id="pass" name="password" type="password" autocomplete="current-password"
              required maxlength="128" autofocus>
     </label>
-    <button id="signin-go" class="primary" type="submit">Sign in</button>
+    <button id="signin-go" class="primary" type="submit" data-i18n="login.signIn">Sign in</button>
   </form>
-  <p class="help">The password you set in System › Access. A stick that never had one, or that was
+  <p class="help" data-i18n="login.thePasswordYouSetIn">The password you set in System › Access. A stick that never had one, or that was
      reset, uses <code>admin</code> / <code>admin</code>.</p>
   <!-- Static on purpose: opening it sends nothing and writes nothing, and it
        tells nobody on the LAN how this stick is set up or whether it is in
        the safe mode right now. -->
   <details class="more" id="forgot">
-    <summary>Forgot your password?</summary>
-    <p>On the odi-oss firmware the safe mode lets you back in with nothing but the stick's power.
+    <summary data-i18n="login.forgotYourPassword">Forgot your password?</summary>
+    <p data-i18n="login.onTheOdiOssFirmware">On the odi-oss firmware the safe mode lets you back in with nothing but the stick's power.
        It keeps your settings, apart from ones that could have locked you out; after you sign in the
        page names any it reset. An SGMII link mode is kept, and the safe mode itself runs Fiber 1G.</p>
     <ol>
-      <li>Plug the stick in, wait about 80 seconds, pull it, wait a few seconds.</li>
-      <li>Do that <strong>five</strong> times in a row, or <strong>three</strong> times if the host
+      <li data-i18n="login.plugTheStickInWait">Plug the stick in, wait about 80 seconds, pull it, wait a few seconds.</li>
+      <li data-i18n="login.doThat0TimesIn">Do that <strong data-i18n="login.five">five</strong> times in a row, or <strong data-i18n="login.three">three</strong> times if the host
           port is set to 2500BASE-X, HiSGMII or SGMII, or its auto-negotiation is off.</li>
-      <li>Plug it in and leave it in. That boot is the safe mode.</li>
-      <li>After a few minutes sign in here with <code>admin</code> / <code>admin</code>. The page
+      <li data-i18n="login.plugItInAndLeave">Plug it in and leave it in. That boot is the safe mode.</li>
+      <li data-i18n="login.afterAFewMinutesSign">After a few minutes sign in here with <code>admin</code> / <code>admin</code>. The page
           opens at System › Access: set a new password there, acknowledge the safe-mode bar and
           reboot. Do it within 30 minutes: a safe mode nobody acknowledges ends by itself with a
           reboot.</li>
     </ol>
-    <p>Not sure which count applies? Do it three times first. If <code>admin</code> /
+    <p data-i18n="login.notSureWhichCountApplies">Not sure which count applies? Do it three times first. If <code>admin</code> /
        <code>admin</code> is still refused a few minutes after the last plug-in, do it five times.</p>
-    <p>Each power-up has to end roughly 60 to 110 seconds after power-on. During the safe mode the
+    <p data-i18n="login.eachPowerUpHasTo">Each power-up has to end roughly 60 to 110 seconds after power-on. During the safe mode the
        fibre is off, so there is no internet through the stick. Besides its usual address it answers
        at <code>169.254.1.1</code>.</p>
-    <p>The power is what opens <code>admin</code> / <code>admin</code>. A safe mode the stick entered
+    <p data-i18n="login.thePowerIsWhatOpens">The power is what opens <code>admin</code> / <code>admin</code>. A safe mode the stick entered
        by itself, after resets it recorded as its own, keeps the saved password; the one exception
        is three or five short boots in a row with no recorded reason for the last one, which count
        like power cycles. If the stick refuses every password,

@@ -1,0 +1,4 @@
+[
+  {"code":"en","name":"English","builtin":true},
+  {"code":"ru","name":"Русский","builtin":false}
+]
