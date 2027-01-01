@@ -157,7 +157,7 @@ const API = {
   '/api/status': { raw: 'RTK.0> gpon get onu-state\n  Operation State(O5)\n' },
   '/api/firmware': {
     running: 'ODI-260910-6861b53', confd: 'test', mem: '26 MB', build: {},
-    defaultauth: false, switches: { 'omci-identity.on': false }, lanip_override: false, mgmt_vlan: true, outer_vid: true,
+    defaultauth: false, switches: { 'omci-identity.on': false }, lanip_override: false, mgmt_vlan: true, outer_vid: true, own_line: true,
     env: { sw_active: '0', sw_commit: '0', sw_tryactive: '2',
            sw_version0: 'ODI-260910-6861b53', sw_version1: 'V1.0-220923' },
   },
@@ -10308,6 +10308,134 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
   ok(stores.length === 0 && !/Storage|indexedDB|cookie|method:/.test(src), 'live: nothing is stored, here or on the stick');
   for (const [k, d] of had) { if (d) Object.defineProperty(globalThis, k, d); else delete globalThis[k]; }
   [globalThis.fetch, globalThis.setTimeout, globalThis.clearTimeout, performance.now, S.REBOOTING, S.BUNDLING] = keep;
+}
+
+/* --- ODI_OWN_LINE: the own copy of the line keys ------------------------- */
+{
+  const { S, EDITS, ownKnown } = await import(join(root, 'web', 'state.js'));
+  const { renderAll } = await import(join(root, 'web', 'config.js'));
+  const { save, refreshSaveBar, followUp } = await import(join(root, 'web', 'save.js'));
+  const { classify, renderPlan, parseBackup, applyAndRefresh } = await import(join(root, 'web', 'restore.js'));
+  const keep = { values: { ...S.VALUES }, fw: S.FW, fetch: globalThis.fetch, ask: API['/api/values'] };
+  const line = { ODI_OWN_LINE: '0', VLAN_CFG_TYPE: '1', VLAN_MANU_MODE: '1', VLAN_MANU_TAG_VID: '35',
+    VLAN_MANU_TAG_PRI: '0', OMCC_VER: '128', VLAN_MANU_OUTER_VID: '', SVLAN_TPID_8100: '0' };
+  const set = (more, sw = false) => {
+    EDITS.clear();
+    S.VLAN_PICK = null;
+    S.VALUES = { ...keep.values, ...line, ...more };
+    S.FW = { ...keep.fw, own_line: true, switches: { 'omci-identity.on': sw } };
+    renderAll();
+  };
+  const find = (n, f, out = []) => { if (f(n)) out.push(n); (n.children || []).forEach((c) => find(c, f, out)); return out; };
+  const rowOf = (name) => ['#set-vlan', '#set-identity', '#set-expert'].flatMap((h) => find(doc.querySelector(h), (n) => n.dataset && n.dataset.name === name))[0];
+  const badge = (name) => find(rowOf(name), (n) => n.classList && n.classList.contains('cost')).map((n) => n.className.match(/cost-(\w+)/)[1]).join();
+
+  set({});
+  ok(rowOf('ODI_OWN_LINE') && /also reaches the stock firmware/.test(textOf(rowOf('ODI_OWN_LINE'))), 'own line: the switch is on Config, VLAN and says what off means');
+  ok(badge('ODI_OWN_LINE') === 'live', 'own line: turning it on costs nothing');
+  ok(!/for this firmware only/.test(textOf(rowOf('OMCC_VER'))), 'own line off: the OMCC version says nothing');
+  set({ ODI_OWN_LINE: '1' }, true);
+  ok(badge('ODI_OWN_LINE') === 'internet', 'own line: turning it off can drop the line while the identity switch is on');
+  ok(/brings the shared values back/.test(textOf(rowOf('ODI_OWN_LINE'))) && /cannot show/.test(textOf(rowOf('ODI_OWN_LINE'))), 'own line on: says what turning it off does');
+  ok(/for this firmware only/.test(textOf(rowOf('OMCC_VER'))), 'own line on: the OMCC version says it is this firmware own');
+  set({ ODI_OWN_LINE: '1' }, false);
+  ok(badge('ODI_OWN_LINE') === 'live', 'own line: with the identity switch off, turning it off rebuilds in place');
+  set({ ODI_OWN_LINE: undefined });
+  delete S.VALUES.ODI_OWN_LINE;
+  S.FW = { ...keep.fw, own_line: false };
+  renderAll();
+  ok(!ownKnown() && !rowOf('ODI_OWN_LINE'), 'own line: an image without the key shows no switch');
+
+  /* Save, against a stick that records what it is sent. */
+  const sent = [];
+  let refuse = false;
+  const answerFor = (body) => {
+    const p = [...new URLSearchParams(body)].filter(([k]) => k !== '_confirm');
+    for (const [k, v] of p) if (!(refuse && k === 'ODI_OWN_LINE')) API['/api/values'] = { ...API['/api/values'], [k]: v };
+    return { results: p.map(([name, value]) => (refuse && name === 'ODI_OWN_LINE' ? { name, ok: false, error: 'busy' } : { name, ok: true, value })),
+      needs: p.some(([k, v]) => k === 'ODI_OWN_LINE' && v !== '1') || p.some(([k]) => k.startsWith('VLAN') || k === 'OMCC_VER') ? ['omci'] : [] };
+  };
+  globalThis.fetch = async (path, opts) => {
+    if (opts && opts.method === 'POST') {
+      sent.push(`${String(path)} ${opts.body}`);
+      const j = String(path) === '/api/config' ? answerFor(opts.body) : { ok: true, output: '' };
+      return { ok: true, status: 200, json: async () => j };
+    }
+    return keep.fetch(path, opts);
+  };
+  const asked = [];
+  const keptConfirm = globalThis.confirm;
+  globalThis.confirm = (t) => { asked.push(t); return true; };
+  const run = async (values, edits, sw = false) => {
+    sent.length = 0;
+    asked.length = 0;
+    set(values, sw);
+    API['/api/values'] = { ...S.VALUES };
+    doc.querySelector('#saveout').textContent = '';
+    for (const [k, v] of edits) EDITS.set(k, v);
+    refreshSaveBar();
+    await save();
+    return textOf(doc.querySelector('#saveout'));
+  };
+
+  await run({}, [['VLAN_MANU_TAG_VID', '40'], ['ODI_OWN_LINE', '1']]);
+  const posts = () => sent.filter((s) => s.startsWith('/api/config')).map((s) => s.replace('&_confirm=identity', ''));
+  ok(posts().join(' | ') === '/api/config ODI_OWN_LINE=1 | /api/config VLAN_MANU_TAG_VID=40', 'own line: on is written first, alone: ' + posts().join(' | '));
+  refuse = true;
+  await run({}, [['VLAN_MANU_TAG_VID', '40'], ['ODI_OWN_LINE', '1']]);
+  ok(posts().length === 1 && EDITS.has('VLAN_MANU_TAG_VID'), 'own line: refused, the VLAN ID is not sent to the shared store');
+  refuse = false;
+  let out = await run({ ODI_OWN_LINE: '1' }, [['ODI_OWN_LINE', '0'], ['VLAN_MANU_TAG_VID', '40']]);
+  ok(!sent.length && /Not saved/.test(out) && EDITS.size === 2, 'own line: off together with a VLAN edit writes nothing and says why');
+  out = await run({ ODI_OWN_LINE: '1' }, [['ODI_OWN_LINE', '0']], true);
+  ok(/cannot show what they are/.test(asked[0] || ''), 'own line: off asks first');
+  ok(!sent.some((s) => s.startsWith('/api/apply')) && /Apply now/.test(out), 'own line: off with the identity switch on waits for Apply now: ' + sent.join(' | '));
+  ok(S.VALUES.ODI_OWN_LINE === '0', 'own line: the values are read again after the save');
+  await run({ ODI_OWN_LINE: '1' }, [['ODI_OWN_LINE', '0']], false);
+  ok(sent.some((s) => s === '/api/apply what=omci-live'), 'own line: off with the identity switch off is applied in place: ' + sent.join(' | '));
+
+  out = await run({}, [['ODI_OWN_LINE', '1'], ['OMCC_VER', '160']], true);
+  ok(/Apply now/.test(out) && !/shared values take effect/.test(out), 'own line: on with a new OMCC version does not speak of shared values: ' + out);
+  out = await run({ ODI_OWN_LINE: '1' }, [['ODI_OWN_LINE', '0']], true);
+  ok(/shared values take effect/.test(out), 'own line: off says when the shared values take effect');
+
+  /* Restore. */
+  const file = (o) => parseBackup(Object.entries(o).map(([k, v]) => `<Value Name="${k}" Value="${v}"/>`).join('\n'));
+  const five = { VLAN_CFG_TYPE: '1', VLAN_MANU_MODE: '1', VLAN_MANU_TAG_VID: '35', VLAN_MANU_TAG_PRI: '0', OMCC_VER: '128' };
+  set({ ODI_OWN_LINE: '1' });
+  let plan = classify(file({ ...five, ODI_OWN_LINE: '0' }));
+  ok(Object.keys(five).every((k) => plan.change.some(([n]) => n === k)), 'restore: a file that turns it off writes all five, equal or not');
+  const note = doc.createElement('div');
+  renderPlan(plan, note);
+  ok(/turns "Keep separate/.test(textOf(note)), 'restore: and says so');
+  plan = classify(file({ ...five, VLAN_MANU_TAG_VID: '40' }));
+  ok(plan.change.map(([k]) => k).join() === 'VLAN_MANU_TAG_VID' && /for this firmware only/.test(plan.notes.join()), 'restore: a file without the switch writes into the own copy');
+  set({});
+  delete S.VALUES.ODI_OWN_LINE;
+  ok(!classify(file({ ODI_OWN_LINE: '0' })).change.length, 'restore: off and never set are the same');
+  sent.length = 0;
+  API['/api/values'] = { ...S.VALUES };
+  await applyAndRefresh([['VLAN_MANU_TAG_VID', '40'], ['ODI_OWN_LINE', '1']]);
+  ok(posts().join(' | ') === '/api/config ODI_OWN_LINE=1 | /api/config VLAN_MANU_TAG_VID=40', 'restore: the switch goes first, alone: ' + posts().join(' | '));
+  refuse = true;
+  sent.length = 0;
+  const got = await applyAndRefresh([['VLAN_MANU_TAG_VID', '40'], ['ODI_OWN_LINE', '1']]);
+  ok(posts().length === 1 && got.results.filter((r) => !r.ok).length === 2, 'restore: refused, nothing else is written');
+  S.FW = { ...keep.fw, own_line: false };
+  set({});
+  delete S.VALUES.ODI_OWN_LINE;
+  S.FW = { ...keep.fw, own_line: false };
+  plan = classify(file({ ...five, ODI_OWN_LINE: '1' }));
+  ok(!plan.change.some(([k]) => k === 'ODI_OWN_LINE') && plan.invalid.some(([k]) => k === 'ODI_OWN_LINE')
+     && /reach the stock firmware/.test(plan.notes.join()), 'restore: an image without it is not sent the switch, and the reach is said');
+
+  globalThis.fetch = keep.fetch;
+  globalThis.confirm = keptConfirm;
+  API['/api/values'] = keep.ask;
+  EDITS.clear();
+  S.VLAN_PICK = null;
+  S.VALUES = keep.values;
+  S.FW = keep.fw;
 }
 
 console.log(failed ? `\n${failed} failed` : '\nweb modules ok');

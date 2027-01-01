@@ -15,7 +15,10 @@
  */
 
 import { $, el, ask, send } from './dom.js';
-import { S, readValues, IDENTITY_SWITCH, imageAware, settingOf, vlanRisk, waitingVlanRisk, leavesOltRules, vlanChoice } from './state.js';
+import {
+  S, readValues, IDENTITY_SWITCH, imageAware, settingOf, vlanRisk, waitingVlanRisk, leavesOltRules, vlanChoice,
+  OWN_LINE, OWN_KEYS, OWN_OFF_RISK, ownOn, ownGoesOff,
+} from './state.js';
 import { renderAll } from './config.js';
 import { renderIdentitySwitch, offer, applyOmci, omciCost, UNREAD } from './save.js';
 import { installedRules } from './services.js';
@@ -79,6 +82,24 @@ function classify(backup, switches) {
   const olt = vlanChoice(Object.fromEntries(['VLAN_CFG_TYPE', 'VLAN_MANU_MODE'].map((k) => [k, ctx.get(k)]))) === 'olt';
   const noOuter = !!backup.get('VLAN_MANU_OUTER_VID') && S.FW && S.FW.outer_vid === false;
 
+  /* The own line settings (ODI_OWN_LINE). Off on the stick, the five values of
+     the file go to the shared store unless the file turns it on. Turned off by
+     the file, the shared values come back, which the stick does not show: the
+     five of the file are all written then, those equal to the own ones too. */
+  const want = backup.get(OWN_LINE);
+  const old = want === '1' && S.FW && S.FW.own_line === false;
+  const goesOff = want !== undefined && ownGoesOff([[OWN_LINE, want]]);
+
+  if (old) plan.notes.push('This firmware cannot keep its own copy: the VLAN tag settings and the OMCC version of the file '
+    + 'reach the stock firmware too.');
+  else if (want === '1' && !ownOn()) plan.notes.push('The file keeps the VLAN tag settings and the OMCC version for this firmware '
+    + 'only. The stock firmware keeps the ones the stick has now: the file does not hold them.');
+  else if (goesOff) plan.notes.push('The file turns "Keep separate from the stock firmware" off. ' + OWN_OFF_RISK);
+  else if (want === undefined && ownOn() && OWN_KEYS.some((k) => backup.has(k))) {
+    plan.notes.push('This stick keeps the VLAN tag settings and the OMCC version for this firmware only: the values of the file '
+      + 'go there, and the stock firmware keeps its own.');
+  }
+
   for (const [name, value] of backup) {
     const row = rows.get(name);
 
@@ -96,7 +117,13 @@ function classify(backup, switches) {
       plan.invalid.push([name, value, 'this firmware cannot add an outer VLAN']);
       continue;
     }
-    if (S.VALUES[name] === value) { plan.same.push(name); continue; }
+    if (old && name === OWN_LINE) {
+      plan.invalid.push([name, value, 'this firmware cannot keep its own copy']);
+      continue;
+    }
+    /* Off and never set are the same. */
+    if ((S.VALUES[name] === value || (name === OWN_LINE && !ownOn() && value !== '1'))
+        && !(goesOff && OWN_KEYS.includes(name))) { plan.same.push(name); continue; }
     /* What the daemon will refuse, said now and not after the write. */
     const why = valueProblem(row, value, ctx);
     if (why) { plan.invalid.push([name, value, why]); continue; }
@@ -323,6 +350,8 @@ function renderPlan(plan, host) {
  */
 const SERVER_NAMES = ['DNS_SERVERS', 'NTP_SERVER', 'SYSLOG_SERVER'];
 const ORDER = [
+  /* Before the five values it decides the store of. */
+  ['ODI_OWN_LINE'],
   ['LAN_IP_ADDR', 'LAN_SUBNET', 'LAN_ENABLE_IP2', 'LAN_IP_ADDR2', 'LAN_SUBNET2', 'LAN_ROUTES'],
   ['MGMT_VLAN', 'MGMT_VLAN_ADDR'],
   ['DNS_SERVERS'],
@@ -345,8 +374,12 @@ async function apply(pairs, confirmed) {
   const results = [];
 
   pairs = orderPairs(pairs);
-  for (let i = 0; i < pairs.length; i += 12) {
-    const chunk = pairs.slice(i, i + 12);
+  /* Turning the own line settings on goes alone, and first: refused, the
+     values after it would reach the store the stock firmware reads, so nothing
+     else is written. */
+  const alone = !!pairs.length && pairs[0][0] === OWN_LINE && pairs[0][1] === '1';
+  for (let i = 0; i < pairs.length;) {
+    const chunk = pairs.slice(i, i + (alone && !i ? 1 : 12));
     const body = new URLSearchParams(chunk);
 
     /* Only a request that carries a ticked identity key says it is confirmed;
@@ -359,6 +392,12 @@ async function apply(pairs, confirmed) {
     });
     const j = await r.json();
     for (const res of j.results || []) results.push(res);
+    i += chunk.length;
+    if (alone && i === 1 && !(j.results || []).some((x) => x.ok)) {
+      for (const [name] of pairs.slice(1))
+        results.push({ name, ok: false, error: 'not written, as the setting before it was not' });
+      break;
+    }
   }
   return results;
 }
@@ -388,7 +427,8 @@ function whenText(names, before, after) {
   for (const k of names) {
     const cost = omciCost([k], before, after);
     const set = settingOf(k);
-    by[cost === 'unreported' ? 'off' : cost ? 'omci' : !set ? 'stock' : set.action === 'none' ? 'now' : 'boot'].push(k);
+    /* Turned on, it copies what is in force. */
+    by[cost === 'unreported' ? 'off' : cost ? 'omci' : !set ? 'stock' : set.action === 'none' || k === OWN_LINE ? 'now' : 'boot'].push(k);
   }
   const out = [];
   if (by.now.length) out.push([null, 'Nothing to apply, read each time they are used: ' + by.now.join(', ') + '.']);

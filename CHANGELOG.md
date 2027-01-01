@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- Config > VLAN: new switch *Keep separate from the stock firmware* (`ODI_OWN_LINE`, folded with the rarely needed
+  settings while off). With it this firmware keeps its own VLAN tag settings and OMCC version, and the stock firmware
+  in the other slot keeps its values. Turning it on changes nothing on the line. Turning it off brings the shared
+  values back; the page cannot show them before. A Save refuses to turn it off together with a change to those
+  settings, and a settings restore writes it first. Shown only on a firmware that has the key (`own_line` in
+  `/api/firmware`). A backup made while it is on does not hold the values of the stock firmware.
+  (Refs AndreZiviani/odi-oss#552)
 - A save that fails now names the setting by its label instead of the key name, and the name is a link that opens the right subtab and puts the cursor in the field.
 - Setup wizard, VLAN step: each answer now has the drawing of Config > VLAN, the frame on the fibre and at the router, and it follows the VLAN ID as you type it. The VLAN ID and priority fields sit under their own answer, no longer below all of them.
 - Status: under the O1 to O5 ladder, one plain sentence says what the stick is doing in O1 to O4, O6 and O7, also while the checks show. Before, a phone had only the state number.

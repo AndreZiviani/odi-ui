@@ -973,7 +973,11 @@ static void handle_write(int conn, const char *body)
 						need_vlan = 1;
 					else if (seq(derived, "tz"))
 						need_tz = 1;
-					else if (seq(derived, "omci")) {
+					/* Turning the own line settings on copies the
+					 * values in force, so nothing is to apply.
+					 * Turning it off is an omci apply. */
+					else if (seq(derived, "omci") &&
+						 !(seq(name, "ODI_OWN_LINE") && seq(value, "1"))) {
 						char cls[16];
 
 						any_omci = 1;
