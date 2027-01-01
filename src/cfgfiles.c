@@ -361,6 +361,7 @@ static int has_line(const char *text, const char *start)
 static const char *hosts_refusal(const char *text)
 {
 	const char *p = text;
+	unsigned long names = 0, lines = 0;
 
 	while (*p) {
 		char name[HOST_NAME_MAX + 2];
@@ -380,6 +381,11 @@ static const char *hosts_refusal(const char *text)
 			p++;
 		if (n && !comment && host_name_refusal(name))
 			return "the file holds an entry that is not a host name";
+		/* What /api/hosts lists: beyond either it refuses the file. */
+		lines += n != 0;
+		names += n && !comment;
+		if (names > HOSTS_MAX_NAMES || lines > HOSTS_MAX_LINES)
+			return "the file holds more names or lines than the page takes";
 	}
 	return 0;
 }

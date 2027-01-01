@@ -2132,6 +2132,10 @@ printf 'hello\n' > $CT/junk
 check "  an identity snapshot that is none" 400 "$(put identity.orig $CT/junk | awk '{print $NF}')"
 printf '*\n' > $CT/junk
 check "  a host names file with a wildcard" 400 "$(put confd.hosts $CT/junk | awk '{print $NF}')"
+for i in $(seq 17); do echo "h$i.example.net"; done > $CT/junk
+check "  one with more names than the page takes" 400 "$(put confd.hosts $CT/junk | awk '{print $NF}')"
+for i in $(seq 65); do echo "# $i"; done > $CT/junk
+check "  one with more lines than the page reads" 400 "$(put confd.hosts $CT/junk | awk '{print $NF}')"
 : > $CT/junk
 check "  an empty calibration file" 400 "$(put europa.data $CT/junk '&confirm=calibration' | awk '{print $NF}')"
 check "a wrong sha256 is refused" 400 "$(code -u "$AUTH" -H 'Content-Type: application/octet-stream' --data-binary @$CT/keys \

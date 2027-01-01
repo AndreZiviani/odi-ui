@@ -2434,7 +2434,7 @@ void serve(int conn)
 	 */
 	if (seq(path, "/api/hosts")) {
 		static char hl[1024];
-		static unsigned long hs[64], he[64];
+		static unsigned long hs[HOSTS_MAX_LINES], he[HOSTS_MAX_LINES];
 		unsigned long cnt = 0, names = 0, i, p = 0;
 		long n;
 
@@ -2455,7 +2455,7 @@ void serve(int conn)
 			return;
 		}
 		/* Entries: runs between line breaks, blank lines skipped. */
-		while (hl[p] && cnt < 64) {
+		while (hl[p] && cnt < HOSTS_MAX_LINES) {
 			unsigned long e = p;
 
 			while (hl[e] && hl[e] != '\n' && hl[e] != '\r')

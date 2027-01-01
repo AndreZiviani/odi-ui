@@ -466,6 +466,7 @@
  * Host header is cut at 127 characters, so a name is at most HOST_NAME_MAX. */
 #define HOSTS_PATH   "/etc/config/confd.hosts"
 #define HOSTS_MAX_NAMES 16
+#define HOSTS_MAX_LINES 64
 #define HOSTS_MAX_BYTES 1000
 #define HOST_NAME_MAX   120
 /* dropbear -D names this directory; the image starts it that way. */

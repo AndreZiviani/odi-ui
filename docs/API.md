@@ -830,7 +830,7 @@ path:
 | `dropbear.d/ed25519` | a dropbear ed25519 private key, 83 bytes | 600 |
 | `dropbear.d/authorized_keys` | text, up to 4094 bytes | 600 |
 | `identity.orig` | a snapshot of `identity.sh`: an `image=` line and a `GPON_SN` line | 600 |
-| `confd.hosts` | host names as `/api/hosts` takes them, up to 1022 bytes | 644 |
+| `confd.hosts` | host names as `/api/hosts` takes them: at most 16, in at most 64 lines and 1022 bytes | 644 |
 | `confd.setup`, `update-check.off`, `login-pon-state.on` | up to 16 bytes | 644 |
 
 `confd.auth` is not on it: setting the password under System, Access does the
