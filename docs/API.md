@@ -839,7 +839,7 @@ either: its settings go through `/api/config`. The other switch files and
 `lan-ip` can cut the page or the line off, so they are set over SSH.
 
 The body is read whole and its SHA-256 compared with `sha256` before anything
-is written. The write needs the size of the file plus 32 KB free on the
+is written. A `<name>.new` that a power cut left is removed then. The write needs the size of the file plus 32 KB free on the
 partition (507 otherwise), goes to `<name>.new` beside the target, is synced,
 read back and compared, and renamed over it, so a failure or a power cut
 leaves the old file or the new one. Answers `{"ok":true,"changed":false}` when

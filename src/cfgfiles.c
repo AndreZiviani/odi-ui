@@ -439,6 +439,18 @@ static int holds(const char *path, const char *buf, unsigned long len)
 	return same && n == 0 && at == len;
 }
 
+/* The temporary name a write uses. */
+static void temp_name(const char *path, char tmp[128])
+{
+	unsigned long n = 0;
+
+	while (path[n] && n + 5 < 128) {
+		tmp[n] = path[n];
+		n++;
+	}
+	tmp[n++] = '.'; tmp[n++] = 'n'; tmp[n++] = 'e'; tmp[n++] = 'w'; tmp[n] = 0;
+}
+
 /*
  * Write one file so that a power cut leaves the old one or the new one: a
  * temporary name beside it, fsync, read back and compare, rename over.
@@ -446,16 +458,9 @@ static int holds(const char *path, const char *buf, unsigned long len)
 static int place(const char *path, const char *buf, unsigned long len, long mode)
 {
 	char tmp[128];
-	unsigned long n = 0;
 	long fd, w, ok;
 
-	while (path[n] && n + 5 < sizeof(tmp)) {
-		tmp[n] = path[n];
-		n++;
-	}
-	tmp[n++] = '.'; tmp[n++] = 'n'; tmp[n++] = 'e'; tmp[n++] = 'w'; tmp[n] = 0;
-
-	syscall3(__NR_unlink, (long)tmp, 0, 0);
+	temp_name(path, tmp);
 	fd = syscall3(__NR_open, (long)tmp, O_WRONLY | O_CREAT | O_EXCL, mode);
 	if (fd < 0)
 		return 0;
@@ -545,6 +550,14 @@ void cfgfiles_restore(int conn, const char *query, const char *body,
 		return;
 	}
 
+	/* What a power cut left of an earlier write of this name: it goes first,
+	 * so it does not count against the free space. */
+	{
+		char tmp[128];
+
+		temp_name(r->path, tmp);
+		syscall3(__NR_unlink, (long)tmp, 0, 0);
+	}
 	if (holds(r->path, filebuf, want) && file_mode(r->path) == r->mode) {
 		respond(conn, "200 OK", "application/json", 0);
 		put_fd(conn, "{\"ok\":true,\"changed\":false}");

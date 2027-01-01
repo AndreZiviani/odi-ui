@@ -2168,6 +2168,9 @@ curl -s -u "$AUTH" "$B/api/backup" > $BK
 check "  a temporary file a cut left is not in the backup" no "$(has europa.data.new)"
 check "  and the next write takes its place" "200 yes no" \
 	"$(put europa.data $CT/new '&confirm=calibration' | awk '{print $NF}') $(cmp -s $CT/new $CF/europa.data && echo yes || echo no) $([ -e $CF/europa.data.new ] && echo yes || echo no)"
+head -c 100 $CT/new > $CF/europa.data.new
+check "  and goes away even when there is nothing to write" '{"ok":true,"changed":false} 200 no' \
+	"$(put europa.data $CT/new '&confirm=calibration') $([ -e $CF/europa.data.new ] && echo yes || echo no)"
 # The write fails: the temporary name cannot be made.
 rm -rf $CF/europa.data.new; mkdir $CF/europa.data.new
 check "a file that cannot be written answers 500" 500 "$(put europa.data $CT/calib '&confirm=calibration' | awk '{print $NF}')"
