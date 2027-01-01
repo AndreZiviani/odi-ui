@@ -782,13 +782,14 @@ function renderStatus(raw, chip, st) {
   reconcile(pill, el('i', 'dot'), el('span', null, state || 'No state'),
     ...(rx.value !== null ? [el('span', 'num', signed(rx.value, 1) + ' dBm')] : []));
   RX_MARK = rx.verdict;
+  ONU_STATE = state;
   paintPill();
 
   renderFlow(s['mib dump counter port all'] || '');
   renderPon(st, state);
 
   renderOverview({
-    rx, tx, state, los: lost, chip,
+    rx, tx, state, los: lost, chip, gpon: gponVerdict(state),
     temp: temp === null ? null : Number(temp),
     st: { ...(st || {}), raw_counters: s['mib dump counter port all'] || '' },
   });
@@ -1015,6 +1016,17 @@ function paintPill() {
   }
   pill.className = 'linepill' + (cls ? ' ' + cls : '');
   pill.title = HEADLINE ? HEADLINE.head + also + '. See Status.' : '';
+  const dot = $('#overview .ov-gpon .dot');
+  if (dot) dot.className = 'dot ' + gponVerdict(ONU_STATE);
+}
+
+/* The GPON dot of the drawing: green in O5. Outside O5 it has the colour of
+   the headline, as the pill, so a normal registration is not red. */
+let ONU_STATE = null;
+function gponVerdict(state) {
+  if (!state) return 'none';
+  if (state === 'O5') return 'ok';
+  return HEADLINE ? PILL[HEADLINE.cls] : 'none';
 }
 function paintAnswer({ cls, head, what, todo, links, seen }) {
   paintHead(cls, head);

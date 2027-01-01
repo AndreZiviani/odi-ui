@@ -537,6 +537,18 @@ ok(true, 'renderStatus runs against a diag capture');
     ok(doc.querySelector('#linepill').className === 'linepill warn', 'pill: the next poll keeps the colour of the headline until it changes');
     ok(/\.ladder li\.here:not\(:last-child\) \{ background: var\(--yellow\)/.test(readFileSync(join(root, 'web', 'style.css'), 'utf8')),
        'ladder: only O5 is green');
+    /* The fake DOM answers a selector with a node of its own: `repainted` is
+       what the headline writes, `built` what the drawing itself puts there. */
+    const repainted = () => doc.querySelector('#overview .ov-gpon .dot').className;
+    const built = () => doc.querySelector('#overview').children[2].children[2].children[3].children[0].children[0].className;
+    const poll = (st) => { renderStatus(raw.replace('(O5)', '(' + st + ')'), null, null); return built(); };
+    pill('-18.42', 'O3');
+    ok(repainted() === 'dot warn' && poll('O3') === 'dot warn',
+       'overview: the GPON dot is yellow during a normal registration, as the headline');
+    pill('-40.00', 'O1', 'raise');
+    ok(repainted() === 'dot bad' && poll('O1') === 'dot bad', 'overview: the GPON dot is red when the headline is');
+    pill('-18.42');
+    ok(repainted() === 'dot ok' && poll('O5') === 'dot ok', 'overview: the GPON dot is green in O5');
     pill('-28.10');
     ok(/but the light is weak\. See Status\.$/.test(doc.querySelector('#linepill').title), 'pill: its tooltip says the headline');
   }

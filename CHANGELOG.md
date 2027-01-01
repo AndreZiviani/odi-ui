@@ -7,7 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## Unreleased
 
 - Development: `scripts/shot.mjs` gets past the sign-in page and the password step again.
-- The pill in the header now has the colour of the headline on Status. During a normal registration it was red while the headline was yellow. Its tooltip says the headline. It stays yellow for a receive level near an edge of the window, which the headline does not mention. After a poll without an answer it stays neutral until the new headline.
+- The pill in the header now has the colour of the headline on Status. During a normal registration it was red while the headline was yellow. Its tooltip says the headline. It stays yellow for a receive level near an edge of the window, which the headline does not mention. After a poll without an answer it stays neutral until the new headline. The GPON dot in the drawing follows the same colour outside O5, where it was always red.
 - Status, the stick drawing: with loss of signal the fibre line is grey instead of yellow, and the Optics dot is no longer green.
 - Setup wizard: the step title no longer gets a blue box that makes it look like a text field when the dialog opens by itself or by keyboard. It still takes the focus.
 - On a phone the subtabs now wrap to a second row. Before, the last ones were cut off or off the screen, also the selected one, with no sign that the row scrolls.
