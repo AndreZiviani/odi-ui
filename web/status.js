@@ -970,6 +970,11 @@ function renderLinkCheck(r) {
     li.append(el('span', 'mark', MARKS[s.status] || ''), el('span', null, s.name), el('span', 'ev', s.evidence));
     li.title = s.status === 'unknown' ? 'This image does not report what this stage needs.' : '';
     ol.append(li);
+    if (s.pw) {
+      const sub = el('li', 'sub');
+      sub.append(el('span', 'mark'), el('span', null, 'PLOAM password'), el('span', 'ev', s.pw));
+      ol.append(sub);
+    }
   }
   /* Said again from here on, after a time without an answer. */
   $('#lc-head').setAttribute('aria-live', 'polite');

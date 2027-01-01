@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- Status, while registration fails: a row under the checks says whether the OLT asked for the PLOAM password since the stick started, and whether the stick sent it. It is never shown, and sent does not mean accepted. When the OLT never asked, the advice points at the serial number and identity instead of the password. `/api/status` has the new member `ploam_pw`, two counts.
 - Development: `scripts/shot.mjs` gets past the sign-in page and the password step again.
 - The pill in the header now has the colour of the headline on Status. During a normal registration it was red while the headline was yellow. Its tooltip says the headline.
 - Status, the stick drawing: with loss of signal the fibre line is grey instead of yellow, and the Optics dot is no longer green.

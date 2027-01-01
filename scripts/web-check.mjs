@@ -1154,6 +1154,31 @@ ok(!/^<\d>/.test(logbox.children[0].textContent), 'the priority prefix is not sh
   ok(/PLOAM password/.test(r.finding.text) && /vendor ID/.test(r.finding.text), 'link check: or the identity, when nothing tells how long O5 lasted');
   r = run({ state: 'O3', onuId: null, ranged: undefined });
   ok(/serial number or PLOAM password/.test(r.finding.text), 'link check: not tracked says both');
+  {
+    const pw = (over) => run({ state: 'O2', onuId: null, ...over }).stages[1].pw;
+    ok(LC.pwOf('2 12').sent === 12 && LC.pwOf('2 12').asked === 2 && LC.pwOf(undefined) === null && LC.pwOf('2') === null,
+       'password: the two counts, or nothing');
+    ok(/sent it 4 times since it started\. That does not show that the OLT accepted it/.test(pw({ pw: LC.pwOf('5 12') }))
+       && /sent it once/.test(pw({ pw: LC.pwOf('1 3') })), 'password: asked and sent, three messages to one answer');
+    ok(pw({ pw: LC.pwOf('0 0') }) === 'The OLT has not asked for it since the stick started.', 'password: not asked');
+    ok(pw({ pw: LC.pwOf('2 0') }) === '' && pw({ pw: null }) === '', 'password: nothing said when the counts do not settle it');
+    ok(run({ pw: LC.pwOf('0 0') }).stages[1].pw === undefined && run({ state: 'O3', stalled: false, pw: LC.pwOf('0 0') }).stages[1].pw === undefined,
+       'password: no row for a line that registers or is registered');
+    const drops = (ms) => ({ n: 3, ms, loop: false, trying: false });
+    for (const [what, over] of [['dropped at once', { drops: drops(100), ranged: true }], ['ranged and dropped', { ranged: true }],
+      ['stuck before O5', { ranged: undefined }]]) {
+      const t = run({ state: 'O2', onuId: null, pw: LC.pwOf('0 0'), ...over }).finding.text;
+      ok(/serial number/.test(t) && /not asked/.test(t) && !/refuses the PLOAM password|serial number or PLOAM|Check the password/.test(t),
+         `password: ${what} and never asked points at the serial number and identity: ${t}`);
+      const u = run({ state: 'O2', onuId: null, pw: LC.pwOf('1 3'), ...over }).finding.text;
+      ok(/PLOAM password/.test(u) && !/not asked/.test(u), `password: ${what} and asked keeps the password in the advice`);
+    }
+    const t = LC.trackLink(null, { facts: { state: 'O2' }, st: { onu_id: '-1', ploam_pw: '1 3' }, ports: {}, at: 0 }).f;
+    ok(t.pw && t.pw.sent === 3, 'password: the member of /api/status reaches the check');
+    const { renderLinkCheck } = await import(join(root, 'web', 'status.js'));
+    renderLinkCheck(run({ state: 'O2', onuId: null, pw: LC.pwOf('0 0') }));
+    ok(/PLOAM passwordThe OLT has not asked/.test(textOf(doc.querySelector('#lc-stages'))), 'password: the row is drawn under the checks');
+  }
   r = run({ state: 'O4', onuId: 5 });
   ok(/ranging does not complete/.test(r.finding.text) && /ONU-ID 5/.test(r.stages[1].evidence),
      'link check: stuck in O4 is not called a credential fault');

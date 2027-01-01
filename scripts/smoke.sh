@@ -4303,6 +4303,9 @@ rm -rf "$PFX"; mkdir -p "$PFX/proc/odi_gpon"
 printf '%s\n' 'state 3 (O3)' 'in_state_s 4' 'onu_id -1' 'onu_state_ms O3 415744' 'onu_state_ms O5 6752' \
 	'onu_transitions O3 O4 3' 'onu_transitions O5 O2 2' > "$PFX/proc/odi_gpon/status"
 printf '%s\n' 'ctr ds_bwmap_crc_err 0' 'ctr ds_bwmap_accepted 20700' > "$PFX/proc/odi_gpon/counters"
+# The PLOAM file: counts of the password messages, and the ring with bodies.
+printf '%s\n' 'ploam ds_rx 40 us_tx 9' 'ploam_us_dropped 0' 'ploam_type ds 0x01 3' 'ploam_type ds 0x09 2' \
+	'ploam_type us 0x02 6' 'ploam_ring 1 entries' '  77 us onu_id 0x05 type 0x02 content xxxxxxxxxxxxxxxxxxxx' > "$PFX/proc/odi_gpon/ploam"
 printf '%s\n' 'this boot: boot=31 slot=1' \
 	'previous boot: boot=30 slot=1 build=v1.19.0 crumb=TICK/15028 reason=wdt_client:omcid' \
 	'[    0.000000] Linux version 6.18.63' > "$PFX/proc/odi_ramlog_prev"
@@ -4317,6 +4320,16 @@ check "the previous-boot line is passed on after its prefix" yes \
 		'"prev_boot":"boot=30 slot=1 build=v1.19.0 crumb=TICK/15028 reason=wdt_client:omcid"')"
 check "the time in O5 and how often the OLT ended it are passed on" yes \
 	"$(err "$(curl -s -u "$AUTH" "http://127.0.0.1:$PPORT/api/status")" '"o5_ms":"6752","o5_o2":"2"')"
+check "the PLOAM password counts are passed on, asked and sent" yes \
+	"$(err "$(curl -s -u "$AUTH" "http://127.0.0.1:$PPORT/api/status")" '"ploam_pw":"2 6"')"
+check "and no message body of the PLOAM ring with them" 0 \
+	"$(curl -s -u "$AUTH" "http://127.0.0.1:$PPORT/api/status" | grep -c 'xxxxxxxxxx')"
+printf '%s\n' 'ploam ds_rx 3 us_tx 1' 'ploam_type ds 0x01 3' > "$PFX/proc/odi_gpon/ploam"
+check "a PLOAM file without password lines counts zero of each" yes \
+	"$(err "$(curl -s -u "$AUTH" "http://127.0.0.1:$PPORT/api/status")" '"ploam_pw":"0 0"')"
+rm -f "$PFX/proc/odi_gpon/ploam"
+check "and without the file there is no member" 0 \
+	"$(curl -s -u "$AUTH" "http://127.0.0.1:$PPORT/api/status" | grep -c 'ploam_pw')"
 check "the upstream grants are passed on, without a frame count beside them" yes \
 	"$(err "$(curl -s -u "$AUTH" "http://127.0.0.1:$PPORT/api/status")" '"ds_grants":"20700"')"
 printf '%s\n' 'previous boot: boot=1 slot=0 build=x crumb=y/1 reason=panic' > "$PFX/proc/odi_ramlog_prev"

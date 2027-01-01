@@ -1965,6 +1965,15 @@ it what it means and what to do. Rules for its words:
   router can switch the port off together with the light.
 - The dot repeats the colour, the words carry the meaning.
 
+Under the *Registered* check, while it fails, one row says whether the PLOAM password
+was in play (`pwSays()` in `web/linkcheck.js`, from `ploam_pw`). *Asked and sent* is
+said when a Password message was pushed, which the driver does only for a request
+directed to this ONU; it is not said to be accepted, as nothing on the stick knows
+that. *Not asked* is said only when no request at all was received; the advice then
+names the serial number and the identity, not the password. A request counted without
+an answer may have been for another ONU, so nothing is said. The counts are since the
+stick started, and the row says so.
+
 The line *On your router* (`routerSay()` in `web/lanes.js`) is right or absent. It is
 there only when every rule of `omcicli services` is readable and in force, none is
 pending, refused or about to be replaced, and each upstream rule names the VLAN the

@@ -356,6 +356,13 @@ Refused regardless of schema: `LAN_SDS_MODE`, `LAN_SPEED_MODE`, `FIBER_MODE`.
                                           `ranging` (/proc/odi_gpon/status "ranging_time ",
                                           odi-oss: "eqd_bits N protection_path N ..." from
                                           the last Ranging_Time, or "none"),
+                                          `ploam_pw` (/proc/odi_gpon/ploam, odi-oss:
+                                          "<asked> <sent>" since boot, the downstream
+                                          Request_Password messages received, whatever
+                                          ONU-ID they name, and the upstream Password
+                                          messages pushed, three for each request the
+                                          stick answered; counts only, never the
+                                          password; absent without the file),
                                           `in_state_s` (/proc/odi_gpon/status "in_state_s ",
                                           odi-oss: whole seconds in the current ONU state on
                                           the monotonic clock; in O5, how long the line has

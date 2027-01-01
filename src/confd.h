@@ -139,6 +139,9 @@
 #ifndef GPON_STATUS
 #define GPON_STATUS       "/proc/odi_gpon/status"
 #endif
+#ifndef GPON_PLOAM
+#define GPON_PLOAM        "/proc/odi_gpon/ploam"
+#endif
 #ifndef GPON_COUNTERS
 #define GPON_COUNTERS     "/proc/odi_gpon/counters"
 #endif

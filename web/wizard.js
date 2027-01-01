@@ -43,7 +43,7 @@ import { parseOmci } from './omci.js';
 import { identityTrialActive } from './identitytrial.js';
 import { installedRules } from './services.js';
 import { waitingRisk } from './delivery.js';
-import { linkCheck, onuIdOf } from './linkcheck.js';
+import { linkCheck, onuIdOf, pwOf } from './linkcheck.js';
 
 const MARKER = 'confd.setup';
 const SECRETS = ['GPON_PLOAM_PASSWD', 'LOID_PASSWD', 'LOID_PASSWD_OLD'];
@@ -721,7 +721,7 @@ function liveHint(facts, polls, more) {
   const m = more || {};
   /* In O5 the stall counts from reaching it: the provisioning starts there. */
   const stall = facts.state === 'O5' && m.o5Polls !== undefined ? m.o5Polls : polls;
-  const r = linkCheck({ ...facts, stalled: stall >= STALL_POLLS, onuId: m.onuId, gem: m.gem, identity: identityReported() });
+  const r = linkCheck({ ...facts, stalled: stall >= STALL_POLLS, onuId: m.onuId, pw: m.pw, gem: m.gem, identity: identityReported() });
   if (r.finding.stage === 'registered' && r.finding.cls === 'warn') {
     return { cls: 'warn', text: (facts.state ? (STATES[facts.state] || facts.state) + '. ' : '') + r.finding.text };
   }
@@ -732,7 +732,7 @@ function paintLive() {
   const L = W.live;
   if (!L) return;
   drawLadder(L.ol, L.facts && L.facts.state);
-  const h = liveHint(L.facts, W.polls, { onuId: L.onuId, gem: L.gem === null ? undefined : L.gem, o5Polls: L.o5Polls || 0 });
+  const h = liveHint(L.facts, W.polls, { onuId: L.onuId, pw: L.pw, gem: L.gem === null ? undefined : L.gem, o5Polls: L.o5Polls || 0 });
   L.hint.className = 'state-note ' + h.cls;
   L.hint.textContent = h.text;
   L.svc.textContent = L.gem === null ? '' : L.gem
@@ -748,6 +748,7 @@ async function pollLive() {
     const j = await (await wfetch('/api/status')).json();
     L.facts = j.error ? null : lineFacts(j.raw);
     L.onuId = j.error ? undefined : onuIdOf(j.onu_id);
+    L.pw = j.error ? null : pwOf(j.ploam_pw);
     L.o5Polls = L.facts && L.facts.state === 'O5' ? (L.o5Polls || 0) + 1 : 0;
     if (L.facts && L.facts.state === 'O5') {
       const m = await (await wfetch('/api/omci?cmd=me&me=268')).json();

@@ -509,6 +509,37 @@ static void emit_prev_boot(int fd, char *buf, unsigned long cap)
 		emit_member(fd, "prev_boot", line, n);
 }
 
+/*
+ * Whether the OLT asked for the PLOAM password and whether the stick answered:
+ * "<asked> <sent>", the counts since boot of the downstream Request_Password
+ * messages (type 0x09) and of the upstream Password messages (type 0x02, three
+ * for each request answered). The driver counts every downstream message it
+ * receives, whatever ONU-ID it names, but sends a password only for one that
+ * is directed to this ONU. Counts only, never a message body. The file names
+ * a type only once it was seen, so its totals line says it was read at all.
+ */
+static void emit_ploam_pw(int fd, char *buf, unsigned long cap)
+{
+	const char *asked, *sent, *v;
+	unsigned long nasked = 0, nsent = 0, n;
+
+	if (read_file(GPON_PLOAM, buf, cap) <= 0 || !find_line(buf, "ploam ds_rx ", &n))
+		return;
+	v = find_line(buf, "ploam_type ds 0x09 ", &nasked);
+	asked = v ? v : "0";
+	if (!v)
+		nasked = 1;
+	v = find_line(buf, "ploam_type us 0x02 ", &nsent);
+	sent = v ? v : "0";
+	if (!v)
+		nsent = 1;
+	put_fd(fd, ",\"ploam_pw\":\"");
+	put_json_str(fd, asked, nasked);
+	put_fd(fd, " ");
+	put_json_str(fd, sent, nsent);
+	put_fd(fd, "\"");
+}
+
 static void emit_overview(int fd)
 {
 	char buf[2048];
@@ -533,6 +564,7 @@ static void emit_overview(int fd)
 	emit_line(fd, "o5_o2", GPON_STATUS, "onu_transitions O5 O2 ", buf, sizeof(buf));
 	emit_line(fd, "pon_id", GPON_STATUS, "pon_id ", buf, sizeof(buf));
 	emit_line(fd, "ranging", GPON_STATUS, "ranging_time ", buf, sizeof(buf));
+	emit_ploam_pw(fd, buf, sizeof(buf));
 	emit_line(fd, "host_link", HOSTLINK_LINK, "", buf, sizeof(buf));
 	emit_line(fd, "host_mode", SERDES_STATE, "running=", buf, sizeof(buf));
 	emit_uptime(fd, buf, sizeof(buf));
