@@ -528,7 +528,7 @@ ok(true, 'renderStatus runs against a diag capture');
     ok(pill('-18.42') === 'linepill ok|answer good' && pill('-28.10') === 'linepill warn|answer warn',
        'pill: green in O5, yellow in O5 with light outside the window, as the headline');
     ok(pill('-25.00') === 'linepill warn|answer good'
-       && /^The line is up, receive level near the edge of the window\. See Status\.$/.test(doc.querySelector('#linepill').title),
+       && /^Connected to your provider, receive level near the edge of the window\. See Status\.$/.test(doc.querySelector('#linepill').title),
        'pill: yellow with a level near the edge, which the headline does not mention');
     ok(pill('-18.42', 'O3') === 'linepill warn|answer warn', 'pill: yellow during a normal registration, as the headline');
     ok(pill('-40.00', 'O1', 'raise') === 'linepill bad|answer bad', 'pill: red without light, as the headline');
