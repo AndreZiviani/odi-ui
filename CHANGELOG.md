@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- Setup wizard: when no VLAN priority is stored, the review says why it writes 0.
 - Development: `scripts/shot.mjs` gets past the sign-in page and the password step again.
 - The pill in the header now has the colour of the headline on Status. During a normal registration it was red while the headline was yellow. Its tooltip says the headline. It stays yellow for a receive level near an edge of the window, which the headline does not mention. After a poll without an answer it stays neutral until the new headline. The GPON dot in the drawing follows the same colour outside O5, where it was always red.
 - Status, the stick drawing: with loss of signal the fibre line is grey instead of yellow, and the Optics dot is no longer green.

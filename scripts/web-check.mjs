@@ -7186,6 +7186,17 @@ ok(inputsOf('#sections') > 100,
      'the form is pre-filled with the stick values');
   ok(f0.ploam === '' && f0.loidpw === '', 'secrets are never pre-filled');
   ok(wz.planChanges(f0).pairs.length === 0, 'an untouched form writes nothing, secrets included');
+  {
+    delete S.VALUES.VLAN_MANU_TAG_PRI;
+    const why = () => wz.planChanges(wz.initForm()).rows.map((r) => r.note).join('');
+    ok(/only with a priority set/.test(why()), 'review: a stick with no priority stored says why one is written');
+    wz.openWizard(true);
+    await wz.next(); await wz.next(); await wz.next();
+    ok(/VLAN_MANU_TAG_PRI.*not set.*only with a priority set/.test(body()), 'review: and it is on screen beside the change');
+    await wz.exitWizard();
+    reset();
+    ok(wz.planChanges({ ...wz.initForm(), pri: '5' }).rows.every((r) => !r.note), 'review: a stored priority that changes has no such note');
+  }
   const one = wz.planChanges({ ...f0, sn: 'ODIX00000002' }).pairs;
   ok(one.length === 1 && one[0][0] === 'GPON_SN', 'only the changed key is written');
   const pw = wz.planChanges({ ...f0, ploam: 'abc', loidpw: 'newpw' });
