@@ -593,6 +593,8 @@ export const LINK = { T: null, omci: null, gem: undefined, refused: 0, dead: nul
 const LINK_OMCI_MS = 60000;
 /* An apply can change the rules with no change of the MIB, also one that failed or still runs. */
 document.addEventListener('omci-ran', () => { LINK.applies++; });
+/* What is stored changed: the snapshot on screen is compared again. */
+document.addEventListener('values-read', () => { if (!$('#identity-snapshot').hidden) renderIdentitySnapshot(); });
 /* What a read of the status poll may take before it is given up (see refresh). */
 const POLL_READ_MS = 60000;
 

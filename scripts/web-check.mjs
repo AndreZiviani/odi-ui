@@ -9528,6 +9528,29 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
   await redraw;
   ok(box.open === true, 'identity fold: nor close it, also when nothing is stored');
 
+  /* A save, or the end of a login trial, changes what is stored: the values
+     are read again, and the section with them. */
+  const { readValues } = await import(join(root, 'web', 'state.js'));
+  const snap = globalThis.fetch, values = S.VALUES;
+  let asked = 0;
+  globalThis.fetch = async (path, opts) => {
+    if (path === '/api/values') return { ok: true, status: 200, json: async () => ({}) };
+    asked++;
+    return snap(path, opts);
+  };
+  box.open = undefined;
+  await show(...same);
+  keys = one;
+  await readValues();
+  await new Promise((done) => setTimeout(done, 0));
+  ok(textOf(said) === '1 setting differs' && box.open === true, `identity fold: follows a save: ${textOf(said)}`);
+  box.hidden = true;
+  asked = 0;
+  await readValues();
+  ok(asked === 0, 'identity fold: and asks for nothing where the section is not shown');
+  globalThis.fetch = snap;
+  S.VALUES = values;
+
   const html = readFileSync(join(root, 'web', 'index.html'), 'utf8');
   ok(/<details class="expert" id="identity-snapshot" hidden>\s*<summary id="identity-snapshot-head">First captured identity/.test(html),
      'identity fold: a details element that looks like Expert settings');

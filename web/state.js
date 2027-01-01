@@ -423,6 +423,7 @@ function pwGate(fw = S.FW) {
    says they could not be read. */
 async function readValues(opts) {
   S.VALUES = await get('/api/values', opts);
+  document.dispatchEvent(new Event('values-read'));
   clearFail('values');
 }
 
