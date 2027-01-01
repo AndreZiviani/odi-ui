@@ -436,6 +436,10 @@ let BYTES = null;
 let FILES = null;
 let BOXES = new Map();
 let REVIEW = 0;
+/* The password the chosen file was opened with, empty for a plain one. Kept
+   from then: a field edited later would encrypt the copy of the stick with a
+   password nobody tried. */
+let PASS = '';
 /* A write is under way. */
 let BUSY = false;
 
@@ -649,6 +653,7 @@ function wireRestore() {
     const text = backupText(BYTES, $('#restore-pass').value, out);
 
     if (text === null) return;
+    PASS = isEncrypted(BYTES) ? $('#restore-pass').value : '';
     const backup = parseBackup(text);
     const saved = parseFiles(text);
     PLAN = classify(backup, parseSwitches(text));
@@ -726,9 +731,14 @@ function wireRestore() {
     /* What is about to be overwritten, saved by the browser first, under the
        password of the file being restored when it has one. */
     try {
-      await saveBackup(isEncrypted(BYTES) ? $('#restore-pass').value : '', '-before-restore');
-      out.append(line(null, 'What the stick held was saved to your downloads first. Restore that file to undo '
-        + 'this; a file that was not on the stick stays.'));
+      const copy = await saveBackup(PASS, '-before-restore');
+      const lost = files.map((r) => r.name).filter((n) => copy.skipped.includes(n));
+
+      out.append(line(PASS ? null : 'warn', 'What the stick held was saved to your downloads first, '
+        + (PASS ? 'with the password of this backup. ' : 'not encrypted: it holds passwords and keys. ')
+        + 'To undo, restore that file and tick what to put back; what the stick did not have stays.'));
+      if (lost.length && !(await ask('That copy does not hold ' + lost.join(', ') + ', which is on the stick and would '
+          + 'be overwritten. Write anyway?', { action: 'Write without a copy', danger: true }))) return;
     } catch (e) {
       if (!(await ask('No copy of what the stick holds now could be saved (' + String(e.message || e)
           + '). Write anyway? This restore could not be undone.', { action: 'Write without a copy', danger: true }))) {

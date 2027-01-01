@@ -10289,6 +10289,14 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
   ok(/No setting of this backup can be restored/.test(textOf(out)) && !/Nothing in this backup/.test(textOf(out)),
      'files: with files listed, what cannot be restored is said of the settings only');
 
+  await load(BACK);
+  stick = file(ID, [], '<!-- odi-file-skipped name=europa.data reason=size -->\n');
+  yes = (t) => !/does not hold europa/.test(t);
+  await go();
+  ok(writes() === '' && log.some(([k, t]) => k === 'ask' && /does not hold europa\.data/.test(t)),
+     'files: a file the copy of the stick cannot hold is not overwritten unasked');
+  ok(/not encrypted: it holds passwords and keys/.test(textOf(out)), 'files: a plain copy of the stick is said to be plain');
+
   await load(BACK.slice(0, -40));
   ok(/damaged or cut/.test(textOf(out)) && doc.querySelector('#restore-go').disabled === true, 'files: a cut backup offers nothing');
 
