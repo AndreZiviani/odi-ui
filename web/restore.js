@@ -227,7 +227,7 @@ function ticked(list) {
  */
 function identityQuestion(keys, switches) {
   const names = [...keys, ...switches];
-  let t = 'Write ' + names.length + ' identity item(s) (' + names.join(', ') + ')?';
+  let t = 'Write ' + count(names.length, 'identity item') + ' (' + names.join(', ') + ')?';
 
   /* The serial warning is for the keys the line authenticates on; the switch
      alone only changes what the OLT is told about versions and model. */
@@ -255,8 +255,9 @@ function renderSkipped(plan, host) {
       + 'never writes it.' + (plan.refused.some((k) => k.startsWith('HOST_'))
       ? ' Config, Network, Host port tries one before it is stored.' : '')));
   if (plan.unknown.length)
-    host.append(line('warn', plan.unknown.length + ' key(s) in the file are not in '
-      + "this image's schema and will be skipped."));
+    host.append(line('warn', plan.unknown.length === 1
+      ? "1 key in the file is not in this image's schema and will be skipped."
+      : plan.unknown.length + " keys in the file are not in this image's schema and will be skipped."));
 }
 
 function renderPlan(plan, host, withFiles) {
@@ -280,9 +281,9 @@ function renderPlan(plan, host, withFiles) {
 
   const idn = plan.identity.length + plan.switches.length;
 
-  host.append(line(null, `${plan.change.length} setting${plan.change.length === 1 ? '' : 's'} differ`
-    + (idn ? `, plus ${idn} identity item${idn === 1 ? '' : 's'} you choose below` : '')
-    + `. ${plan.same.length} already match.`));
+  host.append(line(null, count(plan.change.length, 'setting differs', 'settings differ')
+    + (idn ? `, plus ${count(idn, 'identity item')} you choose below` : '')
+    + `. ${count(plan.same.length, 'already matches', 'already match')}.`));
 
   const list = el('table', 'data diff');
   const head = el('tr');
@@ -728,7 +729,7 @@ function wireRestore() {
       }
     }
     const before = { ...S.VALUES };
-    if (pairs.length + sws.length) out.append(line(null, `Writing ${pairs.length + sws.length} setting(s)…`));
+    if (pairs.length + sws.length) out.append(line(null, `Writing ${count(pairs.length + sws.length, 'setting')}…`));
 
     /* The management addresses go through the trial, not the store: the
        stick keeps the old ones beside the new, and stores them only when the
@@ -804,9 +805,9 @@ function wireRestore() {
       ...plan.switches.filter(([k]) => !sws.some(([i]) => i === k)).map(([k]) => k)];
 
     if (left.length)
-      out.append(line('warn', left.length + ' identity item(s) were left alone: ' + left.join(', ')
-        + '. Tick them in the table and write again to include them: only do that when '
-        + 'restoring onto the stick the backup came from.'));
+      out.append(line('warn', count(left.length, 'identity item was', 'identity items were') + ' left alone: '
+        + left.join(', ') + '. To include ' + (left.length === 1 ? 'it' : 'them') + ', tick in the table and write again: '
+        + 'only do that when restoring onto the stick the backup came from.'));
 
     /* With the trial the routes and addresses are not stored yet, and the
        daemon judges a server against the stored ones: a server that needs a

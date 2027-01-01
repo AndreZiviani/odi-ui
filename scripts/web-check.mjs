@@ -2442,7 +2442,7 @@ ok(wide.invalid.length === 0, 'an address is judged under the mask the backup ca
       await pick({ ...VID, ...SN, MAC_KEY: 'b'.repeat(32) });
       const box = (name) => all(out, 'label').find((l) => textOf(l).startsWith(name)).children[0];
       await go.onclick();
-      ok(go.disabled === true && textOf(go) === 'Nothing to write' && /write again to include them/.test(out.textContent),
+      ok(go.disabled === true && textOf(go) === 'Nothing to write' && /1 identity item was left alone|identity items were left alone/.test(out.textContent),
          'restore: with only unticked identity rows left, the button is off and says so');
       box('GPON_SN').checked = true;
       box('GPON_SN').onchange();
@@ -10262,6 +10262,9 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
   }
   ok(/cannot be compared or restored now: refused/.test(textOf(out)) && !boxFor('SSH host key'),
      'files: with the backup refused, no file can be ticked');
+
+  await load(ID + '<Value Name="NOT_A_KEY" Value="1"/>');
+  ok(/1 key in the file is not in this image/.test(textOf(out)) && !/\(s\)/.test(textOf(out)), 'restore: one key is one key');
 
   await load(file(ID + '<Value Name="GPON_SN" Value="!"/>', SAVED), { ...here, GPON_SN: 'ODIX00000009' });
   ok(/No setting of this backup can be restored/.test(textOf(out)) && !/Nothing in this backup/.test(textOf(out)),
