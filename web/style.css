@@ -295,8 +295,9 @@ main { padding: 24px 24px 120px; }
 #wizard::backdrop { background: rgba(0, 0, 0, 0.55); }
 .wiz-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .wiz-head p { margin: 0; }
+/* The heading takes the focus at each step so it is read out. It is not a
+   control, so it gets no ring: one looks like a text field. */
 #wizard-title { margin: 4px 0 10px; outline: none; }
-#wizard-title:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
 .wiz-steps { list-style: none; display: flex; flex-wrap: wrap; gap: 4px 14px; padding: 0; margin: 0 0 14px; font-size: 13px; color: var(--ink-3); }
 .wiz-steps li.done { color: var(--ink-2); }
 .wiz-steps li[aria-current=step] { color: var(--ink); font-weight: 600; }

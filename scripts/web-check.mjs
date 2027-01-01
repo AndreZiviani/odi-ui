@@ -5200,6 +5200,13 @@ ok(['188:0x8001:0:00', '188:0x8001:17:00', '188:0x8001:001:00x', '188:0x10000:1:
   ok(rules.some((r) => /^\.subtabs \{[^}]*flex-wrap: wrap;/.test(r))
      && !rules.some((r) => /flex-wrap: nowrap|overflow/.test(r)), 'subtabs: the row wraps at every width, none scrolls out of sight');
 }
+/* The wizard heading takes the focus and shows no ring of its own. */
+{
+  const css = readFileSync(join(root, 'web', 'style.css'), 'utf8');
+  const rules = css.match(/#wizard-title[^{}]*\{[^}]*\}/g) || [];
+  ok(rules.some((r) => /outline: none;/.test(r)) && !rules.some((r) => /outline: (?!none)/.test(r)),
+     'wizard: the step heading shows no focus ring');
+}
 /* The header row has the height of the line pill before the pill is shown,
    so the page under it does not move down while it loads. That height is the
    pill's line (its font size times the body line height), its padding and
