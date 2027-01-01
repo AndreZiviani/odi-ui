@@ -10282,6 +10282,19 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
   await load(ID);
   ok(!/Files/.test(textOf(out)), 'files: an old backup shows no file list');
 
+  S.VALUES = { ...keep[4], ...here };
+  log.length = 0;
+  wireRestore();
+  noBackup = false;
+  stick = BACK;
+  {
+    const bytes = new TextEncoder().encode(BACK);
+    doc.querySelector('#restore-file').files = [{ size: bytes.length, arrayBuffer: async () => bytes.buffer }];
+    await doc.querySelector('#restore-file').onchange();
+  }
+  ok(/4 files are already on the stick/.test(textOf(out)) && !boxFor('SSH host key') && !/Setup|Same/.test(textOf(out))
+     && doc.querySelector('#restore-go').disabled === true, 'files: what the stick already holds is one line, with no row');
+
   [globalThis.fetch, globalThis.confirm, doc.createElement, globalThis.Blob, S.VALUES, S.FW] = keep;
 }
 

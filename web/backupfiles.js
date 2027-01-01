@@ -167,7 +167,7 @@ function planFiles(saved, current, which) {
   return plan;
 }
 
-const STATE = { same: 'Same', different: 'Different', missing: 'Not on the stick' };
+const STATE = { different: 'Different', missing: 'Not on the stick' };
 
 const WHOSE = {
   other: 'This backup is from another stick: the serial number or the MAC address differ. Keys, identity and '
@@ -184,24 +184,30 @@ function renderFiles(plan, host) {
   host.textContent = '';
   if (!plan.rows.length && !plan.kept.length && !plan.skipped.length) return pick;
   host.append(el('h3', null, 'Files'));
-  if (WHOSE[plan.which]) host.append(el('p', 'callout warn', WHOSE[plan.which]));
+  if (WHOSE[plan.which] && plan.rows.some((r) => r.state !== 'same')) host.append(el('p', 'callout warn', WHOSE[plan.which]));
   const list = el('ul', 'files');
 
+  /* A file the stick already holds has nothing to choose: one line counts them. */
+  const same = plan.rows.filter((r) => r.state === 'same').length;
+
   for (const r of plan.rows) {
+    if (r.state === 'same') continue;
     const li = el('li');
     const lab = el('label', 'check');
     const box = el('input');
 
     box.type = 'checkbox';
     box.checked = r.ticked;
-    box.disabled = r.state === 'same';
-    if (!box.disabled) pick.set(r.name, box);
-    lab.append(box, el('span', null, r.label),
-      el('span', 'tag' + (r.state === 'same' ? '' : ' changed'), STATE[r.state]));
+    pick.set(r.name, box);
+    lab.append(box, el('span', null, r.label), el('span', 'tag changed', STATE[r.state]));
     li.append(lab, el('p', 'help', r.note));
     list.append(li);
   }
   host.append(list);
+  if (same) {
+    host.append(el('p', 'help', same === 1 ? '1 file is already on the stick as it is in the backup.'
+      : same + ' files are already on the stick as they are in the backup.'));
+  }
   if (plan.kept.length) {
     const more = el('details', 'more');
 
