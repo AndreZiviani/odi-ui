@@ -132,7 +132,7 @@ const OMCI_FILE = 'An OMCI file of the stock firmware, which this one does not r
 /* Files a backup holds that this page does not write, and why. */
 const KEPT = {
   'confd.auth': 'The password of this page. Set it under System, Access instead: an old one could lock you out.',
-  'odi.conf': 'Settings only this firmware has. A restore writes them one by one with the other settings.',
+  'odi.conf': 'Settings of this firmware: restored with the other settings.',
   'omci_mib.cfg': OMCI_FILE,
   'omci_custom_opt.conf': OMCI_FILE,
   'lan-ip': 'An address that replaces the one in the settings. A wrong one would cut you off.',

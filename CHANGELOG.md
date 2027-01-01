@@ -11,8 +11,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   calibration where the stick has it. It stays one text file, encrypted as before (the text by the button says what a plain one gives away), and older backups restore as before.
   Restore lists each file as same, different or not on the stick, shows the sign-in keys and host names it holds, and
   writes only the ticked ones: no file is ticked for a
-  backup of another stick, calibration asks in a dialog of its own (a no skips it alone), and the web password and the start-up switches are
-  not written from the page. The restore button says how much it writes and is off when nothing is chosen. Before writing, the browser saves what the stick holds, as the way back (encrypted only if the chosen backup is),
+  backup of another stick, calibration asks in a dialog of its own (a no skips it alone), and the web password, the start-up switches and the
+  stock OMCI files are not written from the page. The restore button says how much it writes and is off when nothing is chosen. Before writing, the browser saves what the stick holds, as the way back (encrypted only if the chosen backup is),
   and asks again when that copy cannot hold a file about to be overwritten. New route
   `POST /api/restore-file`, which reads the file on the stick to the end before it answers that nothing has to be
   written and removes what a power cut left of an earlier write, and keeps to
