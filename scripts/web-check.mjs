@@ -7690,6 +7690,10 @@ ok(inputsOf('#sections') > 100,
     ok(d.length === 3 && /On the fibre.*At the router/.test(d[0]) && /router tag/.test(d[0]) && /set by the OLT/.test(d[2]),
        'wizard VLAN: one drawing for each answer');
     ok(/On the fibreVLAN 110At the routeruntagged/.test(d[1]), 'wizard VLAN: the stick tags it, with the stored VLAN: ' + d[1]);
+    const group = all(doc.querySelector('#wizard-body'), (n) => n.className === 'wiz-choices')[0].children;
+    const at = group.findIndex((n) => n.className === 'wiz-stick');
+    ok(at > 0 && /The stick tags it/.test(textOf(group[at - 1])) && /Let the OLT decide/.test(textOf(group[at + 1])),
+       'wizard VLAN: the VLAN ID field sits under its own choice');
     type('wiz-vid', '35');
     ok(/On the fibreVLAN 35At the routeruntagged/.test(drawn()[1]) && drawn()[0] === d[0], 'wizard VLAN: the drawing follows the VLAN typed');
     await wz.exitWizard();

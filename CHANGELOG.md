@@ -7,7 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## Unreleased
 
 - A save that fails now names the setting by its label instead of the key name, and the name is a link that opens the right subtab and puts the cursor in the field.
-- Setup wizard, VLAN step: each answer now has the drawing of Config > VLAN, the frame on the fibre and at the router, and it follows the VLAN ID as you type it.
+- Setup wizard, VLAN step: each answer now has the drawing of Config > VLAN, the frame on the fibre and at the router, and it follows the VLAN ID as you type it. The VLAN ID and priority fields sit under their own answer, no longer below all of them.
 - Status: under the O1 to O5 ladder, one plain sentence says what the stick is doing in O1 to O4, O6 and O7, also while the checks show. Before, a phone had only the state number.
 - Setup wizard, last step: once the line is up it says *On your router:* and what to set there, by the same rule as Status. It says nothing when the VLAN rules of the OLT do not settle it. The live view goes on asking for a few seconds longer, until the setup of the OLT stops changing.
 - Status, while registration fails: a row under the checks says whether the OLT asked for the PLOAM password since the stick started, and whether the stick sent it. It is never shown, and sent does not mean accepted. When the OLT never asked, the advice points at the serial number and identity instead of the password. `/api/status` has the new member `ploam_pw`, two counts.

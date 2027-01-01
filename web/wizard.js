@@ -495,6 +495,9 @@ function stepVlan(body) {
     drawn.push([id, picture]);
     row.append(r, el('strong', null, ' ' + label), el('span', 'help', help), picture);
     set.append(row);
+    /* The fields of a choice sit under it, outside its label: on a phone its
+       drawing stays in view while the number is typed. */
+    if (id === 'stick') set.append(sub);
   }
   draw();
   const vid = field('wiz-vid', 'VLAN ID', textInput(f.vid, (v) => { f.vid = v.trim(); draw(); }), '1 to 4094.');
@@ -503,7 +506,7 @@ function stepVlan(body) {
   sub.hidden = f.vlan !== 'stick';
   sub.append(vid.wrap, pri.wrap);
   W.msgs = { vid: vid.msg, pri: pri.msg };
-  body.append(set, sub);
+  body.append(set);
 }
 
 function stepReview(body) {
