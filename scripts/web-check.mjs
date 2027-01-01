@@ -7813,6 +7813,13 @@ ok(inputsOf('#sections') > 100,
 
 }
 
+/* --- the link to the project --------------------------------------------- */
+{
+  const html = readFileSync(join(root, 'web', 'index.html'), 'utf8');
+  ok(/<footer class="pagefoot">\s*<a href="https:\/\/github\.com\/AndreZiviani\/odi-oss" target="_blank" rel="noopener noreferrer">odi-oss on GitHub<\/a>/.test(html),
+     'footer: a link to the project, in a new tab, with no opener');
+}
+
 const githubCalls = [];
 {
   const base = globalThis.fetch;

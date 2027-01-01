@@ -185,6 +185,9 @@ button.themetoggle svg { width: 18px; height: 18px; fill: none; stroke: currentC
 
 /* --- layout --- */
 main { padding: 24px 24px 120px; }
+.pagefoot { margin-top: 32px; font-size: 13px; text-align: center; }
+.pagefoot a { color: var(--ink-3); display: inline-block; padding: 8px; }
+.pagefoot a:hover { color: var(--ink); }
 .block-row, #errblock[hidden] + .traffic { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 0 48px; align-items: start; }
 /* First in a subtab, the subtab bar already rules the row off. */
 .sub > .block-row:first-child > .block { border-top: 0; }

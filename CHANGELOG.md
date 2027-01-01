@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- A link to the project, *odi-oss on GitHub*, at the foot of every page. It opens in a new tab. (odi-oss #738)
+
 - System > Firmware: after an upload the page says whether the file is a published one: *This is the published vX.Y.Z
   file*, or that it matches none of the releases it compared. The browser compares the SHA-256 with the one GitHub gives
   for the release files, only while *Looking for new releases* is on. It reads the list again for a file it does not
