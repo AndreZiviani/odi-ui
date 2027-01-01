@@ -10202,7 +10202,7 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
   await load(BACK);
   ok(textOf(doc.querySelector('#restore-go')) === 'Write 3 files', 'files: the button counts the ticked files: ' + textOf(doc.querySelector('#restore-go')));
   ok(doc.querySelector('#restore-go').disabled === false && /Files/.test(textOf(out)) && /Laser calibration/.test(textOf(out))
-     && !/another stick/.test(textOf(out)), 'files: the plan lists them and the button is live');
+     && !/is not the one of this stick/.test(textOf(out)), 'files: the plan lists them and the button is live');
   await go();
   const order = log.map(([k]) => k).join();
   ok(order === 'ask,download,write,write,write' && /-before-restore\.xml$/.test(log[1][1]) && /calibration/.test(log[0][1])
@@ -10210,6 +10210,8 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
      && log[2][2] === 'calibration' && log[3][2] === null,
   'files: asked about calibration, the copy of the stick saved before the first write, then the ticked files with their hashes: ' + order);
   ok(/written; SSH uses it after the next reboot/.test(textOf(out)), 'files: and says when each takes effect');
+  ok(/given them from another one looks the same/.test(log[0][1]) && !/The backup is from this stick/.test(log[0][1]),
+     'files: the calibration question does not claim the backup is of this unit');
 
   await load(BACK);
   for (const label of ['Laser calibration (europa.data)', 'SSH host key', 'Extra host names of this page']) {
@@ -10231,7 +10233,8 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
   ok(writes() === '' && !log.some(([k]) => k === 'download'), 'files: with nothing else ticked, a no writes nothing and saves nothing');
 
   await load(BACK, { ...here, GPON_SN: 'ODIX00000009' });
-  ok(/from another stick/.test(textOf(out)), 'files: another stick is named');
+  ok(/is not the one of this stick/.test(textOf(out)) && /gets a new MAC address/.test(textOf(out)),
+     'files: another stick is said, and that an erased one looks like one');
   await go();
   ok(writes() === '', 'files: and nothing is written unless ticked');
   boxFor('Laser calibration (europa.data)').checked = true;

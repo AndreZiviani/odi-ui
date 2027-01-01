@@ -76,7 +76,7 @@ const SKIPPED = {
  */
 const calibration = (what) => ({
   kind: 'calibration', tick: true, label: 'Laser calibration (' + what + ')',
-  note: 'Measured at the factory for this one unit, and nobody can make it again. The stock firmware reads it; this firmware does not.',
+  note: 'Laser settings of one unit, which may be impossible to make again. The stock firmware reads them; this one does not.',
   when: 'the stock firmware reads it when it next starts.',
 });
 const KNOWN = {
@@ -170,11 +170,10 @@ function planFiles(saved, current, which) {
 const STATE = { different: 'Different', missing: 'Not on the stick' };
 
 const WHOSE = {
-  other: 'This backup is from another stick: the serial number or the MAC address differ. Keys, identity and '
-    + 'calibration of one unit do not belong on another, so no file is ticked.',
+  other: 'The serial number or MAC address of this backup is not the one of this stick, so no file is ticked. Tick only '
+    + 'if you know it is its own backup (a stick whose settings were erased gets a new MAC address).',
   unknown: 'The page cannot tell whether this backup is from this stick (a serial number or MAC address is missing), '
-    + 'so no file is ticked. After the settings of a stick were erased this is normal: tick what you need if you '
-    + 'know the backup is its own.',
+    + 'so no file is ticked. Tick only if you know it is its own backup.',
 };
 
 /* Draws the plan into `host` and returns the tick boxes, by file name. */
@@ -247,7 +246,8 @@ async function writeFile(row) {
    another one. */
 function calibrationQuestion(rows, which) {
   return 'Write the laser calibration (' + rows.map((r) => r.name).join(', ') + ')?\n\n'
-    + (which === 'same' ? 'The backup is from this stick.'
+    + (which === 'same' ? 'The backup has the serial number and MAC address of this stick. A stick that was given them '
+        + 'from another one looks the same here.'
       : which === 'other' ? 'THE BACKUP IS FROM ANOTHER STICK. The calibration of another unit can make the laser '
         + 'send at the wrong power, damage it or disturb other subscribers on the fibre.'
         : 'The page cannot tell whether the backup is from this stick. The calibration of another unit can make the '
