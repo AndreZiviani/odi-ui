@@ -7589,6 +7589,28 @@ ok(inputsOf('#sections') > 100,
      && sw['confd.setup'] !== true && W.phase === 'edit' && /SSH key: refused/.test(body()),
      'key refused: no config write, no marker, the refusal shown');
 
+  /* the VLAN step draws each answer as Config > VLAN does */
+  {
+    reset();
+    wz.openWizard(true);
+    await tick();
+    await wz.next(); await wz.next();
+    const drawn = () => all(doc.querySelector('#wizard-body'), (n) => n.className === 'wiz-draw').map(textOf);
+    const d = drawn();
+    ok(d.length === 3 && /On the fibre.*At the router/.test(d[0]) && /router tag/.test(d[0]) && /set by the OLT/.test(d[2]),
+       'wizard VLAN: one drawing for each answer');
+    ok(/On the fibreVLAN 110At the routeruntagged/.test(d[1]), 'wizard VLAN: the stick tags it, with the stored VLAN: ' + d[1]);
+    type('wiz-vid', '35');
+    ok(/On the fibreVLAN 35At the routeruntagged/.test(drawn()[1]) && drawn()[0] === d[0], 'wizard VLAN: the drawing follows the VLAN typed');
+    await wz.exitWizard();
+    reset();
+    S.VALUES = { ...HELD, VLAN_MANU_OUTER_VID: '20', SVLAN_TPID_8100: '1' };
+    wz.openWizard(true);
+    await tick();
+    await wz.next(); await wz.next();
+    ok(drawn().length === 4 && /VLAN 20/.test(drawn()[0]) && /VLAN 110/.test(drawn()[0]), 'wizard VLAN: two stored tags are drawn as stored: ' + drawn()[0]);
+    await wz.exitWizard();
+  }
   /* the router line of the last step: as Status, once the MIB stays the same */
   {
     const keepTimers = [globalThis.setInterval, globalThis.clearInterval];

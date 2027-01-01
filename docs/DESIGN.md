@@ -1825,7 +1825,8 @@ and *Skip, I'll use Config* is on every step):
    1 to 10 characters of text, `0x` and 2 to 20 hex digits) and is turned into
    the 20 hex digits the store accepts, text and short hex zero-padded the way
    `odi_gpon_parse_pw` pads them.
-3. **VLAN**, as one question. *My router tags the VLAN* is `VLAN_CFG_TYPE` 1 with
+3. **VLAN**, as one question, each answer with the drawing of Config > VLAN
+   (`drawing()` in `web/delivery.js`), which follows the VLAN ID as typed. *My router tags the VLAN* is `VLAN_CFG_TYPE` 1 with
    `VLAN_MANU_MODE` 0 (transparent: with type 1 kept, as the image documents);
    *The stick tags it* is type 1, mode 1, a VLAN ID 1 to 4094 and a priority 0 to
    7; *Let the OLT decide* is `VLAN_CFG_TYPE` 0 (any type but 1 leaves the OLT

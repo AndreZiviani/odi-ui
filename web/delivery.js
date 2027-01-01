@@ -98,9 +98,9 @@ const tagName = (v) => NAMES[v] || 'VLAN ' + v;
 const vidOf = (v) => (/^\d{1,7}$/.test(v) ? String(Number(v)) : '?');
 
 /* The tags on both sides of the stick, [outer, inner] each. */
-function sides(id) {
-  const o = vidOf(num(OUTER));
-  const i = vidOf(num(VID));
+function sides(id, read) {
+  const o = vidOf(read(OUTER));
+  const i = vidOf(read(VID));
   return {
     stick: { pon: [null, i], wan: [null, null] },
     router: { pon: [null, SENT], wan: [null, SENT] },
@@ -109,9 +109,11 @@ function sides(id) {
   }[id];
 }
 
-function drawing(id) {
+/* The frame on both sides of the stick for a choice, here and in the setup
+   wizard. `read` gives the VLAN numbers it is drawn with. */
+function drawing(id, read = num) {
   const box = el('div', 'deliver-path');
-  const s = sides(id);
+  const s = sides(id, read);
   const side = (cap, tags, other) => {
     const c = el('span', 'deliver-side');
     c.append(el('small', '', cap), tagBox(tags, other, s ? 'untagged' : 'set by the OLT', tagName));
@@ -521,6 +523,6 @@ document.addEventListener('edits-changed', () => { if (HOST) paint(); });
 document.addEventListener('omci-applied', vlanApplied);
 
 export {
-  renderDelivery, hasCard, showVlan, waitingRisk, vlanPoll, filterVidsOnce, forgetFilterVids,
+  renderDelivery, drawing, hasCard, showVlan, waitingRisk, vlanPoll, filterVidsOnce, forgetFilterVids,
   choiceKeys, missingKey, parseVlan, inForce, onlyVids, sinceText, CHOICES,
 };

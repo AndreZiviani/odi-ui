@@ -43,7 +43,7 @@ import { parseOmci } from './omci.js';
 import { identityTrialActive } from './identitytrial.js';
 import { installedRules, parseServices } from './services.js';
 import { routerSay } from './lanes.js';
-import { waitingRisk } from './delivery.js';
+import { waitingRisk, drawing } from './delivery.js';
 import { linkCheck, onuIdOf, pwOf, omciState } from './linkcheck.js';
 
 const MARKER = 'confd.setup';
@@ -471,6 +471,15 @@ function stepVlan(body) {
   set.append(el('legend', null, 'Who tags the VLAN'));
   const sub = el('div', 'wiz-stick');
   const keep = f.vlan === 'keep';
+  /* The drawing of Config for each answer, with the VLAN typed here. */
+  const drawn = [];
+  const draw = () => {
+    for (const [id, box] of drawn) {
+      box.textContent = '';
+      box.append(drawing(id === 'keep' ? vlanChoice(S.VALUES) : id,
+        (k) => (id === 'stick' && k === 'VLAN_MANU_TAG_VID' ? f.vid : S.VALUES[k]) || ''));
+    }
+  };
   for (const [id, label, help] of keep ? [KEEP_TWO, ...VLAN_CHOICES] : VLAN_CHOICES) {
     const row = el('label', 'wiz-choice');
     const r = el('input');
@@ -480,10 +489,13 @@ function stepVlan(body) {
     r.checked = f.vlan === id;
     r.disabled = keep && id !== 'keep';
     r.onchange = () => { f.vlan = id; sub.hidden = id !== 'stick'; paint(); };
-    row.append(r, el('strong', null, ' ' + label), el('span', 'help', help));
+    const picture = el('div', 'wiz-draw');
+    drawn.push([id, picture]);
+    row.append(r, el('strong', null, ' ' + label), el('span', 'help', help), picture);
     set.append(row);
   }
-  const vid = field('wiz-vid', 'VLAN ID', textInput(f.vid, (v) => { f.vid = v.trim(); }), '1 to 4094.');
+  draw();
+  const vid = field('wiz-vid', 'VLAN ID', textInput(f.vid, (v) => { f.vid = v.trim(); draw(); }), '1 to 4094.');
   const pri = field('wiz-pri', 'Priority', textInput(f.pri, (v) => { f.pri = v.trim(); }),
     '0 to 7; 0 unless your ISP says otherwise.');
   sub.hidden = f.vlan !== 'stick';
