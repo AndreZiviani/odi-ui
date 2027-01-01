@@ -4423,6 +4423,7 @@ for _ in $(seq 40); do
 done
 check "the first read after a start does not wait" yes "$(err "$(pstatus)" '"last_drop":{"at":"3","cause":"los"}')"
 kill $PDAEMON; wait $PDAEMON 2>/dev/null || true
+rm "$PFX/proc/odi_gpon/drops"
 rm "$PFX/proc/uptime"
 printf 'previous boot: %0300d reason=x\n' 0 > "$PFX/proc/odi_ramlog_prev"
 qemu-mips-static -L "$PFX" "$BIN" "$PPORT" "$HWMON" &
