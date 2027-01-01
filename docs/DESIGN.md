@@ -229,6 +229,11 @@ range only: never a guess. A value withheld until the reboot says so.
 
 The search on *Stock keys* also finds the editable keys, as links to them.
 
+A save that fails names each setting by its label, as a link to `#config/KEY`
+(`failedLine()` in `web/save.js`): the subtab opens and the field takes the focus,
+through the same route as the search results. A key written with another one
+(`LOID_OLD`) links to that one; a name with no control on the page stays a key name.
+
 ### The cost of a change, drawn the same way everywhere
 
 The four apply classes are the core information of this UI, so they have one

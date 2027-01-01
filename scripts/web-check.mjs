@@ -5744,6 +5744,48 @@ EDITS.clear();
     S.VALUES = keepV; OMCI.services = keepS;
   }
 
+  /* A refused key is named by its label and links to its field. */
+  {
+    const json = (v) => ({ ok: true, status: 200, json: async () => v });
+    globalThis.fetch = async (path, opts) => {
+      if (String(path) === '/api/config' && opts && opts.method === 'POST')
+        return json({ results: [{ name: 'NTP_SERVER', ok: false, error: 'not a host name' }, { name: 'LOID_OLD', ok: false, error: 'too long' },
+          { name: 'NOT_A_KEY', ok: false, error: 'unknown' }], needs: [], apply: 'none' });
+      if (String(path) === '/api/values') return json(S.VALUES);
+      return realFetch(path, opts);
+    };
+    const keep = [S.SETTINGS, location.hash];
+    S.SETTINGS = Object.fromEntries(SETT.map((r) => [r.name, r]));
+    const out = doc.querySelector('#saveout');
+    out.textContent = '';
+    EDITS.set('NTP_SERVER', 'x');
+    await save();
+    const links = [];
+    const find = (n) => { if (n.tagName === 'a') links.push(n); for (const c of n.children || []) find(c); };
+    find(out);
+    const label = (k) => (META.find((m) => m.name === k) || {}).label;
+    ok(links.length === 2 && links[0].textContent === label('NTP_SERVER') && links[0].href === '#config/NTP_SERVER'
+       && textOf(out).includes(label('NTP_SERVER') + ': not a host name'),
+       'save failed: named by its label, with a link to the field: ' + textOf(out));
+    ok(links[1] && links[1].href === '#config/LOID' && links[1].textContent === label('LOID'), 'save failed: a paired key links to the one that is edited');
+    ok(textOf(out).includes('NOT_A_KEY: unknown'), 'save failed: a name without a field stays as it is');
+    doc.querySelector('#filter').value = 'stale';
+    location.hash = '#status';
+    links[0].onclick();
+    ok(doc.querySelector('#filter').value === 'stale', 'save failed: another address is left to the link');
+    location.hash = '#config/NTP_SERVER';
+    const qs = doc.querySelector;
+    let focused = 0;
+    const row = Object.assign(doc.createElement('div'), { closest: () => null, scrollIntoView: () => {}, querySelector: () => ({ focus: () => { focused++; } }) });
+    doc.querySelector = (s) => (s === '.sub:not([hidden]) .setting[data-name="NTP_SERVER"]' ? row : qs(s));
+    links[0].onclick();
+    doc.querySelector = qs;
+    ok(doc.querySelector('#filter').value === '' && focused === 1, 'save failed: the address already there still shows the field, with the focus');
+    [S.SETTINGS, location.hash] = keep;
+    out.textContent = '';
+    EDITS.clear();
+  }
+
   /* What a save answered stays in the bar after the written edits have left
      the count: an Apply now or Reboot there is the rest of the save. */
   {
@@ -5815,7 +5857,7 @@ EDITS.clear();
     EDITS.set('VLAN_MANU_TAG_VID', '5000');
     refreshSaveBar();
     await save();
-    ok(posts.length === 0 && /VLAN_MANU_TAG_VID/.test(textOf(doc.querySelector('#saveout')))
+    ok(posts.length === 0 && textOf(doc.querySelector('#saveout')).includes(META.find((m) => m.name === 'VLAN_MANU_TAG_VID').label + ': ')
        && doc.querySelector('#saveout-wrap').hidden === false,
        'save: an invalid value says so in view');
     EDITS.clear();
