@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- System > Backup & reset: the settings backup now carries the other files of the settings area too: the password hash,
+  the SSH host key and sign-in keys, the first captured identity, extra host names, switch files, and the stock laser
+  calibration where the stick has it. It stays one text file, encrypted as before, and older backups restore as before.
+  Restore lists each file as same, different or not on the stick and writes only the ticked ones: no file is ticked for a
+  backup of another stick, calibration asks in a dialog of its own, and the web password and the start-up switches are
+  not written from the page. Before the first write the browser saves what the stick holds, as the way back. New route
+  `POST /api/restore-file`; `GET /api/backup` adds the file blocks. (odi-oss #743)
 - System > Backup & reset: *Download whole flash* saves everything on the flash (boot environment, settings area, both
   firmware partitions) as one file, the same bytes as the ssh recipe of odi-oss. It is a last resort copy, put back by
   hand over SSH, and it holds passwords and keys, so it is refused like the settings backup while the built-in password

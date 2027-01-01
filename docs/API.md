@@ -760,8 +760,9 @@ it with the rest of `/etc/config`.
 
 ## Backup and reset
 
-    GET  /api/backup                      both config stores as a file, identity included,
-                                          then one comment line with the identity switch:
+    GET  /api/backup                      both config stores and the other files of the
+                                          config partition as one file (format below),
+                                          with one comment line for the identity switch:
                                           `<!-- odi-switch omci-identity.on=on -->` (or
                                           `off`); not a <Value/> element, so a reader of
                                           the `flash` output skips it
@@ -770,20 +771,83 @@ it with the rest of `/etc/config`.
                                           403 while the built-in default is in force
                                           (`defaultauth`), 503 while the credential file
                                           cannot be read
+    POST /api/restore-file?name=<file>&sha256=<hex>[&confirm=calibration]
+                                          body: the bytes of one file of a backup, raw
+                                          (with a Content-Length). Writes it, for the
+                                          names in the table below only
     POST /api/reset      _confirm=reset   `flash default cs` (service store only;
                                           `hs`, the hardware identity, is not reachable here);
                                           400 without `_confirm=reset`; otherwise 200 with
                                           `ok` and the script `output`, which says why when
                                           `ok` is false
 
-The file holds the two stores and the identity switch. It does not hold the admin
-password (`confd.auth`), SSH keys, the extra host names (`confd.hosts`), or the
-other switch files (`confd.setup`, `update-check.off`, `login-pon-state.on`); the
-header comment of the file says so. A restore reads the `odi-switch` line with its
-own pattern and offers the switch beside the identity keys, to be set through
-`POST /api/switch`; a file without the line leaves the switch alone. Identity rows
-of a restore are ticked one by one in the page: only a request that carries a
-ticked identity key sends `_confirm=identity`.
+### The backup file
+
+In order: a header comment, the `odi-switch` line, `<!-- odi-files format=1 -->`,
+the two stores as `flash all` prints them, one comment per file, and
+`<!-- odi-end files=N -->`:
+
+    <!-- odi-file name=dropbear.d/ed25519 mode=600 size=83 sha256=<64 hex>
+    <base64, 76 characters a line>
+    -->
+
+`name` is the path under `/etc/config`. The files are every regular file of
+the partition and of its `dropbear.d` folder, the ones this page does not know
+included, except: the two store files (they are the text above), the identity
+switch (its own line), what a boot writes about itself (`boot-count`,
+`boot-wdt`, `safe-mode`, `config-reseeded`, `odi-reregister`, `trial-diag.txt`,
+`breadcrumbs`), temporary copies (`.new` or `.tmp` in the name), and other
+folders (`seedrng`, an override `confd/`). A file that cannot be carried is
+named in `<!-- odi-file-skipped name=... reason=... -->`: `size` (over 32 KB,
+or 256 KB in all), `count` (over 32 files), `unreadable`, or `name` (a
+character outside letters, digits, `. _ -`; the name is then `?`). The files a
+restore writes, `confd.auth` and `odi.conf` go in before any other. A file
+without `odi-files` is one from before; one that has it and lacks the end
+line, or whose sizes or hashes do not match, is cut or damaged and the page
+reads nothing from it.
+
+To take the files out without the page or the stick, from the plain file (run
+in an empty folder; a `/` in a name becomes `_`):
+
+    awk '/^<!-- odi-file name=/ { f = substr($3, 6); gsub("/", "_", f); next }
+         /^-->/ { f = "" }
+         f != "" { print > (f ".b64") }' odi-config-backup.xml
+    for f in *.b64; do base64 -d "$f" > "${f%.b64}" && rm "$f"; done
+
+The keys in it are private: give the host key and `confd.auth` mode 600.
+
+### Writing one file back
+
+`POST /api/restore-file` is refused like the backup: 403 while the built-in
+default is in force, 503 while the credential file cannot be read, 403 from
+another origin. The name is compared with this list and is never used as a
+path:
+
+| name | what it must hold | mode |
+|---|---|---|
+| `rtl-3320-backup.bin`, `bosa_calibrate.bin`, `europa.data`, `rtl8290b.data` | 1 byte to 32 KB, and `confirm=calibration` in the query | 600 |
+| `dropbear.d/ed25519` | a dropbear ed25519 private key, 83 bytes | 600 |
+| `dropbear.d/authorized_keys` | text, up to 4094 bytes | 600 |
+| `identity.orig` | a snapshot of `identity.sh`: an `image=` line and a `GPON_SN` line | 600 |
+| `confd.hosts` | host names as `/api/hosts` takes them, up to 1022 bytes | 644 |
+| `confd.setup`, `update-check.off`, `login-pon-state.on` | up to 16 bytes | 644 |
+
+`confd.auth` is not on it: setting the password under System, Access does the
+same, and a restored old one could lock the owner out. `odi.conf` is not
+either: its settings go through `/api/config`. The other switch files and
+`lan-ip` can cut the page or the line off, so they are set over SSH.
+
+The body is read whole and its SHA-256 compared with `sha256` before anything
+is written. The write needs the size of the file plus 32 KB free on the
+partition (507 otherwise), goes to `<name>.new` beside the target, is synced,
+read back and compared, and renamed over it, so a failure or a power cut
+leaves the old file or the new one. Answers `{"ok":true,"changed":false}` when
+the file already holds those bytes (nothing is written),
+`{"ok":true,"changed":true}` after a write, and otherwise
+`{"ok":false,"error":"..."}` with 400, 413, 500 or 507. Nothing is removed,
+and nothing is applied: the SSH host key counts after a reboot,
+`authorized_keys` at the next sign-in, `confd.hosts` and the switch files at
+once or on the next page load.
 
 The route always answers plain XML. The page encrypts it in the browser when
 you give a password (nothing about the password reaches the stick), and the
@@ -798,8 +862,8 @@ the stick, decrypt it with:
 way, drop `-d` and swap the files. The count is not stored in the file, so it is
 part of the format; `web/crypto.js` holds it as `ITER`.
 
-Restoring a backup has no dedicated endpoint: the browser replays it through
-`/api/config`, key by key — see DESIGN.md. The management address keys of a
+The settings of a backup have no dedicated endpoint: the browser replays them
+through `/api/config`, key by key — see DESIGN.md. The management address keys of a
 backup go through `/api/netaddr` instead when the image has the trial.
 
 ## Admin

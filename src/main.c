@@ -15,6 +15,7 @@
 #include "routes.h"
 #include "firmware.h"
 #include "status.h"
+#include "cfgfiles.h"
 
 /* The client output buffer, see write_all in syscall.h. */
 char outbuf[OUTBUF];
@@ -53,6 +54,10 @@ int main(int argc, char **argv)
 	 * reason: make smoke cannot wait the real one out. */
 	if (argc > 3 && argv[3])
 		flash_backup_max_s = parse_u16(argv[3], FLASH_BACKUP_MAX_S);
+	/* A fourth one, for make smoke only: any value makes a file restore
+	 * behave as on a full config partition, which the container cannot be. */
+	if (argc > 4 && argv[4])
+		cfg_reserve_kb = ~0UL / 2;
 
 	/*
 	 * Ignore SIGPIPE, or the first client to hang up mid-response kills the

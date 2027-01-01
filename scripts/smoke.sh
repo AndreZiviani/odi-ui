@@ -2040,6 +2040,161 @@ rm -f /etc/config/emptystore
 check "and with both dumps back the backup is served" 200 \
 	"$(code -u "$AUTH" "http://127.0.0.1:$PORT/api/backup")"
 
+echo "== the files of a backup, and writing one back"
+CF=/etc/config
+CT=/tmp/cfgfiles
+rm -rf $CT; mkdir -p $CT/x
+had_dir=$([ -d $CF/dropbear.d ] && echo yes || echo no)
+[ $had_dir = yes ] && cp -a $CF/dropbear.d $CT/dropbear.d.kept
+mkdir -p $CF/dropbear.d
+# A dropbear ed25519 key: two length-prefixed strings, 83 bytes.
+{ printf '\000\000\000\013ssh-ed25519\000\000\000\100'; head -c 64 /dev/urandom; } > $CF/dropbear.d/ed25519
+chmod 600 $CF/dropbear.d/ed25519
+echo 'ssh-ed25519 AAAAsmoke me@smoke' > $CF/dropbear.d/authorized_keys
+head -c 3000 /dev/urandom > $CF/europa.data
+head -c 40000 /dev/urandom > $CF/big.bin
+printf 'x\n' > "$CF/two words"
+printf 'NTP_SERVER=192.168.0.2\n' > $CF/odi.conf
+: > $CF/lastgood.xml; : > $CF/boot-count; : > $CF/europa.data.new; : > $CF/identity.orig.tmp.12
+ln -sf /etc/passwd $CF/link.data
+BK=$CT/backup.xml
+curl -s -u "$AUTH" "$B/api/backup" > $BK
+names() { sed -n 's/^<!-- odi-file name=\([^ ]*\) .*/\1/p' $BK | sort | tr '\n' ' '; }
+has() { case " $(names)" in *" $1 "*) echo yes ;; *) echo no ;; esac; }
+check "the backup carries the files of the partition" "yes yes yes yes yes" \
+	"$(has europa.data) $(has dropbear.d/ed25519) $(has dropbear.d/authorized_keys) $(has confd.auth) $(has odi.conf)"
+check "  not the stores, the boot counters, temporary copies or links" "no no no no no" \
+	"$(has lastgood.xml) $(has boot-count) $(has europa.data.new) $(has identity.orig.tmp.12) $(has link.data)"
+check "  says a file too large for it" 1 "$(grep -c '^<!-- odi-file-skipped name=big.bin reason=size -->' $BK)"
+check "  and one whose name it cannot carry" 1 "$(grep -c '^<!-- odi-file-skipped name=? reason=name -->' $BK)"
+check "  announces the files and ends with their count" "1 $(grep -c '^<!-- odi-file name=' $BK)" \
+	"$(grep -c '^<!-- odi-files format=1 -->' $BK) $(tail -n 1 $BK | sed -n 's/^<!-- odi-end files=\([0-9]*\) -->$/\1/p')"
+# The extraction of docs/API.md, as written there.
+( cd $CT/x && awk '/^<!-- odi-file name=/ { f = substr($3, 6); gsub("/", "_", f); next }
+     /^-->/ { f = "" }
+     f != "" { print > (f ".b64") }' $BK &&
+  for f in *.b64; do base64 -d "$f" > "${f%.b64}" && rm "$f"; done )
+for f in europa.data dropbear.d/ed25519 dropbear.d/authorized_keys odi.conf confd.auth; do
+	check "  $f comes out of it byte for byte" yes "$(cmp -s $CF/$f "$CT/x/$(echo $f | tr / _)" && echo yes || echo no)"
+done
+# More files than a backup takes: the ones it is for still go in.
+for i in $(seq 40); do : > $CF/stray$i; done
+curl -s -u "$AUTH" "$B/api/backup" > $CT/many.xml
+check "a backup takes 32 files and names the rest" "32 yes 1" \
+	"$(grep -c '^<!-- odi-file name=' $CT/many.xml) $(grep -q 'reason=count -->' $CT/many.xml && echo yes || echo no) $(grep -c '^<!-- odi-end files=32 -->' $CT/many.xml)"
+check "  and the keys, the calibration and the password are among them" 4 \
+	"$(grep -cE '^<!-- odi-file name=(europa.data|dropbear.d/ed25519|dropbear.d/authorized_keys|confd.auth) ' $CT/many.xml)"
+rm -f $CF/stray*
+sum() { sha256sum "$1" | cut -d' ' -f1; }
+put() {  # put <name> <file> [extra query] [curl args...]
+	local n=$1 f=$2 q=${3:-}
+	shift 2; [ $# -gt 0 ] && shift
+	curl -s -u "$AUTH" -H 'Content-Type: application/octet-stream' --data-binary @"$f" \
+		-w ' %{http_code}' "$@" "${CFU:-$B}/api/restore-file?name=$n&sha256=$(sum "$f")$q"
+}
+cp $CF/europa.data $CT/calib
+cp $CF/dropbear.d/ed25519 $CT/hostkey
+cp $CF/dropbear.d/authorized_keys $CT/keys
+# Round trip: delete, write back, compare.
+rm -rf $CF/europa.data $CF/dropbear.d
+check "a calibration file needs the confirmation" 400 "$(put europa.data $CT/calib | awk '{print $NF}')"
+check "  and is not written without it" no "$([ -e $CF/europa.data ] && echo yes || echo no)"
+check "  with it, it is written" '{"ok":true,"changed":true} 200' "$(put europa.data $CT/calib '&confirm=calibration')"
+check "  byte for byte, mode 600, no temporary file left" "yes 600 no" \
+	"$(cmp -s $CT/calib $CF/europa.data && echo yes || echo no) $(stat -c %a $CF/europa.data) $([ -e $CF/europa.data.new ] && echo yes || echo no)"
+check "  again, nothing to write" '{"ok":true,"changed":false} 200' "$(put europa.data $CT/calib '&confirm=calibration')"
+check "the host key goes back, into a folder that was gone" '{"ok":true,"changed":true} 200' "$(put dropbear.d/ed25519 $CT/hostkey)"
+check "  byte for byte, mode 600" "yes 600" "$(cmp -s $CT/hostkey $CF/dropbear.d/ed25519 && echo yes || echo no) $(stat -c %a $CF/dropbear.d/ed25519)"
+check "  an encoded name works as well" 200 "$(put dropbear.d%2Fauthorized_keys $CT/keys | awk '{print $NF}')"
+# Names: only the table, whatever is sent.
+passwd_sum=$(sum /etc/passwd)
+for n in confd.auth odi.conf lan-ip dropbear.off lastgood.xml unknown.bin ../passwd ..%2Fpasswd /etc/passwd %2Fetc%2Fpasswd \
+	dropbear.d/../confd.auth europa.data%00x europa.data.new EUROPA.DATA ''; do
+	check "name '$n' is refused" 400 "$(put "$n" $CT/keys '&confirm=calibration' | awk '{print $NF}')"
+done
+check "  and none of those wrote anything" "$passwd_sum $(sum /etc/config/confd.auth) no" \
+	"$(sum /etc/passwd) $(sum $CT/x/confd.auth) $([ -e $CF/unknown.bin ] && echo yes || echo no)"
+# Size, hash and content.
+head -c 33000 /dev/urandom > $CT/huge
+check "a file over the limit of its name is refused" 413 "$(put europa.data $CT/huge '&confirm=calibration' | awk '{print $NF}')"
+head -c 84 /dev/urandom > $CT/junk
+check "  a host key of the wrong size too" 413 "$(put dropbear.d/ed25519 $CT/junk | awk '{print $NF}')"
+head -c 83 /dev/urandom > $CT/junk
+check "  one of the right size and not a key" 400 "$(put dropbear.d/ed25519 $CT/junk | awk '{print $NF}')"
+printf 'hello\n' > $CT/junk
+check "  an identity snapshot that is none" 400 "$(put identity.orig $CT/junk | awk '{print $NF}')"
+printf '*\n' > $CT/junk
+check "  a host names file with a wildcard" 400 "$(put confd.hosts $CT/junk | awk '{print $NF}')"
+: > $CT/junk
+check "  an empty calibration file" 400 "$(put europa.data $CT/junk '&confirm=calibration' | awk '{print $NF}')"
+check "a wrong sha256 is refused" 400 "$(code -u "$AUTH" -H 'Content-Type: application/octet-stream' --data-binary @$CT/keys \
+	"$B/api/restore-file?name=europa.data&confirm=calibration&sha256=$(sum $CT/calib)")"
+check "  and a missing one" 400 "$(code -u "$AUTH" -X POST --data-binary @$CT/keys "$B/api/restore-file?name=confd.setup")"
+check "  what was there stays" "yes yes" "$(cmp -s $CT/calib $CF/europa.data && echo yes || echo no) $(cmp -s $CT/hostkey $CF/dropbear.d/ed25519 && echo yes || echo no)"
+# The guard of the backup, and the CSRF rule.
+check "a restore needs the credential" 401 "$(code -X POST --data-binary @$CT/keys "$B/api/restore-file?name=confd.setup&sha256=$(sum $CT/keys)")"
+check "  another origin is refused" 403 "$(put confd.setup $CT/keys '' -H 'Origin: http://evil.example' | awk 'END {print $NF}')"
+check "  a GET writes nothing" 404 "$(code -u "$AUTH" "$B/api/restore-file?name=confd.setup")"
+mv $CF/confd.auth $CT/auth.kept
+check "  refused while the factory password is in force" 403 \
+	"$(code -u admin:admin --data-binary @$CT/keys "$B/api/restore-file?name=confd.setup&sha256=$(sum $CT/keys)")"
+mv $CT/auth.kept $CF/confd.auth
+check "  none of those wrote the file" no "$([ -e $CF/confd.setup ] && echo yes || echo no)"
+# A power cut. While the body is still coming nothing is on flash; one cut
+# between the temporary file and the rename leaves a .new beside the old file.
+head -c 3000 /dev/urandom > $CT/new
+python3 - "$PORT" "$AUTH" "$CT/new" <<'CUT'
+import base64, hashlib, socket, sys
+port, auth, path = int(sys.argv[1]), sys.argv[2], sys.argv[3]
+data = open(path, 'rb').read()
+s = socket.create_connection(('127.0.0.1', port))
+s.sendall(('POST /api/restore-file?name=europa.data&confirm=calibration&sha256=%s HTTP/1.1\r\n'
+           'Host: 127.0.0.1\r\nAuthorization: Basic %s\r\nContent-Length: %d\r\n\r\n'
+           % (hashlib.sha256(data).hexdigest(), base64.b64encode(auth.encode()).decode(), len(data))).encode())
+s.sendall(data[:1500])
+s.close()
+CUT
+check "a body cut half way leaves the old file and no temporary one" "200 yes no" \
+	"$(code -u "$AUTH" "$B/api/schema") $(cmp -s $CT/calib $CF/europa.data && echo yes || echo no) $([ -e $CF/europa.data.new ] && echo yes || echo no)"
+head -c 100 $CT/new > $CF/europa.data.new
+curl -s -u "$AUTH" "$B/api/backup" > $BK
+check "  a temporary file a cut left is not in the backup" no "$(has europa.data.new)"
+check "  and the next write takes its place" "200 yes no" \
+	"$(put europa.data $CT/new '&confirm=calibration' | awk '{print $NF}') $(cmp -s $CT/new $CF/europa.data && echo yes || echo no) $([ -e $CF/europa.data.new ] && echo yes || echo no)"
+# The write fails: the temporary name cannot be made.
+rm -rf $CF/europa.data.new; mkdir $CF/europa.data.new
+check "a file that cannot be written answers 500" 500 "$(put europa.data $CT/calib '&confirm=calibration' | awk '{print $NF}')"
+check "  and keeps the old one" yes "$(cmp -s $CT/new $CF/europa.data && echo yes || echo no)"
+rmdir $CF/europa.data.new
+# The write stops part way: a file size limit of 1024 bytes on a second daemon.
+( trap '' XFSZ; ulimit -f 1; exec qemu-mips-static "$BIN" $((PORT + 2)) "$HWMON" ) &
+SMALL=$!
+# And one that is told the partition has no room (the fourth argument).
+qemu-mips-static "$BIN" $((PORT + 3)) "$HWMON" 600 full &
+FULL=$!
+trap 'kill $DAEMON $SMALL $FULL 2>/dev/null || true' EXIT
+for p in 2 3; do
+	for _ in $(seq 40); do
+		[ "$(code "http://127.0.0.1:$((PORT + p))/login")" = 200 ] && break
+		sleep 0.25
+	done
+done
+CFU="http://127.0.0.1:$((PORT + 2))"
+check "a write that stops part way answers 500" 500 "$(put europa.data $CT/calib '&confirm=calibration' | awk '{print $NF}')"
+check "  keeps the old file and leaves no temporary one" "yes no" \
+	"$(cmp -s $CT/new $CF/europa.data && echo yes || echo no) $([ -e $CF/europa.data.new ] && echo yes || echo no)"
+CFU="http://127.0.0.1:$((PORT + 3))"
+check "with no free space the write is refused" 507 "$(put europa.data $CT/calib '&confirm=calibration' | awk '{print $NF}')"
+check "  and keeps the old file" "yes no" \
+	"$(cmp -s $CT/new $CF/europa.data && echo yes || echo no) $([ -e $CF/europa.data.new ] && echo yes || echo no)"
+unset CFU
+kill $SMALL $FULL 2>/dev/null || true
+trap 'kill $DAEMON 2>/dev/null || true' EXIT
+rm -f $CF/europa.data $CF/big.bin "$CF/two words" $CF/odi.conf $CF/lastgood.xml $CF/boot-count $CF/identity.orig.tmp.12 $CF/link.data
+rm -rf $CF/dropbear.d
+[ $had_dir = yes ] && cp -a $CT/dropbear.d.kept $CF/dropbear.d
+rm -rf $CT
+
 echo "== diagnostics bundle"
 # /api/diag runs the image /etc/scripts/diag-bundle.sh and streams the file it
 # names. The real script is odi-oss; this stub stands in for its contract:
@@ -2660,7 +2815,7 @@ check "the backup records the identity switch as on" yes \
 check "  as a comment, not a Value element" 0 \
 	"$(curl -s -u "$AUTH" "http://127.0.0.1:$PORT/api/backup" | grep -c 'Value Name="omci-identity')"
 check "  and the header says what the file does not hold" yes \
-	"$(err "$(curl -s -u "$AUTH" "http://127.0.0.1:$PORT/api/backup")" 'Does not hold: the admin password')"
+	"$(err "$(curl -s -u "$AUTH" "http://127.0.0.1:$PORT/api/backup")" 'Does not hold: the bootloader, the firmware')"
 check "and off again" yes \
 	"$(err "$(curl -s -u "$AUTH" -X POST -d 'name=omci-identity.on&on=0' "http://127.0.0.1:$PORT/api/switch")" '"ok":true,"on":false')"
 check "which removes it" no "$([ -f /etc/config/omci-identity.on ] && echo yes || echo no)"

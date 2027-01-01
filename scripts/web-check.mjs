@@ -85,6 +85,7 @@ class El {
   getAttribute(k) { return this.attrs[k] ?? null; }
   removeAttribute(k) { delete this.attrs[k]; }
   addEventListener() {}
+  click() {}
   focus() {}
   querySelector() { return null; }
   querySelectorAll() { return []; }
@@ -223,6 +224,11 @@ globalThis.fetch = async (path) => {
     return { ok: true, status: 200, json: async () => ({
       values: API['/api/values'], firmware: API['/api/firmware'], hostlink: API['/api/hostlink'] }) };
   }
+  /* The backup a restore saves before it writes: one with no file in it. */
+  if (key === '/api/backup') {
+    const bytes = new TextEncoder().encode('<!-- odi-files format=1 -->\n<Value Name="GPON_SN" Value="1"/>\n<!-- odi-end files=0 -->\n');
+    return { ok: true, status: 200, arrayBuffer: async () => bytes.buffer, text: async () => '' };
+  }
   if (!(key in API)) throw new Error('unexpected fetch: ' + key);
   return { ok: true, status: 200, json: async () => API[key] };
 };
@@ -240,7 +246,7 @@ const ok = (cond, what) => {
 };
 
 const mods = ['dom', 'state', 'status', 'flow', 'overview', 'validate', 'expert', 'config', 'save', 'firmware',
-              'omci', 'services', 'lanes', 'topology', 'mebrowser', 'phone', 'restore', 'crypto', 'l2', 'tools', 'hostlink', 'netaddr', 'identitytrial', 'updates', 'wizard'];
+              'omci', 'services', 'lanes', 'topology', 'mebrowser', 'phone', 'restore', 'backupfiles', 'crypto', 'l2', 'tools', 'hostlink', 'netaddr', 'identitytrial', 'updates', 'wizard'];
 for (const m of mods) {
   const mod = await import(join(root, 'web', `${m}.js`));
   ok(Object.keys(mod).length > 0, `${m}.js loads and exports something`);
@@ -10076,6 +10082,181 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
   ok(stores.length === 0 && !/Storage|indexedDB|cookie|method:/.test(src), 'live: nothing is stored, here or on the stick');
   for (const [k, d] of had) { if (d) Object.defineProperty(globalThis, k, d); else delete globalThis[k]; }
   [globalThis.fetch, globalThis.setTimeout, globalThis.clearTimeout, performance.now, S.REBOOTING, S.BUNDLING] = keep;
+}
+
+
+/* --- the files of a backup ------------------------------------------------ */
+{
+  const { parseFiles, whichStick, planFiles } = await import(join(root, 'web', 'backupfiles.js'));
+  const { wireRestore, parseBackup } = await import(join(root, 'web', 'restore.js'));
+  const { createHash } = await import('crypto');
+  const hash = (b) => createHash('sha256').update(b).digest('hex');
+  const block = (name, data) => {
+    const b = Buffer.from(data);
+    return `<!-- odi-file name=${name} mode=600 size=${b.length} sha256=${hash(b)}\n`
+      + (b.toString('base64').match(/.{1,76}/g) || []).map((l) => l + '\n').join('') + '-->\n';
+  };
+  const file = (values, files, more = '') => '<!-- odi-files format=1 -->\n' + values + '\n'
+    + files.map(([n, d]) => block(n, d)).join('') + more + `<!-- odi-end files=${files.length} -->\n`;
+  const ID = '<Value Name="GPON_SN" Value="ODIX00000001"/><Value Name="ELAN_MAC_ADDR" Value="00e04c000001"/>';
+  const CAL = Buffer.from([0, 1, 2, 255, 45, 45, 62, ...Array(200).keys()]);
+  const SAVED = [['europa.data', CAL], ['dropbear.d/ed25519', 'HOSTKEY'], ['dropbear.d/authorized_keys', 'ssh-ed25519 AAAA me\n'],
+    ['confd.auth', 'admin:secret'], ['odi.conf', 'NTP_SERVER=x\n'], ['pon-steps', 'x'], ['mystery.bin', 'm'], ['../../etc/passwd', 'p'],
+    ['constructor', 'c'], ['confd.hosts', 'a.example.net\n']];
+
+  const good = parseFiles(file(ID, SAVED, '<!-- odi-file-skipped name=big.bin reason=size -->\n'));
+  ok(good.present && !good.error && good.files.size === SAVED.length && Buffer.from(good.files.get('europa.data').bytes).equals(CAL)
+     && good.skipped.get('big.bin') === 'size', 'files: a backup round-trips its files byte for byte, and names what it skipped');
+  ok(parseFiles(file(ID, SAVED).replace(/\n/g, '\r\n')).error === '', 'files: CRLF line ends change nothing');
+  const whole = file(ID, SAVED);
+  ok(!parseFiles(ID).present && parseFiles(ID).files.size === 0, 'files: a backup from before files has none and no error');
+  for (const [what, text] of [
+    ['cut before the end line', whole.slice(0, whole.indexOf('<!-- odi-end'))],
+    ['cut inside a file', whole.slice(0, whole.indexOf('name=dropbear.d/ed25519') + 130)],
+    ['a changed byte', whole.replace('sha256=' + hash(Buffer.from('HOSTKEY')), 'sha256=' + hash(Buffer.from('HOSTKEZ')))],
+    ['a file block lost', whole.replace(block('europa.data', CAL), '')],
+    ['a damaged block header', whole.replace('name=europa.data mode=600', 'name=europa.data mode=6x0')],
+    ['the same file twice', whole.replace('<!-- odi-end', block('europa.data', CAL) + '<!-- odi-end').replace('files=10', 'files=11')],
+  ]) ok(/damaged or cut/.test(parseFiles(text).error), 'files: refused when there is ' + what);
+  ok(/newer version/.test(parseFiles(whole.replace('format=1', 'format=2')).error), 'files: a newer format is refused and says so');
+  ok([...parseBackup(whole).keys()].join() === 'GPON_SN,ELAN_MAC_ADDR', 'files: a file block is no key to the settings parser');
+
+  const here = { GPON_SN: 'ODIX00000001', ELAN_MAC_ADDR: '00e04c000001' };
+  ok(whichStick(parseBackup(ID), here) === 'same' && whichStick(parseBackup(ID), { ...here, GPON_SN: 'ODIX00000002' }) === 'other'
+     && whichStick(parseBackup(ID), { ...here, ELAN_MAC_ADDR: '00e04c000002' }) === 'other'
+     && whichStick(parseBackup(ID), { ...here, GPON_SN: '' }) === 'unknown' && whichStick(parseBackup(''), here) === 'unknown',
+  'files: same stick only when serial and MAC both match');
+
+  const none = parseFiles(file(ID, []));
+  const plan = planFiles(good, none, 'same');
+  const ticks = plan.rows.filter((r) => r.ticked).map((r) => r.name).join();
+  ok(ticks === 'europa.data,dropbear.d/ed25519,confd.hosts', 'files: on its own stick, the missing ones are ticked, the sign-in keys not: ' + ticks);
+  ok(planFiles(good, none, 'other').rows.every((r) => !r.ticked) && planFiles(good, none, 'unknown').rows.every((r) => !r.ticked),
+     'files: nothing is ticked for another stick, or one that cannot be told');
+  const held = parseFiles(file(ID, [['europa.data', 'other calibration'], ['dropbear.d/ed25519', 'HOSTKEY']]));
+  const diff = planFiles(good, held, 'same');
+  ok(diff.rows.find((r) => r.name === 'europa.data').state === 'different' && !diff.rows.find((r) => r.name === 'europa.data').ticked
+     && diff.rows.find((r) => r.name === 'dropbear.d/ed25519').state === 'same', 'files: same and different are told apart, a different one is not ticked');
+  const unread = parseFiles(file(ID, [], '<!-- odi-file-skipped name=europa.data reason=unreadable -->\n'));
+  ok(planFiles(good, unread, 'same').rows.find((r) => r.name === 'europa.data').state === 'different',
+     'files: one the stick could not put in its backup is not called missing');
+  ok(plan.kept.map(([n]) => n).join() === 'confd.auth,odi.conf,pon-steps,mystery.bin,../../etc/passwd,constructor',
+     'files: the password, the switches and unknown names are never restorable: ' + plan.kept.map(([n]) => n));
+
+  /* The real buttons. `stick` is what the stick holds; answers to the writes
+     and to the questions are the test's. */
+  const keep = [globalThis.fetch, globalThis.confirm, doc.createElement, globalThis.Blob, S.VALUES, S.FW];
+  const log = [];
+  let stick;
+  let answers;
+  let yes;
+  let noBackup;
+  doc.createElement = (t) => {
+    const e = new El(t);
+    if (t === 'a') e.click = () => log.push(['download', e.download]);
+    return e;
+  };
+  globalThis.Blob = class { constructor(p) { this.parts = p; } };
+  globalThis.confirm = (t) => { log.push(['ask', t]); return yes(t); };
+  globalThis.fetch = async (path, opts) => {
+    if (path === '/api/backup') {
+      if (noBackup) return { ok: false, status: 403, text: async () => 'refused: the built-in admin:admin is in force\n' };
+      const bytes = new TextEncoder().encode(stick);
+      return { ok: true, status: 200, arrayBuffer: async () => bytes.buffer };
+    }
+    if (String(path).startsWith('/api/restore-file')) {
+      const q = new URLSearchParams(path.split('?')[1]);
+      log.push(['write', q.get('name'), q.get('confirm'), q.get('sha256') === hash(Buffer.from(opts.body))]);
+      const a = answers[q.get('name')] || { ok: true, changed: true };
+      return { ok: a.ok, status: a.ok ? 200 : 507, json: async () => a };
+    }
+    return keep[0](path, opts);
+  };
+  S.FW = { switches: {} };
+  const out = doc.querySelector('#restore-out');
+  const all = (n, f) => [...(f(n) ? [n] : []), ...(n.children || []).flatMap((c) => all(c, f))];
+  const boxFor = (label) => all(out, (n) => n.tagName === 'label' && n.children[1] && n.children[1].textContent === label)
+    .map((l) => l.children[0])[0];
+  const load = async (text, values = here) => {
+    log.length = 0;
+    answers = {};
+    noBackup = false;
+    yes = () => true;
+    stick = file(ID, []);
+    S.VALUES = { ...keep[4], ...values };
+    wireRestore();
+    const bytes = new TextEncoder().encode(text);
+    const fileEl = doc.querySelector('#restore-file');
+    fileEl.files = [{ size: bytes.length, arrayBuffer: async () => bytes.buffer }];
+    await fileEl.onchange();
+    log.length = 0;
+  };
+  const go = () => doc.querySelector('#restore-go').onclick();
+  const writes = () => log.filter(([k]) => k === 'write').map(([, n]) => n).join();
+  const BACK = file(ID, SAVED);
+
+  await load(BACK);
+  ok(doc.querySelector('#restore-go').disabled === false && /Files/.test(textOf(out)) && /Laser calibration/.test(textOf(out))
+     && !/another stick/.test(textOf(out)), 'files: the plan lists them and the button is live');
+  await go();
+  const order = log.map(([k]) => k).join();
+  ok(order === 'ask,download,write,write,write' && /-before-restore\.xml$/.test(log[1][1]) && /calibration/.test(log[0][1])
+     && writes() === 'europa.data,dropbear.d/ed25519,confd.hosts' && log.filter(([k]) => k === 'write').every((w) => w[3])
+     && log[2][2] === 'calibration' && log[3][2] === null,
+  'files: asked about calibration, the copy of the stick saved before the first write, then the ticked files with their hashes: ' + order);
+  ok(/written; SSH uses it after the next reboot/.test(textOf(out)), 'files: and says when each takes effect');
+
+  await load(BACK);
+  yes = (t) => !/calibration/.test(t);
+  await go();
+  ok(writes() === '' && !log.some(([k]) => k === 'download'), 'files: a no to the calibration question writes nothing');
+
+  await load(BACK, { ...here, GPON_SN: 'ODIX00000009' });
+  ok(/from another stick/.test(textOf(out)), 'files: another stick is named');
+  await go();
+  ok(writes() === '', 'files: and nothing is written unless ticked');
+  boxFor('Laser calibration (europa.data)').checked = true;
+  boxFor('SSH host key').checked = true;
+  log.length = 0;
+  await go();
+  const asks = log.filter(([k]) => k === 'ask').map(([, t]) => t);
+  ok(asks.length === 2 && /another stick/.test(asks[0]) && /SSH host key/.test(asks[0]) && /ANOTHER STICK/.test(asks[1])
+     && writes() === 'europa.data,dropbear.d/ed25519', 'files: a foreign key and a foreign calibration are each asked about');
+
+  await load(BACK);
+  answers = { 'europa.data': { ok: false, error: 'not enough free space on the config partition; nothing was written' } };
+  await go();
+  ok(/Laser calibration \(europa.data\): not enough free space/.test(textOf(out)) && writes().split(',').length === 3
+     && doc.querySelector('#restore-go').disabled === false && boxFor('Laser calibration (europa.data)').disabled !== true
+     && boxFor('SSH host key').disabled === true, 'files: a refused write is shown, the others go on, and it can be tried again');
+
+  await load(BACK);
+  noBackup = true;
+  yes = (t) => !/No copy/.test(t);
+  await go();
+  ok(writes() === '' && log.some(([k, t]) => k === 'ask' && /No copy of what the stick holds/.test(t)),
+     'files: without a copy of the stick nothing is written unless the user says so');
+
+  stick = '';
+  log.length = 0;
+  S.VALUES = { ...keep[4], ...here };
+  wireRestore();
+  noBackup = true;
+  {
+    const bytes = new TextEncoder().encode(BACK);
+    doc.querySelector('#restore-file').files = [{ size: bytes.length, arrayBuffer: async () => bytes.buffer }];
+    await doc.querySelector('#restore-file').onchange();
+  }
+  ok(/cannot be compared or restored now: refused/.test(textOf(out)) && !boxFor('SSH host key'),
+     'files: with the backup refused, no file can be ticked');
+
+  await load(BACK.slice(0, -40));
+  ok(/damaged or cut/.test(textOf(out)) && doc.querySelector('#restore-go').disabled === true, 'files: a cut backup offers nothing');
+
+  await load(ID);
+  ok(!/Files/.test(textOf(out)), 'files: an old backup shows no file list');
+
+  [globalThis.fetch, globalThis.confirm, doc.createElement, globalThis.Blob, S.VALUES, S.FW] = keep;
 }
 
 console.log(failed ? `\n${failed} failed` : '\nweb modules ok');
