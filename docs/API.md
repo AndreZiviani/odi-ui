@@ -784,8 +784,10 @@ it with the rest of `/etc/config`.
 ### The backup file
 
 In order: a header comment, the `odi-switch` line, `<!-- odi-files format=1 -->`,
-the two stores as `flash all` prints them, one comment per file, and
-`<!-- odi-end files=N -->`:
+one comment per file, `<!-- odi-end files=N -->`, and the two stores as
+`flash all` prints them. The stores are last, so the file ends on a
+`</Config>` tag, which `tools/config-backup.sh` of odi-oss checks. One file
+comment:
 
     <!-- odi-file name=dropbear.d/ed25519 mode=600 size=83 sha256=<64 hex>
     <base64, 76 characters a line>
@@ -805,7 +807,8 @@ character outside letters, digits, `. _ -`; the name is then `?`). The files a
 restore writes, `confd.auth` and `odi.conf` go in before any other. A file
 without `odi-files` is one from before; one that has it and lacks the end
 line, or whose sizes or hashes do not match, is cut or damaged and the page
-reads nothing from it.
+reads nothing from it. It reads
+nothing either from one whose two stores are not both whole.
 
 To take the files out without the page or the stick, from the plain file (run
 in an empty folder; a `/` in a name becomes `_`, and an empty file is not made):

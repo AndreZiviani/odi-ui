@@ -57,6 +57,12 @@ function parseFiles(input) {
   const end = /<!-- odi-end files=(\d+) -->/.exec(text);
 
   if (!end || Number(end[1]) !== n || (text.match(/<!-- odi-file name=/g) || []).length !== n) out.error = CUT;
+  /* The stores follow the end line, so a file cut inside them is seen by
+     their own tags: two of them, each closed, the last at the end. */
+  const opens = (text.match(/^\s*<Config[ >]/gm) || []).length;
+
+  if (opens && (opens < 2 || opens !== (text.match(/^\s*<\/Config>/gm) || []).length || !text.trimEnd().endsWith('</Config>')))
+    out.error = CUT;
   const skip = /<!-- odi-file-skipped name=(\S+) reason=([a-z]+) -->/g;
 
   while ((m = skip.exec(text))) out.skipped.set(m[1], m[2]);

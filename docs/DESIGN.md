@@ -1247,7 +1247,7 @@ ticked.
 
 The two stores are not all of the partition that cannot be made again: the SSH
 host key, the sign-in keys, the first captured identity and, on some boards, the
-laser calibration the stock firmware left there. `/api/backup` appends them after
+laser calibration the stock firmware left there. `/api/backup` puts them before
 the stores, one comment each (API.md), and not as a second format such as a tar:
 the backup stays one text file that an older page restores as before, the daemon
 needs no archive writer and the browser no archive reader, and `awk` and `base64`

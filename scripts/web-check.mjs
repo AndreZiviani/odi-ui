@@ -10122,6 +10122,10 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
     ['a damaged block header', whole.replace('name=europa.data mode=600', 'name=europa.data mode=6x0')],
     ['the same file twice', whole.replace('<!-- odi-end', block('europa.data', CAL) + '<!-- odi-end').replace('files=10', 'files=11')],
   ]) ok(/damaged or cut/.test(parseFiles(text).error), 'files: refused when there is ' + what);
+  const STORE = '<Config Name="ROOT">\n' + ID + '\n</Config>\n';
+  const both = '<!-- odi-files format=1 -->\n<!-- odi-end files=0 -->\n' + STORE + STORE;
+  ok(!parseFiles(both).error && [both.slice(0, -5), both.slice(0, -STORE.length), both.slice(0, -STORE.length - 12)]
+    .every((x) => /damaged or cut/.test(parseFiles(x).error)), 'files: a backup cut inside the stores is refused');
   ok(/newer version/.test(parseFiles(whole.replace('format=1', 'format=2')).error), 'files: a newer format is refused and says so');
   ok([...parseBackup(whole).keys()].join() === 'GPON_SN,ELAN_MAC_ADDR', 'files: a file block is no key to the settings parser');
 

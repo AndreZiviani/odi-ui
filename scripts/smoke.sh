@@ -77,6 +77,11 @@ all)
 		hs) echo '<Value Name="GPON_SN" Value="ODIX00000001"/>' ;;
 		esac
 	fi
+	# /etc/config/xmlstore makes a store one <Config> element, as on a stick.
+	if [ -f /etc/config/xmlstore ]; then
+		printf '<Config Name="ROOT">\n<Value Name="GPON_SN" Value="ODIX00000001"/>\n</Config>\n'
+		exit 0
+	fi
 	# /etc/config/identkeys adds identity and secret keys, for the values test.
 	[ -f /etc/config/identkeys ] && cat <<'IDENT'
 <Value Name="GPON_SN" Value="ODIXSECRET01"/>
@@ -2074,8 +2079,17 @@ check "  says a file too large for it" 1 "$(grep -c '^<!-- odi-file-skipped name
 check "  the stock partition marker is left out without a word, the random seed too" "0 0" \
 	"$(grep -c 'cfgfs_ok' $BK) $(grep -c 'name=[^ ]*seed' $BK)"
 check "  and one whose name it cannot carry" 1 "$(grep -c '^<!-- odi-file-skipped name=? reason=name -->' $BK)"
-check "  announces the files and ends with their count" "1 $(grep -c '^<!-- odi-file name=' $BK)" \
-	"$(grep -c '^<!-- odi-files format=1 -->' $BK) $(tail -n 1 $BK | sed -n 's/^<!-- odi-end files=\([0-9]*\) -->$/\1/p')"
+check "  announces the files and closes them with their count" "1 $(grep -c '^<!-- odi-file name=' $BK)" \
+	"$(grep -c '^<!-- odi-files format=1 -->' $BK) $(sed -n 's/^<!-- odi-end files=\([0-9]*\) -->$/\1/p' $BK)"
+# What tools/config-backup.sh of odi-oss takes for a whole backup.
+: > $CF/xmlstore
+curl -s -u "$AUTH" "$B/api/backup" > $CT/xml.xml
+rm -f $CF/xmlstore
+check "  and the download still ends on the last store" yes "$(awk '/^[ \t]*<Config[ >]/ { open++ }
+     /^[ \t]*<\/Config>/ { close_++ }
+     NF { last = $0 }
+     END { sub(/^[ \t]+/, "", last); sub(/[ \t\r]+$/, "", last)
+           exit !(open >= 2 && open == close_ && last == "</Config>") }' $CT/xml.xml && echo yes || echo no)"
 # The extraction of docs/API.md, as written there.
 ( cd $CT/x && awk '/^<!-- odi-file name=/ { f = substr($3, 6); gsub("/", "_", f); next }
      /^-->/ { f = "" }

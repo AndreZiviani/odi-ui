@@ -3888,7 +3888,7 @@ void serve(int conn)
 		put_fd(conn, "<!-- ODI DFP-34X-2C2 configuration backup.\n"
 			     "     Holds: both config stores, exactly as `flash all cs` and `flash all hs`\n"
 			     "     print them, the state of the ONU identity switch (the odi-switch line\n"
-			     "     below), and the other files of the config partition, after the stores,\n"
+			     "     below), and the other files of the config partition, before the stores,\n"
 			     "     each in an odi-file comment, base64 (the password hash and the SSH keys\n"
 			     "     among them). docs/API.md of odi-ui shows how to take one out.\n"
 			     "     Does not hold: the bootloader, the firmware, or folders other than\n"
@@ -3911,9 +3911,11 @@ void serve(int conn)
 		/* Says that file blocks and an end line follow, so a page knows
 		 * a file that lacks them is cut. */
 		put_fd(conn, "<!-- odi-files format=1 -->\n");
-		write_all(conn, values, slen(values));
-		put_fd(conn, "\n");
+		/* The files go before the stores: the download then still ends on
+		 * the last </Config>, which tools/config-backup.sh of odi-oss
+		 * requires of a whole backup. */
 		cfgfiles_emit(conn);
+		write_all(conn, values, slen(values));
 		return;
 	}
 

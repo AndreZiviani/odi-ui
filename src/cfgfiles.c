@@ -2,15 +2,15 @@
  * The files of the config partition in the settings backup.
  *
  * The two config stores go into the backup as `flash all` prints them
- * (routes.c). Everything else worth keeping on the partition follows as one
- * XML comment per file, base64 inside, so a page that predates it, and
+ * (routes.c). Everything else worth keeping on the partition goes before them,
+ * as one XML comment per file, base64 inside, so a page that predates it, and
  * anything that reads the flash output, skips it:
  *
  *     <!-- odi-file name=europa.data mode=600 size=1024 sha256=<hex>
  *     <base64, 76 characters a line>
  *     -->
  *
- * and `<!-- odi-end files=N -->` closes the file, so a cut one is seen as cut.
+ * and `<!-- odi-end files=N -->` closes them, so a cut one is seen as cut.
  * docs/API.md has the format.
  *
  * Restoring goes the other way one file at a time: the page sends the bytes,
