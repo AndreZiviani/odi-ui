@@ -11,7 +11,7 @@
  * `switches` by /api/firmware). The page never downloads or flashes anything;
  * the notice points at the Firmware tab.
  *
- * What is asked, and how seldom:
+ * What is asked for the notice, and how seldom (an upload is below):
  *   - at most once a day per browser: the answer and its time are kept in
  *     localStorage, and a failed attempt (offline, rate limited, bad answer)
  *     counts as the day's attempt, silently. Storage can be absent or throw;

@@ -344,8 +344,8 @@ out and nothing outside reaches in; the page asks
 `https://api.github.com/repos/AndreZiviani/odi-oss/releases` itself
 (`web/updates.js`), without credentials and without a Referer, so GitHub sees
 the address of the browser and nothing else. confd's CSP has no `connect-src`,
-which is what allows it. At most once a day per browser: the list (tag, date,
-page link, capped notes) and the time of the attempt are kept in `localStorage`,
+which is what allows it. For the notice, at most once a day per browser: the list (tag, date,
+page link, capped notes, image checksum) and the time of the attempt are kept in `localStorage`,
 and a failed attempt (offline, rate limited, an answer that is not a list)
 counts as the day's attempt, silently. Storage that is absent or throws means
 once per page load and nothing remembered. Cached releases are judged against
