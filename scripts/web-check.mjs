@@ -5253,6 +5253,8 @@ ok(['188:0x8001:0:00', '188:0x8001:17:00', '188:0x8001:001:00x', '188:0x10000:1:
   const rules = css.match(/\.subtabs[^{}]*\{[^}]*\}/g) || [];
   ok(rules.some((r) => /^\.subtabs \{[^}]*flex-wrap: wrap;/.test(r))
      && !rules.some((r) => /flex-wrap: nowrap|overflow/.test(r)), 'subtabs: the row wraps at every width, none scrolls out of sight');
+  ok(/@media \(max-width: 720px\) \{[\s\S]*?\.subtabs \[role=tab\]\[aria-selected=true\] \{ font-weight: inherit;/.test(css),
+     'subtabs: selecting one on a phone does not make it wider, so no other tab changes row');
 }
 /* The wizard heading takes the focus and shows no ring of its own. */
 {
