@@ -4079,11 +4079,11 @@ ok(slotKind({ slots: { 1: {} } }, '1').kind === 'unknown', 'an unreadable slot i
   await renderHostlink();
   ok(doc.querySelector('#hostlink-sd').hidden === false, 'host mode: the SerDes control shows on an image that has host-serdes.sh');
   const modes = doc.querySelector('#hostlink-sd-mode').children;
-  ok(modes.map((o) => o.value).join() === 'fiber1g,2500basex,hisgmii,sgmii'
+  ok(modes.map((o) => o.value).join() === 'fiber1g,2500basex,hisgmii,sgmii,auto'
      && modes[0].textContent === 'Fiber 1G (1000BASE-X, default, most compatible)'
      && modes[1].textContent === '2.5G (2500BASE-X)' && modes[2].textContent === 'HiSGMII'
-     && modes[3].textContent === 'SGMII (1G, no negotiation)',
-     'host mode: the four modes, in plain words');
+     && modes[3].textContent === 'SGMII (1G, no negotiation)' && modes[4].textContent === 'Automatic (experimental)',
+     'host mode: the five modes, in plain words');
   const sdHtml = readFileSync(join(root, 'web', 'index.html'), 'utf8').replace(/\s+/g, ' ');
   ok(/unreachable until the trial reverts by itself, after 120 seconds/.test(sdHtml)
      && /2\.5G is for a router port that runs 2\.5G, with auto-negotiation off/.test(sdHtml),
@@ -4130,6 +4130,20 @@ ok(slotKind({ slots: { 1: {} } }, '1').kind === 'unknown', 'an unreadable slot i
      'host mode: in SGMII the auto-negotiation control and row say not applicable');
   b = bannerText({ supported: true, state: st({}), serdes: sd({ setting: 'sgmii', running: 'fiber1g', fallback: '1' }), safemode: null });
   ok(/set to SGMII, but this boot saw no link/.test(b.fallback), 'host mode: the boot fallback of SGMII raises the bar');
+  /* Automatic: the row names the mode the search runs, and the
+     auto-negotiation control is not offered even in Fiber 1G. */
+  API['/api/hostlink'] = { supported: true, state: st({}), serdes: sd({ setting: 'auto', running: 'fiber1g', seek: 'searching', cand: 'fiber1g-forced' }),
+                           safemode_now: null, safemode: null, link: '0', uptime: '40' };
+  await renderHostlink();
+  ok(/Link mode now.*Automatic: searching, trying Fiber 1G with no negotiation/.test(textOf(doc.querySelector('#hostlink-now')))
+     && /Stored link mode.*Automatic/.test(textOf(doc.querySelector('#hostlink-now')))
+     && doc.querySelector('#hostlink-try').disabled === true,
+     'host mode: automatic, searching');
+  API['/api/hostlink'] = { supported: true, state: st({}), serdes: sd({ setting: 'auto', running: '2500basex', seek: 'settled', cand: '2500basex' }),
+                           safemode_now: null, safemode: null, link: '1', uptime: '40' };
+  await renderHostlink();
+  ok(/Link mode now.*Automatic: 2\.5G \(2500BASE-X\)/.test(textOf(doc.querySelector('#hostlink-now'))),
+     'host mode: automatic, the mode found');
   /* A firmware without the mode answers its usage line: say so, and open no dialog. */
   {
     const keepFetch = globalThis.fetch, keepConfirm = globalThis.confirm;

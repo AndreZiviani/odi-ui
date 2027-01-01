@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- Config, Network, Host port: the link mode has a new choice, *Automatic
+  (experimental)*, for the odi-oss `HOST_SERDES=auto`, and *Link mode now*
+  says which mode the search runs. It needs an odi-oss image with that mode;
+  an older one answers the try with a message and changes nothing.
+
 ## v1.30.0 (2026-12-31)
 
 - System > Logs & tools: the text about the diagnostics bundle no longer says that the last four characters of the serial number,

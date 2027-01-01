@@ -14,7 +14,8 @@
  *
  * The SerDes mode of the same port (odi-oss HOST_SERDES) is the second control
  * here, and works the same way through host-serdes.sh: Fiber 1G (the default),
- * 2.5G, HiSGMII or SGMII (1G, no negotiation), a trial the image reverts by
+ * 2.5G, HiSGMII, SGMII (1G, no negotiation) or Automatic (experimental: the
+ * image searches 2.5G and Fiber 1G and shows the one it runs), a trial the image reverts by
  * itself, a dialog that counts it down. While the mode is not Fiber 1G the image
  * refuses an auto-negotiation trial, and the control says so. The link comes
  * from the script's `status` (which says where it was read from: only the port
@@ -64,10 +65,23 @@ const SERDES = {
   '2500basex': '2.5G (2500BASE-X)',
   hisgmii: 'HiSGMII',
   sgmii: 'SGMII (1G, no negotiation)',
+  auto: 'Automatic (experimental)',
 };
 const serdesText = (m) => SERDES[m] || (m ? String(m) : 'unknown');
-const serdesShort = (m) => (m === 'fiber1g' ? 'Fiber 1G' : m === '2500basex' ? '2.5G (2500BASE-X)' : m === 'hisgmii' ? 'HiSGMII' : m === 'sgmii' ? 'SGMII' : m);
+const serdesShort = (m) => (m === 'fiber1g' ? 'Fiber 1G' : m === '2500basex' ? '2.5G (2500BASE-X)' : m === 'hisgmii' ? 'HiSGMII' : m === 'sgmii' ? 'SGMII' : m === 'auto' ? 'Automatic' : m);
 const sdState = (h) => (h && h.serdes && h.serdes.state) || {};
+/* Whether the image searches the link mode now: the stored mode is auto, or a
+   trial of auto runs. */
+const searches = (ss) => (ss.phase === 'trial' ? ss.trial_mode === 'auto' : ss.setting === 'auto');
+/* The mode that runs, in words. Under auto the image names the candidate
+   (cand) and how far the search is (seek). */
+function runningText(ss) {
+  const now = serdesShort(ss.running || 'fiber1g');
+  if (!searches(ss) || !ss.cand) return now;
+  const what = ss.cand === 'fiber1g-forced' ? 'Fiber 1G with no negotiation' : now;
+  const how = ss.seek === 'searching' ? 'searching, trying ' : ss.seek === 'quiet' ? 'linked with no traffic yet, ' : '';
+  return `Automatic: ${how}${what}`;
+}
 const sdOn = (h) => !!(h && h.serdes && h.serdes.supported);
 /* Where the image read the host link from, in words. */
 const SOURCE = {
@@ -305,7 +319,7 @@ function renderBlock() {
   const ss = sdState(H);
   const sd = sdOn(H);
   /* Outside Fiber 1G the port is forced and the image refuses an auto-negotiation trial. */
-  const forced = sd && !!ss.running && ss.running !== 'fiber1g' && ss.running !== 'unknown';
+  const forced = sd && (searches(ss) || (!!ss.running && ss.running !== 'fiber1g' && ss.running !== 'unknown'));
   const now = $('#hostlink-now');
   now.textContent = '';
   const row = (k, v, cls) => {
@@ -329,7 +343,7 @@ function renderBlock() {
     row('Stored setting', modeText(st.setting || 'on'));
   }
   if (sd) {
-    row('Link mode now', serdesShort(ss.running || 'fiber1g'));
+    row('Link mode now', runningText(ss));
     row('Stored link mode', serdesShort(ss.setting || 'fiber1g'));
   }
   row('Host link', link + src, link === 'up' ? 'good' : link === 'down' ? 'bad' : '');
@@ -553,4 +567,4 @@ function wireHostlink() {
   };
 }
 
-export { bannerText, trialLeft, refresh as renderHostlink, renderBanner, wireHostlink, serdesShort, safeModeNow, safeModeDefaultLogin, passwordSavedText, hostlinkNow };
+export { runningText, bannerText, trialLeft, refresh as renderHostlink, renderBanner, wireHostlink, serdesShort, safeModeNow, safeModeDefaultLogin, passwordSavedText, hostlinkNow };
