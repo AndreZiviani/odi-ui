@@ -107,7 +107,8 @@ link from a warning, a guide or another view.
   ladder, the transceiver, the drawing of the stick, forwarding rates, and the
   MAC addresses the switch has learned. A pill in the header repeats the ONU
   state and the receive level on every view, in the colour of the headline
-  of that answer.
+  of that answer, except that a good line with a receive level near an edge of
+  the window is yellow there.
 - **Config** &mdash; grouped by what someone changing the line thinks about,
   not by the schema section a key lives in:
   - *Line* &mdash; `GPON_SN`, the PLOAM password, the four LOID keys, and the odi-only

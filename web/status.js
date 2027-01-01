@@ -795,13 +795,15 @@ function renderStatus(raw, chip, st) {
   pill.hidden = false;
   reconcile(pill, el('i', 'dot'), el('span', null, state || 'No state'),
     ...(rx.value !== null ? [el('span', 'num', signed(rx.value, 1) + ' dBm')] : []));
+  RX_MARK = rx.verdict;
+  ONU_STATE = state;
   paintPill();
 
   renderFlow(s['mib dump counter port all'] || '');
   renderPon(st, state);
 
   renderOverview({
-    rx, tx, state, los: lost, chip,
+    rx, tx, state, los: lost, chip, gpon: gponVerdict(state),
     temp: temp === null ? null : Number(temp),
     st: { ...(st || {}), raw_counters: s['mib dump counter port all'] || '' },
   });
@@ -876,6 +878,8 @@ function paintStale(old, now) {
   /* What to do about a fault stays: a router can drop this port with the light. */
   if (/good/.test($('#answer').className)) $('#lc-finding').textContent = '';
   paintHead('warn', 'No answer from the stick');
+  /* Said of the silence, not of the line: the next answer is drawn without it. */
+  HEADLINE = null;
   renderRouterSay('');
   pill.className = 'linepill stale';
   reconcile(pill, el('i', 'dot'), el('span', null, 'No answer'));
@@ -922,7 +926,10 @@ function markFailed(now) {
   if (HELD_AT !== null) return;
   if (LAST_OK !== null) paintStale(true, now);
   /* No answer since the page was opened: no old figures, but no line being read either. */
-  else paintHead('warn', 'No answer from the stick');
+  else {
+    paintHead('warn', 'No answer from the stick');
+    HEADLINE = null;
+  }
 }
 /* Cheap, no request: true while the figures are old. */
 function checkStale(now) {
@@ -1008,14 +1015,37 @@ function paintHead(cls, head) {
   paintPill();
 }
 
-/* The colour and the tooltip of the header pill are those of the headline,
-   decided here only. Neutral until the first headline. */
+/*
+ * The colour and the tooltip of the header pill, decided here only: those of
+ * the headline, and neutral until the first one. One thing it adds: the
+ * headline speaks of the light only outside the window, so a good line with a
+ * receive level the meter marks (RX_MARK) is yellow here, on every view.
+ */
 const PILL = { good: 'ok', warn: 'warn', bad: 'bad' };
 let HEADLINE = null;
+let RX_MARK = 'none';    /* the verdict of the receive meter at the last poll */
+const RX_SAID = { warn: 'near the edge of the window', bad: 'outside the window' };
 function paintPill() {
   const pill = $('#linepill');
-  pill.className = 'linepill' + (HEADLINE ? ' ' + PILL[HEADLINE.cls] : '');
-  pill.title = HEADLINE ? HEADLINE.head + '. See Status.' : '';
+  let cls = HEADLINE ? PILL[HEADLINE.cls] : '';
+  let also = '';
+  if (cls === 'ok' && RX_SAID[RX_MARK]) {
+    cls = 'warn';
+    also = ', receive level ' + RX_SAID[RX_MARK];
+  }
+  pill.className = 'linepill' + (cls ? ' ' + cls : '');
+  pill.title = HEADLINE ? HEADLINE.head + also + '. See Status.' : '';
+  const dot = $('#overview .ov-gpon .dot');
+  if (dot) dot.className = 'dot ' + gponVerdict(ONU_STATE);
+}
+
+/* The GPON dot of the drawing: green in O5. Outside O5 it has the colour of
+   the headline, as the pill, so a normal registration is not red. */
+let ONU_STATE = null;
+function gponVerdict(state) {
+  if (!state) return 'none';
+  if (state === 'O5') return 'ok';
+  return HEADLINE ? PILL[HEADLINE.cls] : 'none';
 }
 function paintAnswer({ cls, head, what, todo, links, seen }) {
   paintHead(cls, head);

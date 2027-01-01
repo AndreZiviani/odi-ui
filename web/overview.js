@@ -156,7 +156,8 @@ const goTo = (hash) => () => { location.hash = hash; };
 
 /*
  * f: what renderStatus already worked out (rx and tx with their meter
- * verdicts, module temperature, ONU state, LOS) plus the raw /api/status
+ * verdicts, module temperature, ONU state, LOS, the colour of the GPON dot)
+ * plus the raw /api/status
  * members this view reads itself.
  */
 function renderOverview(f) {
@@ -205,7 +206,7 @@ function renderOverview(f) {
   const gpon = part('ov-gpon', 'GPON', [
     [f.state ? `${f.state} ${STATE_NAMES[f.state] || ''}`.trim() : 'No state'],
     [onuId ? 'ONU-ID ' + onuId[1] : 'ONU-ID —', 'ov-sub'],
-  ], !f.state ? 'none' : f.state === 'O5' ? 'ok' : 'bad', scrollTo('#ladder'));
+  ], f.gpon, scrollTo('#ladder'));
 
   const r = pickRates(fibreRates(f.st.raw_counters));
   const rateText = (v) => (v === null || v === undefined ? 'measuring' : bitrate(v));

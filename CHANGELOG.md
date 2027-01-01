@@ -11,12 +11,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Status: under the O1 to O5 ladder, one plain sentence says what the stick is doing in O1 to O4, O6 and O7, also while the checks show. Before, a phone had only the state number.
 - Setup wizard, last step: once the line is up it says *On your router:* and what to set there, by the same rule as Status. It says nothing when the VLAN rules of the OLT do not settle it. The live view goes on asking for a few seconds longer, until the setup of the OLT stops changing.
 - Status, while registration fails: a row under the checks says whether the OLT asked for the PLOAM password since the stick started, and whether the stick sent it. It is never shown, and sent does not mean accepted. When the OLT never asked, the advice points at the serial number and identity instead of the password. `/api/status` has the new member `ploam_pw`, two counts.
+- Setup wizard: when no VLAN priority is stored, the review says why it writes 0.
 - Development: `scripts/shot.mjs` gets past the sign-in page and the password step again.
-- The pill in the header now has the colour of the headline on Status. During a normal registration it was red while the headline was yellow. Its tooltip says the headline.
+- The pill in the header now has the colour of the headline on Status. During a normal registration it was red while the headline was yellow. Its tooltip says the headline. It stays yellow for a receive level near an edge of the window, which the headline does not mention. After a poll without an answer it stays neutral until the new headline. The GPON dot in the drawing follows the same colour outside O5, where it was always red.
 - Status, the stick drawing: with loss of signal the fibre line is grey instead of yellow, and the Optics dot is no longer green.
 - Setup wizard: the step title no longer gets a blue box that makes it look like a text field when the dialog opens by itself or by keyboard. It still takes the focus.
-- On a phone the subtabs now wrap to a second row. Before, the last ones were cut off or off the screen, also the selected one, with no sign that the row scrolls.
-- OMCI > Topology: a pointer into a table that could not be read is no longer reported as naming an entity that does not exist.
+- On a phone the subtabs now wrap to a second row. Before, the last ones were cut off or off the screen, also the selected one, with no sign that the row scrolls. The selected one is thickened there without getting wider, so a tap does not move another tab to the other row.
+- OMCI > Topology: a pointer into a table that could not be read is no longer reported as naming an entity that does not exist. A mapper says "IW TPs not read" only when one of its p-bits points into that table.
 
 ## v1.30.0 (2026-12-31)
 
