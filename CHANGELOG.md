@@ -13,6 +13,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   ordinary one, with its refusals; nothing is armed, and **Try** is separate. The bootloader, its environment and the
   config partition are never written. Trying a stock partition now says that a good stock boot makes it the
   committed one. New `image=slot` on `POST /api/firmware`, `slot_restore` in `GET /api/firmware`.
+  The question names the file, says the files of the root filesystem are not verified, and over a partition not
+  holding odi-oss that it may be the only copy of the stock firmware.
   (odi-oss #743)
 - System > Backup & reset: the settings backup now carries the other files of the settings area too: the password hash,
   the SSH host key and sign-in keys, the first captured identity, extra host names, switch files, and the stock laser

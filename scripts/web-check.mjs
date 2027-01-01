@@ -10522,8 +10522,15 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
   await page(FW);
   await click(false);
   ok(asked.length === 1 && sent === null && posted === '', 'restore: nothing is sent before the question is answered yes');
-  ok(/Write partition 0 of the file to partition 1\?/.test(asked[0]) && /Partition 1 holds odi-oss .* it will be lost/.test(asked[0])
+  ok(/Write partition 0 of the file .* to partition 1\?/.test(asked[0]) && /Partition 1 holds odi-oss .* it will be lost/.test(asked[0])
      && /stay on the stock firmware/.test(asked[0]), 'restore: the question says what is lost and what a stock trial does');
+  ok(/of the file odi-flash-backup\.bin to partition 1/.test(asked[0]) && /root filesystem have no checksum/.test(asked[0])
+     && !/only copy of the stock/.test(asked[0]),
+     'restore: it names the file and what is not checked, and claims no stock copy over odi-oss');
+  await page({ ...FW, slots: { 1: { kernel: 'Linux Kernel Image', built: 1600000000 } } });
+  await click(false);
+  ok(/Partition 1 holds the stock firmware/.test(asked[0]) && /only copy of the stock firmware/.test(asked[0]),
+     'restore: over a stock partition it says the only copy may be lost');
   await page(FW);
   await click(true);
   const q = new URLSearchParams(posted);

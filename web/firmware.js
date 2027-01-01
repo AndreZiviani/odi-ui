@@ -317,8 +317,14 @@ async function restoreSlot(source, target) {
   if (!s || s.state !== 'ok') return;
   const fw = S.FW || {};
   const stock = fileKind(s).kind === 'stock';
-  if (!(await ask(`Write partition ${source} of the file to partition ${target}?\n\n`
-      + targetText(fw, target) + (slotKind(fw, target).kind === 'odi' ? '' : ' You lose it as a fallback.')
+  const held = slotKind(fw, target).kind;
+  if (!(await ask(`Write partition ${source} of the file ${FLASH_FILE.name} to partition ${target}?\n\n`
+      + targetText(fw, target) + (held === 'odi' ? '' : ' You lose it as a fallback.')
+      + (held === 'stock' || held === 'other' ? ' It may be the only copy of the stock firmware on this stick: '
+        + 'after this write only a whole-flash file or a release tarball brings that back.' : '')
+      + '\n\nUse only a file made on a stick like this one. The kernel is checked against its checksum before '
+      + 'anything is erased; the files of the root filesystem have no checksum, so damage there shows only when '
+      + 'the partition is tried.'
       + '\n\nThe write takes about eighty seconds and the stick must not lose power meanwhile. The partition '
       + 'you are running now is not touched, and nothing boots the new one until you try it.'
       + (stock ? '\n\n' + STOCK_STAYS : ''), { action: `Overwrite partition ${target}`, danger: true }))) return;
