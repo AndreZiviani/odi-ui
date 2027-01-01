@@ -2065,7 +2065,7 @@ echo > "$MARK"
 had_seed=$([ -d $CF/seedrng ] && echo yes || echo no)
 mkdir -p $CF/seedrng; head -c 32 /dev/urandom > $CF/seedrng/seed.credit
 printf 'NTP_SERVER=192.168.0.2\n' > $CF/odi.conf
-: > $CF/lastgood.xml; : > $CF/boot-count; : > $CF/europa.data.new; : > $CF/identity.orig.tmp.12
+: > $CF/lastgood.xml; : > $CF/boot-count; : > $CF/crash-log.gz; : > $CF/crash-log.saved; : > $CF/europa.data.new; : > $CF/identity.orig.tmp.12
 ln -sf /etc/passwd $CF/link.data
 BK=$CT/backup.xml
 curl -s -u "$AUTH" "$B/api/backup" > $BK
@@ -2075,6 +2075,7 @@ check "the backup carries the files of the partition" "yes yes yes yes yes" \
 	"$(has europa.data) $(has dropbear.d/ed25519) $(has dropbear.d/authorized_keys) $(has confd.auth) $(has odi.conf)"
 check "  not the stores, the boot counters, temporary copies or links" "no no no no no" \
 	"$(has lastgood.xml) $(has boot-count) $(has europa.data.new) $(has identity.orig.tmp.12) $(has link.data)"
+check "  nor the saved log of a crash" "no no" "$(has crash-log.gz) $(has crash-log.saved)"
 check "  says a file too large for it" 1 "$(grep -c '^<!-- odi-file-skipped name=big.bin reason=size -->' $BK)"
 check "  the stock partition marker is left out without a word, the random seed too" "0 0" \
 	"$(grep -c 'cfgfs_ok' $BK) $(grep -c 'name=[^ ]*seed' $BK)"
@@ -2226,6 +2227,7 @@ check "  and keeps the old file" "yes no" \
 unset CFU
 kill $SMALL $FULL 2>/dev/null || true
 trap 'kill $DAEMON 2>/dev/null || true' EXIT
+rm -f $CF/crash-log.gz $CF/crash-log.saved
 rm -f $CF/europa.data $CF/big.bin "$CF/two words" $CF/odi.conf $CF/lastgood.xml $CF/boot-count $CF/identity.orig.tmp.12 $CF/link.data
 rm -f "$MARK"
 [ $had_seed = yes ] || rm -rf $CF/seedrng

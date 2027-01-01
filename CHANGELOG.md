@@ -16,7 +16,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   are not written from the page. The restore button says how much it writes and is off when nothing is chosen. Before
   writing, the browser saves what the stick holds, as the way back (encrypted only if the chosen backup is), and asks
   again when that copy cannot hold a file about to be overwritten. New route `POST /api/restore-file`;
-  `GET /api/backup` adds the file blocks. (odi-oss #743)
+  `GET /api/backup` adds the file blocks. The saved log of a crash is not a setting and stays out. (odi-oss #743)
 - System > Backup & reset: *Download whole flash* saves everything on the flash (boot environment, settings area, both
   firmware partitions) as one file, the same bytes as the ssh recipe of odi-oss. It is a last resort copy, put back by
   hand over SSH, and it holds passwords and keys, so it is refused like the settings backup while the built-in password

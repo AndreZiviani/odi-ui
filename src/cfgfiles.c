@@ -83,6 +83,7 @@ static const char *const excluded[] = {
 	"lastgood.xml", "lastgood_hs.xml", SWITCH_OMCI_IDENTITY,
 	"boot-count", "boot-wdt", "safe-mode", "config-reseeded",
 	"odi-reregister", "trial-diag.txt", "breadcrumbs",
+	"crash-log.gz", "crash-log.saved",
 };
 
 static int has_part(const char *s, const char *part)
