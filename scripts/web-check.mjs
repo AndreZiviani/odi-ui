@@ -10297,6 +10297,26 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
      'files: a file the copy of the stick cannot hold is not overwritten unasked');
   ok(/not encrypted: it holds passwords and keys/.test(textOf(out)), 'files: a plain copy of the stick is said to be plain');
 
+  {
+    const { encryptBackup, decryptBackup } = await import(join(root, 'web', 'crypto.js'));
+    const sealed = encryptBackup(new TextEncoder().encode(BACK), 'opened-with');
+    const blobs = [];
+    const stub = globalThis.Blob;
+    globalThis.Blob = class { constructor(p) { blobs.push(p[0]); } };
+    await load(ID);
+    stick = file(ID, []);
+    doc.querySelector('#restore-file').files = [{ size: sealed.length, arrayBuffer: async () => sealed.slice().buffer }];
+    await doc.querySelector('#restore-file').onchange();
+    doc.querySelector('#restore-pass').value = 'opened-with';
+    await doc.querySelector('#restore-decrypt').onclick();
+    doc.querySelector('#restore-pass').value = 'typed-later';
+    await go();
+    const plain = blobs.length && decryptBackup(blobs[0], 'opened-with');
+    ok(plain && new TextDecoder().decode(plain) === stick,
+       'files: the copy of the stick has the password that opened the backup, not what the field holds later');
+    globalThis.Blob = stub;
+  }
+
   await load(BACK.slice(0, -40));
   ok(/damaged or cut/.test(textOf(out)) && doc.querySelector('#restore-go').disabled === true, 'files: a cut backup offers nothing');
 
