@@ -810,7 +810,7 @@ the partition and of its `dropbear.d` folder, the ones this page does not know
 included, except: the two store files (they are the text above), the identity
 switch (its own line), what a boot writes about itself (`boot-count`,
 `boot-wdt`, `safe-mode`, `config-reseeded`, `odi-reregister`, `trial-diag.txt`,
-`breadcrumbs`), the empty `.cfgfs_ok_...` marker the stock firmware
+`breadcrumbs`), the saved log of a crash (`crash-log.gz`, `crash-log.saved`), the empty `.cfgfs_ok_...` marker the stock firmware
 makes again by itself, temporary copies (`.new` or `.tmp` in the name), and other
 folders (`seedrng`, an override `confd/`). A file that cannot be carried is
 named in `<!-- odi-file-skipped name=... reason=... -->`: `size` (over 32 KB,
