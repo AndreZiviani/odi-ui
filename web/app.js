@@ -233,6 +233,11 @@ function toPassword() {
   go('system/access');
 }
 $('#safe-password').onclick = toPassword;
+/* Help is a view like any other, so it would open as far down as the page left
+   was read: start it at the top. Not for a click that opens a new tab. */
+for (const a of [$('#help-open'), $('.help-link')]) {
+  a.onclick = (e) => { if (!(e.ctrlKey || e.metaKey || e.shiftKey)) scrollTo(0, 0); };
+}
 /* Closing or reloading the tab with edits not saved asks first: they live in
    this page only. Not during a reboot, which reloads the page on purpose. */
 window.addEventListener('beforeunload', (e) => {

@@ -10180,6 +10180,17 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
   globalThis.fetch = keepFetch;
   S.FW = keepFw;
 
+  /* app.js is loaded by now: both entries start the view at the top. */
+  const keepScroll = globalThis.scrollTo;
+  const scrolled = [];
+  globalThis.scrollTo = (...a) => scrolled.push(a.join());
+  for (const sel of ['#help-open', '.help-link']) {
+    doc.querySelector(sel).onclick?.({});
+    doc.querySelector(sel).onclick?.({ ctrlKey: true });
+  }
+  ok(scrolled.join(' ') === '0,0 0,0', 'help: the entries open it at the top, a new tab leaves the page where it is');
+  globalThis.scrollTo = keepScroll;
+
   const html = read('index.html');
   ok(/<a id="help-open" class="button quiet" href="#system\/help">Help<\/a>/.test(html) && /id="s-help"[^>]*data-sub="help"/.test(html)
      && /<a class="help-link" href="#system\/help">Help<\/a>\s*<\/footer>/.test(html), 'help: reached from the header, its subtab and the foot');
