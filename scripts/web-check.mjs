@@ -4985,6 +4985,15 @@ ok(['188:0x8001:0:00', '188:0x8001:17:00', '188:0x8001:001:00x', '188:0x10000:1:
     }
   }
 
+  {
+    const bare = { ...d130, instances: d130.instances.map((i) => ({ ...i,
+      attrs: i.attrs.map(([k, v]) => [k, /^IwTpPtrPbit/.test(k) ? '0xffff' : v]) })) };
+    const g = buildGraph({ ...line('isp1'), 266: { instances: [] }, 130: bare }, new Set(['266']));
+    const maps = [...g.nodes.values()].filter((n) => n.cls === '130');
+    ok(maps.length && maps.every((n) => n.lines.includes('no p-bit points anywhere')),
+       'topology: a mapper with no p-bit pointer set says so, also with the IW TPs unread');
+  }
+
   /* TP type 3 may name an IW TP or a mapper: with the IW TPs unread and no
      mapper of that id, neither is said to be missing. */
   {

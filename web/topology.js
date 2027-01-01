@@ -147,11 +147,13 @@ function buildGraph(dumps, unread = new Set()) {
   for (const [id, inst] of rows['130']) {
     const n = add('130', id, 3, 'Mapper ' + hex(id), []);
     const by = new Map();      /* IW TP id -> the p-bits that reach it */
+    let named = false;         /* a p-bit pointer is set */
     for (let p = 0; p < 8; p++) {
       const ptr = val(inst, 'IwTpPtrPbit' + p);
       /* 0 is unset here whatever exists: omcid skips a p-bit pointer of 0
          or 0xffff (apply_bridge.c). */
       if (Number.isNaN(ptr) || ptr === 0 || ptr === 0xffff) continue;
+      named = true;
       if (!has('266', ptr)) {
         if (!unread.has('266')) dangling.push({ from: n.key, what: 'p-bit ' + p, target: 'ME 266 ' + hex(ptr) });
         continue;
@@ -164,7 +166,7 @@ function buildGraph(dumps, unread = new Set()) {
       n.lines.push(label + ' → IW ' + hex(iw));
       link('266', iw, '130', id, label);
     }
-    if (!by.size) n.lines.push(unread.has('266') ? 'IW TPs not read' : 'no p-bit points anywhere');
+    if (!by.size) n.lines.push(named && unread.has('266') ? 'IW TPs not read' : 'no p-bit points anywhere');
   }
   for (const [id, inst] of rows['45'])
     add('45', id, 5, 'Bridge ' + hex(id), []);
