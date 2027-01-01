@@ -10315,7 +10315,7 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
   const { S, EDITS, ownKnown } = await import(join(root, 'web', 'state.js'));
   const { renderAll } = await import(join(root, 'web', 'config.js'));
   const { save, refreshSaveBar, followUp } = await import(join(root, 'web', 'save.js'));
-  const { classify, renderPlan, parseBackup, applyAndRefresh } = await import(join(root, 'web', 'restore.js'));
+  const { classify, renderPlan, parseBackup, applyAndRefresh, wireRestore } = await import(join(root, 'web', 'restore.js'));
   const keep = { values: { ...S.VALUES }, fw: S.FW, fetch: globalThis.fetch, ask: API['/api/values'] };
   const line = { ODI_OWN_LINE: '0', VLAN_CFG_TYPE: '1', VLAN_MANU_MODE: '1', VLAN_MANU_TAG_VID: '35',
     VLAN_MANU_TAG_PRI: '0', OMCC_VER: '128', VLAN_MANU_OUTER_VID: '', SVLAN_TPID_8100: '0' };
@@ -10338,6 +10338,15 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
   ok(badge('ODI_OWN_LINE') === 'internet', 'own line: turning it off can drop the line while the identity switch is on');
   ok(/brings the shared values back/.test(textOf(rowOf('ODI_OWN_LINE'))) && /cannot show/.test(textOf(rowOf('ODI_OWN_LINE'))), 'own line on: says what turning it off does');
   ok(/for this firmware only/.test(textOf(rowOf('OMCC_VER'))), 'own line on: the OMCC version says it is this firmware own');
+  ok(find(rowOf('OMCC_VER'), (n) => n.tagName === 'a').some((a) => a.href === '#config/vlan/ODI_OWN_LINE'),
+     'own line on: the OMCC version links to the switch');
+  for (const [sw, cls] of [[true, 'cost-internet'], [false, 'cost-live']]) {
+    set({ ODI_OWN_LINE: '1' }, sw);
+    EDITS.set('ODI_OWN_LINE', '0');
+    refreshSaveBar();
+    ok(find(doc.querySelector('#saveclasses'), (n) => n.classList && n.classList.contains(cls)).length === 1,
+       'own line: the save bar counts turning it off as ' + cls);
+  }
   set({ ODI_OWN_LINE: '1' }, false);
   ok(badge('ODI_OWN_LINE') === 'live', 'own line: with the identity switch off, turning it off rebuilds in place');
   set({ ODI_OWN_LINE: undefined });
@@ -10420,6 +10429,22 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
   ok(!/gets them too/.test(classify(file({ ODI_OWN_LINE: '0' })).notes.join()), 'restore: no such line for a file without those values');
   plan = classify(file({ ...five, VLAN_MANU_TAG_VID: '40' }));
   ok(plan.change.map(([k]) => k).join() === 'VLAN_MANU_TAG_VID' && /for this firmware only/.test(plan.notes.join()), 'restore: a file without the switch writes into the own copy');
+  set({});
+  delete S.VALUES.ODI_OWN_LINE;
+  ok(/does not hold them/.test(classify(file({ ...five, ODI_OWN_LINE: '1' })).notes.join()),
+     'restore: turning it on says the file does not hold the stock values');
+  {
+    const bytes = new TextEncoder().encode('<Value Name="ODI_OWN_LINE" Value="1"/>');
+    API['/api/values'] = { ...S.VALUES };
+    wireRestore();
+    const fileEl = doc.querySelector('#restore-file');
+    fileEl.files = [{ size: bytes.length, arrayBuffer: async () => bytes.buffer }];
+    await fileEl.onchange();
+    await doc.querySelector('#restore-go').onclick();
+    const said = textOf(doc.querySelector('#restore-out'));
+    ok(/Nothing to apply, read each time they are used: ODI_OWN_LINE/.test(said) && !/next reboot/.test(said),
+       'restore: turned on, there is nothing to apply: ' + said);
+  }
   set({});
   delete S.VALUES.ODI_OWN_LINE;
   ok(!classify(file({ ODI_OWN_LINE: '0' })).change.length, 'restore: off and never set are the same');
