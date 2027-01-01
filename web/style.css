@@ -108,6 +108,8 @@ body {
 
 a { color: var(--blue-ink); text-underline-offset: 2px; }
 code, .mono, pre { font-family: var(--mono); font-size: 0.88em; }
+/* The hash of an upload is one word of 64 characters. */
+#fw-upload-out .mono { overflow-wrap: anywhere; }
 code { color: var(--ink); background: var(--well); padding: 0 4px; border-radius: 3px; }
 h2 { font-size: 15px; font-weight: 600; margin: 0 0 10px; }
 h3 { font-size: 14px; font-weight: 600; margin: 0 0 6px; }

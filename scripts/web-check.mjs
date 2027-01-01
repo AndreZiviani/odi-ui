@@ -7727,6 +7727,92 @@ ok(inputsOf('#sections') > 100,
      'updates: headings, paragraphs and bullet lists');
 }
 
+/* --- is the uploaded file a published one -------------------------------- */
+{
+  const U = await import(join(root, 'web', 'updates.js'));
+  const fwm = await import(join(root, 'web', 'firmware.js'));
+  const { S: St } = await import(join(root, 'web', 'state.js'));
+  const A = 'a1'.repeat(32), B = 'b2'.repeat(32), OTHER = 'c3'.repeat(32);
+  const rel = (tag, sha, extra) => ({ tag_name: tag, prerelease: tag.includes('-'), assets: [
+    { name: tag + '-sources.tar', digest: 'sha256:' + OTHER },
+    { name: tag + '.tar', ...(sha === undefined ? {} : { digest: sha }) }], ...extra });
+  const mem = new Map();
+  globalThis.localStorage = { getItem: (k) => (mem.has(k) ? mem.get(k) : null), setItem: (k, x) => { mem.set(k, String(x)); } };
+  let list = [rel('v1.24.0', 'sha256:' + A), rel('v1.25.0-beta.1', 'sha256:' + B.toUpperCase())];
+  let calls = 0, mode = 'ok';
+  const fake = async () => {
+    calls++;
+    if (mode === 'throw') throw new Error('offline');
+    if (mode === '403') return { ok: false, status: 403, json: async () => ({}) };
+    return { ok: true, status: 200, json: async () => list };
+  };
+  const on = { running: 'own-build', switches: { 'update-check.off': false } };
+  const T0 = 1760000000000;
+  const ask = (sha, fw = on, at = T0) => U.publishedFile(fw, sha, at, fake);
+  const says = async (re, sha, what, fw, at) => { const r = await ask(sha, fw, at); ok(!!r && re.test(r.text), what + ': ' + (r && r.text)); return r; };
+
+  ok((await ask(A, { switches: { 'update-check.off': true } })).text
+     === 'Not compared with the published releases, as looking for new releases is off.' && calls === 0,
+     'published: switched off, GitHub is not asked and the page says why');
+  ok(await ask(A, null) === null && await ask('', on) === null && calls === 0,
+     'published: without the stick answer or a hash, nothing is said and nothing asked');
+  await says(/^This is the published v1\.24\.0 file\.$/, A, 'published: a match names the release');
+  await says(/^This is the published v1\.25\.0-beta\.1 file, a pre-release\.$/, B, 'published: a pre-release is named as one');
+  ok(calls === 1, 'published: a match in the cached list asks nothing again');
+  await says(/matches none of the published releases: it may be your own build, or a changed or damaged download\.$/, OTHER,
+    'published: no match, whole list (the sources tarball does not count)');
+  ok(calls === 2, 'published: a file not in the cached list makes the list be read again');
+  list = [rel('v1.26.0', 'sha256:' + OTHER), ...list];
+  await says(/^This is the published v1\.26\.0 file\.$/, OTHER, 'published: a release newer than the cache is found');
+
+  mem.clear(); mode = 'throw';
+  await says(/could not be read from GitHub, so the file was not compared\.$/, A, 'published: offline');
+  mode = '403';
+  await says(/could not be read from GitHub/, A, 'published: rate limited');
+  mode = 'ok';
+  mem.clear(); list = [];
+  await says(/could not be read from GitHub/, A, 'published: an empty list compares nothing');
+
+  mem.clear(); list = [rel('v1.24.0', 'sha256:' + A), rel('v1.23.0', undefined), rel('v1.22.0', 'md5:abc')];
+  await says(/^Not compared with every release: GitHub gave no usable checksum for some\.$/, OTHER,
+    'published: a missing or malformed digest claims nothing');
+  await says(/^This is the published v1\.24\.0 file\.$/, A, 'published: and a match still counts');
+  mem.clear(); list = [rel('v1.24.0', 'sha256:' + A), { tag_name: 'v1.0.3', assets: [] }];
+  await says(/matches none of the published releases/, OTHER, 'published: a release with no image file is not a gap');
+
+  mem.clear(); list = Array.from({ length: 30 }, (_, i) => rel('v1.' + (30 - i) + '.0', 'sha256:' + A));
+  const full = await says(/^This file matches none of the 30 newest releases\. Older ones were not compared: it may be one of them, your own build, or a changed or damaged download\.$/, OTHER,
+    'published: a full page does not claim that nothing matches');
+  ok(full.cls === 'warn', 'published: a file that matches nothing is marked as a warning');
+
+  /* A list cached before the checksums were kept has none: it is read again. */
+  mem.clear(); calls = 0; list = [rel('v1.24.0', 'sha256:' + A)];
+  mem.set(U.CACHE_KEY, JSON.stringify({ t: T0, rel: [{ tag: 'v1.24.0', url: '', body: '' }], full: false }));
+  await says(/^This is the published v1\.24\.0 file\.$/, A, 'published: an old cache is not trusted to say no');
+  ok(calls === 1, 'published: by reading the list once');
+
+  /* Through the upload itself. */
+  mem.clear();
+  const keepX = globalThis.XMLHttpRequest, keepF = globalThis.fetch, keepFW = St.FW;
+  globalThis.XMLHttpRequest = class { constructor() { this.upload = {}; } open() {}
+    send() { this.status = 200; this.responseText = JSON.stringify({ ok: true, bytes: 10, sha256: A }); this.onload(); } };
+  globalThis.fetch = async (url, o) => (String(url).includes('api.github.com') ? fake(url, o) : keepF(url, o));
+  St.FW = { ...API['/api/firmware'], switches: {} };
+  const out = doc.createElement('div');
+  fwm.sendImage({ name: 'img.tar', size: 10 }, out);
+  await new Promise((r) => setTimeout(r, 20));
+  ok(textOf(out).includes('This is the published v1.24.0 file.'), 'upload: the page says whether the file is a published one');
+  St.FW = { ...API['/api/firmware'], switches: { 'update-check.off': true } };
+  const before = calls;
+  const off = doc.createElement('div');
+  fwm.sendImage({ name: 'img.tar', size: 10 }, off);
+  await new Promise((r) => setTimeout(r, 20));
+  ok(calls === before && /looking for new releases is off/.test(textOf(off)), 'upload: and with the check off it asks nothing');
+  globalThis.XMLHttpRequest = keepX; globalThis.fetch = keepF; St.FW = keepFW;
+  delete globalThis.localStorage;
+
+}
+
 const githubCalls = [];
 {
   const base = globalThis.fetch;

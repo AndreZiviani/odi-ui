@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- System > Firmware: after an upload the page says whether the file is a published one: *This is the published vX.Y.Z
+  file*, or that it matches none of the releases it compared. The browser compares the SHA-256 with the one GitHub gives
+  for the release files, only while *Looking for new releases* is on. It reads the list again for a file it does not
+  find. It is a note and refuses nothing. The hash above it now wraps on a phone.
+
 - System > Logs & tools: on a stick whose clock NTP has not set, the kernel log now shows clock times instead of
   seconds since boot. They are taken from the clock of the computer that shows the page, and the page says so. The
   search finds the times shown, and a copy of the lines carries them. The diagnostics bundle and syslog do not change.

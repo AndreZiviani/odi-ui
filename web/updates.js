@@ -1,5 +1,6 @@
 /*
- * A notice when a newer odi-oss release exists, with its notes.
+ * A notice when a newer odi-oss release exists, with its notes, and a word on
+ * whether an uploaded image is a published file.
  *
  * The check runs in THIS BROWSER, never on the stick: nothing on the stick
  * reaches out, and nothing outside may reach in. The page asks api.github.com
@@ -19,6 +20,12 @@
  *     -prerelease): a local build named anything else has nothing to compare.
  *   - drafts are ignored. A pre-release is offered only to a stick that
  *     already runs one; a stable one sees stable releases only.
+ *
+ * After an upload the Firmware tab compares the SHA-256 of the file with the
+ * `digest` GitHub gives for the <tag>.tar of each release in the same list,
+ * under the same switch. A match in the cached list is enough; without one the
+ * list is read again, so that a cache from before a release says nothing wrong.
+ * It is a note only: it refuses nothing, and it does not say who made a file.
  *
  * The release notes are text from the internet. They are parsed into a small
  * model (headings, bullet lists, paragraphs, `code`, **bold**, https links)
@@ -84,7 +91,7 @@ function httpsUrl(s) {
 
 /*
  * What is kept of one release from the API (or from the cache, which is read
- * back through here too): { tag, pre, date, url, body }, or null for a draft
+ * back through here too): { tag, pre, date, url, body, file }, or null for a draft
  * or a tag that is not a release tag. The page link is the release's own when
  * it is an https URL on github.com, else built from the tag.
  */
@@ -101,7 +108,23 @@ function cleanRelease(r) {
     date: /^\d{4}-\d{2}-\d{2}/.test(at) ? at.slice(0, 10) : '',
     url: own && /^https:\/\/github\.com\//.test(own) ? own : PAGE_URL + tag,
     body: typeof r.body === 'string' ? r.body.slice(0, KEEP_BODY) : '',
+    file: imageDigest(r, tag),
   };
+}
+
+/*
+ * The SHA-256 of the image file of a release, <tag>.tar: 64 hex digits, or
+ * null for a release without that file, or '' when it cannot be told (a
+ * missing or malformed digest, or a list cached before this was kept).
+ */
+function imageDigest(r, tag) {
+  if (!Array.isArray(r.assets)) {
+    return r.file === null || /^[0-9a-f]{64}$/.test(r.file) ? r.file : '';
+  }
+  const a = r.assets.find((x) => x && x.name === tag + '.tar');
+  if (!a) return null;
+  const m = /^sha256:([0-9a-f]{64})$/i.exec(String(a.digest || ''));
+  return m ? m[1].toLowerCase() : '';
 }
 
 function cleanList(list) {
@@ -300,6 +323,45 @@ async function lookup(fw, now, fetchFn) {
 
 const offered = async (fw, now, fetchFn) => (await lookup(fw, now, fetchFn)).offer;
 
+/* --- is an uploaded file a published one ---------------------------------- */
+
+const OFF_TEXT = 'Not compared with the published releases, as looking for new releases is off.';
+const UNREAD_TEXT = 'The release list could not be read from GitHub, so the file was not compared.';
+
+const releaseOf = (list, sha) => list.find((r) => r.file === sha);
+
+const isPublished = (r) => ({ cls: 'good',
+  text: `This is the published ${r.tag} file${r.pre ? ', a pre-release' : ''}.` });
+
+/*
+ * What to say of an upload with this SHA-256: { cls, text }, or null when
+ * nothing can be said. Reads the release list only while the switch is on.
+ * Never throws.
+ */
+async function publishedFile(fw, sha, now, fetchFn) {
+  const want = String(sha || '').toLowerCase();
+  if (!fw || !/^[0-9a-f]{64}$/.test(want)) return null;
+  if (!checkOn(fw)) return { cls: 'hint', text: OFF_TEXT };
+  const cached = readCache();
+  let hit = cached && releaseOf(cached.rel, want);
+  if (hit) return isPublished(hit);
+  let got;
+  try { got = await fetchList(fetchFn || ((u, o) => fetch(u, o))); } catch (e) { got = null; }
+  if (!got || !got.rel.length) return { cls: 'hint', text: UNREAD_TEXT };
+  store.set(CACHE_KEY, JSON.stringify({ t: now, rel: got.rel, full: got.full }));
+  hit = releaseOf(got.rel, want);
+  if (hit) return isPublished(hit);
+  if (got.rel.some((r) => r.file === '')) {
+    return { cls: 'hint', text: 'Not compared with every release: GitHub gave no usable checksum for some.' };
+  }
+  if (got.full) {
+    return { cls: 'warn', text: `This file matches none of the ${KEEP_RELEASES} newest releases. Older ones were not `
+      + 'compared: it may be one of them, your own build, or a changed or damaged download.' };
+  }
+  return { cls: 'warn', text: 'This file matches none of the published releases: it may be your own build, '
+    + 'or a changed or damaged download.' };
+}
+
 /* --- the bar, the dialog and the switch ----------------------------------- */
 
 let OFFER = [];
@@ -403,11 +465,12 @@ function renderUpdateSwitch() {
   const helpBox = el('div', 's-helpbox');
   helpBox.id = 'help-update-check';
   helpBox.append(el('p', 's-help', 'When on, this page asks api.github.com for the list of odi-oss releases, '
-    + 'at most once a day, and shows a bar when one is newer than the image this stick runs. GitHub sees the '
-    + 'address of the browser that opens this page. The stick itself contacts nothing, and nothing is '
-    + 'downloaded or flashed by it.'));
+    + 'at most once a day, and shows a bar when one is newer than the image this stick runs. After an upload it '
+    + 'also says whether the file is a published one, and reads the list again for a file it does not find. '
+    + 'GitHub sees the address of the browser that opens this page. The stick itself contacts nothing, and '
+    + 'nothing is downloaded or flashed by it.'));
   helpBox.append(el('p', 's-help', 'The setting is kept on the stick, so it applies to every browser. '
-    + 'It does nothing on an image whose version is not a release name, such as a local build.'));
+    + 'There is no bar on an image whose version is not a release name, such as a local build.'));
   const title = el('div', 's-title');
   title.append(el('strong', 's-name', titleText), createHelpToggle(helpBox, titleText));
   text.append(title, helpBox);
@@ -439,6 +502,6 @@ function renderUpdateSwitch() {
 
 export {
   parseVersion, compareVersions, cleanRelease, newerReleases, parseInline, parseNotes, notesNode,
-  loadReleases, lookup, offered, olderCut, olderLine, olderNode, barShown, checkForUpdate, wireUpdates, renderUpdateSwitch,
+  publishedFile, loadReleases, lookup, offered, olderCut, olderLine, olderNode, barShown, checkForUpdate, wireUpdates, renderUpdateSwitch,
   API_URL, ALL_URL, CACHE_KEY, DISMISS_KEY, DAY_MS,
 };
