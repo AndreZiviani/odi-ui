@@ -9,6 +9,8 @@ import { $, el, fail, clearFail, get, bytes, ask, send } from './dom.js';
 import { S, CLASS_LABEL, CLASS_RANK, costBadge } from './state.js';
 import { uploadSizeProblem, tarProblem } from './validate.js';
 import { probeAddr } from './netaddr.js';
+import { sha256 } from './crypto.js';
+import { flashSizeProblem, readFlashFile, buildTar } from './slotfile.js';
 
 /* How often the page asks how a background write is going. */
 const WRITE_POLL_MS = 3000;
@@ -119,8 +121,15 @@ function tryQuestion(fw, p, committed) {
     + (UPLOADED && !UPLOADED.sent ? 'The file you uploaded has not been written to a partition yet, so this does not '
       + 'boot it: write it first.\n\n' : '')
     + `The partition boots once, at the next reboot. If it fails, the stick returns to partition ${committed}, `
-    + 'the committed one, on its own.';
+    + 'the committed one, on its own.'
+    + (slotKind(fw, p).kind === 'stock' ? '\n\n' + STOCK_STAYS : '');
 }
+
+/* A trial of the stock firmware is not undone by a reboot: after a good boot
+   it writes sw_commit for its own partition (seen on a stick). */
+const STOCK_STAYS = 'Trying the stock firmware is not undone by a reboot: once it has started well it makes '
+  + 'its own partition the committed one, so later reboots stay on the stock firmware, and this page is '
+  + 'gone until odi-oss is started again from the stock firmware.';
 
 async function writeImage(part, fw) {
   const out = $('#fwout');
@@ -140,6 +149,14 @@ async function writeImage(part, fw) {
       + 'Writing replaces it, and you lose it as a fallback. Overwrite it?', { action: `Overwrite partition ${part}`, danger: true }))) return;
 
   out.textContent = '';
+  /* The hash the upload answered names the image this page showed:
+     the daemon refuses the write if the file has changed since. */
+  await startWrite(part, { sha256: (UPLOADED && UPLOADED.sha256) || '' });
+}
+
+/* Ask for the write of what is uploaded, and follow it. */
+async function startWrite(part, fields) {
+  const out = $('#fwout');
   out.append(el('div', 'warn', `Writing partition ${part}.`));
   /* Held before the request: with a starter that blocks, or a slow answer,
      the button would be on for the whole of it. */
@@ -156,9 +173,7 @@ async function writeImage(part, fw) {
     const r = await send('/api/firmware', {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      /* The hash the upload answered names the image this page showed:
-         the daemon refuses the write if the file has changed since. */
-      body: new URLSearchParams({ action: 'write', partition: part, sha256: (UPLOADED && UPLOADED.sha256) || '' }).toString(),
+      body: new URLSearchParams({ action: 'write', partition: part, ...fields }).toString(),
     });
     const j = await r.json();
     if (j.output) out.append(el('pre', null, String(j.output).trim()));
@@ -199,6 +214,147 @@ function uploadCommands(host, other, noWrite, writing, stock) {
       : [`# writes partition ${other}, the one this stick is not running, and waits`,
         `ssh root@${host} '/etc/scripts/fwu_starter.sh ${stock ? '' : '--foreground '}${other} /tmp/img.tar'`]),
   ].join('\n');
+}
+
+/* The whole-flash file chosen, and what its two partitions hold. */
+let FLASH_FILE = null;
+
+async function chooseFlashFile() {
+  const f = $('#fr-file').files && $('#fr-file').files[0];
+  FLASH_FILE = null;
+  const out = $('#fr-out');
+  out.textContent = '';
+  if (!f) return;
+  const bad = flashSizeProblem(f.size);
+  if (bad) { out.append(el('div', 'bad', bad)); return; }
+  out.append(el('p', 'hint', 'Reading the file\u2026'));
+  let slots;
+  try { slots = await readFlashFile(f); } catch (e) {
+    out.textContent = '';
+    out.append(el('div', 'bad', 'That file could not be read.'));
+    return;
+  }
+  FLASH_FILE = { name: f.name, slots };
+  renderSlotRestore(S.FW || {});
+}
+
+const KIND_TEXT = { odi: 'odi-oss', stock: 'the stock firmware', other: 'an image that is not odi-oss',
+                    unknown: 'an image this page cannot identify' };
+
+/* slotKind for a partition of the file, which has the same kernel header. */
+const fileKind = (s) => slotKind({ slots: { f: { kernel: s.kernel, built: s.built } } }, 'f');
+
+/* What a partition of the file holds, in one line. */
+function fileSlotText(s) {
+  if (s.state === 'empty') return 'Empty (erased).';
+  if (s.state !== 'ok') return `Damaged: ${s.why}.`;
+  const k = fileKind(s);
+  return `Holds ${KIND_TEXT[k.kind]}: kernel \u201c${s.kernel}\u201d${k.when ? ', built ' + k.when : ''}, `
+    + `${bytes(s.uImage.length)}; root filesystem ${bytes(s.rootfs.length)}.`;
+}
+
+/* What the partition about to be replaced holds now. */
+function targetText(fw, p) {
+  return `Partition ${p} holds ${KIND_TEXT[slotKind(fw, p).kind]}`
+    + ` (${describeSlot(fw, p) || 'no details'}) now, and it will be lost.`;
+}
+
+/* The section is offered only on an image that has the flasher, and writes only
+   the partition this stick is not running, under the rule of any write. */
+function renderSlotRestore(fw) {
+  const box = $('#slot-restore');
+  box.hidden = !fw.slot_restore;
+  const out = $('#fr-out');
+  out.textContent = '';
+  if (!fw.slot_restore || !FLASH_FILE) return;
+  const run = (fw.env || {}).sw_active;
+  const target = run === '0' ? '1' : run === '1' ? '0' : undefined;
+  const writing = fw.write && fw.write.state === 'running';
+  const why = writing ? `Partition ${fw.write.slot} is being written. Wait for that write to end.`
+    : writeRefusal(fw, target === undefined ? '0' : target);
+  if (why) out.append(el('p', 'callout warn', (target === undefined ? '' : `Nothing can be written to partition ${target}. `) + why));
+  else {
+    out.append(el('p', 'callout warn', `It goes to partition ${target}, the one this stick is not running. `
+      + targetText(fw, target)));
+  }
+  for (const p of ['0', '1']) {
+    const s = FLASH_FILE.slots[p];
+    const row = el('div', 'file-slot');
+    row.append(el('h3', null, `Partition ${p} in the file`), el('p', null, fileSlotText(s)));
+    if (s.state === 'ok' && !why) {
+      const b = el('button', 'danger', `Write it to partition ${target}`);
+      b.type = 'button';
+      b.onclick = () => restoreSlot(p, target);
+      row.append(b);
+    }
+    out.append(row);
+  }
+}
+
+/* The file on the stick, and its answer. XHR for the progress bar, as an
+   image upload. */
+function putImage(tar, bar) {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', '/api/upload');
+    xhr.timeout = 600000;
+    xhr.upload.onprogress = (e) => {
+      if (e.lengthComputable) bar.style.width = Math.round((e.loaded / e.total) * 100) + '%';
+    };
+    xhr.onload = () => {
+      let j = {};
+      try { j = JSON.parse(xhr.responseText); } catch (e) { /* reported below */ }
+      if (j.ok) resolve(j);
+      else reject(new Error(j.error || `upload failed: HTTP ${xhr.status}`));
+    };
+    xhr.onerror = xhr.ontimeout = () => reject(new Error('The upload did not complete. Nothing was written.'));
+    xhr.send(tar);
+  });
+}
+
+async function restoreSlot(source, target) {
+  const s = FLASH_FILE && FLASH_FILE.slots[source];
+  if (!s || s.state !== 'ok') return;
+  const fw = S.FW || {};
+  const stock = fileKind(s).kind === 'stock';
+  if (!(await ask(`Write partition ${source} of the file to partition ${target}?\n\n`
+      + targetText(fw, target) + (slotKind(fw, target).kind === 'odi' ? '' : ' You lose it as a fallback.')
+      + '\n\nThe write takes about eighty seconds and the stick must not lose power meanwhile. The partition '
+      + 'you are running now is not touched, and nothing boots the new one until you try it.'
+      + (stock ? '\n\n' + STOCK_STAYS : ''), { action: `Overwrite partition ${target}`, danger: true }))) return;
+
+  /* Below the section, where the log of the write follows. */
+  const out = $('#fwout');
+  const bar = el('div', 'progress');
+  const fill = el('div', 'fill');
+  bar.append(fill);
+  const tar = buildTar([{ name: 'uImage', data: s.uImage }, { name: 'rootfs', data: s.rootfs }]);
+  /* This replaces the file an earlier upload left on the stick. */
+  UPLOADED = null;
+  $('#fw-upload-out').textContent = '';
+  out.textContent = '';
+  /* One upload at a time: a second would replace the file of the first. The
+     render after the write, or a failure, gives the buttons back. */
+  slotButtons(true);
+  out.append(el('div', null, `Uploading partition ${source} of the file (${bytes(tar.length)})\u2026`), bar);
+  try {
+    const j = await putImage(tar, fill);
+    const mine = [...sha256(tar)].map((b) => b.toString(16).padStart(2, '0')).join('');
+    if (j.sha256 !== mine) throw new Error('What the stick received is not what this page sent. Nothing was written.');
+    out.append(el('div', 'good', `${bytes(j.bytes)} received, unchanged.`));
+    await startWrite(target, { sha256: j.sha256, image: 'slot' });
+  } catch (e) {
+    out.append(el('div', 'bad', String(e.message || e)));
+  }
+  slotButtons(false);
+}
+
+function slotButtons(off) {
+  const visit = (n) => {
+    if ((n.tagName || '').toLowerCase() === 'button') n.disabled = off;
+    for (const c of n.children || []) visit(c);
+  };
+  visit($('#fr-out'));
 }
 
 /* The Reboot button of the current render, for followWrite to hold. */
@@ -522,6 +678,7 @@ async function renderFirmware() {
   }
   host.append(bl);
 
+  renderSlotRestore(fw);
   if (fw.mem) $('#memtotal').textContent = fw.mem;
 
   if (fw.write && fw.write.state === 'unknown') {
@@ -678,6 +835,7 @@ async function followReboot() {
 
 function wireFirmware() {
   $('#fw-upload').onclick = uploadImage;
+  $('#fr-file').onchange = chooseFlashFile;
 }
 
 /*
@@ -791,5 +949,5 @@ async function commitRunning() {
 export {
   renderFirmware, wireFirmware, slotKind, renderTrial, devNotes,
   followReboot, rebootView, rebootLoop, rebootDeps, REBOOT_EXPECTED_S,
-  followLoop, followDeps, WRITE_LOST_POLLS, sendImage, writeImage, writeLogText,
+  followLoop, followDeps, WRITE_LOST_POLLS, sendImage, writeImage, writeLogText, chooseFlashFile,
 };

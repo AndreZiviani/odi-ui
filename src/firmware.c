@@ -803,6 +803,9 @@ void emit_firmware_body(int fd)
 	put_fd(fd, file_exists(SWITCH_DIR SWITCH_PON_STATE) ? "true" : "false");
 	put_fd(fd, "},\"lanip_override\":");
 	put_fd(fd, file_exists(LANIP_OVERRIDE) ? "true" : "false");
+	/* Whether a partition of a whole-flash file can be written back here. */
+	put_fd(fd, ",\"slot_restore\":");
+	put_fd(fd, file_exists(FWU_SCRIPT) ? "true" : "false");
 	/* Whether this image has the management VLAN: the kernel parameter the
 	 * switch driver exports for it. The page offers MGMT_VLAN only then. */
 	put_fd(fd, ",\"mgmt_vlan\":");

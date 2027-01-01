@@ -2383,6 +2383,32 @@ check "so is one with another hash" yes \
 gate() { case "$1" in '{"ok":'*',"output":"'*) echo passed ;; *) echo "refused: $1" ;; esac; }
 check "the hash of the upload passes that check" passed \
 	"$(gate "$(wr "action=write&partition=1&sha256=$LOCAL_SHA")")"
+# A partition cut out of a whole-flash file (image=slot) goes to the starter
+# with --slot-image, under the same refusals; anything else is not an image kind.
+printf '#!/bin/sh\necho "$*" > /tmp/starter.args\n' > /etc/scripts/fwu_starter.sh
+chmod +x /etc/scripts/fwu_starter.sh
+wr "action=write&partition=1&sha256=$LOCAL_SHA" >/dev/null
+check "an ordinary write runs the starter without --slot-image" "1 /tmp/img.upload.tar" "$(cat /tmp/starter.args)"
+wr "action=write&partition=1&sha256=$LOCAL_SHA&image=slot" >/dev/null
+check "a slot restore runs it with --slot-image" "--slot-image 1 /tmp/img.upload.tar" "$(cat /tmp/starter.args)"
+rm -f /tmp/starter.args
+check "  never onto the running partition" yes \
+	"$(err "$(wr "action=write&partition=0&sha256=$LOCAL_SHA&image=slot")" 'that is the partition this stick is running')"
+check "  nor with a hash of nothing uploaded" yes \
+	"$(err "$(wr "action=write&partition=1&image=slot")" 'has changed since this page uploaded it')"
+echo 1 > /tmp/nv.tryactive
+check "  nor onto an armed partition" yes \
+	"$(err "$(wr "action=write&partition=1&sha256=$LOCAL_SHA&image=slot")" 'a trial of this partition is pending')"
+rm -f /tmp/nv.tryactive
+check "an unknown image kind is refused" 400 \
+	"$(code -u "$AUTH" -X POST -d "action=write&partition=1&sha256=$LOCAL_SHA&image=flash" "http://127.0.0.1:$PORT/api/firmware")"
+check "  and none of these ran the starter" no "$([ -e /tmp/starter.args ] && echo yes || echo no)"
+fwfw() { curl -s -u "$AUTH" "http://127.0.0.1:$PORT/api/firmware"; }
+check "an image without the flasher offers no slot restore" yes "$(err "$(fwfw)" '"slot_restore":false')"
+: > /etc/scripts/fwu.sh
+check "one with it does" yes "$(err "$(fwfw)" '"slot_restore":true')"
+check "the slot file module is served" 200 "$(code -u "$AUTH" "http://127.0.0.1:$PORT/slotfile.js")"
+rm -f /etc/scripts/fwu.sh /etc/scripts/fwu_starter.sh
 echo 1 > /tmp/nv.tryactive
 check "a partition with a pending trial is not written" yes \
 	"$(err "$(wr "action=write&partition=1&sha256=$LOCAL_SHA")" 'a trial of this partition is pending')"

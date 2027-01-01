@@ -59,6 +59,9 @@
 /* Rewrites /var/run/odi-slot (what the exporter and the trial banner read)
  * from the environment; odi-oss only, absent on a stock-based image. */
 #define SLOT_STATE_SCRIPT "/etc/scripts/slot-state.sh"
+/* The flasher an odi-oss image carries, which fwu_starter.sh --slot-image
+ * runs for a partition cut out of a whole-flash file. */
+#define FWU_SCRIPT "/etc/scripts/fwu.sh"
 /* What it writes, KEY=value lines; `uncommitted=0` on a committed image.
  * http.c reads it before turning a typed password file into a hash. */
 #define SLOT_STATE_FILE "/var/run/odi-slot"

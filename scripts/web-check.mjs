@@ -246,7 +246,7 @@ const ok = (cond, what) => {
 };
 
 const mods = ['dom', 'state', 'status', 'flow', 'overview', 'validate', 'expert', 'config', 'save', 'firmware',
-              'omci', 'services', 'lanes', 'topology', 'mebrowser', 'phone', 'restore', 'backupfiles', 'crypto', 'l2', 'tools', 'hostlink', 'netaddr', 'identitytrial', 'updates', 'wizard'];
+              'omci', 'services', 'lanes', 'topology', 'mebrowser', 'phone', 'restore', 'backupfiles', 'crypto', 'l2', 'tools', 'hostlink', 'netaddr', 'identitytrial', 'updates', 'wizard', 'slotfile'];
 for (const m of mods) {
   const mod = await import(join(root, 'web', `${m}.js`));
   ok(Object.keys(mod).length > 0, `${m}.js loads and exports something`);
@@ -10351,6 +10351,220 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
      && doc.querySelector('#restore-go').disabled === true, 'files: what the stick already holds is one line, with no row');
 
   [globalThis.fetch, globalThis.confirm, doc.createElement, globalThis.Blob, S.VALUES, S.FW] = keep;
+}
+
+/* --- one firmware partition out of a whole-flash file --------------------- */
+{
+  const SF = await import(join(root, 'web', 'slotfile.js'));
+  const fwm = await import(join(root, 'web', 'firmware.js'));
+  const { crc32 } = await import('node:zlib');
+  const { createHash } = await import('node:crypto');
+  const { execFileSync } = await import('node:child_process');
+  const { mkdtempSync, writeFileSync, rmSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+
+  /* A made-up kernel and root filesystem in the layouts U-Boot and squashfs
+     define, each ending in ff bytes that belong to it: cutting the erased
+     tail must not take them. */
+  const mkKernel = (name, { arch = 5, len = 3000 } = {}) => {
+    const u = new Uint8Array(64 + len);
+    const d = new DataView(u.buffer);
+    for (let i = 64; i < u.length; i++) u[i] = i & 0x7f;
+    u.fill(0xff, u.length - 7);
+    d.setUint32(0, 0x27051956); d.setUint32(8, 1600000000); d.setUint32(12, len);
+    d.setUint32(24, crc32(u.subarray(64)) >>> 0);
+    u[28] = 5; u[29] = arch; u[30] = 2; u[31] = 3;
+    for (let i = 0; i < name.length; i++) u[32 + i] = name.charCodeAt(i);
+    d.setUint32(4, crc32(u.subarray(0, 64)) >>> 0);
+    return u;
+  };
+  const mkRootfs = (used = 5000, { block = 262144 } = {}) => {
+    /* The erased partition after the filesystem is part of what is cut. */
+    const u = new Uint8Array(used + 300).fill(0xff);
+    const d = new DataView(u.buffer);
+    for (let i = 0; i < used; i++) u[i] = i & 0x3f;
+    u.set([0x68, 0x73, 0x71, 0x73]);
+    d.setUint32(12, block, true); d.setUint16(22, Math.log2(block), true);
+    d.setUint16(28, 4, true); d.setUint16(30, 0, true);
+    d.setUint32(40, used, true); d.setUint32(44, 0, true);
+    u.fill(0xff, used - 5, used);
+    return u;
+  };
+  const mkFlash = (slots) => {
+    const f = new Uint8Array(SF.FLASH_BYTES).fill(0xff);
+    f.fill(0x42, 0, 0x80000);
+    for (const p of ['0', '1']) {
+      if (!slots[p]) continue;
+      f.set(slots[p][0], SF.SLOT_AT[p].kernel);
+      f.set(slots[p][1], SF.SLOT_AT[p].rootfs);
+    }
+    return f;
+  };
+  const fileOf = (u, size = u.length) => ({ name: 'odi-flash-backup.bin', size,
+    slice: (a, b) => { const c = u.slice(a, b); return { arrayBuffer: async () => c.buffer }; } });
+
+  ok(SF.SLOT_AT[0].kernel === 0x80000 && SF.SLOT_AT[0].rootfs === 0x1cc000 && SF.SLOT_AT[1].kernel === 0x440000
+     && SF.SLOT_AT[1].rootfs === 0x58c000 && SF.KERNEL_LEN === 0x14c000 && SF.ROOTFS_LEN === 0x274000,
+     'slot file: the offsets and lengths of the flash map');
+  const K0 = mkKernel('Linux Kernel Image'), R0 = mkRootfs(6000);
+  const K1 = mkKernel('Linux-6.18.70', { len: 4000 }), R1 = mkRootfs(9000);
+  const good = mkFlash({ 0: [K0, R0], 1: [K1, R1] });
+  let s = await SF.readFlashFile(fileOf(good));
+  ok(s[0].state === 'ok' && s[0].kernel === 'Linux Kernel Image' && s[1].state === 'ok' && s[1].kernel === 'Linux-6.18.70',
+     'slot file: a good file, both partitions, each with its own kernel');
+  ok(s[0].uImage.length === K0.length && s[1].uImage.length === K1.length,
+     'slot file: the kernel member is as long as its header says, its last ff bytes kept');
+  ok(s[0].rootfs.length === 6000 && s[1].rootfs.length === 9000,
+     'slot file: the root filesystem keeps the ff bytes inside its size, and loses only the erased tail');
+  ok(SF.flashSizeProblem(SF.FLASH_BYTES) === null && /8388608 bytes, and this one is 8388607/.test(SF.flashSizeProblem(SF.FLASH_BYTES - 1))
+     && SF.flashSizeProblem(SF.FLASH_BYTES + 1) !== null, 'slot file: any other size is refused');
+  const slot0 = async (k, r) => (await SF.readFlashFile(fileOf(mkFlash({ 0: [k, r] })))) [0];
+  const flip = (u, at) => { const c = u.slice(); c[at] ^= 1; return c; };
+  const why = async (k, r) => { const x = await slot0(k, r); return x.state + ': ' + (x.why || ''); };
+  ok(/damaged: the kernel is damaged/.test(await why(flip(K0, 100), R0)), 'slot file: a changed byte in the kernel');
+  ok(/damaged: the kernel header is damaged/.test(await why(flip(K0, 40), R0)), 'slot file: a changed byte in the kernel header');
+  ok(/damaged: no kernel header/.test(await why(flip(K0, 0), R0)), 'slot file: no uImage magic');
+  ok(/damaged: the kernel is damaged/.test(await why(K0.subarray(0, 2000), R0)), 'slot file: a kernel cut short');
+  const long = K0.slice(); const ld = new DataView(long.buffer);
+  ld.setUint32(12, SF.KERNEL_LEN - 63); ld.setUint32(4, 0); ld.setUint32(4, crc32(long.subarray(0, 64)) >>> 0);
+  ok(/damaged: the kernel header gives a size that does not fit/.test(await why(long, R0)),
+     'slot file: a kernel header giving a size past the partition');
+  ok(/another board/.test(await why(mkKernel('Linux Kernel Image', { arch: 2 }), R0)), 'slot file: a kernel for another processor');
+  ok(/damaged: no root filesystem/.test(await why(K0, new Uint8Array(0))), 'slot file: a kernel and an erased root filesystem');
+  ok(/damaged: no root filesystem/.test(await why(K0, flip(R0, 1))), 'slot file: no squashfs magic');
+  ok(/damaged: the root filesystem header is damaged/.test(await why(K0, flip(R0, 28))), 'slot file: a squashfs of another version');
+  ok(/damaged: the root filesystem header is damaged/.test(await why(K0, flip(R0, 13))), 'slot file: a block size that does not match');
+  const big = R0.slice(); new DataView(big.buffer).setUint32(40, SF.ROOTFS_LEN + 1, true);
+  ok(/damaged: the root filesystem is larger than the partition/.test(await why(K0, big)), 'slot file: bytes_used past the partition');
+  s = await SF.readFlashFile(fileOf(mkFlash({ 1: [K1, R1] })));
+  ok(s[0].state === 'empty' && s[1].state === 'ok', 'slot file: an erased partition is empty, the other one still offered');
+
+  /* The archive is one the tar of a system reads. */
+  s = await SF.readFlashFile(fileOf(good));
+  const tar = SF.buildTar([{ name: 'uImage', data: s[0].uImage }, { name: 'rootfs', data: s[0].rootfs }]);
+  const dir = mkdtempSync(join(tmpdir(), 'slot-'));
+  try {
+    writeFileSync(join(dir, 't.tar'), tar);
+    const list = execFileSync('tar', ['-tf', join(dir, 't.tar')]).toString().trim().split('\n').join();
+    const member = (n) => execFileSync('tar', ['-xOf', join(dir, 't.tar'), n]);
+    ok(list === 'uImage,rootfs' && member('uImage').equals(Buffer.from(s[0].uImage))
+       && member('rootfs').equals(Buffer.from(s[0].rootfs)), 'slot file: tar lists and extracts the two members as they are');
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+
+  /* The page. */
+  const keepFw = API['/api/firmware'], keepFetch = globalThis.fetch, keepConfirm = globalThis.confirm;
+  const keepX = globalThis.XMLHttpRequest, keepGet = fwm.followDeps.get;
+  const FW = { exe: '/bin/confd', slot_restore: true, fallback: { sw_commit: '0' }, build: {},
+    env: { sw_active: '0', sw_commit: '0', sw_tryactive: '2', sw_version1: 'OLD-ONE' },
+    slots: { 1: { kernel: 'Linux-6.18.70', built: 1600000000 } } };
+  const page = async (fw, file = fileOf(good)) => {
+    API['/api/firmware'] = fw;
+    await fwm.renderFirmware();
+    doc.querySelector('#fr-file').files = [file];
+    await fwm.chooseFlashFile();
+    return textOf(doc.querySelector('#fr-out'));
+  };
+  const buttons = () => {
+    const found = [];
+    const visit = (n) => { if (n.tagName === 'button') found.push(n); (n.children || []).forEach(visit); };
+    visit(doc.querySelector('#fr-out'));
+    return found;
+  };
+  let t = await page({ ...FW, slot_restore: false });
+  ok(doc.querySelector('#slot-restore').hidden === true && !buttons().length, 'restore: not offered by an image without the flasher');
+  t = await page(FW);
+  ok(doc.querySelector('#slot-restore').hidden === false, 'restore: offered by an image with it');
+  ok(/It goes to partition 1, the one this stick is not running\. Partition 1 holds odi-oss \(.*OLD-ONE\) now, and it will be lost/.test(t),
+     'restore: it says which partition is written and what is lost there');
+  ok(/Partition 0 in the fileHolds the stock firmware: kernel .Linux Kernel Image., built 2020-09-13/.test(t)
+     && /Partition 1 in the fileHolds odi-oss: kernel .Linux-6\.18\.70./.test(t), 'restore: and what each partition of the file holds');
+  ok(buttons().length === 2 && buttons().every((b) => /Write it to partition 1/.test(textOf(b))),
+     'restore: both file partitions go to the one not running, none to the running one');
+  t = await page({ ...FW, env: { ...FW.env, sw_active: '1', sw_commit: '1' }, fallback: {} });
+  ok(buttons().length === 2 && buttons().every((b) => /Write it to partition 0/.test(textOf(b))),
+     'restore: running partition 1, both go to partition 0');
+  for (const [env, fallback, re, what] of [
+    [{ sw_active: '0', sw_commit: '1', sw_tryactive: '2' }, {}, /committed partition/, 'the committed target'],
+    [{ sw_active: '0', sw_commit: '0', sw_tryactive: '1' }, {}, /trial of this partition is pending/, 'an armed target'],
+    [{ sw_active: '0', sw_commit: '0', sw_tryactive: '2' }, { sw_commit: '1' }, /fallback copy/, 'a target the fallback copy names'],
+    [{ sw_commit: '0', sw_tryactive: '2' }, {}, /cannot tell which partition it is running/, 'an unknown running partition'],
+  ]) {
+    t = await page({ ...FW, env, fallback });
+    ok(re.test(t) && !buttons().length, `restore: no button for ${what}`);
+  }
+  t = await page(FW, fileOf(good, SF.FLASH_BYTES - 5));
+  ok(/this one is 8388603/.test(t) && !buttons().length, 'restore: a file of the wrong size offers nothing');
+  t = await page(FW, fileOf(mkFlash({ 0: [flip(K0, 100), R0] })));
+  ok(/Damaged: the kernel is damaged/.test(t) && /Empty \(erased\)/.test(t) && !buttons().length,
+     'restore: a damaged and an empty partition offer no write');
+
+  /* A write from the page. */
+  let sent = null, posted = '', asked = [], cut = false, bad = false;
+  globalThis.XMLHttpRequest = class { constructor() { this.upload = {}; } open(m, u) { this.url = u; }
+    send(body) {
+      sent = body;
+      if (cut) { this.onerror(); return; }
+      const sha = bad ? '00'.repeat(32) : createHash('sha256').update(body).digest('hex');
+      this.status = 200; this.responseText = JSON.stringify({ ok: true, bytes: body.length, sha256: sha }); this.onload();
+    } };
+  globalThis.fetch = async (path, opts) => {
+    if (!(opts && opts.method === 'POST')) return keepFetch(path, opts);
+    posted = String(opts.body || '');
+    return { ok: true, status: 200, json: async () => ({ ok: true }) };
+  };
+  fwm.followDeps.get = async () => ({ write: { state: 'ok', slot: '1', rc: '', log: '' } });
+  const click = async (answer) => {
+    sent = null; posted = ''; asked = [];
+    globalThis.confirm = (q) => { asked.push(q); return answer; };
+    await buttons()[0].onclick();
+    for (let i = 0; i < 20; i++) await new Promise((r) => setTimeout(r, 0));
+  };
+  await page(FW);
+  await click(false);
+  ok(asked.length === 1 && sent === null && posted === '', 'restore: nothing is sent before the question is answered yes');
+  ok(/Write partition 0 of the file to partition 1\?/.test(asked[0]) && /Partition 1 holds odi-oss .* it will be lost/.test(asked[0])
+     && /stay on the stock firmware/.test(asked[0]), 'restore: the question says what is lost and what a stock trial does');
+  await page(FW);
+  await click(true);
+  const q = new URLSearchParams(posted);
+  ok(q.get('action') === 'write' && q.get('partition') === '1' && q.get('image') === 'slot'
+     && q.get('sha256') === createHash('sha256').update(sent).digest('hex') && ![...q.keys()].includes('source'),
+     'restore: the write names the inactive partition and the hash of what was sent');
+  ok(sent.length === tar.length && Buffer.from(sent).equals(Buffer.from(tar)), 'restore: only that partition of the file is sent');
+  await page(FW);
+  cut = true;
+  await click(true);
+  ok(posted === '' && /The upload did not complete/.test(textOf(doc.querySelector('#fwout'))),
+     'restore: a cut upload writes nothing');
+  ok(buttons().length === 2 && buttons().every((b) => !b.disabled), 'restore: and the buttons are given back');
+  let during = null;
+  const Cut = globalThis.XMLHttpRequest;
+  globalThis.XMLHttpRequest = class extends Cut { send(b) { during = buttons().map((x) => x.disabled); super.send(b); } };
+  await page(FW);
+  await click(true);
+  globalThis.XMLHttpRequest = Cut;
+  ok(during && during.length === 2 && during.every(Boolean), 'restore: no second write can be started during the upload');
+  cut = false; bad = true;
+  await page(FW);
+  await click(true);
+  ok(posted === '' && /not what this page sent/.test(textOf(doc.querySelector('#fwout'))),
+     'restore: an upload that arrived changed is not written');
+  globalThis.XMLHttpRequest = keepX; globalThis.fetch = keepFetch; globalThis.confirm = keepConfirm;
+  fwm.followDeps.get = keepGet;
+
+  /* The Try question of a partition holding the stock firmware. */
+  const stockFW = { ...FW, env: { sw_active: '0', sw_commit: '0', sw_tryactive: '2' },
+    slots: { 1: { kernel: 'Linux Kernel Image', built: 1600000000 } } };
+  API['/api/firmware'] = stockFW;
+  await fwm.renderFirmware();
+  const find = (n, pred) => (pred(n) ? n : (n.children || []).reduce((a, c) => a || find(c, pred), null));
+  let tq = '';
+  globalThis.confirm = (x) => { tq = x; return false; };
+  await find(doc.querySelector('#parts'), (n) => n.tagName === 'button' && /Try partition 1/.test(textOf(n))).onclick();
+  globalThis.confirm = keepConfirm;
+  ok(/returns to partition 0/.test(tq) && /stay on the stock firmware/.test(tq),
+     'try: a stock partition says that a good stock boot stays');
+  API['/api/firmware'] = keepFw;
 }
 
 console.log(failed ? `\n${failed} failed` : '\nweb modules ok');

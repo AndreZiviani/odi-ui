@@ -184,7 +184,8 @@ link from a warning, a guide or another view.
   `omcicli voip`, masked until *Show secrets* asks for the password again
   (`POST /api/voip/secrets`).
 - **System** &mdash; *Firmware* (both partitions, what each one holds, image
-  upload and write, the one-shot trial boot); *Access* (the device name, this page's
+  upload and write, the one-shot trial boot, and putting one partition back from
+  a whole-flash file); *Access* (the device name, this page's
   credential, *Locked out? The safe mode*, a closed-by-default
   help block with what the odi-oss recovery boot is, how to leave it and how to
   enter it, the fibre status on the sign-in page, the stock SSH login on a
@@ -257,6 +258,20 @@ running one and writes both environment copies, read back, followed by
 for a reboot. The stock `nv` has no `commit` verb, and there confd falls back
 to a plain `nv setenv sw_commit`, one copy. It cannot be dismissed. When only
 the fallback copy disagrees the band says so.
+
+**A partition back from a whole-flash file.** The file is 8 MiB, and neither
+`/tmp` nor the upload limit holds that, so the browser cuts the kernel and root
+filesystem of one partition out of it (`web/slotfile.js`), drops only the erased
+`ff` tail of each, and sends them as a tar of `uImage` and `rootfs`. The stick
+then runs an ordinary write: the same route, `fwu_starter.sh` and `fwu.sh`, so the
+refusals (running, committed, fallback and armed partitions), the board check,
+the read-back and the write order are the ones of any update. The archive
+carries no flasher and no checksums: `fwu.sh` is the copy in the image, and it
+checks the kernel and root filesystem headers with `nv imgcheck` before it
+erases. The page checks the same for what it shows, and offers only the
+partition not running as the target. Bootloader, environment and config
+partition of the file are never read by the page beyond choosing those two
+parts, and never sent.
 
 A **reboot** (System > Firmware *Reboot*, or *Reboot now* in the save bar)
 is followed in a modal dialog with a progress bar, since nothing on the page

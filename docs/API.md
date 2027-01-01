@@ -526,7 +526,19 @@ Refused regardless of schema: `LAN_SDS_MODE`, `LAN_SPEED_MODE`, `FIBER_MODE`.
                                           The upload lives in
                                           /tmp/img.upload.tar; an upload removes
                                           /tmp/img.tar, the ssh path
+    POST /api/firmware   action=write&partition=N&sha256=...&image=slot
+                                          as above, for an upload that is a tar
+                                          of `uImage` and `rootfs` alone, one
+                                          firmware partition cut out of a
+                                          whole-flash file: confd runs
+                                          `fwu_starter.sh --slot-image`, which
+                                          writes it with the image own `fwu.sh`.
+                                          Every refusal above holds. 400 for
+                                          `image` other than `slot` or absent
     GET  /api/firmware                    partitions, versions, build manifest,
+                                          `slot_restore` (true when the image has
+                                          `/etc/scripts/fwu.sh`, which is what
+                                          offers the restore of a partition),
                                           `mgmt_vlan` (true when the switch driver has
                                           the `odi_switch.mgmt_vlan` parameter, which
                                           is what offers `MGMT_VLAN` and

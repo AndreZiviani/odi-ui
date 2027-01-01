@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- System > Firmware: *Put a partition back from a whole-flash file* writes the kernel and root filesystem of one
+  partition of a file made by *Download whole flash* to the partition not running, on an image that has the flasher
+  (odi-oss after v1.25.0). The browser cuts the pair out, shows what each partition of the file holds (stock or
+  odi-oss, kernel and date, sizes, empty or damaged) and what the target holds now, and asks. The write is the
+  ordinary one, with its refusals; nothing is armed, and **Try** is separate. The bootloader, its environment and the
+  config partition are never written. Trying a stock partition now says that a good stock boot makes it the
+  committed one. New `image=slot` on `POST /api/firmware`, `slot_restore` in `GET /api/firmware`.
+  (odi-oss #743)
 - System > Backup & reset: the settings backup now carries the other files of the settings area too: the password hash,
   the SSH host key and sign-in keys, the first captured identity, extra host names, switch files, and the stock laser
   calibration where the stick has it. It stays one text file that ends on the last store, as `tools/config-backup.sh`

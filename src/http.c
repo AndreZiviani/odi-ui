@@ -2253,6 +2253,7 @@ const struct web_asset web_assets[] = {
 	{ "/lanroutes.js",  "lanroutes.js", "application/javascript" },
 	{ "/save.js",       "save.js",     "application/javascript" },
 	{ "/firmware.js",   "firmware.js", "application/javascript" },
+	{ "/slotfile.js",   "slotfile.js", "application/javascript" },
 	{ "/omci.js",       "omci.js",     "application/javascript" },
 	{ "/services.js",   "services.js", "application/javascript" },
 	{ "/lanes.js",      "lanes.js",    "application/javascript" },

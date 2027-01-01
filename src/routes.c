@@ -2965,13 +2965,26 @@ void serve(int conn)
 			 * (see FWU_STATE in confd.h).
 			 */
 			if (seq(action, "write")) {
-				char *argv[4];
+				char *argv[5];
+				char image[8];
+				unsigned long a = 0;
 				long code = -1;
 
-				argv[0] = "fwu_starter.sh";
-				argv[1] = part;
-				argv[2] = UPLOAD_PATH;
-				argv[3] = 0;
+				/* image=slot: the upload holds a partition cut
+				 * out of a whole-flash file, without a flasher of
+				 * its own. Every refusal below is the same. */
+				form_get(body, "image", image, sizeof(image));
+				if (image[0] && !seq(image, "slot")) {
+					respond(conn, "400 Bad Request", "application/json", 0);
+					put_fd(conn, "{\"error\":\"image must be slot or absent\"}");
+					return;
+				}
+				argv[a++] = "fwu_starter.sh";
+				if (image[0])
+					argv[a++] = "--slot-image";
+				argv[a++] = part;
+				argv[a++] = UPLOAD_PATH;
+				argv[a] = 0;
 
 				/* A running job reopens its archive after the
 				 * erase, so a second write must not get as far
