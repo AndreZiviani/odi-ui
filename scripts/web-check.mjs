@@ -10492,6 +10492,21 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
     t = await page({ ...FW, env, fallback });
     ok(re.test(t) && !buttons().length, `restore: no button for ${what}`);
   }
+  /* A slow read of an earlier choice does not replace a later one. */
+  await page(FW);
+  let release;
+  const held = new Promise((r) => { release = r; });
+  const slow = fileOf(good);
+  const quick = slow.slice;
+  slow.slice = (a, b) => ({ arrayBuffer: async () => { await held; return quick(a, b).arrayBuffer(); } });
+  doc.querySelector('#fr-file').files = [slow];
+  const first = fwm.chooseFlashFile();
+  doc.querySelector('#fr-file').files = [fileOf(good, 10)];
+  await fwm.chooseFlashFile();
+  release();
+  await first;
+  ok(/this one is 10/.test(textOf(doc.querySelector('#fr-out'))) && !buttons().length,
+     'restore: a file chosen before another finished reading is dropped');
   t = await page(FW, fileOf(good, SF.FLASH_BYTES - 5));
   ok(/this one is 8388603/.test(t) && !buttons().length, 'restore: a file of the wrong size offers nothing');
   t = await page(FW, fileOf(mkFlash({ 0: [flip(K0, 100), R0] })));

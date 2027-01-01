@@ -234,6 +234,8 @@ async function chooseFlashFile() {
     out.append(el('div', 'bad', 'That file could not be read.'));
     return;
   }
+  /* Another file was chosen while this one was read. */
+  if ($('#fr-file').files[0] !== f) return;
   FLASH_FILE = { name: f.name, slots };
   renderSlotRestore(S.FW || {});
 }
