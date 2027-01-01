@@ -7766,6 +7766,15 @@ ok(inputsOf('#sections') > 100,
     await run();
     ok(/The line is up\./.test(body()), 'wizard router line: a failed read of it leaves the rest of the view');
     globalThis.fetch = answering;
+    /* From here on the rules are ready, so only what is tested holds the line back. */
+    SERVICES = READY;
+    for (const verb of ['state', 'services']) {
+      globalThis.fetch = async (path, init) => (String(path).endsWith('cmd=' + verb)
+        ? { ok: true, status: 200, json: async () => ({ ok: false, raw: '', error: 'omcicli timed out' }) } : answering(path, init));
+      await run(); await run(); await run();
+      ok(one().hidden && !cleared, `wizard router line: a run of ${verb} that failed is asked again`);
+    }
+    globalThis.fetch = answering;
     STATE = 'O2';
     SERVICES = READY;
     await run();

@@ -774,13 +774,19 @@ function paintLive() {
  * to be read: the line is said, or this image cannot give one.
  */
 async function readRouter(L) {
-  const state = omciState((await (await wfetch('/api/omci?cmd=state')).json()).raw);
+  const j = await (await wfetch('/api/omci?cmd=state')).json();
+  /* A run that failed is asked again. An image without the verb answers with
+     no ok at all. */
+  if (j.ok === false) return false;
+  const state = omciState(j.raw);
   if (!state) return true;
   const mib = JSON.stringify([state.mibSync, state.resets && [state.resets.olt, state.resets.local], L.gem]);
   L.same = mib === L.mib ? L.same + 1 : 1;
   L.mib = mib;
   if (L.same < SETTLE_POLLS) return false;
-  const s = parseServices((await (await wfetch('/api/omci?cmd=services')).json()).raw);
+  const v = await (await wfetch('/api/omci?cmd=services')).json();
+  if (v.ok === false) return false;
+  const s = parseServices(v.raw);
   if (s && (s.summary.rebuild_pending !== '0' || s.summary.pending !== '0')) return false;
   L.router = s ? routerSay(s, S.VALUES) : '';
   return true;

@@ -1852,7 +1852,7 @@ and *Skip, I'll use Config* is on every step):
    ladder from `/api/status`, the GEM ports the OLT provisioned (ME 268), the
    *On your router* line of Status (`routerSay()`, read with `services` once
    `omcicli state` and the GEM ports have not changed for three polls, since the
-   OLT can still be writing the rules), and a
+   OLT can still be writing the rules; a run that failed is asked again), and a
    hint when it stalls: with light and not at O5 after about 36 s, *usually a
    wrong serial number or PLOAM password*; LOS says there is no light.
 
