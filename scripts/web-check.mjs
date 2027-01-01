@@ -10527,10 +10527,18 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
   ok(/of the file odi-flash-backup\.bin to partition 1/.test(asked[0]) && /root filesystem have no checksum/.test(asked[0])
      && !/only copy of the stock/.test(asked[0]),
      'restore: it names the file and what is not checked, and claims no stock copy over odi-oss');
-  await page({ ...FW, slots: { 1: { kernel: 'Linux Kernel Image', built: 1600000000 } } });
+  /* Partition 1 changed since the page was drawn: the question says what is
+     there now. */
+  await page(FW);
+  API['/api/firmware'] = { ...FW, slots: { 1: { kernel: 'Linux Kernel Image', built: 1600000000 } } };
   await click(false);
   ok(/Partition 1 holds the stock firmware/.test(asked[0]) && /only copy of the stock firmware/.test(asked[0]),
-     'restore: over a stock partition it says the only copy may be lost');
+     'restore: over a stock partition it says the only copy may be lost, from a fresh read');
+  await page(FW);
+  API['/api/firmware'] = { ...FW, env: { ...FW.env, sw_commit: '1' } };
+  await click(true);
+  ok(!asked.length && sent === null && /committed partition/.test(textOf(doc.querySelector('#fr-out'))),
+     'restore: a target refused since the page was drawn is not asked about');
   await page(FW);
   await click(true);
   const q = new URLSearchParams(posted);

@@ -315,7 +315,15 @@ function putImage(tar, bar) {
 async function restoreSlot(source, target) {
   const s = FLASH_FILE && FLASH_FILE.slots[source];
   if (!s || s.state !== 'ok') return;
-  const fw = S.FW || {};
+  /* Read again: the page does not refresh itself, and the question must say
+     what the partition holds now. */
+  let fw;
+  try { fw = await get('/api/firmware'); } catch (e) {
+    $('#fwout').textContent = 'The stick did not answer, so nothing was sent.';
+    return;
+  }
+  S.FW = fw;
+  if (writeRefusal(fw, target) || (fw.write && fw.write.state === 'running')) { renderSlotRestore(fw); return; }
   const stock = fileKind(s).kind === 'stock';
   const held = slotKind(fw, target).kind;
   if (!(await ask(`Write partition ${source} of the file ${FLASH_FILE.name} to partition ${target}?\n\n`
