@@ -147,13 +147,16 @@ p { margin: 0 0 10px; }
 }
 .tabs [role=tab]:hover { color: var(--ink); }
 .tabs [role=tab][aria-selected=true] { color: var(--ink); font-weight: 600; box-shadow: inset 0 -2px 0 var(--yellow); }
-.top-end { margin-left: auto; display: flex; align-items: center; gap: 12px; }
+.top-end { margin-left: auto; display: flex; flex-wrap: wrap; max-width: 100%; align-items: center; gap: 12px; }
 /* No password set yet (app.js showAuth): the page is the password block of
    System, Access and nothing else, so no tab, no setup and no save bar. */
 body.pwgate .tabs, body.pwgate .subtabs, body.pwgate #s-access > .block:not(#pw-block),
 body.pwgate #setup-open, body.pwgate #safe-details, body.pwgate #safe-password,
 body.pwgate .savebar { display: none !important; }
 .top-end form { margin: 0; }
+#language, .dialog-language { width: auto; max-width: 100%; font-size: 13px; padding: 5px 8px; }
+.dialog-language { margin-top: 12px; }
+.signin #language { float: right; }
 /* The theme toggle: an icon button the size of a tap target. It shows the
    theme it switches TO, and the label says so. */
 button.helptoggle { gap: 6px; }
@@ -1257,3 +1260,16 @@ input[type=file]::file-selector-button {
 #signin-msg:empty { display: none; }
 .signin .help { font-size: 13px; margin: 0; }
 .signin details.more { margin-top: 14px; }
+
+/* Allow longer labels to wrap without taking space from the controls. */
+html:not(:lang(en)) :is(button, .button, .s-name, .slot-head h2, .s-help, .trial a) {
+  max-width: 100%; white-space: normal; overflow-wrap: anywhere;
+}
+html:not(:lang(en)) .s-field, html:not(:lang(en)) .s-control { min-width: 0; }
+@media (max-width: 720px) {
+  html:not(:lang(en)) :is(.tabs, .subtabs) { flex-wrap: wrap; }
+  html:not(:lang(en)) .tabs [role=tab] { padding-inline: 7px; font-size: 14px; }
+  html:not(:lang(en)) .subtabs [role=tab] { padding: 6px 8px; }
+  html:not(:lang(en)) .top-end { padding-block: 4px; }
+  html:not(:lang(en)) .top-end button { font-size: 13px; }
+}

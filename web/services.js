@@ -16,6 +16,7 @@
  * people actually ask, and the operation byte is shown unread.
  */
 
+import { phrase, joined, ending, trText, setText } from './i18n.js';
 import { $, el, get } from './dom.js';
 import { fetchMe, fetchOmci, attr, unavailable } from './omci.js';
 import { S } from './state.js';
@@ -31,14 +32,14 @@ import { CATALOG } from './mebrowser.js';
  * mislabelled card.
  */
 const CARDS = [
-  { me: '7',   title: 'Software version the OLT sees',  render: renderSwImage, onu: true },
-  { me: '131', title: 'The OLT at the other end',       render: renderOlt, onu: true },
-  { me: '84',  title: 'VLANs this line allows',         render: renderVlanFilter },
-  { me: '171', title: 'VLAN translation',               render: renderExtVlan },
-  { me: '47',  title: 'How this line is bridged',       render: renderBridge },
-  { me: '262', title: 'Upstream containers (T-CONT)',   render: renderIds, onu: true,
+  { me: '7',   title: trText('services.softwareVersionTheOltSees')`Software version the OLT sees`,  render: renderSwImage, onu: true },
+  { me: '131', title: trText('services.theOltAtTheOther')`The OLT at the other end`,       render: renderOlt, onu: true },
+  { me: '84',  title: trText('services.vlansThisLineAllows')`VLANs this line allows`,         render: renderVlanFilter },
+  { me: '171', title: trText('services.vlanTranslation')`VLAN translation`,               render: renderExtVlan },
+  { me: '47',  title: trText('services.howThisLineIsBridged')`How this line is bridged`,       render: renderBridge },
+  { me: '262', title: trText('services.upstreamContainersTCont')`Upstream containers (T-CONT)`,   render: renderIds, onu: true,
     key: 'AllocID', what: 'allocation id', unassigned: [255, 65535] },
-  { me: '268', title: 'GEM ports',                      render: renderIds, key: 'PortID', what: 'GEM port id' },
+  { me: '268', title: trText('services.gemPorts')`GEM ports`,                      render: renderIds, key: 'PortID', what: 'GEM port id' },
 ];
 /*
  * `onu: true` marks the entities the ONU creates for itself at MIB reset
@@ -85,7 +86,7 @@ const vidOf = (f) => (num(f.VID) >= 0 && num(f.VID) <= 4094 ? String(num(f.VID))
 function tagText(f, any) {
   const vid = vidOf(f);
   const pri = num(f.PRI);
-  return (vid === null ? any : 'VLAN ' + vid) + (pri >= 0 && pri <= 7 ? ' priority ' + pri : '');
+  return joined([vid === null ? any : `VLAN ${vid}`, pri >= 0 && pri <= 7 ? trText('services.priority')` priority ${pri}` : '']);
 }
 
 /* Which received frames a row is for, and how many tags they carry; null for
@@ -97,18 +98,18 @@ function ruleMatch(r) {
   const ip = num(fi.PRI);
   let m;
 
-  if (op === 15 && ip === 15) m = { what: 'untagged', tags: 0 };
-  else if (op === 15 && ip === 14) m = { what: 'other tagged', tags: 1 };
+  if (op === 15 && ip === 15) m = { what: trText('delivery.untagged')`untagged`, tags: 0 };
+  else if (op === 15 && ip === 14) m = { what: trText('services.otherTagged')`other tagged`, tags: 1 };
   else if (op === 15 && ip >= 0 && ip <= 8)
-    m = { what: ip === 8 && !vidOf(fi) ? 'any tagged' : tagText(fi, 'any VLAN'), tags: 1, vid: vidOf(fi) };
-  else if (op === 14 && ip === 14) m = { what: 'other double-tagged', tags: 2 };
+    m = { what: ip === 8 && !vidOf(fi) ? trText('services.anyTagged')`any tagged` : tagText(fi, trText('lanes.anyVlan')`any VLAN`), tags: 1, vid: vidOf(fi) };
+  else if (op === 14 && ip === 14) m = { what: trText('services.otherDoubleTagged')`other double-tagged`, tags: 2 };
   else if (op >= 0 && op <= 8 && ip >= 0 && ip <= 8)
-    m = { what: op === 8 && ip === 8 && !vidOf(fo) && !vidOf(fi) ? 'any double-tagged'
-            : tagText(fo, 'any VLAN') + ' outside ' + tagText(fi, 'any VLAN'), tags: 2 };
+    m = { what: op === 8 && ip === 8 && !vidOf(fo) && !vidOf(fi) ? trText('services.anyDoubleTagged')`any double-tagged`
+            : trText('services.outside')`${tagText(fo, trText('lanes.anyVlan')`any VLAN`)} outside ${tagText(fi, trText('lanes.anyVlan')`any VLAN`)}`, tags: 2 };
   else return null;
 
   const et = num(fi.EthType);
-  if (et > 0) m.what += ' (' + (ETHERTYPES[et] || 'ethertype code ' + et) + ')';
+  if (et > 0) m.what = joined([m.what, ' (', ETHERTYPES[et] || trText('services.ethertypeCode')`ethertype code ${et}`, ')']);
   return m;
 }
 
@@ -117,12 +118,12 @@ function addedTag(t, fo, fi) {
   if (!(num(t.PRI) >= 0 && num(t.PRI) <= 10)) return null;
   const v = num(t.VID);
   const vid = v === 4096 ? vidOf(fi) : v === 4097 ? vidOf(fo) : v >= 0 && v <= 4094 ? String(v) : null;
-  return vid === null ? 'a copy of its VLAN' : 'VLAN ' + vid;
+  return vid === null ? trText('services.aCopyOfItsVlan')`a copy of its VLAN` : `VLAN ${vid}`;
 }
 
 function priNote(t) {
   const p = num(t.PRI);
-  return p >= 0 && p <= 7 ? 'priority ' + p : p === 10 ? 'priority from DSCP' : '';
+  return p >= 0 && p <= 7 ? trText('services.priorityMore')`priority ${p}` : p === 10 ? trText('services.priorityFromDscp')`priority from DSCP` : '';
 }
 
 /* What happens to the frames a row matched: { text, pri, to } where `to` is
@@ -134,7 +135,7 @@ function ruleAction(r, m) {
   const ti = r['treatment inner'] || {};
   const rm = num(to.RemoveTags) || 0;
 
-  if (rm === 3) return { text: 'dropped', pri: '' };
+  if (rm === 3) return { text: trText('flow.dropped')`dropped`, pri: '' };
 
   const outer = addedTag(to, fo, fi);
   const inner = addedTag(ti, fo, fi);
@@ -144,13 +145,13 @@ function ruleAction(r, m) {
   let text;
 
   if (!added.length)
-    text = kept === m.tags ? 'unchanged' : kept === 0 ? 'sent untagged' : 'outer tag removed';
+    text = kept === m.tags ? trText('services.unchanged')`unchanged` : kept === 0 ? trText('services.sentUntagged')`sent untagged` : trText('services.outerTagRemoved')`outer tag removed`;
   else if (kept === 0 || added.length <= rm)
-    text = added.join(' outside ');  /* a rewrite: each removed tag is replaced */
+    text = joined(added, trText('lanes.outside')` outside `);  /* a rewrite: each removed tag is replaced */
   else
-    text = 'adds ' + added.join(' outside ');  /* outside the tags it kept */
+    text = trText('lanes.adds')`adds ${joined(added, trText('lanes.outside')` outside `)}`;  /* outside the tags it kept */
 
-  const single = m.tags === 1 && kept === 0 && added.length === 1 && /^VLAN \d+$/.test(added[0]);
+  const single = m.tags === 1 && kept === 0 && added.length === 1 && typeof added[0] === 'string' && /^VLAN \d+$/.test(added[0]);
   return { text, pri, to: single ? added[0].slice(5) : null };
 }
 
@@ -181,21 +182,20 @@ let ENV = {};
 function renderSwImage(box, dump) {
   const dl = el('dl', 'me-kv');
   for (const inst of dump.instances) {
-    const ver = attr(inst, 'Version') || '(empty)';
+    const ver = attr(inst, 'Version') || trText('common.empty')`(empty)`;
     /* `Active` and `Committed`, not `IsActive`/`IsCommitted` -- read off a
        stick, after the preview stub had guessed the other spelling and this
        card silently showed no tags at all. */
     const act = Number(attr(inst, 'Active'));
     const com = Number(attr(inst, 'Committed'));
     const tags = [];
-    if (act === 1) tags.push('running');
-    if (com === 1) tags.push('committed');
-    dl.append(el('dt', '', 'Image ' + (inst.id || '?')),
-              el('dd', '', ver + (tags.length ? ' (' + tags.join(', ') + ')' : '')));
+    if (act === 1) tags.push(trText('services.running')`running`);
+    if (com === 1) tags.push(trText('firmware.committed')`committed`);
+    dl.append(el('dt', '', trText('services.image')`Image ${inst.id || '?'}`),
+              el('dd', '', tags.length ? joined([ver, ' (', joined(tags, ', '), ')']) : ver));
   }
   box.append(dl);
-  box.append(note('The only version string your ISP sees. Check it here after every flash '
-    + 'if it has to match the ONU you replaced.'));
+  box.append(note(trText('services.theOnlyVersionStringYour')`The only version string your ISP sees. Check it here after every flash if it has to match the ONU you replaced.`));
 
   /*
    * The comparison that makes this card worth having. ME 7 is what the OLT was
@@ -217,16 +217,11 @@ function renderSwImage(box, dump) {
 
   if (!held || !told) return;
   if (told === held) {
-    box.append(note('Matches what partition ' + active + ' holds.'));
+    box.append(note(trText('services.matchesWhatPartitionHolds')`Matches what partition ${active} holds.`));
     return;
   }
   const key = Number(run.id) === 1 ? 'OMCI_SW_VER2' : 'OMCI_SW_VER1';
-  box.append(note('Partition ' + active + ' holds “' + held + '”, which is not '
-    + 'what the OLT was told. That is expected here: omcid reports 0.0.0 '
-    + 'unless the ONU identity switch is on (Config), and then ' + key
-    + ' for this image. Set the key, turn the switch on and apply to choose '
-    + 'the reported string -- a change the OLT sees, so only on a line that '
-    + 'checks it.'));
+  box.append(note(trText('services.partitionHoldsWhichIsNot')`Partition ${active} holds “${held}”, which is not what the OLT was told. That is expected here: omcid reports 0.0.0 unless the ONU identity switch is on (Config), and then ${key} for this image. Set the key, turn the switch on and apply to choose the reported string -- a change the OLT sees, so only on a line that checks it.`));
 }
 
 function renderOlt(box, dump) {
@@ -235,9 +230,9 @@ function renderOlt(box, dump) {
   const code = hexToAscii(hex);
   const dl = el('dl', 'me-kv');
 
-  dl.append(el('dt', '', 'Vendor'),
+  dl.append(el('dt', '', trText('services.vendor')`Vendor`),
             el('dd', '', code ? code
-                              : String(hex || 'not reported')));
+                              : hex ? String(hex) : trText('services.notReported')`not reported`));
   if (inst) {
     for (const [k, v] of inst.attrs) {
       if (/^oltvendorid$/i.test(k) || /^entity\s*id$/i.test(k)) continue;
@@ -259,17 +254,14 @@ function renderVlanFilter(box, dump) {
   }
 
   if (!vids.length) {
-    box.append(note('No tag filters are installed.'));
+    box.append(note(trText('services.noTagFiltersAreInstalled')`No tag filters are installed.`));
     return;
   }
 
   box.append(el('p', 'me-lead', vids.length === 1
-    ? 'The OLT allows one VLAN on this line: ' + vids[0] + '.'
-    : 'The OLT allows these VLANs on this line: ' + vids.join(', ') + '.'));
-  box.append(note('Tag a VLAN outside that list and the ONU still reaches O5 '
-    + 'while the traffic is discarded — which looks exactly like a dead line. '
-    + 'The forwarding-operation byte that decides how strict each filter is '
-    + 'shows unread in the raw view.'));
+    ? trText('services.theOltAllowsOneVlan')`The OLT allows one VLAN on this line: ${vids[0]}.`
+    : trText('services.theOltAllowsTheseVlans')`The OLT allows these VLANs on this line: ${vids.join(', ')}.`));
+  box.append(note(trText('services.tagAVlanOutsideThat')`Tag a VLAN outside that list and the ONU still reaches O5 while the traffic is discarded — which looks exactly like a dead line. The forwarding-operation byte that decides how strict each filter is shows unread in the raw view.`));
 }
 
 /*
@@ -304,8 +296,7 @@ function renderExtVlan(box, dump) {
   }
 
   if (!rules.length) {
-    box.append(note('No VLAN translation rules are installed: the OLT is not '
-      + 'rewriting tags on this line.'));
+    box.append(note(trText('services.noVlanTranslationRulesAre')`No VLAN translation rules are installed: the OLT is not rewriting tags on this line.`));
     return;
   }
 
@@ -317,7 +308,7 @@ function renderExtVlan(box, dump) {
     const line = el('div', 'me-rule');
 
     if (!m) {
-      line.append(el('span', 'me-from', 'a rule this page does not read (see Raw)'));
+      line.append(el('span', 'me-from', trText('services.aRuleThisPageDoes')`a rule this page does not read (see Raw)`));
       list.append(line);
       continue;
     }
@@ -338,13 +329,8 @@ function renderExtVlan(box, dump) {
   box.append(list);
 
   if (translated) {
-    box.append(el('p', 'me-lead', 'The OLT expects VLAN ' + translated.to
-      + ' on the fibre and calls it VLAN ' + translated.from + ' on your side.'));
-    box.append(note('Which VLAN your router should tag depends on the choice in Config, VLAN. '
-      + 'With Automatic the stick applies these rules: your router '
-      + 'tags VLAN ' + translated.from + ' and the stick sends it as VLAN ' + translated.to
-      + ' on the fibre. With the others the rules are not applied: your router sends untagged frames where the stick adds the VLAN, '
-      + 'and tags VLAN ' + translated.to + ' where the stick passes it on.'));
+    box.append(el('p', 'me-lead', trText('services.theOltExpectsVlanOn')`The OLT expects VLAN ${translated.to} on the fibre and calls it VLAN ${translated.from} on your side.`));
+    box.append(note(trText('services.whichVlanYourRouterShould')`Which VLAN your router should tag depends on the choice in Config, VLAN. With Automatic the stick applies these rules: your router tags VLAN ${translated.from} and the stick sends it as VLAN ${translated.to} on the fibre. With the others the rules are not applied: your router sends untagged frames where the stick adds the VLAN, and tags VLAN ${translated.to} where the stick passes it on.`));
   }
 }
 
@@ -364,8 +350,8 @@ function renderExtVlan(box, dump) {
  * the device rather than recalled from a specification.
  */
 const TP_TYPES = {
-  1:  'physical Ethernet UNI',
-  3:  'GEM interworking TP',
+  1:  trText('services.physicalEthernetUni')`physical Ethernet UNI`,
+  3:  trText('services.gemInterworkingTp')`GEM interworking TP`,
   11: 'VEIP',
 };
 
@@ -381,7 +367,7 @@ function renderBridge(box, dump) {
                  type: Number(type), ptr });
   }
   if (!ports.length) {
-    box.append(note('No bridge ports. The OLT has not built a data path.'));
+    box.append(note(trText('services.noBridgePortsTheOlt')`No bridge ports. The OLT has not built a data path.`));
     return;
   }
 
@@ -391,25 +377,22 @@ function renderBridge(box, dump) {
 
   if (uni || veip) {
     box.append(el('p', 'me-lead', uni && veip
-      ? 'The bridge carries both the physical Ethernet UNI and the VEIP.'
-      : uni ? 'The bridge carries the physical Ethernet UNI.'
-            : 'The bridge carries the VEIP, not the physical port.'));
+      ? trText('services.theBridgeCarriesBothThe')`The bridge carries both the physical Ethernet UNI and the VEIP.`
+      : uni ? trText('services.theBridgeCarriesThePhysical')`The bridge carries the physical Ethernet UNI.`
+            : trText('services.theBridgeCarriesTheVeip')`The bridge carries the VEIP, not the physical port.`));
   }
 
   const t = el('table', 'data');
   for (const p of ports) {
     const tr = el('tr');
 
-    tr.append(el('td', 'mono', 'port ' + (p.port === null ? '?' : Number(p.port))));
-    tr.append(el('td', null, TP_TYPES[p.type] || 'type ' + p.type));
+    tr.append(el('td', 'mono', trText('l2.portMore')`port ${p.port === null ? '?' : Number(p.port)}`));
+    tr.append(el('td', null, TP_TYPES[p.type] || trText('services.type')`type ${p.type}`));
     tr.append(el('td', 'mono', p.ptr || ''));
     t.append(tr);
   }
   box.append(t);
-  box.append(note('Each row is a bridge port and what the OLT attached to it. '
-    + 'The pointer is the entity id of a managed entity on this stick, so it '
-    + 'can be looked up on the MIB tab; a type shown as a bare number is one '
-    + 'no capture here has pinned down.'));
+  box.append(note(trText('services.eachRowIsABridge')`Each row is a bridge port and what the OLT attached to it. The pointer is the entity id of a managed entity on this stick, so it can be looked up on the MIB tab; a type shown as a bare number is one no capture here has pinned down.`));
 }
 
 /* T-CONTs and GEM ports: what exists, not what each one is set to. The
@@ -434,16 +417,16 @@ function renderIds(box, dump, card) {
     else if (free.has(vals[i])) spare++;
     else used.push(String(vals[i]));
   });
-  const by = card && card.key && vals.some((v) => v !== null) ? ', by ' + card.what : '';
+  const by = card && card.key && vals.some((v) => v !== null) ? trText('services.by')`, by ${card.what}` : '';
   if (!used.length) {
-    box.append(el('p', 'me-lead', 'None assigned'));
+    box.append(el('p', 'me-lead', trText('services.noneAssigned')`None assigned`));
   } else {
-    box.append(el('p', 'me-lead', used.length + (free.size ? ' assigned' : ' provisioned')
-      + by + ': ' + used.join(', ')));
+    box.append(el('p', 'me-lead', free.size
+      ? trText('services.assigned')`${used.length} assigned${by}: ${used.join(', ')}`
+      : trText('services.provisioned')`${used.length} provisioned${by}: ${used.join(', ')}`));
   }
   if (spare) {
-    box.append(note(spare + ' unassigned: created by the ONU, not given an '
-      + card.what + ' by the OLT.'));
+    box.append(note(trText('services.unassignedCreatedByTheOnu')`${spare} unassigned: created by the ONU, not given an ${card.what} by the OLT.`));
   }
 }
 
@@ -488,7 +471,7 @@ function refusedRules(s) {
   return /^\d+$/.test(v || '') ? Number(v) : 0;
 }
 
-const DIRS = { 1: 'upstream', 2: 'downstream', 3: 'both' };
+const DIRS = { 1: trText('services.upstream')`upstream`, 2: trText('services.downstream')`downstream`, 3: trText('services.both')`both` };
 const tagPair = (outer, inner) => (outer || '?') + ' / ' + (inner || '?');
 
 /* The GEM ports the MIB calls multicast: the ones a multicast interworking TP
@@ -611,15 +594,15 @@ function readRules(dump) {
 function servicesCard(dump, ctx = {}) {
   const s = readRules(dump);
   const card = el('section', 'me-card me-wide');
-  card.append(el('h3', '', 'What the stick does with each service'));
+  card.append(el('h3', '', trText('services.whatTheStickDoesWith')`What the stick does with each service`));
   card.append(el('p', 'me-src', 'omcli services'));
   const body = el('div', 'me-body');
   card.append(body);
 
   const raw = () => {
     const det = el('details', 'me-raw');
-    det.append(el('summary', '', 'Raw'));
-    det.append(el('pre', '', dump.raw || '(no output)'));
+    det.append(el('summary', '', trText('omci.raw')`Raw`));
+    det.append(el('pre', '', dump.raw || trText('l2.noOutput')`(no output)`));
     return det;
   };
 
@@ -628,9 +611,9 @@ function servicesCard(dump, ctx = {}) {
     /* No answer is one thing, an omcid or a firmware without the list another. */
     const old = /needs the odi-oss omcid/.test(dump.error) || /^no such command: services/m.test(dump.raw)
       || (dump.ok && String(dump.raw || '').trim());
-    body.append(el('p', 'me-state', old ? 'Not reported by this firmware' : 'Could not read'),
-      note(old ? 'This firmware does not list the VLAN rules it applies. A current odi-oss image does. Until then, open the tables below: they show what the OLT asked for, which is not always what the stick does.'
-        : String(unavailable(dump)).replace(/[^.]$/, '$&.') + ' This says nothing about the line. Wait a minute, then press Read again.'));
+    body.append(el('p', 'me-state', old ? trText('services.notReportedByThisFirmware')`Not reported by this firmware` : trText('phone.couldNotRead')`Could not read`),
+      note(old ? trText('services.thisFirmwareDoesNotList')`This firmware does not list the VLAN rules it applies. A current odi-oss image does. Until then, open the tables below: they show what the OLT asked for, which is not always what the stick does.`
+        : trText('services.thisSaysNothingAboutThe')`${phrase(() => String(unavailable(dump)).replace(/[^.]$/, '$&.'))} This says nothing about the line. Wait a minute, then press Read again.`));
     if (dump.raw) body.append(raw());
     return card;
   }
@@ -638,47 +621,42 @@ function servicesCard(dump, ctx = {}) {
   const off = ctx.state && ctx.state !== 'O5' ? ctx.state : null;
   if (!s.rows.length) {
     card.classList.add('empty');
-    body.append(el('p', 'me-state', off ? 'Not registered (' + off + ')' : s.cut ? 'Could not read' : 'None'),
-      note(off ? 'The OLT sets up the services after the stick registers (O5). Status shows which step it is at.'
-        : s.cut ? 'The answer stopped before the first complete rule. Press Read again.'
-          : 'omcid has no VLAN rule installed for any service'
-          + (ctx.state === 'O5' ? ': the stick is registered, and the OLT has set up nothing it can carry to the router. '
-            + 'Just after registration this takes some seconds: press Read again. If it stays, compare the identity in Config with the ONU of your provider, or ask the provider whether the service is active.' : '.')));
+    body.append(el('p', 'me-state', off ? trText('services.notRegistered')`Not registered (${off})` : s.cut ? trText('phone.couldNotRead')`Could not read` : trText('services.none')`None`),
+      note(off ? trText('services.theOltSetsUpThe')`The OLT sets up the services after the stick registers (O5). Status shows which step it is at.`
+        : s.cut ? trText('services.theAnswerStoppedBeforeThe')`The answer stopped before the first complete rule. Press Read again.`
+          : trText('services.omcidHasNoVlanRule')`omcid has no VLAN rule installed for any service${ctx.state === 'O5' ? trText('services.theStickIsRegisteredAnd')`: the stick is registered, and the OLT has set up nothing it can carry to the router. Just after registration this takes some seconds: press Read again. If it stays, compare the identity in Config with the ONU of your provider, or ask the provider whether the service is active.` : '.'}`));
   } else {
-    if (off) body.append(note('The stick is not registered now (' + off + '). These rules are from before, and carry nothing until it is back in O5.', 'bad'));
-    if (s.cut) body.append(note('The list was longer than the web server can hold, so the services at its end are missing.', 'bad'));
+    if (off) body.append(note(trText('services.theStickIsNotRegistered')`The stick is not registered now (${off}). These rules are from before, and carry nothing until it is back in O5.`, 'bad'));
+    if (s.cut) body.append(note(trText('services.theListWasLongerThan')`The list was longer than the web server can hold, so the services at its end are missing.`, 'bad'));
     body.append(drawLanes(buildLanes(s.rows, { mcast: ctx.mcast, pri: ctx.pri, limits: ctx.limits, values: S.VALUES }), S.VALUES, !s.cut));
     if (!ctx.mcast && s.rows.some((r) => r.dir === '2'))
-      body.append(note('The table of multicast GEM ports could not be read, so a multicast lane is not named as one.'));
+      body.append(note(trText('services.theTableOfMulticastGem')`The table of multicast GEM ports could not be read, so a multicast lane is not named as one.`));
   }
 
   const sm = s.summary;
   const mgmt = S.VALUES.MGMT_VLAN;
   if (s.rows.length && /^\d+$/.test(mgmt || '') && Number(mgmt) > 0 && S.FW.mgmt_vlan)
-    body.append(note('VLAN ' + Number(mgmt) + ' is set as the management VLAN of the stick (Config, Network). '
-      + (Number(S.FW.mgmt_vlan_clash) === Number(mgmt) ? 'It is suspended, because the OLT uses the same VLAN for a service.'
-        : 'What the router sends on it is for the stick and does not go to the operator.')));
+    body.append(note(trText('services.vlanIsSetAsThe')`VLAN ${Number(mgmt)} is set as the management VLAN of the stick (Config, Network). ${Number(S.FW.mgmt_vlan_clash) === Number(mgmt) ? trText('services.itIsSuspendedBecauseThe')`It is suspended, because the OLT uses the same VLAN for a service.`
+        : trText('services.whatTheRouterSendsOn')`What the router sends on it is for the stick and does not go to the operator.`}`));
   if (Number(sm.pending) > 0)
-    body.append(note(sm.pending + ' pending: omcid could not remove the rule, so it may still be installed.', 'bad'));
+    body.append(note(trText('services.pendingOmcidCouldNotRemove')`${sm.pending} pending: omcid could not remove the rule, so it may still be installed.`, 'bad'));
   if (Number(sm.dry_run) > 0)
-    body.append(note(sm.dry_run + ' dry-run: omcid did not send the rule to the switch.'));
+    body.append(note(trText('services.dryRunOmcidDidNot')`${sm.dry_run} dry-run: omcid did not send the rule to the switch.`));
   if (refusedRules(s) > 0)
-    body.append(note(sm.refused + (refusedRules(s) === 1 ? ' VLAN table' : ' VLAN tables') + ' of your provider could not be '
-      + 'applied, so the frames pass unchanged. If the internet does not work, choose the VLAN by hand (Config, '
-      + 'VLAN). The log says which rule and why.'));
+    body.append(note(trText('services.refusedTables')`${sm.refused} VLAN table${ending(refusedRules(s) === 1 ? '' : 's')} of your provider could not be applied, so the frames pass unchanged. If the internet does not work, choose the VLAN by hand (Config, VLAN). The log says which rule and why.`));
   if (sm.rebuild_pending === '1')
-    body.append(note('A rebuild is pending: this may lag what the OLT provisioned. Press Read again in a few seconds.'));
+    body.append(note(trText('services.aRebuildIsPendingThis')`A rebuild is pending: this may lag what the OLT provisioned. Press Read again in a few seconds.`));
 
   if (s.rows.length) {
     const t = el('table', 'data');
     const head = el('tr');
-    for (const h of ['Service', 'State', 'Direction', 'Router side VLAN', 'Fibre side VLAN', 'GEM port'])
+    for (const h of [trText('services.service')`Service`, trText('l2.state')`State`, trText('services.direction')`Direction`, trText('services.routerSideVlan')`Router side VLAN`, trText('services.fibreSideVlan')`Fibre side VLAN`, trText('services.gemPort')`GEM port`])
       head.append(el('th', '', h));
     t.append(head);
     for (const r of s.rows) {
       const tr = el('tr');
       tr.append(el('td', 'mono', r.id || '?'));
-      tr.append(el('td', '', (r.state || '?') + (r.kind === 'drop' ? ', drop' : '')));
+      tr.append(el('td', '', joined([r.state || '?', r.kind === 'drop' ? trText('services.drop')`, drop` : ''])));
       tr.append(el('td', '', DIRS[r.dir] || r.dir || '?'));
       tr.append(el('td', 'mono', tagPair(r.wan_outer, r.wan_inner)));
       tr.append(el('td', 'mono', tagPair(r.pon_outer, r.pon_inner)));
@@ -688,10 +666,8 @@ function servicesCard(dump, ctx = {}) {
     const wrap = el('div', 'me-scroll');
     wrap.append(t);
     const det = el('details', 'me-raw');
-    det.append(el('summary', '', 'Every rule omcid installed (' + s.rows.length + ')'), wrap,
-      note('VLANs read outer / inner tag, GEM ports upstream / downstream. A number is a VLAN id, none means no tag, tagged means a tag with a VLAN '
-      + 'the rule does not name, and ? means the stored rule does not say. live means omcid '
-      + 'installed the rule, not that traffic passes.'));
+    det.append(el('summary', '', trText('services.everyRuleOmcidInstalled')`Every rule omcid installed (${s.rows.length})`), wrap,
+      note(trText('services.vlansReadOuterInnerTag')`VLANs read outer / inner tag, GEM ports upstream / downstream. A number is a VLAN id, none means no tag, tagged means a tag with a VLAN the rule does not name, and ? means the stored rule does not say. live means omcid installed the rule, not that traffic passes.`));
     body.append(det);
   }
   body.append(raw());
@@ -700,28 +676,28 @@ function servicesCard(dump, ctx = {}) {
 
 /* --- what the OLT asked for ------------------------------------------------ */
 
-const OPS = { create: 'Create', delete: 'Delete', set: 'Change', get: 'Read', get_next: 'Read more of',
-  get_cur: 'Read the counters of', get_current_data: 'Read the counters of', test: 'Test' };
+const OPS = { create: trText('services.create')`Create`, delete: trText('services.delete')`Delete`, set: trText('services.change')`Change`, get: trText('omci.read')`Read`, get_next: trText('services.readMoreOf')`Read more of`,
+  get_cur: trText('services.readTheCountersOf')`Read the counters of`, get_current_data: trText('services.readTheCountersOf')`Read the counters of`, test: trText('services.test')`Test` };
 /* Requests that name no class worth saying; a refused restart comes as its number. */
-const WHOLE = { upload: 'Read everything (MIB upload)', upload_next: 'Read everything (MIB upload)', alarms: 'List the alarms',
-  alarms_next: 'List the alarms', reboot: 'Restart the stick', 25: 'Restart the stick', sync_time: 'Set the clock' };
-const REFUSALS = { processing_error: 'could not be done', not_supported: 'the stick does not do this', parameter_error: 'a value is not valid',
-  unknown_me: 'the stick does not have this', unknown_instance: 'no such entry', device_busy: 'busy', instance_exists: 'it exists already',
-  attr_failed: 'some of the values are not supported' };
-const LOID_BAD = { loid_error: 'The OLT says the LOID is wrong.', password_error: 'The OLT says the LOID password is wrong.',
-  duplicate_loid: 'The OLT says another ONU has the same LOID.' };
-const LOID_ELSE = { undetermined: 'The OLT has not decided on the LOID yet.', success: 'The OLT accepted the LOID.' };
+const WHOLE = { upload: trText('services.readEverythingMibUpload')`Read everything (MIB upload)`, upload_next: trText('services.readEverythingMibUpload')`Read everything (MIB upload)`, alarms: trText('services.listTheAlarms')`List the alarms`,
+  alarms_next: trText('services.listTheAlarms')`List the alarms`, reboot: trText('services.restartTheStick')`Restart the stick`, 25: trText('services.restartTheStick')`Restart the stick`, sync_time: trText('services.setTheClock')`Set the clock` };
+const REFUSALS = { processing_error: trText('services.couldNotBeDone')`could not be done`, not_supported: trText('services.theStickDoesNotDo')`the stick does not do this`, parameter_error: trText('services.aValueIsNotValid')`a value is not valid`,
+  unknown_me: trText('services.theStickDoesNotHave')`the stick does not have this`, unknown_instance: trText('services.noSuchEntry')`no such entry`, device_busy: trText('services.busy')`busy`, instance_exists: trText('services.itExistsAlready')`it exists already`,
+  attr_failed: trText('services.someOfTheValuesAre')`some of the values are not supported` };
+const LOID_BAD = { loid_error: trText('services.theOltSaysTheLoid')`The OLT says the LOID is wrong.`, password_error: trText('services.theOltSaysTheLoidpassword')`The OLT says the LOID password is wrong.`,
+  duplicate_loid: trText('services.theOltSaysAnotherOnu')`The OLT says another ONU has the same LOID.` };
+const LOID_ELSE = { undetermined: trText('services.theOltHasNotDecided')`The OLT has not decided on the LOID yet.`, success: trText('services.theOltAcceptedTheLoid')`The OLT accepted the LOID.` };
 
 function requestWords(op, cls) {
   /* A type without a name is `25` in a refusal and `mt25` before a reset. */
   const type = Number(op.replace(/\D/g, ''));
-  const whole = WHOLE[op] || (type >= 19 && type <= 23 && 'Install a new firmware (software download)');
+  const whole = WHOLE[op] || (type >= 19 && type <= 23 && trText('services.installANewFirmwareSoftware')`Install a new firmware (software download)`);
   if (whole) return whole;
   const c = CATALOG.find((x) => x.classId === Number(cls));
-  return (OPS[op] || 'Message type ' + type + ' on') + ' ' + (c ? c.title + ' (class ' + cls + ')' : 'class ' + cls);
+  return joined([OPS[op] || trText('services.messageTypeOn')`Message type ${type} on`, ' ', c ? trText('services.class')`${c.title} (class ${cls})` : trText('services.classMore')`class ${cls}`]);
 }
 
-const refusalWords = (r) => REFUSALS[r] || 'result code ' + r.replace(/\D/g, '');
+const refusalWords = (r) => REFUSALS[r] || trText('services.resultCode')`result code ${r.replace(/\D/g, '')}`;
 
 /*
  * The end of `omcli state` (odi-oss docs/TOOLS.md): what omcid refused or did
@@ -755,7 +731,7 @@ function parseAsked(raw) {
 }
 
 function gapWords(s) {
-  return s < 120 ? s + ' s' : s < 7200 ? Math.round(s / 60) + ' min' : Math.round(s / 3600) + ' h';
+  return s < 120 ? s + ' s' : s < 7200 ? trText('config.min')`${Math.round(s / 60)} min` : Math.round(s / 3600) + ' h';
 }
 
 /*
@@ -773,42 +749,38 @@ function askedCard(raw) {
   const bad = a.loid.filter((x) => LOID_BAD[x]);
 
   if (a.read.length) {
-    more.push('Identity the OLT read by name since the last MIB reset: '
-      + a.read.join(', ').replace('?', 'and maybe more (omcid restarted since)')
-      + '. It gets the serial number and most of the others in other ways too, so one that is not here may still be checked.');
+    more.push(trText('services.identityTheOltReadBy')`Identity the OLT read by name since the last MIB reset: ${phrase(() => a.read.join(', ').replace('?', trText('services.andMaybeMoreOmcidRestarted')`and maybe more (omcid restarted since)`))}. It gets the serial number and most of the others in other ways too, so one that is not here may still be checked.`);
   }
   if (a.pre) {
     const res = a.pre.result;
-    more.push('The last request before the last MIB reset of the OLT (' + gapWords(a.pre.gap) + ' before): ' + requestWords(a.pre.op, a.pre.cls) + '. '
-      + (res === 'success' ? 'The stick answered it.' : res === 'partial' ? 'The stick answered part of it, as not everything fits in one answer.'
-        : res === 'none' ? 'It asked for no answer.' : 'The stick refused it: ' + refusalWords(res) + '.')
-      + (loop ? ' The OLT keeps starting the set-up again: it may not accept what the stick answers, or the line drops in between (see Status).' : ''));
+    more.push(trText('services.theLastRequestBeforeThe')`The last request before the last MIB reset of the OLT (${gapWords(a.pre.gap)} before): ${requestWords(a.pre.op, a.pre.cls)}. ${res === 'success' ? trText('services.theStickAnsweredIt')`The stick answered it.` : res === 'partial' ? trText('services.theStickAnsweredPartOf')`The stick answered part of it, as not everything fits in one answer.`
+        : res === 'none' ? trText('services.itAskedForNoAnswer')`It asked for no answer.` : trText('services.theStickRefusedIt')`The stick refused it: ${refusalWords(res)}.`}${loop ? trText('services.theOltKeepsStartingThe')` The OLT keeps starting the set-up again: it may not accept what the stick answers, or the line drops in between (see Status).` : ''}`);
   }
-  if (more.length) more.unshift('A MIB reset is how the OLT starts to set up the stick.');
+  if (more.length) more.unshift(trText('services.aMibResetIsHow')`A MIB reset is how the OLT starts to set up the stick.`);
   const other = a.loid.includes('success') ? 'success' : a.loid[0];
-  if (other && !bad.length) more.push(LOID_ELSE[other] || 'The OLT gave a result for the LOID that this page does not know.');
+  if (other && !bad.length) more.push(LOID_ELSE[other] || trText('services.theOltGaveAResult')`The OLT gave a result for the LOID that this page does not know.`);
 
   if (!a.refused && !a.unknown && !bad.length && !more.length) return null;
 
   const card = el('section', 'me-card me-wide');
   const body = el('div', 'me-body');
-  card.append(el('h3', '', 'What the OLT asked for'), el('p', 'me-src', 'omcli state'), body);
+  card.append(el('h3', '', trText('services.whatTheOltAskedFor')`What the OLT asked for`), el('p', 'me-src', 'omcli state'), body);
   for (const x of bad)
-    body.append(note(LOID_BAD[x] + ' Check it in Config, Line.', 'bad'));
+    body.append(note(trText('services.checkItInConfigLine')`${LOID_BAD[x]} Check it in Config, Line.`, 'bad'));
 
   if (a.refused || a.unknown) {
-    const n = (c, what) => c + ' ' + what + (c === 1 ? '' : 's');
-    body.append(el('p', 'me-lead', [a.refused && 'The stick refused ' + n(a.refused, 'request') + ' of the OLT since it started.',
-      a.unknown && 'The OLT sent ' + n(a.unknown, 'kind') + ' of request the stick does not know.'].filter(Boolean).join(' ')),
-    note('Most of this is harmless: an OLT asks every stick for things only some have, and goes on. It matters only when '
-      + 'the line does not come up or a service is missing.'));
+    body.append(el('p', 'me-lead', joined([
+      a.refused && trText('services.theStickRefusedOfThe')`The stick refused ${a.refused} request${ending(a.refused === 1 ? '' : 's')} of the OLT since it started.`,
+      a.unknown && trText('services.theOltSentOfRequest')`The OLT sent ${a.unknown} kind${ending(a.unknown === 1 ? '' : 's')} of request the stick does not know.`,
+    ].filter(Boolean), ' ')),
+    note(trText('services.mostOfThisIsHarmless')`Most of this is harmless: an OLT asks every stick for things only some have, and goes on. It matters only when the line does not come up or a service is missing.`));
   } else if (a.refused === 0) {
-    body.append(note('The stick refused no request of the OLT since it started.'));
+    body.append(note(trText('services.theStickRefusedNoRequest')`The stick refused no request of the OLT since it started.`));
   }
   if (a.list.length) {
     const t = el('table', 'data');
     const head = el('tr');
-    for (const h of ['Request', 'Why it was refused', 'Times']) head.append(el('th', '', h));
+    for (const h of [trText('services.request')`Request`, trText('services.whyItWasRefused')`Why it was refused`, trText('services.times')`Times`]) head.append(el('th', '', h));
     t.append(head);
     for (const r of a.list) {
       const tr = el('tr');
@@ -818,11 +790,11 @@ function askedCard(raw) {
     body.append(t);
   }
   if (a.more || a.unknown)
-    body.append(note((a.more ? a.more + ' more were refused. ' : '') + 'The diagnostics bundle (System, Logs & tools) names the rest, in omcid-unknown.txt.'));
+    body.append(note(trText('services.theDiagnosticsBundleSystemLogs')`${a.more ? trText('services.moreWereRefused')`${a.more} more were refused. ` : ''}The diagnostics bundle (System, Logs & tools) names the rest, in omcid-unknown.txt.`));
   if (more.length) {
     const det = el('details', 'me-raw');
     det.open = loop;
-    det.append(el('summary', '', 'What the OLT read, and its last request before a reset'), ...more.map((x) => note(x)));
+    det.append(el('summary', '', trText('services.whatTheOltReadAnd')`What the OLT read, and its last request before a reset`), ...more.map((x) => note(x)));
     body.append(det);
   }
   return card;
@@ -853,12 +825,12 @@ async function renderServices(force) {
   const run = ++RUN;
   host.textContent = '';
   $('#services-table-cards').textContent = '';
-  $('#services-table-cards').append(el('p', 'me-state', 'Reading\u2026'));
+  $('#services-table-cards').append(el('p', 'me-state', trText('delivery.reading')`Reading…`));
 
   /* The installed rules first: they answer the question most people open this
      tab with, which VLAN the router sends. */
   const wait = el('section', 'me-card me-wide reading');
-  wait.append(el('h3', '', 'What the stick does with each service'), el('p', 'me-state', 'Reading\u2026'));
+  wait.append(el('h3', '', trText('services.whatTheStickDoesWith')`What the stick does with each service`), el('p', 'me-state', trText('delivery.reading')`Reading…`));
   wait.setAttribute('aria-busy', 'true');
   host.append(wait);
   const { dump: rules, me268, ...ctx } = await readLanes();
@@ -886,9 +858,9 @@ async function readTables(me268) {
   const slots = CARDS.map((c) => {
     const card = el('section', 'me-card reading');
     card.append(el('h3', '', c.title));
-    const src = el('p', 'me-src', 'ME ' + c.me);
+    const src = el('p', 'me-src', trText('services.me')`ME ${c.me}`);
     const body = el('div', 'me-body');
-    body.append(el('p', 'me-state', 'Reading\u2026'));
+    body.append(el('p', 'me-state', trText('delivery.reading')`Reading…`));
     card.append(src, body);
     card.setAttribute('aria-busy', 'true');
     grid.append(card);
@@ -906,30 +878,28 @@ async function readTables(me268) {
     card.removeAttribute('aria-busy');
     body.textContent = '';
     /* The name the device printed, not the one we asked for. */
-    if (dump.name) src.textContent = 'ME ' + c.me + ', ' + dump.name;
+    if (dump.name) setText(src, trText('services.meMore')`ME ${c.me}, ${dump.name}`);
 
     const why = unavailable(dump) || (c.onu && !dump.instances.length
-      ? 'The MIB answered with no rows, but the ONU always creates this entity itself, '
-        + 'so the read is incomplete. It says nothing about the line.'
+      ? trText('services.theMibAnsweredWithNo')`The MIB answered with no rows, but the ONU always creates this entity itself, so the read is incomplete. It says nothing about the line.`
       : null);
 
     if (why) {
       card.classList.add('unread');
-      body.append(el('p', 'me-state', 'Could not read'), note(why));
+      body.append(el('p', 'me-state', trText('phone.couldNotRead')`Could not read`), note(why));
     } else if (!dump.instances.length && c.render === renderIds) {
       card.classList.add('empty');
-      body.append(el('p', 'me-state', 'None'), note('The MIB holds none: the OLT has not provisioned any.'));
+      body.append(el('p', 'me-state', trText('services.none')`None`), note(trText('services.theMibHoldsNoneThe')`The MIB holds none: the OLT has not provisioned any.`));
     } else {
       c.render(body, dump, c);
     }
 
     if (dump.truncated)
-      body.append(note('This dump was longer than the daemon will hold; what '
-        + 'you see is the start of it.', 'bad'));
+      body.append(note(trText('services.thisDumpWasLongerThan')`This dump was longer than the daemon will hold; what you see is the start of it.`, 'bad'));
 
     const det = el('details', 'me-raw');
-    det.append(el('summary', '', 'Raw'));
-    det.append(el('pre', '', dump.raw || '(no output)'));
+    det.append(el('summary', '', trText('omci.raw')`Raw`));
+    det.append(el('pre', '', dump.raw || trText('l2.noOutput')`(no output)`));
     body.append(det);
   }
 }
@@ -942,7 +912,7 @@ function ruleWords(g) {
   const m = ruleMatch(r);
   if (!m) return null;
   const act = ruleAction(r, m);
-  return m.what + ' → ' + act.text + (act.pri ? ', ' + act.pri : '');
+  return joined([m.what, ' → ', act.text, act.pri ? ', ' : '', act.pri]);
 }
 
 export { renderServices, laneTick, LANE_MS, ruleWords, filterVids, fields, parseServices, installedRules, refusedRules, servicesCard, askedCard };

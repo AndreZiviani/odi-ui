@@ -44,6 +44,7 @@
  *     until it is set. It stays until acknowledged, from its own bar.
  */
 
+import { errorText, phrase, joined, textNode, trText, setText } from './i18n.js';
 import { $, el, get, ask, once, send } from './dom.js';
 import { S } from './state.js';
 
@@ -56,24 +57,24 @@ let SS = null;         /* the last host-serdes.sh status answer, key by key */
 let ssBusy = false;
 let kind = 'autoneg';  /* which trial the dialog is about: autoneg or serdes */
 
-const modeText = (m) => (m === 'off' ? 'off (forced 1000BASE-X full duplex)' : 'on');
+const modeText = (m) => (m === 'off' ? trText('hostlink.offForced1000baseXFull')`off (forced 1000BASE-X full duplex)` : trText('hostlink.on')`on`);
 
 /* The SerDes modes, as the image names them in the key and as the page says them. */
 const SERDES = {
-  fiber1g: 'Fiber 1G (1000BASE-X, default, most compatible)',
-  '2500basex': '2.5G (2500BASE-X)',
+  fiber1g: trText('hostlink.fiber1g1000baseXDefault')`Fiber 1G (1000BASE-X, default, most compatible)`,
+  '2500basex': trText('hostlink.25g2500baseX')`2.5G (2500BASE-X)`,
   hisgmii: 'HiSGMII',
-  sgmii: 'SGMII (1G, no negotiation)',
+  sgmii: trText('hostlink.sgmii1gNoNegotiation')`SGMII (1G, no negotiation)`,
 };
-const serdesText = (m) => SERDES[m] || (m ? String(m) : 'unknown');
-const serdesShort = (m) => (m === 'fiber1g' ? 'Fiber 1G' : m === '2500basex' ? '2.5G (2500BASE-X)' : m === 'hisgmii' ? 'HiSGMII' : m === 'sgmii' ? 'SGMII' : m);
+const serdesText = (m) => SERDES[m] || (m ? String(m) : trText('firmware.unknownMore')`unknown`);
+const serdesShort = (m) => (m === 'fiber1g' ? trText('hostlink.fiber1g')`Fiber 1G` : m === '2500basex' ? trText('hostlink.25g2500baseX')`2.5G (2500BASE-X)` : m === 'hisgmii' ? 'HiSGMII' : m === 'sgmii' ? 'SGMII' : m);
 const sdState = (h) => (h && h.serdes && h.serdes.state) || {};
 const sdOn = (h) => !!(h && h.serdes && h.serdes.supported);
 /* Where the image read the host link from, in words. */
 const SOURCE = {
-  host_link: 'the port link',
-  serdes_sync: 'the host link sync',
-  none: 'no signal in this mode',
+  host_link: trText('hostlink.thePortLink')`the port link`,
+  serdes_sync: trText('hostlink.theHostLinkSync')`the host link sync`,
+  none: trText('hostlink.noSignalInThisMode')`no signal in this mode`,
 };
 
 /* Which trial is running, if any: the SerDes one first (the image allows one
@@ -106,10 +107,10 @@ function bannerText(h, defaultauth = !!(S.FW && S.FW.defaultauth)) {
   const cleared = (s) => {
     const l = String((s && s.cleared) || '').split(',');
     const an = l.includes('HOST_AUTONEG'), sd = l.includes('HOST_SERDES');
-    const ul = l.includes('OMCI_UNI_LOCK') ? ' It also turned off "Honour an OLT lock of the Ethernet port".' : '';
-    if (an && sd) return ' It also cleared the host port settings (auto-negotiation and link mode).' + ul;
-    if (sd) return ' It also cleared the host port link mode.' + ul;
-    return (an ? ' It also cleared the host port setting.' : '') + ul;
+    const ul = l.includes('OMCI_UNI_LOCK') ? trText('hostlink.itAlsoTurnedOffHonour')` It also turned off "Honour an OLT lock of the Ethernet port".` : '';
+    if (an && sd) return trText('hostlink.itAlsoClearedTheHost')` It also cleared the host port settings (auto-negotiation and link mode).${ul}`;
+    if (sd) return trText('hostlink.itAlsoClearedTheHostport')` It also cleared the host port link mode.${ul}`;
+    return joined([an ? trText('hostlink.itAlsoClearedTheHostportsetting')` It also cleared the host port setting.` : '', ul]);
   };
   if (now) {
     /* An image without the timed exit writes no exit= line: there the
@@ -120,33 +121,29 @@ function bannerText(h, defaultauth = !!(S.FW && S.FW.defaultauth)) {
        config partition that is still unusable, decide that. */
     let end = '';
     if (timed) {
-      end = ` It reboots${exitWhen(now)} unless acknowledged.`;
+      end = trText('hostlink.itRebootsUnlessAcknowledged')` It reboots${exitWhen(now)} unless acknowledged.`;
     } else if (now.exit === 'exiting') {
-      end = ' Nobody acknowledged it: it is rebooting now.';
+      end = trText('hostlink.nobodyAcknowledgedItItIs')` Nobody acknowledged it: it is rebooting now.`;
     } else if (acked) {
-      end = held ? ' Acknowledged: it stays up until you reboot.'
-        : ' Acknowledged: the next boot is a normal boot.';
+      end = held ? trText('hostlink.acknowledgedItStaysUpUntil')` Acknowledged: it stays up until you reboot.`
+        : trText('hostlink.acknowledgedTheNextBootIs')` Acknowledged: the next boot is a normal boot.`;
     }
-    out.safe = 'Safe mode. A recovery boot' + (typeof WHY[now.cause] === 'string' ? WHY[now.cause] : '')
-      + ': the fibre (PON) is off and ' + loginText(h, now, defaultauth)
-      + cleared(now) + end;
+    out.safe = trText('hostlink.safeModeARecoveryBoot')`Safe mode. A recovery boot${Object.prototype.hasOwnProperty.call(WHY, now.cause) ? WHY[now.cause] : ''}: the fibre (PON) is off and ${loginText(h, now, defaultauth)}${cleared(now)}${end}`;
     /* Once the timed exit has begun, safe-mode.sh ack answers that it is
        too late, so the button is not offered. */
     out.ack = (!!rec || timed) && now.exit !== 'exiting';
   } else if (rec) {
-    const build = rec.build ? `build ${rec.build}, ` : '';
-    const after = rec.cause === 'watchdog' ? `after ${rec.wdt_resets || 'several'} watchdog resets in a row`
-      : `after ${rec.short_boots || 'several'} short power cycles`;
-    out.safe = `A safe-mode boot happened (${build}${after}).` + cleared(rec);
+    const build = rec.build ? trText('hostlink.build')`build ${rec.build}, ` : '';
+    const after = rec.cause === 'watchdog' ? trText('hostlink.afterWatchdogResetsInA')`after ${rec.wdt_resets || 'several'} watchdog resets in a row`
+      : trText('hostlink.afterShortPowerCycles')`after ${rec.short_boots || 'several'} short power cycles`;
+    out.safe = trText('hostlink.aSafeModeBootHappened')`A safe-mode boot happened (${build}${after}).${cleared(rec)}`;
     out.ack = true;
   }
   const ss = sdState(h);
   if (sdOn(h) && ss.fallback === '1' && ss.setting && ss.setting !== 'fiber1g' && ss.running === 'fiber1g') {
-    out.fallback = `Host mode fallback. The host port is set to ${serdesShort(ss.setting)}, but this boot saw no `
-      + 'link in it, so the stick runs Fiber 1G to stay reachable. The setting is kept.';
+    out.fallback = trText('hostlink.hostModeFallbackTheHost')`Host mode fallback. The host port is set to ${serdesShort(ss.setting)}, but this boot saw no link in it, so the stick runs Fiber 1G to stay reachable. The setting is kept.`;
   } else if (h.supported && st.fallback === '1' && st.setting === 'off' && st.running === 'on') {
-    out.fallback = 'Host link fallback. The host port is set to auto-negotiation off, but this boot the link '
-      + 'did not come up that way, so the stick runs auto-negotiation on to stay reachable. The setting is kept.';
+    out.fallback = trText('hostlink.hostLinkFallbackTheHost')`Host link fallback. The host port is set to auto-negotiation off, but this boot the link did not come up that way, so the stick runs auto-negotiation on to stay reachable. The setting is kept.`;
   }
   out.reseed = reseedText(h.reseed);
   out.show = !!(out.safe || out.fallback || out.reseed);
@@ -157,8 +154,8 @@ function bannerText(h, defaultauth = !!(S.FW && S.FW.defaultauth)) {
    the person who made them knows. */
 const WHY = {
   '': '', short_boots: '',
-  watchdog: ' the stick entered by itself after repeated resets',
-  config: ' the stick entered by itself because its settings partition cannot be used',
+  watchdog: trText('hostlink.theStickEnteredByItself')` the stick entered by itself after repeated resets`,
+  config: trText('hostlink.theStickEnteredByItselfbecause')` the stick entered by itself because its settings partition cannot be used`,
 };
 
 /* A flag or record as the page reads it: every value without the one
@@ -195,14 +192,14 @@ const defaultLogin = (h) => {
 function loginText(h, now, defaultauth) {
   if (!defaultLogin(h)) {
     if (h.safe_login === 'stored' && defaultauth) {
-      return 'no password is saved, so this page accepts the default password; one you save applies at once.';
+      return trText('hostlink.noPasswordIsSavedSo')`no password is saved, so this page accepts the default password; one you save applies at once.`;
     }
-    return 'your saved password and SSH keys still apply.';
+    return trText('hostlink.yourSavedPasswordAndSsh')`your saved password and SSH keys still apply.`;
   }
   if (now.root_password === 'failed') {
-    return 'this page accepts the default password for this boot only; root over SSH does not (its saved login applies).';
+    return trText('hostlink.thisPageAcceptsTheDefault')`this page accepts the default password for this boot only; root over SSH does not (its saved login applies).`;
   }
-  return 'the default passwords work for this boot only.';
+  return trText('hostlink.theDefaultPasswordsWorkFor')`the default passwords work for this boot only.`;
 }
 
 /* When a safe-mode boot reboots by itself, from exit_at (seconds of uptime):
@@ -210,8 +207,8 @@ function loginText(h, now, defaultauth) {
    time that has passed. Nothing when the flag does not carry a number. */
 function exitWhen(now) {
   const at = Number(now.exit_at);
-  if (!now.exit_at || !Number.isFinite(at) || at <= 0) return ' by itself';
-  return at < 90 ? ` after ${at} seconds` : ` after ${Math.round(at / 60)} minutes`;
+  if (!now.exit_at || !Number.isFinite(at) || at <= 0) return trText('hostlink.byItself')` by itself`;
+  return at < 90 ? trText('hostlink.afterSeconds')` after ${at} seconds` : trText('hostlink.afterMinutes')` after ${Math.round(at / 60)} minutes`;
 }
 
 /*
@@ -226,13 +223,11 @@ function reseedText(rec) {
   const l = String(rec.files || '').split(/\s+/);
   const cs = l.includes('lastgood.xml'), hs = l.includes('lastgood_hs.xml');
   const which = cs && hs ? ' (lastgood.xml and lastgood_hs.xml)' : hs ? ' (lastgood_hs.xml)' : cs ? ' (lastgood.xml)' : '';
-  const head = `Settings recreated. The config store was missing at boot and was rebuilt from the image defaults${which}.`;
+  const head = trText('hostlink.settingsRecreatedTheConfigStore')`Settings recreated. The config store was missing at boot and was rebuilt from the image defaults${which}.`;
   if (cs && !hs) {
-    return head + ' The PLOAM password and other line settings are back to their defaults: set them again or '
-      + 'restore a backup.';
+    return trText('hostlink.thePloamPasswordAndOther')`${head} The PLOAM password and other line settings are back to their defaults: set them again or restore a backup.`;
   }
-  return head + ' The serial number is empty, so the stick stays off the fibre (PON) until you set it or restore '
-    + 'a backup.';
+  return trText('hostlink.theSerialNumberIsEmpty')`${head} The serial number is empty, so the stick stays off the fibre (PON) until you set it or restore a backup.`;
 }
 
 function renderBanner() {
@@ -242,9 +237,13 @@ function renderBanner() {
     const p = $(textId);
     p.textContent = '';
     if (!text) return;
-    const i = text.indexOf('. ');
-    const head = /^(Safe mode|Settings recreated|Host link fallback|Host mode fallback)\./.test(text) ? text.slice(0, i + 1) : '';
-    if (head) { p.append(el('strong', null, head), document.createTextNode(' ' + text.slice(i + 2))); } else p.append(document.createTextNode(text));
+    if (text === b.safe && !clean(H.safemode_now)) {
+      p.append(textNode(text));
+      return;
+    }
+    const split = () => String(text).indexOf('. ') + 1;
+    p.append(el('strong', null, phrase(() => String(text).slice(0, split()))),
+      textNode(phrase(() => String(text).slice(split()))));
   };
   bar('#safebanner', '#safe-text', b.safe);
   bar('#reseedbanner', '#reseed-text', b.reseed);
@@ -276,16 +275,13 @@ function safeModeDefaultLogin() {
  * drive it.
  */
 function passwordSavedText(user, h) {
-  const saved = 'Saved to /etc/config/confd.auth.';
+  const saved = trText('hostlink.savedToEtcConfigConfd')`Saved to /etc/config/confd.auth.`;
   const smNow = clean(h && h.safemode_now);
   if (!defaultLogin(h)) {
-    return [saved, 'You stay signed in here. Any other browser signed in to this page is signed out, '
-      + 'and signs in again as ' + user + '.'];
+    return [saved, trText('hostlink.youStaySignedInHere')`You stay signed in here. Any other browser signed in to this page is signed out, and signs in again as ${user}.`];
   }
-  return [saved + ' From the next boot this page answers to ' + user + ' and the new password. '
-      + (h.safemode || smNow.exit === 'timed' ? 'Acknowledge the safe-mode bar, then reboot.' : 'Reboot to use it.'),
-    'You stay signed in here. Any other browser signed in to this page is signed out, and until the '
-      + 'reboot signs in again with admin / admin.'];
+  return [trText('hostlink.fromTheNextBootThis')`${saved} From the next boot this page answers to ${user} and the new password. ${h.safemode || smNow.exit === 'timed' ? trText('hostlink.acknowledgeTheSafeModeBar')`Acknowledge the safe-mode bar, then reboot.` : trText('hostlink.rebootToUseIt')`Reboot to use it.`}`,
+    trText('hostlink.youStaySignedInHereAny')`You stay signed in here. Any other browser signed in to this page is signed out, and until the reboot signs in again with admin / admin.`];
 }
 
 /* Seconds left in the trial, from the stick's own clock: the deadline and the
@@ -318,30 +314,30 @@ function renderBlock() {
   /* The link as the image reports it: from the script's status when it came,
      else the port link the GET carries (which only means something in Fiber 1G). */
   const l = SS && SS.link ? SS.link : H.link === '1' ? '1' : H.link === '0' ? '0' : 'unknown';
-  const link = l === '1' ? 'up' : l === '0' ? 'down' : 'unknown';
-  const src = SS && SS.link_source && SOURCE[SS.link_source] ? ` (from ${SOURCE[SS.link_source]})` : '';
+  const link = l === '1' ? trText('hostlink.up')`up` : l === '0' ? trText('hostlink.down')`down` : trText('firmware.unknownMore')`unknown`;
+  const src = SS && SS.link_source && SOURCE[SS.link_source] ? trText('hostlink.from')` (from ${SOURCE[SS.link_source]})` : '';
   if (H.supported) {
     /* While the link mode owns the port, the bit is the one it set: say so, as the image reports it. */
     /* Not in SGMII: the mode has no negotiation, and the bit the image sets there reads on. */
     const bit = ss.running !== 'sgmii' && SS && (SS.autoneg === 'on' || SS.autoneg === 'off') ? SS.autoneg : '';
-    row('Auto-negotiation now', !forced ? modeText(st.running || 'on')
-      : bit ? `${bit} (set by the ${serdesShort(ss.running)} link mode)` : 'not applicable in ' + serdesShort(ss.running));
-    row('Stored setting', modeText(st.setting || 'on'));
+    row(trText('hostlink.autoNegotiationNow')`Auto-negotiation now`, !forced ? modeText(st.running || 'on')
+      : bit ? trText('hostlink.setByTheLinkMode')`${bit} (set by the ${serdesShort(ss.running)} link mode)` : trText('hostlink.notApplicableIn')`not applicable in ${serdesShort(ss.running)}`);
+    row(trText('hostlink.storedSetting')`Stored setting`, modeText(st.setting || 'on'));
   }
   if (sd) {
-    row('Link mode now', serdesShort(ss.running || 'fiber1g'));
-    row('Stored link mode', serdesShort(ss.setting || 'fiber1g'));
+    row(trText('hostlink.linkModeNow')`Link mode now`, serdesShort(ss.running || 'fiber1g'));
+    row(trText('hostlink.storedLinkMode')`Stored link mode`, serdesShort(ss.setting || 'fiber1g'));
   }
-  row('Host link', link + src, link === 'up' ? 'good' : link === 'down' ? 'bad' : '');
-  if (st.phase === 'watch') row('Boot check', 'Still deciding the mode; try again in a minute.', 'warn');
-  if (ss.phase === 'watch') row('Link mode boot check', 'Still deciding the mode; try again in a minute.', 'warn');
-  if (st.message) row('Last event', st.message);
-  if (ss.message) row('Last link mode event', ss.message);
+  row(trText('hostlink.hostLink')`Host link`, joined([link, src]), l === '1' ? 'good' : l === '0' ? 'bad' : '');
+  if (st.phase === 'watch') row(trText('hostlink.bootCheck')`Boot check`, trText('hostlink.stillDecidingTheModeTry')`Still deciding the mode; try again in a minute.`, 'warn');
+  if (ss.phase === 'watch') row(trText('hostlink.linkModeBootCheck')`Link mode boot check`, trText('hostlink.stillDecidingTheModeTry')`Still deciding the mode; try again in a minute.`, 'warn');
+  if (st.message) row(trText('hostlink.lastEvent')`Last event`, st.message);
+  if (ss.message) row(trText('hostlink.lastLinkModeEvent')`Last link mode event`, ss.message);
   const busy = st.phase === 'trial' || st.phase === 'watch' || ss.phase === 'trial' || ss.phase === 'watch'
     || ss.phase === 'reapply';
   const other = (st.running || 'on') === 'off' ? 'on' : 'off';
   const btn = $('#hostlink-try');
-  btn.textContent = other === 'off' ? 'Try auto-negotiation off' : 'Try auto-negotiation on';
+  setText(btn, other === 'off' ? trText('network.tryAutoNegotiationOff')`Try auto-negotiation off` : trText('hostlink.tryAutoNegotiationOn')`Try auto-negotiation on`);
   btn.dataset.mode = other;
   btn.disabled = busy || forced;
   $('#hostlink-an').hidden = !H.supported;
@@ -350,8 +346,7 @@ function renderBlock() {
   const fb = sd && ss.fallback === '1' && ss.setting && ss.setting !== 'fiber1g' && ss.running === 'fiber1g';
   $('#hostlink-an-fb').hidden = !fb;
   if (fb) {
-    $('#hostlink-an-fb').textContent = `The stored link mode is ${serdesShort(ss.setting)}; this boot runs Fiber 1G after a `
-      + 'fallback, so a change here lasts until the next boot.';
+    setText($('#hostlink-an-fb'), trText('hostlink.theStoredLinkModeIs')`The stored link mode is ${serdesShort(ss.setting)}; this boot runs Fiber 1G after a fallback, so a change here lasts until the next boot.`);
   }
   /* The fallback runs on while the setting says off: offer to keep on. */
   const keepOn = $('#hostlink-keep-on');
@@ -374,10 +369,10 @@ function renderBlock() {
 /* A firmware older than a mode answers the try with its own usage line, which
    lists the modes it has. Nothing was changed on the stick in that case. */
 function tryError(mode, res) {
-  const text = res.error || res.output || 'not started';
+  const text = res.error || res.output || trText('hostlink.notStarted')`not started`;
   const usage = /usage: host-serdes\.sh try (\S+)/.exec(text);
   if (!usage || usage[1].split('|').includes(mode)) return text;
-  return `This firmware does not support ${serdesShort(mode)}. Nothing was changed. Update the firmware to use it.`;
+  return trText('hostlink.thisFirmwareDoesNotSupport')`This firmware does not support ${serdesShort(mode)}. Nothing was changed. Update the firmware to use it.`;
 }
 
 /* The status verb of host-serdes.sh: the link and where it was read from. It
@@ -420,16 +415,14 @@ function say(where, cls, text) {
 
 async function tryMode(mode) {
   const warn = mode === 'off'
-    ? 'Turn host port auto-negotiation off?\n\nIf the router port still negotiates, the link drops and this page '
-      + 'stops answering. Nothing is stored until you keep it: the stick goes back by itself after two minutes.'
-    : 'Turn host port auto-negotiation back on?\n\nIf the router port has it off, the link drops and this page '
-      + 'stops answering. Nothing is stored until you keep it: the stick goes back by itself after two minutes.';
-  if (!(await ask(warn, { action: mode === 'off' ? 'Turn it off' : 'Turn it on' }))) return;
+    ? trText('hostlink.turnHostPortAutoNegotiation')`Turn host port auto-negotiation off?\n\nIf the router port still negotiates, the link drops and this page stops answering. Nothing is stored until you keep it: the stick goes back by itself after two minutes.`
+    : trText('hostlink.turnHostPortAutoNegotiationback')`Turn host port auto-negotiation back on?\n\nIf the router port has it off, the link drops and this page stops answering. Nothing is stored until you keep it: the stick goes back by itself after two minutes.`;
+  if (!(await ask(warn, { action: mode === 'off' ? trText('delivery.turnItOff')`Turn it off` : trText('delivery.turnItOn')`Turn it on` }))) return;
   say('#hostlink-out', null, '');
   try {
     const res = await post('action=try&mode=' + encodeURIComponent(mode));
-    if (!res.ok) { say('#hostlink-out', 'bad', res.error || res.output || 'not started'); return; }
-  } catch (e) { say('#hostlink-out', 'bad', String(e.message || e)); return; }
+    if (!res.ok) { say('#hostlink-out', 'bad', res.error || res.output || trText('hostlink.notStarted')`not started`); return; }
+  } catch (e) { say('#hostlink-out', 'bad', errorText(e)); return; }
   kind = 'autoneg';
   await refresh();
   openDialog();
@@ -438,14 +431,12 @@ async function tryMode(mode) {
 async function trySerdes() {
   const mode = $('#hostlink-sd-mode').value;
   if (!SERDES[mode]) return;
-  if (!(await ask(`Try ${serdesShort(mode)} on the host port?\n\nIf the router port does not run this mode, the link `
-    + 'drops and this page stops answering. Nothing is stored until you keep it: the stick goes back by itself '
-    + 'after two minutes (120 s).', { action: `Try ${serdesShort(mode)}` }))) return;
+  if (!(await ask(trText('hostlink.tryOnTheHostPort')`Try ${serdesShort(mode)} on the host port?\n\nIf the router port does not run this mode, the link drops and this page stops answering. Nothing is stored until you keep it: the stick goes back by itself after two minutes (120 s).`, { action: trText('hostlink.try')`Try ${serdesShort(mode)}` }))) return;
   say('#hostlink-sd-out', null, '');
   try {
     const res = await post('action=serdes-try&mode=' + encodeURIComponent(mode));
     if (!res.ok) { say('#hostlink-sd-out', 'bad', tryError(mode, res)); return; }
-  } catch (e) { say('#hostlink-sd-out', 'bad', String(e.message || e)); return; }
+  } catch (e) { say('#hostlink-sd-out', 'bad', errorText(e)); return; }
   /* Known also when the read below fails, or Keep would be of the other trial. */
   kind = 'serdes';
   await refresh();
@@ -462,7 +453,7 @@ function openDialog() {
   say('#hostlink-dialog-out', null, '');
   let left = trialLeft(H);
   const count = $('#hostlink-count');
-  const paint = () => { count.textContent = left === null ? '' : `Reverting in ${left} s.`; };
+  const paint = () => { setText(count, left === null ? '' : trText('hostlink.revertingInS')`Reverting in ${left} s.`); };
   paint();
   let since = 0;
   clearInterval(tick);
@@ -479,10 +470,9 @@ function openDialog() {
       const l = trialLeft(h);
       if (l === null) { closeDialog(h); return; }
       left = l;
-      say('#hostlink-dialog-out', null, h.link === '1' ? 'The stick answers and reports a host link.' : '');
+      say('#hostlink-dialog-out', null, h.link === '1' ? trText('hostlink.theStickAnswersAndReports')`The stick answers and reports a host link.` : '');
     } catch (e) {
-      say('#hostlink-dialog-out', 'bad', 'No answer from the stick: the link may be down in this mode. '
-        + 'It goes back by itself when the countdown ends; this page reconnects then.');
+      say('#hostlink-dialog-out', 'bad', trText('hostlink.noAnswerFromTheStick')`No answer from the stick: the link may be down in this mode. It goes back by itself when the countdown ends; this page reconnects then.`);
     } finally { polling = false; }
   }, 1000);
 }
@@ -495,12 +485,12 @@ function closeDialog(h) {
   const st = (h && h.state) || {};
   const sd = kind === 'serdes';
   const s2 = sd ? sdState(h) : st;
-  const name = (m) => (sd ? serdesShort(m) : `auto-negotiation ${modeText(m)}`);
+  const name = (m) => (sd ? serdesShort(m) : trText('hostlink.autoNegotiation')`auto-negotiation ${modeText(m)}`);
   const what = {
-    trial_confirmed: `Kept: ${name(s2.setting)} is stored.`,
-    trial_expired: `Not kept in time: back to ${name(s2.running)}. Nothing was stored.`,
-    trial_reverted: `Reverted: back to ${name(s2.running)}. Nothing was stored.`,
-    trial_failed: `Not applied: back to ${name(s2.running)}. Nothing was stored.`,
+    trial_confirmed: trText('hostlink.keptIsStored')`Kept: ${name(s2.setting)} is stored.`,
+    trial_expired: trText('hostlink.notKeptInTimeBack')`Not kept in time: back to ${name(s2.running)}. Nothing was stored.`,
+    trial_reverted: trText('hostlink.revertedBackToNothingWas')`Reverted: back to ${name(s2.running)}. Nothing was stored.`,
+    trial_failed: trText('hostlink.notAppliedBackToNothing')`Not applied: back to ${name(s2.running)}. Nothing was stored.`,
   }[s2.event];
   say(sd ? '#hostlink-sd-out' : '#hostlink-out', s2.event === 'trial_confirmed' ? null : 'warn', what || s2.message || '');
   renderBanner();
@@ -512,8 +502,8 @@ async function finish(action) {
   acting = true;
   try {
     const res = await post('action=' + (kind === 'serdes' ? 'serdes-' : '') + action);
-    if (!res.ok) { say('#hostlink-dialog-out', 'bad', res.error || res.output || action + ' failed'); return; }
-  } catch (e) { say('#hostlink-dialog-out', 'bad', String(e.message || e)); return; } finally { acting = false; }
+    if (!res.ok) { say('#hostlink-dialog-out', 'bad', res.error || res.output || trText('hostlink.failed')`${action} failed`); return; }
+  } catch (e) { say('#hostlink-dialog-out', 'bad', errorText(e)); return; } finally { acting = false; }
   closeDialog(await refresh());
 }
 
@@ -522,7 +512,7 @@ async function finish(action) {
 const ack = () => once('#hostlink-ack', async () => {
   try {
     const res = await post('action=ack');
-    if (!res.ok) { say('#hostlink-out', 'bad', res.error || res.output || 'not acknowledged'); return; }
+    if (!res.ok) { say('#hostlink-out', 'bad', res.error || res.output || trText('hostlink.notAcknowledged')`not acknowledged`); return; }
   } catch (e) { return; }
   await refresh();
 });
@@ -533,8 +523,8 @@ const ackReseed = () => once('#reseed-ack', async () => {
   say('#reseed-out', null, '');
   try {
     const res = await post('action=reseed-ack');
-    if (!res.ok) { say('#reseed-out', 'bad', res.error || res.output || 'not acknowledged'); return; }
-  } catch (e) { say('#reseed-out', 'bad', String(e.message || e)); return; }
+    if (!res.ok) { say('#reseed-out', 'bad', res.error || res.output || trText('hostlink.notAcknowledged')`not acknowledged`); return; }
+  } catch (e) { say('#reseed-out', 'bad', errorText(e)); return; }
   await refresh();
 });
 

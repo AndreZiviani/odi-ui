@@ -14,6 +14,7 @@
  * device holds and nothing is written until the differences have been shown.
  */
 
+import { messageError, errorText, joined, phrase, ending, trText } from './i18n.js';
 import { $, el, ask, send } from './dom.js';
 import { S, readValues, IDENTITY_SWITCH, imageAware, settingOf, vlanRisk, waitingVlanRisk, leavesOltRules, vlanChoice } from './state.js';
 import { renderAll } from './config.js';
@@ -93,7 +94,7 @@ function classify(backup, switches) {
     }
     /* Two tags need both keys: with the TPID alone a line loses its downstream. */
     if (noOuter && (name === 'VLAN_MANU_OUTER_VID' || (name === 'SVLAN_TPID_8100' && !olt))) {
-      plan.invalid.push([name, value, 'this firmware cannot add an outer VLAN']);
+      plan.invalid.push([name, value, trText('restore.thisFirmwareCannotAddAn')`this firmware cannot add an outer VLAN`]);
       continue;
     }
     if (S.VALUES[name] === value) { plan.same.push(name); continue; }
@@ -115,8 +116,7 @@ function classify(backup, switches) {
 
       if (row && row.writable !== 'never' && !backup.has(name) && now && Number(now)) {
         if (name === 'SVLAN_TPID_8100' && olt && vlanChoice(S.VALUES) === 'olt')
-          plan.notes.push('SVLAN_TPID_8100 is on and not in the file, so it stays on. Only a line whose OLT sends rules with two tags needs it: '
-            + 'on any other, turn it off in Config, VLAN.');
+          plan.notes.push(trText('restore.svlanTpid8100IsOn')`SVLAN_TPID_8100 is on and not in the file, so it stays on. Only a line whose OLT sends rules with two tags needs it: on any other, turn it off in Config, VLAN.`);
         else plan.change.push([name, off]);
       }
     }
@@ -145,10 +145,10 @@ async function saveBackup(password) {
   const r = await send('/api/backup', { cache: 'no-store' });
 
   /* A refusal says why in its body (the factory password, a failed dump). */
-  if (!r.ok) throw new Error((await r.text()).trim() || 'backup failed: HTTP ' + r.status);
+  if (!r.ok) throw messageError((await r.text()).trim() || trText('restore.backupFailedHttp')`backup failed: HTTP ${r.status}`);
   let bytes = new Uint8Array(await r.arrayBuffer());
 
-  if (!bytes.length) throw new Error('the backup came back empty');
+  if (!bytes.length) throw messageError(trText('restore.theBackupCameBackEmpty')`the backup came back empty`);
   if (password) {
     await paint();
     bytes = encryptBackup(bytes, password);
@@ -178,9 +178,8 @@ function backupText(bytes, password, out) {
 
   if (parseBackup(text).size) return text;
   out.append(line('bad', isEncrypted(bytes)
-    ? 'Wrong password, or the file is damaged. Nothing was read.'
-    : 'No settings found in that file. A backup looks like <Value Name="..." Value="..."/> — it is what the '
-      + 'Download button above produces.'));
+    ? trText('restore.wrongPasswordOrTheFile')`Wrong password, or the file is damaged. Nothing was read.`
+    : trText('restore.noSettingsFoundInThat')`No settings found in that file. A backup looks like <Value Name="..." Value="..."/> — it is what the Download button above produces.`));
   return null;
 }
 
@@ -205,36 +204,30 @@ function ticked(list) {
  */
 function identityQuestion(keys, switches) {
   const names = [...keys, ...switches];
-  let t = 'Write ' + names.length + ' identity item(s) (' + names.join(', ') + ')?';
+  let t = trText('restore.writeIdentityItemS')`Write ${names.length} identity item(s) (${names.join(', ')})?`;
 
   /* The serial warning is for the keys the line authenticates on; the switch
      alone only changes what the OLT is told about versions and model. */
   if (keys.length)
-    t += '\n\nOnly do this onto the stick the backup came from: on another stick the OLT would see '
-      + 'two ONUs with the same serial number on the line.';
+    t = joined([t, trText('restore.onlyDoThisOntoThe')`\n\nOnly do this onto the stick the backup came from: on another stick the OLT would see two ONUs with the same serial number on the line.`]);
 
   if (keys.includes('MAC_KEY') || keys.includes('ELAN_MAC_ADDR'))
-    t += '\n\n' + keys.filter((k) => k === 'MAC_KEY' || k === 'ELAN_MAC_ADDR').join(' and ')
-      + ' is unique to each stick: copied onto another one, two sticks answer for the same hardware address.';
+    t = joined([t, trText('restore.isUniqueToEachStick')`\n\n${joined(keys.filter((k) => k === 'MAC_KEY' || k === 'ELAN_MAC_ADDR'), trText('common.and')` and `)} is unique to each stick: copied onto another one, two sticks answer for the same hardware address.`]);
   if (switches.length)
-    t += '\n\nThe identity switch decides whether the OLT is told the stored versions and model or the '
-      + 'image defaults; it takes effect when OMCI is applied, which interrupts internet while the ONU registers again.';
-  return t + '\n\nContinue?';
+    t = joined([t, trText('restore.theIdentitySwitchDecidesWhether')`\n\nThe identity switch decides whether the OLT is told the stored versions and model or the image defaults; it takes effect when OMCI is applied, which interrupts internet while the ONU registers again.`]);
+  return trText('firmware.continue')`${t}\n\nContinue?`;
 }
 
 /* What the file has and a restore leaves out, and why. */
 function renderSkipped(plan, host) {
   for (const [name, value, why] of plan.invalid)
-    host.append(line('warn', `${name} = ${value === '' ? '(empty)' : value} is skipped: ${why}.`));
+    host.append(line('warn', trText('restore.isSkipped')`${name} = ${value === '' ? trText('common.empty')`(empty)` : value} is skipped: ${why}.`));
   for (const t of plan.notes) host.append(line('warn', t));
   if (plan.refused.length)
-    host.append(line('warn', 'Not restorable, and skipped: ' + plan.refused.join(', ')
-      + '. A wrong host port mode cuts every way into the stick, so a restore '
-      + 'never writes it.' + (plan.refused.some((k) => k.startsWith('HOST_'))
-      ? ' Config, Network, Host port tries one before it is stored.' : '')));
+    host.append(line('warn', trText('restore.notRestorableAndSkippedA')`Not restorable, and skipped: ${plan.refused.join(', ')}. A wrong host port mode cuts every way into the stick, so a restore never writes it.${plan.refused.some((k) => k.startsWith('HOST_'))
+      ? trText('restore.configNetworkHostPortTries')` Config, Network, Host port tries one before it is stored.` : ''}`));
   if (plan.unknown.length)
-    host.append(line('warn', plan.unknown.length + ' key(s) in the file are not in '
-      + "this image's schema and will be skipped."));
+    host.append(line('warn', trText('restore.keySInTheFile')`${plan.unknown.length} key(s) in the file are not in this image's schema and will be skipped.`));
 }
 
 function renderPlan(plan, host) {
@@ -244,21 +237,19 @@ function renderPlan(plan, host) {
 
   if (!n) {
     host.append(plan.invalid.length || plan.refused.length
-      ? line('bad', 'Nothing in this backup can be restored: every difference is one a restore leaves out.')
-      : line('good', 'This backup matches what the stick already holds. Nothing to restore.'));
+      ? line('bad', trText('restore.nothingInThisBackupCan')`Nothing in this backup can be restored: every difference is one a restore leaves out.`)
+      : line('good', trText('restore.thisBackupMatchesWhatThe')`This backup matches what the stick already holds. Nothing to restore.`));
     renderSkipped(plan, host);
     return false;
   }
 
   const idn = plan.identity.length + plan.switches.length;
 
-  host.append(line(null, `${plan.change.length} setting${plan.change.length === 1 ? '' : 's'} differ`
-    + (idn ? `, plus ${idn} identity item${idn === 1 ? '' : 's'} you choose below` : '')
-    + `. ${plan.same.length} already match.`));
+  host.append(line(null, trText('restore.settingDifferAlreadyMatch')`${plan.change.length} setting${ending(plan.change.length === 1 ? '' : 's')} differ${idn ? trText('restore.plusIdentityItemYouChoose')`, plus ${idn} identity item${ending(idn === 1 ? '' : 's')} you choose below` : ''}. ${plan.same.length} already match.`));
 
   const list = el('table', 'data diff');
   const head = el('tr');
-  for (const h of ['Setting', 'On the stick', 'In the backup'])
+  for (const h of [trText('restore.setting')`Setting`, trText('restore.onTheStick')`On the stick`, trText('restore.inTheBackup')`In the backup`])
     head.append(el('th', null, h));
   list.append(head);
 
@@ -275,7 +266,7 @@ function renderPlan(plan, host) {
       box.type = 'checkbox';
       box.checked = false;
       PICK.set(name, box);
-      lab.append(box, el('span', null, shown), el('span', 'tag identity', 'Identity'));
+      lab.append(box, el('span', null, shown), el('span', 'tag identity', trText('config.identity')`Identity`));
       key.append(lab);
     } else key.append(shown);
     tr.append(key);
@@ -283,24 +274,22 @@ function renderPlan(plan, host) {
     tr.append(el('td', 'mono now', value));
     list.append(tr);
   };
-  const text = (v) => (v === undefined || v === '' ? '(empty)' : v);
+  const text = (v) => (v === undefined || v === '' ? trText('common.empty')`(empty)` : v);
 
   for (const [name, value] of plan.change) row(name, name, text(S.VALUES[name]), text(value), false);
   for (const [name, value] of plan.identity) row(name, name, text(S.VALUES[name]), text(value), true);
   for (const [name, want] of plan.switches)
-    row(name, name + ' (switch)', want ? 'off' : 'on', want ? 'on' : 'off', true);
+    row(name, trText('restore.switch')`${name} (switch)`, want ? 'off' : 'on', want ? 'on' : 'off', true);
   const wrap = el('div', 'tablewrap');
   wrap.append(list);
   host.append(wrap);
 
   if (idn) {
-    const all = el('button', 'quiet', 'Tick all identity rows');
+    const all = el('button', 'quiet', trText('restore.tickAllIdentityRows')`Tick all identity rows`);
 
     all.type = 'button';
     all.onclick = () => { for (const box of PICK.values()) box.checked = true; };
-    host.append(el('p', 'help', 'Identity rows are what the OLT knows this stick by. Tick only the ones to '
-      + 'copy: onto the stick the backup came from, all of them; onto another stick, only what that '
-      + 'stick should answer for. Unticked rows are left as they are.'));
+    host.append(el('p', 'help', trText('restore.identityRowsAreWhatThe')`Identity rows are what the OLT knows this stick by. Tick only the ones to copy: onto the stick the backup came from, all of them; onto another stick, only what that stick should answer for. Unticked rows are left as they are.`));
     host.append(all);
   }
 
@@ -383,7 +372,7 @@ async function applyAndRefresh(pairs, confirmed) {
    key with another waits for the boot, which reads them all. */
 function whenText(names, before, after) {
   if (!names.length) return [];
-  if (!imageAware()) return [['warn', 'Written, not applied. A reboot applies all of it.']];
+  if (!imageAware()) return [['warn', trText('restore.writtenNotAppliedAReboot')`Written, not applied. A reboot applies all of it.`]];
   const by = { now: [], omci: [], off: [], boot: [], stock: [] };
   for (const k of names) {
     const cost = omciCost([k], before, after);
@@ -391,11 +380,11 @@ function whenText(names, before, after) {
     by[cost === 'unreported' ? 'off' : cost ? 'omci' : !set ? 'stock' : set.action === 'none' ? 'now' : 'boot'].push(k);
   }
   const out = [];
-  if (by.now.length) out.push([null, 'Nothing to apply, read each time they are used: ' + by.now.join(', ') + '.']);
-  if (by.omci.length) out.push(['warn', 'Written, and in effect once OMCI is applied: ' + by.omci.join(', ') + '.']);
-  if (by.off.length && by.omci.length) out.push([null, 'Not reported to the OLT while the identity switch is off: ' + by.off.join(', ') + '.']);
-  if (by.boot.length) out.push(['warn', 'Written, and in effect at the next reboot: ' + by.boot.join(', ') + '.']);
-  if (by.stock.length) out.push([null, `${by.stock.length} of the written settings change nothing on this firmware.`]);
+  if (by.now.length) out.push([null, trText('restore.nothingToApplyReadEach')`Nothing to apply, read each time they are used: ${by.now.join(', ')}.`]);
+  if (by.omci.length) out.push(['warn', trText('restore.writtenAndInEffectOnce')`Written, and in effect once OMCI is applied: ${by.omci.join(', ')}.`]);
+  if (by.off.length && by.omci.length) out.push([null, trText('restore.notReportedToTheOlt')`Not reported to the OLT while the identity switch is off: ${by.off.join(', ')}.`]);
+  if (by.boot.length) out.push(['warn', trText('restore.writtenAndInEffectAt')`Written, and in effect at the next reboot: ${by.boot.join(', ')}.`]);
+  if (by.stock.length) out.push([null, trText('restore.ofTheWrittenSettingsChange')`${by.stock.length} of the written settings change nothing on this firmware.`]);
   return out;
 }
 
@@ -411,18 +400,18 @@ function wireBackup() {
     const pw = $('#backup-pass').value;
 
     out.textContent = '';
-    if (!pw) { out.append(line('bad', 'Enter a password, or use Download without encryption.')); return; }
-    if (pw !== $('#backup-pass2').value) { out.append(line('bad', 'The two passwords differ.')); return; }
+    if (!pw) { out.append(line('bad', trText('restore.enterAPasswordOrUse')`Enter a password, or use Download without encryption.`)); return; }
+    if (pw !== $('#backup-pass2').value) { out.append(line('bad', trText('restore.theTwoPasswordsDiffer')`The two passwords differ.`)); return; }
     go.disabled = true;
-    out.append(line(null, 'Encrypting…'));
+    out.append(line(null, trText('restore.encrypting')`Encrypting…`));
     try {
       const done = await saveBackup(pw);
 
       out.textContent = '';
-      out.append(line('good', `Encrypted backup saved (${done.size} bytes). Keep the password: it cannot be recovered.`));
+      out.append(line('good', trText('restore.encryptedBackupSavedBytesKeep')`Encrypted backup saved (${done.size} bytes). Keep the password: it cannot be recovered.`));
     } catch (e) {
       out.textContent = '';
-      out.append(line('bad', String(e.message || e)));
+      out.append(line('bad', errorText(e)));
     }
     go.disabled = false;
   };
@@ -468,7 +457,7 @@ function wireRestore() {
     BYTES = new Uint8Array(await f.arrayBuffer());
     if (isEncrypted(BYTES)) {
       passRow.hidden = false;
-      out.append(line(null, 'This backup is encrypted. Enter its password and press Decrypt.'));
+      out.append(line(null, trText('restore.thisBackupIsEncryptedEnter')`This backup is encrypted. Enter its password and press Decrypt.`));
       $('#restore-pass').focus();
       return;
     }
@@ -492,10 +481,9 @@ function wireRestore() {
     const next = omciCost(PLAN.change.map(([k]) => k), S.VALUES, { ...S.VALUES, ...Object.fromEntries(PLAN.change) });
     if (imageAware() && PLAN.same.some(omci) && next !== 'live' && next !== 'internet') {
       const note = el('div');
-      note.append(line('help', 'If an OMCI key of this backup was stored before and never applied, apply it here. '
-        + 'Nothing happens when none waits, and a change that re-registers the ONU asks first.'),
+      note.append(line('help', trText('restore.ifAnOmciKeyOf')`If an OMCI key of this backup was stored before and never applied, apply it here. Nothing happens when none waits, and a change that re-registers the ONU asks first.`),
       line('warn', waitingVlanRisk(S.VALUES)));
-      offer(out, 'omci', 'live', 'Apply what is stored', () => applyOmci(out, false, true), note);
+      offer(out, 'omci', 'live', trText('restore.applyWhatIsStored')`Apply what is stored`, () => applyOmci(out, false, true), note);
     }
   };
 
@@ -504,7 +492,7 @@ function wireRestore() {
     PLAN = null;
     go.disabled = true;
     out.textContent = '';
-    out.append(line(null, 'Decrypting…'));
+    out.append(line(null, trText('restore.decrypting')`Decrypting…`));
     await paint();
     review();
   };
@@ -519,7 +507,7 @@ function wireRestore() {
     if (!pairs.length && !sws.length) {
       /* Said once, however often the button is pressed. */
       if (!out.querySelector('.nothing-ticked'))
-        out.append(line('warn nothing-ticked', 'Nothing to write: only identity rows differ, and none is ticked.'));
+        out.append(line('warn nothing-ticked', trText('restore.nothingToWriteOnlyIdentity')`Nothing to write: only identity rows differ, and none is ticked.`));
       return;
     }
     /* Identity items are what the OLT authenticates this ONU by: written onto
@@ -528,10 +516,10 @@ function wireRestore() {
        ones named. */
     if ((ids.length || sws.length)
         && !(await ask(identityQuestion(ids.map(([k]) => k), sws.map(([k]) => k)),
-          { action: 'Write identity items', danger: true }))) return;
+          { action: trText('restore.writeIdentityItems')`Write identity items`, danger: true }))) return;
     const before = { ...S.VALUES };
     go.disabled = true;
-    out.append(line(null, `Writing ${pairs.length + sws.length} setting(s)…`));
+    out.append(line(null, trText('restore.writingSettingS')`Writing ${pairs.length + sws.length} setting(s)…`));
 
     /* The management addresses go through the trial, not the store: the
        stick keeps the old ones beside the new, and stores them only when the
@@ -541,8 +529,7 @@ function wireRestore() {
     try {
       wrote = await applyAndRefresh(net.length ? pairs.filter(([k]) => !isNetKey(k)) : pairs, new Set(ids.map(([k]) => k)));
     } catch (e) {
-      out.append(line('bad', String(e.message || e)), line('warn', 'The restore broke off, and some settings may be written '
-        + 'already. Reload the page and choose the file again: it shows what still differs.'));
+      out.append(line('bad', errorText(e)), line('warn', trText('restore.theRestoreBrokeOffAnd')`The restore broke off, and some settings may be written already. Reload the page and choose the file again: it shows what still differs.`));
       return;
     }
     const { results, fresh } = wrote;
@@ -553,7 +540,7 @@ function wireRestore() {
     /* Only the switch ticked: no key was sent, so no count to report. */
     if (pairs.length)
       out.append(line(bad.length ? 'warn' : 'good',
-        `${results.length - bad.length} written, ${bad.length} refused.`));
+        trText('restore.writtenRefused')`${results.length - bad.length} written, ${bad.length} refused.`));
     for (const r of bad) out.append(line('bad', `${r.name}: ${r.error}`));
 
     const set = [];
@@ -566,14 +553,14 @@ function wireRestore() {
         });
         const j = await r.json();
 
-        if (!j.ok) throw new Error(j.error || 'refused');
+        if (!j.ok) throw messageError(j.error || trText('app.refused')`refused`);
         set.push(name);
         S.FW.switches = { ...(S.FW.switches || {}), [name]: j.on };
         renderIdentitySwitch();
         renderAll();
-        out.append(line('warn', `${name} is now ${j.on ? 'on' : 'off'}. It takes effect when OMCI is applied.`));
+        out.append(line('warn', trText('restore.isNowItTakesEffect')`${name} is now ${j.on ? 'on' : 'off'}. It takes effect when OMCI is applied.`));
       } catch (e) {
-        out.append(line('bad', `${name}: ${String(e.message || e)}`));
+        out.append(line('bad', phrase(() => `${name}: ${errorText(e)}`)));
       }
     }
 
@@ -596,26 +583,21 @@ function wireRestore() {
       ...plan.switches.filter(([k]) => !sws.some(([i]) => i === k)).map(([k]) => k)];
 
     if (left.length)
-      out.append(line('warn', left.length + ' identity item(s) were left alone: ' + left.join(', ')
-        + '. Tick them in the table and write again to include them: only do that when '
-        + 'restoring onto the stick the backup came from.'));
+      out.append(line('warn', trText('restore.identityItemSWereLeft')`${left.length} identity item(s) were left alone: ${left.join(', ')}. Tick them in the table and write again to include them: only do that when restoring onto the stick the backup came from.`));
 
     /* With the trial the routes and addresses are not stored yet, and the
        daemon judges a server against the stored ones: a server that needs a
        restored route or address is refused until they are kept. */
     if (net.length && bad.some((r) => SERVER_NAMES.includes(r.name)))
-      out.append(line('warn', 'A server above was refused because it needs an address or route that is only '
-        + 'being tried. Keep them, then restore again or set the server on the Config tab.'));
+      out.append(line('warn', trText('restore.aServerAboveWasRefused')`A server above was refused because it needs an address or route that is only being tried. Keep them, then restore again or set the server on the Config tab.`));
     if (net.length) {
-      out.append(line(null, 'The management address keys are tried, not written: the stick moves '
-        + 'to them and goes back by itself unless you keep them on the new address.'));
+      out.append(line(null, trText('restore.theManagementAddressKeysAre')`The management address keys are tried, not written: the stick moves to them and goes back by itself unless you keep them on the new address.`));
       await startTrial(net, out);
     }
 
     /* Applying OMCI takes the outer VLAN off at once, the TPID only a restart. */
     if (pairs.some(([k, v]) => k === 'SVLAN_TPID_8100' && v !== '1') && results.some((r) => r.ok && r.name === 'SVLAN_TPID_8100'))
-      out.append(line('warn', 'SVLAN_TPID_8100 goes off: restart the stick for it, also after Apply now. Until then, if it has started '
-        + 'with it, it drops what comes down with one VLAN tag.'));
+      out.append(line('warn', trText('restore.svlanTpid8100GoesOff')`SVLAN_TPID_8100 goes off: restart the stick for it, also after Apply now. Until then, if it has started with it, it drops what comes down with one VLAN tag.`));
     /* As after a save (followUp in save.js): keys rebuilt in place go as
        live, so nothing drops and an identity change saved earlier is not taken
        along unsaid. The switch re-registers the ONU. */
@@ -624,16 +606,15 @@ function wireRestore() {
     const cost = set.length ? 'internet' : omciCost(written.map(([k]) => k), before, after);
     if (!imageAware() || !cost) return;
     if (cost === 'unreported') {
-      out.append(line(null, 'The restored OMCI keys are not reported to the OLT while the identity switch is '
-        + 'off (Config, ONU identity), so restoring them changes nothing on the line.'));
+      out.append(line(null, trText('restore.theRestoredOmciKeysAre')`The restored OMCI keys are not reported to the OLT while the identity switch is off (Config, ONU identity), so restoring them changes nothing on the line.`));
       return;
     }
     /* A save asks this before it writes, because it applies at once. */
     const risk = vlanRisk(before, after, leavesOltRules(before, after) ? await installedRules() : null);
-    if (risk) out.append(line('warn', 'Once OMCI is applied: ' + risk));
+    if (risk) out.append(line('warn', trText('restore.onceOmciIsApplied')`Once OMCI is applied: ${risk}`));
     /* It replaces Apply what is stored: it takes along what waited before, too. */
-    if (cost === 'internet') offer(out, 'omci', 'internet', 'Apply now', () => applyOmci(out, true));
-    else offer(out, 'omci', 'live', 'Apply now', () => applyOmci(out, false, true), risk ? null : line('warn', waitingVlanRisk(after)));
+    if (cost === 'internet') offer(out, 'omci', 'internet', trText('app.applyNow')`Apply now`, () => applyOmci(out, true));
+    else offer(out, 'omci', 'live', trText('app.applyNow')`Apply now`, () => applyOmci(out, false, true), risk ? null : line('warn', waitingVlanRisk(after)));
   };
 }
 

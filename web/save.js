@@ -17,6 +17,7 @@
  * restarting omci_app and a reboot.
  */
 
+import { errorText, joined, phrase, textNode, trText, setText, setAttr, bound } from './i18n.js';
 import { $, el, createHelpToggle, ask, send } from './dom.js';
 import {
   S, EDITS, readValues, CLASS_LABEL, CLASS_RANK, costBadge, imageAware, settingOf,
@@ -83,17 +84,17 @@ function refreshSaveBar() {
   $('#saveout-wrap').hidden = !answered;
   $('#saveout-dismiss').disabled = saveoutBusy > 0;
   bar.hidden = n === 0 && !answered;
-  $('#savecount').textContent = n === 1 ? '1 change' : n + ' changes';
+  setText($('#savecount'), n === 1 ? trText('save.1Change')`1 change` : trText('save.changes')`${n} changes`);
   /* Disabled rather than failing on click: the field is already marked, and a
      Save button that does nothing is worse than one that says it cannot. */
   const bad = invalidEdits();
   $('#save').disabled = SAVING || bad.length > 0;
-  $('#save').title = bad.length
-    ? bad.map(([k, w]) => `${k}: ${w}`).join('\n') : '';
+  setAttr($('#save'), 'title', bad.length
+    ? phrase(() => bad.map(([k, w]) => `${k}: ${w}`).join('\n')) : '');
   const identity = [...EDITS.keys()].filter(
     (k) => (S.SCHEMA.find((r) => r.name === k) || {}).writable === 'identity');
   $('#confirmwrap').hidden = identity.length === 0;
-  $('#confirmwhat').textContent = identity.join(', ');
+  setText($('#confirmwhat'), identity.join(', '));
   /* What saving these will cost, before the click rather than after it:
      one badge per class, most expensive first, each with how many of the
      pending changes carry it -- "1 interrupts internet, 2 live". */
@@ -106,7 +107,7 @@ function refreshSaveBar() {
   const host = $('#saveclasses');
   host.textContent = '';
   for (const c of Object.keys(byClass).sort((a, b) => CLASS_RANK[b] - CLASS_RANK[a])) {
-    host.append(costBadge(c, byClass[c] + ' ' + (CLASS_LABEL[c] || c).toLowerCase()));
+    host.append(costBadge(c, phrase(() => byClass[c] + ' ' + String(CLASS_LABEL[c] || c).toLowerCase())));
   }
   markPending();
 }
@@ -142,7 +143,7 @@ async function writeEdits(out) {
   const saved = (k) => { if (EDITS.get(k) === typed.get(k)) EDITS.delete(k); };
 
   if (!$('#confirmwrap').hidden && !$('#confirm').checked) {
-    out.append(el('div', 'bad', 'Identity keys need the confirmation ticked.'));
+    out.append(el('div', 'bad', trText('save.identityKeysNeedTheConfirmation')`Identity keys need the confirmation ticked.`));
     return;
   }
 
@@ -153,7 +154,7 @@ async function writeEdits(out) {
   const bad = invalidEdits();
   if (bad.length) {
     for (const [name, why] of bad) {
-      out.append(el('div', 'bad', `${name}: ${why}`));
+      out.append(el('div', 'bad', phrase(() => `${name}: ${why}`)));
     }
     return;
   }
@@ -175,9 +176,9 @@ async function writeEdits(out) {
     /* One save at a time while the stick is asked; save() turns it on again. */
     if (leaves || live) holdSave(true);
     const own = vlanRisk(S.VALUES, after, leaves ? await installedRules() : null);
-    const risk = [own, live ? await waitingRisk(pairs, own) : null].filter(Boolean).join(' ');
-    if (risk && !(await confirmClass(pairs.some(([k]) => k === 'SVLAN_TPID_8100') ? 'reboot' : 'live', risk + ' Continue?', 'Save'))) {
-      out.append(el('div', 'warn', 'Not saved.'));
+    const risk = joined([own, live ? await waitingRisk(pairs, own) : null].filter(Boolean), ' ');
+    if (risk && !(await confirmClass(pairs.some(([k]) => k === 'SVLAN_TPID_8100') ? 'reboot' : 'live', trText('save.continue')`${risk} Continue?`, trText('save.save')`Save`))) {
+      out.append(el('div', 'warn', trText('identitytrial.notSaved')`Not saved.`));
       return;
     }
   }
@@ -185,11 +186,9 @@ async function writeEdits(out) {
   /* Changing the management VLAN from a page opened over that VLAN cuts this
      very connection a second after the answer. Said before the save, not after. */
   if (pairs.some(([k]) => VLAN_KEYS.includes(k)) && onMgmtVlan(servedOn())) {
-    const ok = await confirmClass('live', 'This page is open over the management VLAN, and this change moves or '
-      + 'turns off that VLAN: the connection is lost a moment after saving. Reconnect through the untagged '
-      + 'management address (or the new VLAN address). Continue?', 'Save');
+    const ok = await confirmClass('live', trText('save.thisPageIsOpenOver')`This page is open over the management VLAN, and this change moves or turns off that VLAN: the connection is lost a moment after saving. Reconnect through the untagged management address (or the new VLAN address). Continue?`, trText('save.save')`Save`);
     if (!ok) {
-      out.append(el('div', 'warn', 'Not saved.'));
+      out.append(el('div', 'warn', trText('identitytrial.notSaved')`Not saved.`));
       return;
     }
   }
@@ -210,18 +209,10 @@ async function writeEdits(out) {
     const ip = (net.find(([k]) => k === 'LAN_IP_ADDR') || [])[1];
     const routesOnly = net.every(([k]) => k === 'LAN_ROUTES');
     const text = routesOnly
-      ? 'The static routes are tried now, at once. This page stays: the addresses do not change. '
-        + 'The stick goes back to the routes it has now after 90 seconds unless you press Keep. '
-        + 'Nothing is stored until you do. Continue?'
-      : 'The management address is tried now'
-        + (ip ? `: the stick moves to ${ip}` : '')
-        + '. The address it has now keeps working beside it, and this page opens the new one by '
-        + 'itself when it answers (the browser asks for the password again there). The stick goes '
-        + 'back to the old address after 90 seconds unless you press Keep on the new one. '
-        + (net.some(([k]) => k === 'LAN_ROUTES') ? 'The static routes are tried with it. ' : '')
-        + 'Nothing is stored until you do. Continue?';
-    if (!(await confirmClass('live', text, routesOnly ? 'Try the routes' : 'Try the address'))) {
-      out.append(el('div', 'warn', 'Not saved.'));
+      ? trText('save.theStaticRoutesAreTried')`The static routes are tried now, at once. This page stays: the addresses do not change. The stick goes back to the routes it has now after 90 seconds unless you press Keep. Nothing is stored until you do. Continue?`
+      : trText('save.theManagementAddressIsTried')`The management address is tried now${ip ? trText('save.theStickMovesTo')`: the stick moves to ${ip}` : ''}. The address it has now keeps working beside it, and this page opens the new one by itself when it answers (the browser asks for the password again there). The stick goes back to the old address after 90 seconds unless you press Keep on the new one. ${net.some(([k]) => k === 'LAN_ROUTES') ? trText('save.theStaticRoutesAreTriedwith')`The static routes are tried with it. ` : ''}Nothing is stored until you do. Continue?`;
+    if (!(await confirmClass('live', text, routesOnly ? trText('save.tryTheRoutes')`Try the routes` : trText('save.tryTheAddress')`Try the address`))) {
+      out.append(el('div', 'warn', trText('identitytrial.notSaved')`Not saved.`));
       return;
     }
   }
@@ -252,9 +243,9 @@ async function writeEdits(out) {
 
     for (const item of res.results || []) {
       const line = el('div', item.ok ? 'good' : 'bad');
-      line.textContent = item.ok
+      setText(line, item.ok
         ? `${item.name} = ${item.value}`
-        : `${item.name}: ${item.error}`;
+        : `${item.name}: ${item.error}`);
       out.append(line);
       if (!item.ok) continue;
       if (typed.has(item.name) && !EDITS.has(item.name)) {
@@ -280,7 +271,7 @@ async function writeEdits(out) {
 
     /* A stock-based image: omci_app restarts, or the stick reboots. */
     if (res.apply === 'restart:omci') {
-      const b = el('button', 'apply', 'Apply now: restarts OMCI, about 6 s, no reboot');
+      const b = el('button', 'apply', trText('save.applyNowRestartsOmciAbout')`Apply now: restarts OMCI, about 6 s, no reboot`);
       b.onclick = (ev) => doApply(ev, 'omci');
       dropOffers('omci', out);
       OFFERS.set(b, { what: 'omci', note: null });
@@ -290,19 +281,16 @@ async function writeEdits(out) {
          known to be read only at boot, versus a key nothing in the image was
          seen reading at all. */
       out.append(el('div', 'warn', res.untraced
-        ? 'Nothing in the image was seen reading these keys, so assume a ' +
-          'reboot is needed. Nothing here reboots the stick for you.'
-        : 'These keys are read at boot, so a reboot is needed for them to ' +
-          'take effect. Nothing here reboots the stick for you.'));
+        ? trText('save.nothingInTheImageWas')`Nothing in the image was seen reading these keys, so assume a reboot is needed. Nothing here reboots the stick for you.`
+        : trText('save.theseKeysAreReadAt')`These keys are read at boot, so a reboot is needed for them to take effect. Nothing here reboots the stick for you.`));
     }
   } catch (e) {
-    out.append(el('div', 'bad', String(e.message || e)));
+    out.append(el('div', 'bad', errorText(e)));
   }
 }
 
 /* The buttons of OFFERS live in this page only, so a reload drops them. */
-const UNREAD = 'The stored values could not be read back. Reload the page to see them, but first use any Apply now, '
-  + 'Try again or Reboot shown here: a reload takes these buttons away.';
+const UNREAD = trText('save.theStoredValuesCouldNot')`The stored values could not be read back. Reload the page to see them, but first use any Apply now, Try again or Reboot shown here: a reload takes these buttons away.`;
 
 /* The stored values after a write, and the page drawn from them. When they
    cannot be read, what the write answered counts: it is stored and may still
@@ -327,18 +315,15 @@ async function followUp(res, written, out, asked = true) {
   const needs = res.needs || [];
 
   if (res.stock) {
-    out.append(el('div', 'hint', 'Some of these keys are read only by the stock '
-      + 'firmware in the other slot; nothing on this image changes.'));
+    out.append(el('div', 'hint', trText('save.someOfTheseKeysAre')`Some of these keys are read only by the stock firmware in the other slot; nothing on this image changes.`));
   }
   if (needs.includes('network')) {
     const moves = written.includes('LAN_IP_ADDR') || written.includes('LAN_SUBNET');
-    if (!moves || await confirmClass('live', 'The management address changes now, and this '
-        + `page with it, to ${S.VALUES.LAN_IP_ADDR}. Continue?`, 'Change the address')) {
+    if (!moves || await confirmClass('live', trText('save.theManagementAddressChangesNow')`The management address changes now, and this page with it, to ${S.VALUES.LAN_IP_ADDR}. Continue?`, trText('save.changeTheAddress')`Change the address`)) {
       await applyNetwork(out, moves);
     } else {
-      out.append(el('div', 'warn', 'Saved, not applied: the address changes at the next '
-        + 'reboot, or when you apply it.'));
-      offer(out, 'network', 'live', 'Apply the addresses now', () => applyNetwork(out, true));
+      out.append(el('div', 'warn', trText('save.savedNotAppliedTheAddress')`Saved, not applied: the address changes at the next reboot, or when you apply it.`));
+      offer(out, 'network', 'live', trText('save.applyTheAddressesNow')`Apply the addresses now`, () => applyNetwork(out, true));
     }
   }
   /* First, so the services restarted below resolve with the new servers. The
@@ -350,33 +335,31 @@ async function followUp(res, written, out, asked = true) {
      get their own action. */
   let restarted = [];
   if (needs.includes('dns')) {
-    const done = await applyLive(out, 'dns', 'DNS servers applied.', undefined, 'restart');
+    const done = await applyLive(out, 'dns', trText('save.dnsServersApplied')`DNS servers applied.`, undefined, 'restart');
     if (done && done.ok) restarted = dnsRestarted(done.output);
   }
   for (const [what, daemon] of [['syslog', 'syslogd'], ['ntp', 'ntpd'], ['igmp', 'igmpd']]) {
     if (needs.includes(what) && !restarted.includes(daemon)) await applyService(out, what, daemon);
   }
-  if (needs.includes('sfp')) await applyLive(out, 'sfp', 'Applied. The router sees the new setting at its next read of the module.');
+  if (needs.includes('sfp')) await applyLive(out, 'sfp', trText('save.appliedTheRouterSeesThe')`Applied. The router sees the new setting at its next read of the module.`);
   if (needs.includes('mgmt-vlan')) {
-    await applyLive(out, 'mgmt-vlan', 'Applied. The management VLAN is set in a moment; the untagged address is not touched.');
+    await applyLive(out, 'mgmt-vlan', trText('save.appliedTheManagementVlanIs')`Applied. The management VLAN is set in a moment; the untagged address is not touched.`);
   }
   if (needs.includes('tz')) {
-    await applyLive(out, 'tz', 'Applied. The time zone is set now; lines already in the log keep the time they were written with.');
+    await applyLive(out, 'tz', trText('save.appliedTheTimeZoneIs')`Applied. The time zone is set now; lines already in the log keep the time they were written with.`);
   }
-  if (needs.includes('pause')) await applyLive(out, 'pause', 'PAUSE toward the router is applied now.');
-  if (needs.includes('mcast')) await applyLive(out, 'mcast', 'Applied. The multicast filter of the fibre side is set now.');
+  if (needs.includes('pause')) await applyLive(out, 'pause', trText('save.pauseTowardTheRouterIs')`PAUSE toward the router is applied now.`);
+  if (needs.includes('mcast')) await applyLive(out, 'mcast', trText('save.appliedTheMulticastFilterOf')`Applied. The multicast filter of the fibre side is set now.`);
   if (needs.includes('omci')) {
     const cost = omciCost(written);
     if (cost === 'unreported') {
-      out.append(el('div', 'hint', 'Saved. Not reported to the OLT while the identity switch '
-        + 'is off, so this save changes nothing on the line and offers no apply.'));
+      out.append(el('div', 'hint', trText('save.savedNotReportedToThe')`Saved. Not reported to the OLT while the identity switch is off, so this save changes nothing on the line and offers no apply.`));
     } else if (cost === 'internet') {
-      out.append(el('div', 'warn', 'Saved. These keys take effect when omcid '
-        + 're-registers the ONU and the OLT provisions it again.'));
-      offer(out, 'omci', 'internet', 'Apply now', () => applyOmci(out, true));
+      out.append(el('div', 'warn', trText('save.savedTheseKeysTakeEffect')`Saved. These keys take effect when omcid re-registers the ONU and the OLT provisions it again.`));
+      offer(out, 'omci', 'internet', trText('app.applyNow')`Apply now`, () => applyOmci(out, true));
     } else if (!asked) {
       /* The key that re-registers the ONU was refused, and the rest is live. */
-      offer(out, 'omci', 'live', 'Apply now', () => applyOmci(out, false, true), el('div', 'warn', waitingVlanRisk(S.VALUES)));
+      offer(out, 'omci', 'live', trText('app.applyNow')`Apply now`, () => applyOmci(out, false, true), el('div', 'warn', waitingVlanRisk(S.VALUES)));
     } else {
       /* Only VLAN keys: omcid rebuilds the connections in place, nothing
          drops. Sent as live, so an identity change saved earlier and not
@@ -385,8 +368,8 @@ async function followUp(res, written, out, asked = true) {
     }
   }
   if (needs.includes('reboot')) {
-    out.append(el('div', 'warn', 'Saved. These keys are read only at boot.'));
-    offer(out, 'reboot', 'reboot', 'Reboot', () => reboot(out));
+    out.append(el('div', 'warn', trText('save.savedTheseKeysAreRead')`Saved. These keys are read only at boot.`));
+    offer(out, 'reboot', 'reboot', trText('firmware.reboot')`Reboot`, () => reboot(out));
   }
 }
 
@@ -422,7 +405,7 @@ function omciCost(names, before = {}, after = {}) {
 
 /* omcid compares the whole store with what it runs, so the full apply takes
    along what was saved before, which the page cannot see. */
-const ALL_WAITING = 'It applies every OMCI change that is saved and not applied yet, an earlier one too.';
+const ALL_WAITING = trText('save.itAppliesEveryOmciChange')`It applies every OMCI change that is saved and not applied yet, an earlier one too.`;
 
 /* The offers on the page that were not used: button -> { what, note }, `what`
    the action of /api/apply (or reboot). Their values are stored, so no other
@@ -453,18 +436,18 @@ function offer(out, what, cls, text, run, note = null) {
 /* What a Try again retries: its error line above goes with the next save, and
    two that failed would look the same. */
 const RETRY = {
-  network: 'addresses and routes', 'mgmt-vlan': 'management VLAN', dns: 'DNS servers', syslog: 'syslogd', ntp: 'ntpd',
-  igmp: 'igmpd', sfp: 'router diagnostics', pause: 'PAUSE', mcast: 'multicast filter', tz: 'time zone', omci: 'OMCI changes',
+  network: trText('save.addressesAndRoutes')`addresses and routes`, 'mgmt-vlan': trText('save.managementVlan')`management VLAN`, dns: trText('save.dnsServers')`DNS servers`, syslog: 'syslogd', ntp: 'ntpd',
+  igmp: 'igmpd', sfp: trText('save.routerDiagnostics')`router diagnostics`, pause: 'PAUSE', mcast: trText('save.multicastFilter')`multicast filter`, tz: trText('save.timeZone')`time zone`, omci: trText('save.omciChanges')`OMCI changes`,
 };
-const offerAgain = (out, what, cls, run) => offer(out, what, cls, 'Try again: ' + RETRY[what], run);
+const offerAgain = (out, what, cls, run) => offer(out, what, cls, trText('save.tryAgain')`Try again: ${RETRY[what]}`, run);
 
-const EARLIER = 'Saved earlier and not applied from here yet:';
+const EARLIER = trText('save.savedEarlierAndNotApplied')`Saved earlier and not applied from here yet:`;
 
 /* The OMCI apply of something stored elsewhere (the setup wizard, once it is
    closed), offered in the save bar. */
 function offerLater(full) {
   const out = $('#saveout');
-  offer(out, 'omci', full ? 'internet' : 'live', 'Apply now', () => applyOmci(out, full, !full), el('div', 'warn', EARLIER));
+  offer(out, 'omci', full ? 'internet' : 'live', trText('app.applyNow')`Apply now`, () => applyOmci(out, full, !full), el('div', 'warn', EARLIER));
   refreshSaveBar();
 }
 
@@ -484,13 +467,10 @@ function clearAnswers() {
 function applyButton(cls, text, run) {
   const b = el('button', 'apply cls-' + cls);
   b.type = 'button';
-  b.append(document.createTextNode(text + ' '), costBadge(cls));
+  b.append(textNode(phrase(() => text + ' ')), costBadge(cls));
   b.onclick = async () => {
-    if (cls === 'internet' && !(await confirmClass(cls, 'This takes the fibre service down: the '
-        + 'ONU is deactivated, omcid clears its MIB, and the ONU ranges again and '
-        + 'waits for the OLT to provision it. About ten seconds, then however long '
-        + 'the OLT takes (typically under a minute). ' + ALL_WAITING + ' Continue?', 'Apply now'))) return;
-    if (cls === 'reboot' && !(await confirmClass(cls, rebootWarning(), 'Reboot'))) return;
+    if (cls === 'internet' && !(await confirmClass(cls, trText('save.thisTakesTheFibreService')`This takes the fibre service down: the ONU is deactivated, omcid clears its MIB, and the ONU ranges again and waits for the OLT to provision it. About ten seconds, then however long the OLT takes (typically under a minute). ${ALL_WAITING} Continue?`, trText('app.applyNow')`Apply now`))) return;
+    if (cls === 'reboot' && !(await confirmClass(cls, rebootWarning(), trText('firmware.reboot')`Reboot`))) return;
     const host = b.parentNode;
     const held = document.activeElement === b;
     b.disabled = true;
@@ -528,17 +508,14 @@ function rebootWarning() {
   const env = S.FW.env || {};
   const trial = env.sw_active !== undefined && env.sw_commit !== undefined
     && env.sw_active !== env.sw_commit;
-  return 'The stick reboots and the fibre service drops for about two minutes.'
-    + (trial ? ` This is a trial of partition ${env.sw_active}: the reboot comes `
-      + `back on partition ${env.sw_commit}, the committed one, not on this image.` : '')
-    + ' Continue?';
+  return trText('save.theStickRebootsAndThe')`The stick reboots and the fibre service drops for about two minutes.${trial ? trText('firmware.thisIsATrialOf')` This is a trial of partition ${env.sw_active}: the reboot comes back on partition ${env.sw_commit}, the committed one, not on this image.` : ''} Continue?`;
 }
 
 /* Why /api/apply says no. Without an error or any output apply.sh was most
    likely cut off at the time confd gives it (it prints a line for its own failures),
    and what it started may still finish. */
-const why = (res, seen = 'see above') => res.error || (String(res.output || '').trim() ? seen
-  : 'apply.sh gave no answer, and it may still take effect');
+const why = (res, seen = trText('netaddr.seeAbove')`see above`) => res.error || (String(res.output || '').trim() ? seen
+  : trText('save.applyShGaveNoAnswer')`apply.sh gave no answer, and it may still take effect`);
 
 async function applyNetwork(out, moves) {
   try {
@@ -546,22 +523,21 @@ async function applyNetwork(out, moves) {
     const res = await r.json();
     if (res.output) out.append(el('pre', null, String(res.output).trim()));
     out.append(el('div', res.ok ? 'good' : 'bad', res.ok
-      ? 'Addresses applied.' : 'Not applied: ' + why(res)));
+      ? trText('save.addressesApplied')`Addresses applied.` : trText('save.notApplied')`Not applied: ${why(res)}`));
     if (res.ok) dropOffers('network');
     else offerAgain(out, 'network', 'live', () => applyNetwork(out, moves));
     if (res.ok && moves && S.VALUES.LAN_IP_ADDR && S.VALUES.LAN_IP_ADDR !== location.hostname) {
-      const a = el('a', 'fwbtn', `Continue on ${originOf(S.VALUES.LAN_IP_ADDR)}`);
+      const a = el('a', 'fwbtn', trText('netaddr.continueOn')`Continue on ${originOf(S.VALUES.LAN_IP_ADDR)}`);
       a.href = originOf(S.VALUES.LAN_IP_ADDR);
       const note = el('div', 'hint', '');
       out.append(note, a);
       /* Stored directly, so there is nothing to keep: open the new address
          as soon as it answers. */
-      followAddresses([S.VALUES.LAN_IP_ADDR], (t) => { note.textContent = t; }, 60);
+      followAddresses([S.VALUES.LAN_IP_ADDR], (t) => { setText(note, t); }, 60);
     }
   } catch (e) {
     /* The address moving under the request is one way this ends. */
-    out.append(el('div', 'warn', 'No answer: if the address changed, the page '
-      + `is now at ${originOf(S.VALUES.LAN_IP_ADDR)}.`));
+    out.append(el('div', 'warn', trText('save.noAnswerIfTheAddress')`No answer: if the address changed, the page is now at ${originOf(S.VALUES.LAN_IP_ADDR)}.`));
     /* Another is a lost request: the address did not move then. */
     offerAgain(out, 'network', 'live', () => applyNetwork(out, moves));
   }
@@ -573,15 +549,15 @@ async function applyNetwork(out, moves) {
    init respawns it with the new setting. The fibre service is not touched, and
    apply.sh exits 1 when it did not take. The value is stored by then, so saving
    it again is not offered: a failed one offers itself again. */
-async function applyLive(out, what, done, failed = 'Saved, but it was not applied', cls = 'live') {
+async function applyLive(out, what, done, failed = trText('save.savedButItWasNot')`Saved, but it was not applied`, cls = 'live') {
   let res = null;
   try {
     const r = await send('/api/apply', form({ what }));
     res = await r.json();
     if (res.output) out.append(el('pre', null, String(res.output).trim()));
-    out.append(el('div', res.ok ? 'good' : 'bad', res.ok ? done : failed + ': ' + why(res)));
+    out.append(el('div', res.ok ? 'good' : 'bad', res.ok ? done : joined([failed, ': ', why(res)])));
   } catch (e) {
-    out.append(el('div', 'bad', String(e.message || e)));
+    out.append(el('div', 'bad', errorText(e)));
   }
   if (res && res.ok) {
     dropOffers(what);
@@ -593,8 +569,8 @@ async function applyLive(out, what, done, failed = 'Saved, but it was not applie
   return res;
 }
 
-const applyService = (out, what, daemon) => applyLive(out, what, `${daemon} restarted with the new setting.`,
-  `Saved, but ${daemon} was not restarted`, 'restart');
+const applyService = (out, what, daemon) => applyLive(out, what, trText('save.restartedWithTheNewSetting')`${daemon} restarted with the new setting.`,
+  trText('save.savedButWasNotRestarted')`Saved, but ${daemon} was not restarted`, 'restart');
 
 /* The daemons `apply.sh dns` says it restarted, from its output: the line
    "apply: dns restarted: ntpd syslogd" (or "...: nothing"). Empty when the
@@ -628,7 +604,7 @@ async function applyOmci(out, interrupts, live, opts = {}) {
      live one that re-registered all the same. */
   const again = (full) => {
     const b = full
-      ? offer(out, 'omci', 'internet', 'Apply now', async () => {
+      ? offer(out, 'omci', 'internet', trText('app.applyNow')`Apply now`, async () => {
         if (await applyOmci(out, true, false, opts) === 'ok' && opts.then) opts.then(true);
       })
       : offerAgain(out, 'omci', 'live', async () => {
@@ -639,8 +615,8 @@ async function applyOmci(out, interrupts, live, opts = {}) {
   };
   /* Not "in place" while waiting: a live apply may also be held for an
      identity change, or re-register the ONU (reregistered). */
-  out.append(el('div', 'warn', interrupts ? 'Re-registering the ONU…'
-    : 'Applying OMCI changes…'));
+  out.append(el('div', 'warn', interrupts ? trText('save.reRegisteringTheOnu')`Re-registering the ONU…`
+    : trText('save.applyingOmciChanges')`Applying OMCI changes…`));
   try {
     const r = await send('/api/apply', form({ what: live ? 'omci-live' : 'omci' }));
     const res = await r.json();
@@ -648,15 +624,12 @@ async function applyOmci(out, interrupts, live, opts = {}) {
     const unsupported = live && (res.unsupported || r.status === 400);
     if (live && (res.deferred || unsupported)) {
       out.append(el('div', 'warn', res.deferred
-        ? 'Saved, not applied: an identity change saved earlier is waiting, and applying '
-          + 'it re-registers the ONU. Apply now applies everything that waits, together.'
-        : 'Nothing was applied: this image cannot apply VLAN keys on their own. '
-          + 'Apply now applies all pending OMCI changes and re-registers the ONU.'));
+        ? trText('save.savedNotAppliedAnIdentity')`Saved, not applied: an identity change saved earlier is waiting, and applying it re-registers the ONU. Apply now applies everything that waits, together.`
+        : trText('save.nothingWasAppliedThisImage')`Nothing was applied: this image cannot apply VLAN keys on their own. Apply now applies all pending OMCI changes and re-registers the ONU.`));
       again(true);
       return res.deferred ? 'deferred' : 'unsupported';
     }
-    const done = 'The Status tab shows O5 and the Services tab the '
-      + 'provisioned services once the OLT is done.';
+    const done = trText('save.theStatusTabShowsO5')`The Status tab shows O5 and the Services tab the provisioned services once the OLT is done.`;
     /* What apply.sh prints when omcid found no difference: ok, yet nothing
        ran. Also the answer of an omcid that does not read the key. */
     const none = /^apply: nothing changed in the store/m.test(String(res.output || ''));
@@ -664,27 +637,25 @@ async function applyOmci(out, interrupts, live, opts = {}) {
        re-registration (normal, the OLT takes its time) or a rebuild in place. */
     const running = res.ok && /^apply: .*: still working after \d+ s/m.test(String(res.output || ''));
     if (running && !interrupts && !res.reregistered) {
-      out.append(el('div', 'warn', 'Not finished yet: the OMCI daemon still works on it and carries on by itself. '
-        + 'Try again in a moment says whether it is done.'));
+      out.append(el('div', 'warn', trText('save.notFinishedYetTheOmci')`Not finished yet: the OMCI daemon still works on it and carries on by itself. Try again in a moment says whether it is done.`));
       again(false);
       return 'running';
     }
     out.append(el('div', res.ok ? 'good' : 'bad', res.ok
-      ? (running ? 'Started, and the ONU still registers. ' + done
-        : none ? 'Nothing was waiting: the OMCI daemon finds no difference from what it runs.'
-        : interrupts ? 'Applied. ' + done
+      ? (running ? trText('save.startedAndTheOnuStill')`Started, and the ONU still registers. ${done}`
+        : none ? trText('save.nothingWasWaitingTheOmci')`Nothing was waiting: the OMCI daemon finds no difference from what it runs.`
+        : interrupts ? trText('save.applied')`Applied. ${done}`
         : res.reregistered
-          ? 'Applied, and the ONU re-registers: the last apply left it off the line, '
-            + 'so this one registers it again. ' + done
-          : 'Applied without a re-registration.')
-      : 'Apply failed: ' + why(res, raw ? 'see above' : 'apply.sh reported an error')));
+          ? trText('save.appliedAndTheOnuRe')`Applied, and the ONU re-registers: the last apply left it off the line, so this one registers it again. ${done}`
+          : trText('save.appliedWithoutAReRegistration')`Applied without a re-registration.`)
+      : trText('save.applyFailed')`Apply failed: ${why(res, raw ? trText('netaddr.seeAbove')`see above` : trText('save.applyShReportedAnError')`apply.sh reported an error`)}`));
     if (!res.ok) { again(!live); return 'failed'; }
     document.dispatchEvent(new Event('omci-applied'));
     /* A live one is refused while an identity change waits, so nothing does now. */
     dropOffers('omci');
     return live && res.reregistered ? 'reregistered' : 'ok';
   } catch (e) {
-    out.append(el('div', 'bad', String(e.message || e)));
+    out.append(el('div', 'bad', errorText(e)));
     again(!live);
     return 'failed';
   } finally {
@@ -698,11 +669,11 @@ async function reboot(out) {
     const r = await send('/api/firmware', form({ action: 'reboot' }));
     const res = await r.json();
     if (res.ok) { followReboot(); return; }
-    out.append(el('div', 'bad', res.error || 'The reboot was refused.'));
+    out.append(el('div', 'bad', res.error || trText('save.theRebootWasRefused')`The reboot was refused.`));
   } catch (e) {
-    out.append(el('div', 'bad', String(e.message || e)));
+    out.append(el('div', 'bad', errorText(e)));
   }
-  offer(out, 'reboot', 'reboot', 'Reboot', () => reboot(out));
+  offer(out, 'reboot', 'reboot', trText('firmware.reboot')`Reboot`, () => reboot(out));
 }
 
 /* The legacy apply, kept for a stock-based image. */
@@ -713,23 +684,23 @@ async function doApply(ev, what) {
 async function legacyApply(ev, what) {
   const out = $('#saveout');
   const b = ev.target;
-  const label = b.textContent;
+  const label = bound(b);
   let applied = false;
   b.disabled = true;
-  b.textContent = 'Restarting OMCI…';
+  setText(b, trText('save.restartingOmci')`Restarting OMCI…`);
   try {
     const r = await send('/api/apply', form({ what }));
     const res = await r.json();
     applied = res.applied === true;
     out.append(el('div', res.applied ? 'good' : 'bad',
-      res.applied ? 'Applied: the OMCI daemon restarted and the ONU is re-registering.'
-                  : 'Apply failed: ' + (res.error || 'unknown')));
+      res.applied ? trText('save.appliedTheOmciDaemonRestarted')`Applied: the OMCI daemon restarted and the ONU is re-registering.`
+                  : trText('save.applyFailed')`Apply failed: ${res.error || trText('firmware.unknownMore')`unknown`}`));
   } catch (e) {
-    out.append(el('div', 'bad', String(e.message || e)));
+    out.append(el('div', 'bad', errorText(e)));
   }
   /* A failed one stays: the values are stored, so nothing else brings it back. */
   b.disabled = false;
-  b.textContent = label;
+  setText(b, label);
   if (applied) { dropOffers('omci'); b.remove(); }
 }
 
@@ -749,19 +720,17 @@ function renderIdentitySwitch() {
   const on = identitySwitchOn();
   /* The state is the title; what it means sits behind the ?, like the rows below. */
   const text = el('div', 'switch-text');
-  const titleText = on ? 'Reporting the stored identity' : 'Reporting the image defaults';
+  const titleText = on ? trText('save.reportingTheStoredIdentity')`Reporting the stored identity` : trText('save.reportingTheImageDefaults')`Reporting the image defaults`;
   const helpBox = el('div', 's-helpbox');
   helpBox.id = 'help-identity-switch';
   helpBox.append(el('p', 's-help', on
-    ? 'The OLT is told the versions, model, hardware version, OMCC version and product code below. An empty key keeps the default.'
-    : 'The OLT is told software version 0.0.0, the device id as model and hardware version, OMCC 128 and product code 15, whatever the keys below hold.'));
-  helpBox.append(el('p', 's-help', 'Some OLTs provision a service only for the identity they '
-    + 'expect: one they do not expect can leave the ONU in O5 with no service. Switching '
-    + 'interrupts internet while the ONU registers again.'));
+    ? trText('save.theOltIsToldThe')`The OLT is told the versions, model, hardware version, OMCC version and product code below. An empty key keeps the default.`
+    : trText('save.theOltIsToldSoftware')`The OLT is told software version 0.0.0, the device id as model and hardware version, OMCC 128 and product code 15, whatever the keys below hold.`));
+  helpBox.append(el('p', 's-help', trText('save.someOltsProvisionAService')`Some OLTs provision a service only for the identity they expect: one they do not expect can leave the ONU in O5 with no service. Switching interrupts internet while the ONU registers again.`));
   const title = el('div', 's-title');
   title.append(el('strong', 's-name', titleText), createHelpToggle(helpBox, titleText));
   text.append(title, helpBox);
-  const b = el('button', null, on ? 'Report the defaults' : 'Report the stored identity');
+  const b = el('button', null, on ? trText('save.reportTheDefaults')`Report the defaults` : trText('save.reportTheStoredIdentity')`Report the stored identity`);
   b.type = 'button';
   b.onclick = async () => {
     b.disabled = true;
@@ -770,14 +739,14 @@ function renderIdentitySwitch() {
     try {
       const r = await send('/api/switch', form({ name: IDENTITY_SWITCH, on: on ? '0' : '1' }));
       const res = await r.json();
-      if (!res.ok) { out.append(el('div', 'bad', res.error || 'refused')); return; }
+      if (!res.ok) { out.append(el('div', 'bad', res.error || trText('app.refused')`refused`)); return; }
       S.FW.switches = { ...(S.FW.switches || {}), [IDENTITY_SWITCH]: res.on };
       renderIdentitySwitch();
       renderAll();
-      out.append(el('div', 'warn', 'Switched. It takes effect when OMCI is applied.'));
-      offer(out, 'omci', 'internet', 'Apply now', () => applyOmci(out, true));
+      out.append(el('div', 'warn', trText('save.switchedItTakesEffectWhen')`Switched. It takes effect when OMCI is applied.`));
+      offer(out, 'omci', 'internet', trText('app.applyNow')`Apply now`, () => applyOmci(out, true));
     } catch (e) {
-      out.append(el('div', 'bad', String(e.message || e)));
+      out.append(el('div', 'bad', errorText(e)));
     } finally { b.disabled = false; }
   };
   const acts = el('div', 'switch-acts');

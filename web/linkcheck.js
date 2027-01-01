@@ -25,6 +25,7 @@
  * says "unknown" rather than guessing.
  */
 
+import { joined, ending, trText } from './i18n.js';
 import { attr } from './omci.js';
 import { OPTICS } from './status.js';
 
@@ -103,24 +104,22 @@ const PAUSE_MS = 60000;
 /* What was sent before a silence this long says nothing about what is sent
    after it: past twice the pause of a DHCP client between two bursts. */
 const ASKS_OLD_MS = 660000;
-const WAITING = ['Connected, the set-up is not done yet', 'The stick is connected and waits for your provider to set up the line.'];
-const NOTHING_OUT = ', nothing goes out now';
-const HELD_BACK = [NOTHING_OUT, 'Something on the router side sends, but the stick lets none of it out on the fibre.',
-  'If the router is on, check the VLAN setting (the stick or the router tags) and that its WAN is the port the '
-  + 'stick is in.', 'config/vlan'];
+const WAITING = [trText('linkcheck.connectedTheSetUpIs')`Connected, the set-up is not done yet`, trText('linkcheck.theStickIsConnectedAnd')`The stick is connected and waits for your provider to set up the line.`];
+const NOTHING_OUT = trText('linkcheck.nothingGoesOutNow')`, nothing goes out now`;
+const HELD_BACK = [NOTHING_OUT, trText('linkcheck.somethingOnTheRouterSide')`Something on the router side sends, but the stick lets none of it out on the fibre.`,
+  trText('linkcheck.ifTheRouterIsOn')`If the router is on, check the VLAN setting (the stick or the router tags) and that its WAN is the port the stick is in.`, 'config/vlan'];
 /* One text for a fibre port without a byte and for one that only receives: a
    quiet line goes from one to the other and back, and the page would too. */
-const ROUTER_OFF = [NOTHING_OUT, 'That is normal while the router is off.', 'If it is on, check the VLAN setting (the stick or '
-  + 'the router tags) and that its WAN is the port the stick is in.', 'config/vlan'];
+const ROUTER_OFF = [NOTHING_OUT, trText('linkcheck.thatIsNormalWhileThe')`That is normal while the router is off.`, trText('linkcheck.ifItIsOnCheck')`If it is on, check the VLAN setting (the stick or the router tags) and that its WAN is the port the stick is in.`, 'config/vlan'];
 /* omcid's loop threshold (odi-oss events.c, MIBLOOP_RESETS). */
 const LOOP_RESETS = 3;
 
 const STAGES = [
-  ['light', 'Light'],
-  ['registered', 'Registered'],
-  ['omci', 'OMCI with the OLT'],
-  ['services', 'Services set up'],
-  ['traffic', 'Traffic'],
+  ['light', trText('linkcheck.light')`Light`],
+  ['registered', trText('linkcheck.registered')`Registered`],
+  ['omci', trText('linkcheck.omciWithTheOlt')`OMCI with the OLT`],
+  ['services', trText('linkcheck.servicesSetUp')`Services set up`],
+  ['traffic', trText('linkcheck.traffic')`Traffic`],
 ];
 
 /*
@@ -264,92 +263,87 @@ function linkCheck(f) {
   const done = (k, status, evidence) => { Object.assign(at(k), { status, evidence }); };
   const verdict = (k, cls, head, what, todo = '', ...links) => ({ state: (f && f.state) || null, stages: out, finding: {
     stage: k, cls, head, what, todo, links, seen: todo && cls !== 'good' ? at(k).evidence : '',
-    text: [cls === 'good' && head + '.', what, todo].filter(Boolean).join(' ') } });
+    text: joined([cls === 'good' && joined([head, '.']), what, todo].filter(Boolean), ' ') } });
 
   /* Requests of the OLT the stick did not know or refused. A line that works has
      some too, so they are shown beside a fault of the OMCI, never as one. */
   const withAsks = (v) => {
     const a = (f.omci && f.omci.asks) || { unknown: 0, refused: 0 };
-    const said = [a.unknown && `${a.unknown} not known`, a.refused && `${a.refused} refused`].filter(Boolean).join(' and ');
-    if (said) v.finding.seen += `. Kinds of request of the OLT: ${said} (working lines have some too; the diagnostics bundle lists them in omcid-unknown.txt)`;
+    const said = joined([a.unknown && trText('linkcheck.notKnown')`${a.unknown} not known`, a.refused && trText('linkcheck.refused')`${a.refused} refused`].filter(Boolean), trText('common.and')` and `);
+    if (said) v.finding.seen = joined([v.finding.seen, trText('linkcheck.kindsOfRequestOfThe')`. Kinds of request of the OLT: ${said} (working lines have some too; the diagnostics bundle lists them in omcid-unknown.txt)`]);
     return v;
   };
 
   if (!f) {
     for (const s of out) s.status = 'unknown';
-    return verdict(null, 'warn', 'No answer from the stick', 'No answer from the stick yet.');
+    return verdict(null, 'warn', trText('linkcheck.noAnswerFromTheStick')`No answer from the stick`, trText('linkcheck.noAnswerFromTheStickyet')`No answer from the stick yet.`);
   }
 
   /* A safe-mode boot never reaches O5: the stick has restarted since the page heard of it. */
   if (f.safe && f.state !== 'O5') {
     for (const s of out) s.status = 'unknown';
-    return verdict(null, 'warn', 'Safe mode, the fibre is off', 'The line stays down until the stick restarts in the normal way. '
-      + 'The bar at the top says more.');
+    return verdict(null, 'warn', trText('linkcheck.safeModeTheFibreIs')`Safe mode, the fibre is off`, trText('linkcheck.theLineStaysDownUntil')`The line stays down until the stick restarts in the normal way. The bar at the top says more.`);
   }
 
   /* 1. Light. */
-  const rxText = f.rx === null || f.rx === undefined ? 'no receive reading' : `receive ${f.rx.toFixed(1)} dBm`;
+  const rxText = f.rx === null || f.rx === undefined ? trText('linkcheck.noReceiveReading')`no receive reading` : trText('linkcheck.receiveDbm')`receive ${f.rx.toFixed(1)} dBm`;
   const off = lightOff(f.rx, f.state);
-  const range = `The stick is made for ${OPTICS.rx.winLo} to ${OPTICS.rx.winHi} dBm.`;
-  const lightTodo = off === 'weak' ? 'Clean the connectors and check the fibre for a tight bend. If it stays weak, ask your ISP to check the line.'
-    : 'Ask your ISP to check the power: the line may need an attenuator.';
+  const strength = off === 'weak' ? trText('linkcheck.weak')`weak` : trText('linkcheck.strong')`strong`;
+  const range = trText('linkcheck.theStickIsMadeFor')`The stick is made for ${OPTICS.rx.winLo} to ${OPTICS.rx.winHi} dBm.`;
+  const lightTodo = off === 'weak' ? trText('linkcheck.cleanTheConnectorsAndCheck')`Clean the connectors and check the fibre for a tight bend. If it stays weak, ask your ISP to check the line.`
+    : trText('linkcheck.askYourIspToCheck')`Ask your ISP to check the power: the line may need an attenuator.`;
   if (f.los) {
-    done('light', 'fail', 'LOS or LOF asserted, ' + rxText);
+    done('light', 'fail', trText('linkcheck.losOrLofAsserted')`LOS or LOF asserted, ${rxText}`);
     /* Below the scale there is no light to speak of: that is the finding after this. */
-    if (off && f.rx >= OPTICS.rx.lo) return verdict('light', 'bad', `The light is too ${off}`, `The light on the fibre is too ${off} to use (loss of signal or framing). ${range}`, lightTodo);
-    return verdict('light', 'bad', 'No usable light on the fibre', 'Without light the stick cannot connect (loss of signal or framing).', 'Check that the fibre is in the right port, that the connector is all the way in, and that it is clean.');
+    if (off && f.rx >= OPTICS.rx.lo) return verdict('light', 'bad', trText('linkcheck.theLightIsToo')`The light is too ${strength}`, trText('linkcheck.theLightOnTheFibre')`The light on the fibre is too ${strength} to use (loss of signal or framing). ${range}`, lightTodo);
+    return verdict('light', 'bad', trText('linkcheck.noUsableLightOnThe')`No usable light on the fibre`, trText('linkcheck.withoutLightTheStickCannot')`Without light the stick cannot connect (loss of signal or framing).`, trText('linkcheck.checkThatTheFibreIs')`Check that the fibre is in the right port, that the connector is all the way in, and that it is clean.`);
   }
-  done('light', 'ok', rxText + (off ? ', ' + off : ''));
+  done('light', 'ok', off ? joined([rxText, strength], ', ') : rxText);
 
   /* The bar of the trial says how it goes, and ends it by itself. */
   if (f.trial === 'applying' || f.trial === 'reverting') {
-    done('registered', 'wait', f.state || 'no state');
-    return verdict('registered', 'warn', f.trial === 'applying' ? 'Trying the new login' : 'Going back to the login before',
-      'The internet is down while the stick registers. The bar at the top says how it goes.');
+    done('registered', 'wait', f.state || trText('linkcheck.noState')`no state`);
+    return verdict('registered', 'warn', f.trial === 'applying' ? trText('linkcheck.tryingTheNewLogin')`Trying the new login` : trText('linkcheck.goingBackToTheLogin')`Going back to the login before`,
+      trText('linkcheck.theInternetIsDownWhile')`The internet is down while the stick registers. The bar at the top says how it goes.`);
   }
 
   /* 2. Registered with the OLT. */
   /* null: the image says there is none; undefined: it does not say. */
   const id = f.onuId;
   if (f.state === 'O7') {
-    done('registered', 'fail', 'O7' + (f.o7Held ? ', disable kept across restarts' : ''));
-    return verdict('registered', 'bad', 'Your provider switched the connection off', 'The OLT disabled this ONU (O7, emergency stop): the laser is off '
-      + 'until the OLT enables it again.' + (f.o7Held ? ' GPON_KEEP_DISABLE keeps it across restarts of the stick.' : ''),
-      'That is your ISP\'s decision, not a setting here: ask them why.', ...(f.o7Held ? ['config/line'] : []));
+    done('registered', 'fail', joined(['O7', f.o7Held ? trText('linkcheck.disableKeptAcrossRestarts')`, disable kept across restarts` : '']));
+    return verdict('registered', 'bad', trText('linkcheck.yourProviderSwitchedTheConnection')`Your provider switched the connection off`, trText('linkcheck.theOltDisabledThisOnu')`The OLT disabled this ONU (O7, emergency stop): the laser is off until the OLT enables it again.${f.o7Held ? trText('linkcheck.gponKeepDisableKeepsIt')` GPON_KEEP_DISABLE keeps it across restarts of the stick.` : ''}`,
+      trText('linkcheck.thatIsYourIspS')`That is your ISP's decision, not a setting here: ask them why.`, ...(f.o7Held ? ['config/line'] : []));
   }
   const drops = f.drops || null;
   /* Every advice to check the identity: with the switch off no value set
      there reaches the OLT, so changing one alone does nothing. */
   const idOff = f.identity === false
-    ? ' The stick reports the image defaults now, not the values stored there: "Report the stored identity" turns them on.' : '';
+    ? trText('linkcheck.theStickReportsTheImage')` The stick reports the image defaults now, not the values stored there: "Report the stored identity" turns them on.` : '';
   const loop = !!(drops && drops.loop);
   const held = drops && drops.ms !== null ? drops.ms : undefined;
   /* The OLT accepted this stick for a while: a restart or a change on its side
      drops a line too, and then no setting here is at fault. */
-  const before = f.settled ? ' This line was registered before, so if you changed nothing, wait some minutes and ask '
-    + 'your ISP first.' : '';
+  const before = f.settled ? trText('linkcheck.thisLineWasRegisteredBefore')` This line was registered before, so if you changed nothing, wait some minutes and ask your ISP first.` : '';
   const trying = !!(drops && drops.trying);
   if (f.noGrants) {
-    done('registered', 'fail', (f.state || 'no state') + ', no upstream time from the OLT');
-    return verdict('registered', 'bad', 'Connected, but not allowed to send', 'The OLT registered this stick but gives it no time to send, so nothing goes out '
-      + 'and the connection starts over from time to time.', 'No setting here is known to cause that: ask your ISP to check '
-      + 'the line on the OLT.');
+    done('registered', 'fail', trText('linkcheck.noUpstreamTimeFromThe')`${f.state || trText('linkcheck.noState')`no state`}, no upstream time from the OLT`);
+    return verdict('registered', 'bad', trText('linkcheck.connectedButNotAllowedTo')`Connected, but not allowed to send`, trText('linkcheck.theOltRegisteredThisStick')`The OLT registered this stick but gives it no time to send, so nothing goes out and the connection starts over from time to time.`, trText('linkcheck.noSettingHereIsKnown')`No setting here is known to cause that: ask your ISP to check the line on the OLT.`);
   }
   /* Before the credentials: a poor receive can end the registration as well.
      Not when the OLT is seen to cut each O5, which light does not do so evenly. */
   if (off && f.state !== 'O5' && f.stalled && held === undefined) {
-    done('registered', 'fail', f.state || 'no state');
+    done('registered', 'fail', f.state || trText('linkcheck.noState')`no state`);
     done('light', 'fail', at('light').evidence);
-    return verdict('light', 'bad', `The light is too ${off}`, `The light on the fibre is too ${off}, which can keep the line from registering. ${range}`, lightTodo);
+    return verdict('light', 'bad', trText('linkcheck.theLightIsToo')`The light is too ${strength}`, trText('linkcheck.theLightOnTheFibreis')`The light on the fibre is too ${strength}, which can keep the line from registering. ${range}`, lightTodo);
   }
   if (f.state !== 'O5' || loop || trying) {
-    const where = (f.state || 'no state')
-      + (id === null ? ', no ONU-ID' : typeof id === 'number' ? `, ONU-ID ${id}` : '')
-      + (drops ? `, dropped ${drops.n} time${drops.n === 1 ? '' : 's'}`
-        + (held === undefined ? '' : ` after ${held < O5_ATONCE_MS ? 'less than a second' : `about ${Math.round(held / 1000)} s`} in O5`) : '');
+    const where = joined([f.state || trText('linkcheck.noState')`no state`,
+      id === null ? trText('linkcheck.noOnuId')`, no ONU-ID` : typeof id === 'number' ? trText('linkcheck.onuId')`, ONU-ID ${id}` : '',
+      drops ? trText('linkcheck.droppedTime')`, dropped ${drops.n} time${ending(drops.n === 1 ? '' : 's')}${held === undefined ? '' : trText('linkcheck.afterInO5')` after ${held < O5_ATONCE_MS ? trText('linkcheck.lessThanASecond')`less than a second` : trText('linkcheck.aboutS')`about ${Math.round(held / 1000)} s`} in O5`}` : '']);
     if ((!f.stalled || trying) && !loop) {
       done('registered', 'wait', where);
-      return verdict('registered', 'warn', 'Connecting to your provider', 'Registering with the OLT…');
+      return verdict('registered', 'warn', trText('linkcheck.connectingToYourProvider')`Connecting to your provider`, trText('linkcheck.registeringWithTheOlt')`Registering with the OLT…`);
     }
     done('registered', 'fail', where);
     /*
@@ -362,37 +356,28 @@ function linkCheck(f) {
      * OMCI, so it does not keep a line from registering. How long O5 lasted
      * tells a refused password from a refused identity.
      */
-    const dropped = 'Your provider starts the connection, then drops it';
+    const dropped = trText('linkcheck.yourProviderStartsTheConnection')`Your provider starts the connection, then drops it`;
     if (held < O5_ATONCE_MS) {
-      return verdict('registered', 'bad', dropped, 'The OLT ranges this stick and drops it again in less than a second. '
-        + 'That usually means it refuses the PLOAM password (GPON_PLOAM_PASSWD).', 'Check the password with your ISP. If it '
-        + 'is right, check what the stick reports in Config, ONU identity, the OMCC version first.' + before + idOff,
+      return verdict('registered', 'bad', dropped, trText('linkcheck.theOltRangesThisStick')`The OLT ranges this stick and drops it again in less than a second. That usually means it refuses the PLOAM password (GPON_PLOAM_PASSWD).`, trText('linkcheck.checkThePasswordWithYour')`Check the password with your ISP. If it is right, check what the stick reports in Config, ONU identity, the OMCC version first.${before}${idOff}`,
         'config/line', 'config/identity');
     }
     if (held >= O5_LATER_MS) {
-      return verdict('registered', 'bad', dropped, `The OLT registers this stick and drops it again after about ${Math.round(held / 1000)} s. `
-        + 'A refused PLOAM password usually ends it at once, so it more likely refuses something the stick reports.',
-        'Check the vendor ID and the software and hardware versions (Config, ONU identity).' + before + idOff, 'config/identity');
+      return verdict('registered', 'bad', dropped, trText('linkcheck.theOltRegistersThisStick')`The OLT registers this stick and drops it again after about ${Math.round(held / 1000)} s. A refused PLOAM password usually ends it at once, so it more likely refuses something the stick reports.`,
+        trText('linkcheck.checkTheVendorIdAnd')`Check the vendor ID and the software and hardware versions (Config, ONU identity).${before}${idOff}`, 'config/identity');
     }
     if (f.state === 'O4') {
-      return verdict('registered', 'bad', 'The connection does not complete', 'The OLT assigned an ONU-ID but ranging does not complete (O4). '
-        + 'That is rarely a setting.', 'Look at the event=onu_state lines in the log for what ends each try.', 'system/logs');
+      return verdict('registered', 'bad', trText('linkcheck.theConnectionDoesNotComplete')`The connection does not complete`, trText('linkcheck.theOltAssignedAnOnu')`The OLT assigned an ONU-ID but ranging does not complete (O4). That is rarely a setting.`, trText('linkcheck.lookAtTheEventOnu')`Look at the event=onu_state lines in the log for what ends each try.`, 'system/logs');
     }
     if (f.ranged === true) {
-      return verdict('registered', 'bad', dropped, 'The OLT ranges this stick and then drops it again before it can '
-        + 'stay registered. With light on the fibre that usually means it refuses the PLOAM password '
-        + '(GPON_PLOAM_PASSWD), or something the stick reports.', 'Check the password with your ISP, and what is in Config, '
-        + 'ONU identity (vendor ID, software and hardware versions).' + before + idOff, 'config/line', 'config/identity');
+      return verdict('registered', 'bad', dropped, trText('linkcheck.theOltRangesThisStickand')`The OLT ranges this stick and then drops it again before it can stay registered. With light on the fibre that usually means it refuses the PLOAM password (GPON_PLOAM_PASSWD), or something the stick reports.`, trText('linkcheck.checkThePasswordWithYourISP')`Check the password with your ISP, and what is in Config, ONU identity (vendor ID, software and hardware versions).${before}${idOff}`, 'config/line', 'config/identity');
     }
     if (f.ranged === false && (f.state === 'O2' || f.state === 'O3')) {
-      return verdict('registered', 'bad', 'Your provider does not answer this stick', 'The OLT has not assigned an ONU-ID since the line stalled: it most '
-        + 'likely does not know this serial number (GPON_SN).', 'Check it with your ISP.' + before, 'config/line');
+      return verdict('registered', 'bad', trText('linkcheck.yourProviderDoesNotAnswer')`Your provider does not answer this stick`, trText('linkcheck.theOltHasNotAssigned')`The OLT has not assigned an ONU-ID since the line stalled: it most likely does not know this serial number (GPON_SN).`, trText('linkcheck.checkItWithYourIsp')`Check it with your ISP.${before}`, 'config/line');
     }
-    return verdict('registered', 'bad', 'The stick does not get connected', 'Still not operational. With light on the fibre, being stuck before '
-      + 'O5 usually means a wrong serial number or PLOAM password.', 'Check both with your ISP.', 'config/line');
+    return verdict('registered', 'bad', trText('linkcheck.theStickDoesNotGet')`The stick does not get connected`, trText('linkcheck.stillNotOperationalWithLight')`Still not operational. With light on the fibre, being stuck before O5 usually means a wrong serial number or PLOAM password.`, trText('linkcheck.checkBothWithYourIsp')`Check both with your ISP.`, 'config/line');
   }
-  done('registered', 'ok', 'O5' + (typeof id === 'number' ? `, ONU-ID ${id}` : '')
-    + (f.alloc === null || f.alloc === undefined ? '' : `, ${f.alloc} Alloc-ID${f.alloc === 1 ? '' : 's'}`));
+  done('registered', 'ok', joined(['O5', typeof id === 'number' ? trText('linkcheck.onuId')`, ONU-ID ${id}` : '',
+    f.alloc === null || f.alloc === undefined ? '' : trText('linkcheck.allocId')`, ${f.alloc} Alloc-ID${ending(f.alloc === 1 ? '' : 's')}`]));
 
   /* 3. OMCI with the OLT. */
   const o = f.omci || null;
@@ -402,110 +387,93 @@ function linkCheck(f) {
      that is said, not failed. */
   const looping = r && r.loop && r.recent >= LOOP_RESETS;
   if (looping) {
-    done('omci', 'fail', `${r.recent} MIB resets from the OLT in ${Math.round(r.windowS / 60)} min`);
-    return withAsks(verdict('omci', 'bad', 'Connected, but the set-up keeps starting over', 'MIB reset loop: the OLT keeps throwing away what it provisioned and '
-      + 'starting again. It usually does not accept something it reads.', 'Check the equipment ID, the vendor and product '
-      + 'codes and the software versions (Config, ONU identity). What the OLT asked for just before each reset is in the '
-      + 'diagnostics bundle, in syslog.txt.' + idOff, 'config/identity'));
+    done('omci', 'fail', trText('linkcheck.mibResetsFromTheOlt')`${r.recent} MIB resets from the OLT in ${Math.round(r.windowS / 60)} min`);
+    return withAsks(verdict('omci', 'bad', trText('linkcheck.connectedButTheSetUp')`Connected, but the set-up keeps starting over`, trText('linkcheck.mibResetLoopTheOlt')`MIB reset loop: the OLT keeps throwing away what it provisioned and starting again. It usually does not accept something it reads.`, trText('linkcheck.checkTheEquipmentIdThe')`Check the equipment ID, the vendor and product codes and the software versions (Config, ONU identity). What the OLT asked for just before each reset is in the diagnostics bundle, in syslog.txt.${idOff}`, 'config/identity'));
   }
   if (!o) {
-    done('omci', 'unknown', 'omcid state not available');
+    done('omci', 'unknown', trText('linkcheck.omcidStateNotAvailable')`omcid state not available`);
   } else if (o.mibSync === 0 && !f.gem) {
-    done('omci', f.stalled ? 'fail' : 'wait', 'MIB data sync 0, nothing provisioned'
-      + (r ? `, ${r.olt} MIB reset${r.olt === 1 ? '' : 's'} from the OLT` : ''));
+    done('omci', f.stalled ? 'fail' : 'wait', trText('linkcheck.mibDataSync0Nothing')`MIB data sync 0, nothing provisioned${r ? trText('linkcheck.mibResetFromTheOlt')`, ${r.olt} MIB reset${ending(r.olt === 1 ? '' : 's')} from the OLT` : ''}`);
     if (!f.stalled) return verdict('omci', 'warn', ...WAITING);
     /* omcid counts the MIB resets of the OLT, its first step: with none the OLT
        has not begun, and with one it began and stopped. The count is from the
        start of omcid, so a reset made here (new settings that register again)
        leaves it to tell of the time before: then neither is said. */
     if (r && r.olt === 0 && !r.local) {
-      return withAsks(verdict('omci', 'bad', 'Connected, but your provider set nothing up', 'Registered, but the OLT has not begun to provision this stick over OMCI.',
-        'Ask your ISP if the service is active for this serial number.'));
+      return withAsks(verdict('omci', 'bad', trText('linkcheck.connectedButYourProviderSet')`Connected, but your provider set nothing up`, trText('linkcheck.registeredButTheOltHas')`Registered, but the OLT has not begun to provision this stick over OMCI.`,
+        trText('linkcheck.askYourIspIfThe')`Ask your ISP if the service is active for this serial number.`));
     }
-    return withAsks(verdict('omci', 'bad', 'Connected, but your provider set nothing up', 'Registered, but the OLT has not provisioned anything over OMCI. '
-      + (r && !r.local ? 'It began, and then set nothing up. ' : '')
-      + 'Some OLTs do that only for an ONU whose identity they expect.', 'Check the equipment ID and '
-      + 'the vendor and product codes (Config, ONU identity) against what your ISP supports.' + idOff, 'config/identity'));
+    return withAsks(verdict('omci', 'bad', trText('linkcheck.connectedButYourProviderSet')`Connected, but your provider set nothing up`, trText('linkcheck.registeredButTheOltHasnot')`Registered, but the OLT has not provisioned anything over OMCI. ${r && !r.local ? trText('linkcheck.itBeganAndThenSet')`It began, and then set nothing up. ` : ''}Some OLTs do that only for an ONU whose identity they expect.`, trText('linkcheck.checkTheEquipmentIdAnd')`Check the equipment ID and the vendor and product codes (Config, ONU identity) against what your ISP supports.${idOff}`, 'config/identity'));
   } else {
-    done('omci', r && r.loop ? 'wait' : 'ok', `MIB data sync ${o.mibSync === null ? '?' : o.mibSync}`
-      + (r ? `, ${r.recent} OLT reset${r.recent === 1 ? '' : 's'} in ${Math.round(r.windowS / 60)} min` : '')
-      + (r && r.loop ? ', the loop flag clears after a quiet window' : ''));
+    done('omci', r && r.loop ? 'wait' : 'ok', trText('linkcheck.mibDataSync')`MIB data sync ${o.mibSync === null ? '?' : o.mibSync}${r ? trText('linkcheck.oltResetInMin')`, ${r.recent} OLT reset${ending(r.recent === 1 ? '' : 's')} in ${Math.round(r.windowS / 60)} min` : ''}${r && r.loop ? trText('linkcheck.theLoopFlagClearsAfter')`, the loop flag clears after a quiet window` : ''}`);
   }
 
   /* 4. Services set up. */
   if (f.gem === null || f.gem === undefined) {
-    done('services', 'unknown', 'GEM ports not read');
+    done('services', 'unknown', trText('linkcheck.gemPortsNotRead')`GEM ports not read`);
   } else if (f.gem === 0) {
-    done('services', f.stalled ? 'fail' : 'wait', 'no GEM port in the MIB'
-      + (f.alloc === null || f.alloc === undefined ? '' : `, ${f.alloc} Alloc-IDs`));
+    done('services', f.stalled ? 'fail' : 'wait', trText('linkcheck.noGemPortInThe')`no GEM port in the MIB${f.alloc === null || f.alloc === undefined ? '' : trText('linkcheck.allocIds')`, ${f.alloc} Alloc-IDs`}`);
     if (!f.stalled) return verdict('services', 'warn', ...WAITING);
-    return withAsks(verdict('services', 'bad', 'Connected, but no service is set up', 'The OLT has not set up any service (no GEM port). Without one '
-      + 'nothing can pass.', 'Ask your ISP: the order may not be active yet on their side.'));
+    return withAsks(verdict('services', 'bad', trText('linkcheck.connectedButNoServiceIs')`Connected, but no service is set up`, trText('linkcheck.theOltHasNotSet')`The OLT has not set up any service (no GEM port). Without one nothing can pass.`, trText('linkcheck.askYourIspTheOrder')`Ask your ISP: the order may not be active yet on their side.`));
   } else {
-    done('services', 'ok', `${f.gem} GEM port${f.gem === 1 ? '' : 's'}`);
+    done('services', 'ok', trText('linkcheck.gemPort')`${f.gem} GEM port${ending(f.gem === 1 ? '' : 's')}`);
   }
 
   /* The line works: only then is the light worth a word of its own. Without
      the state of omcid or the GEM ports it is known to be registered, no more. */
-  const up = (at('services').status === 'ok' || (f.traffic && f.way === 'both') ? 'The line is up' : 'Connected to your provider')
-    + (f.trial === 'watching' || f.trial === 'storing' ? ' with the new login' : '');
-  const works = (what) => (off ? verdict('light', 'warn', `${up}, but the light is ${off}`, `The light on the fibre is ${off}, so the line may `
-    + `drop out or lose frames. ${range}`, lightTodo) : verdict(at('traffic').status === 'wait' ? 'traffic' : null, 'good', up, what));
-  const idle = (tail, ...more) => (off ? works('') : verdict('traffic', 'good', up + tail, ...more));
+  const up = joined([(at('services').status === 'ok' || (f.traffic && f.way === 'both') ? trText('linkcheck.theLineIsUp')`The line is up` : trText('linkcheck.connectedToYourProvider')`Connected to your provider`),
+    (f.trial === 'watching' || f.trial === 'storing' ? trText('linkcheck.withTheNewLogin')` with the new login` : '')]);
+  const works = (what) => (off ? verdict('light', 'warn', trText('linkcheck.butTheLightIs')`${up}, but the light is ${strength}`, trText('linkcheck.theLightOnTheFibreisso')`The light on the fibre is ${strength}, so the line may drop out or lose frames. ${range}`, lightTodo) : verdict(at('traffic').status === 'wait' ? 'traffic' : null, 'good', up, what));
+  const idle = (tail, ...more) => (off ? works('') : verdict('traffic', 'good', joined([up, tail]), ...more));
 
   /* 5. Traffic. */
   const t = f.traffic;
   if (t === undefined) {
-    done('traffic', 'unknown', 'not measured here');
+    done('traffic', 'unknown', trText('linkcheck.notMeasuredHere')`not measured here`);
     return works('');
   }
   if (!t && f.way !== 'unanswered') {
-    done('traffic', 'wait', 'measuring');
-    return works('Measuring traffic…');
+    done('traffic', 'wait', trText('flow.measuring')`measuring`);
+    return works(trText('linkcheck.measuringTraffic')`Measuring traffic…`);
   }
   const d = f.dead;
   if (d && d.why === 'port') {
     const ids = (a) => (a.length ? a.map((x) => '0x' + x.toString(16).padStart(4, '0')).join(', ') : 'none');
-    done('traffic', 'fail', `nothing goes out; the OLT uses port ${ids(d.to)}, the stick has ${ids(d.have)}`);
-    return verdict('traffic', 'bad', `${up}, but nothing can go out`, 'The OLT set the service up on a port this stick does not have, so nothing from the router goes out.',
-      d.veip ? 'The OLT expects a virtual port (VEIP) and it is turned off here: turn "Create a VEIP" on (Config, ONU identity, Expert settings).'
-        : 'Ask your ISP which ONU model the line is set up for.', ...(d.veip ? ['config/identity'] : []));
+    done('traffic', 'fail', trText('linkcheck.nothingGoesOutTheOlt')`nothing goes out; the OLT uses port ${ids(d.to)}, the stick has ${ids(d.have)}`);
+    return verdict('traffic', 'bad', trText('linkcheck.butNothingCanGoOut')`${up}, but nothing can go out`, trText('linkcheck.theOltSetTheService')`The OLT set the service up on a port this stick does not have, so nothing from the router goes out.`,
+      d.veip ? trText('linkcheck.theOltExpectsAVirtual')`The OLT expects a virtual port (VEIP) and it is turned off here: turn "Create a VEIP" on (Config, ONU identity, Expert settings).`
+        : trText('linkcheck.askYourIspWhichOnu')`Ask your ISP which ONU model the line is set up for.`, ...(d.veip ? ['config/identity'] : []));
   }
   if (d) {
-    done('traffic', 'fail', `nothing goes out; no GEM port for priority ${d.pri}`);
-    return verdict('traffic', 'bad', `${up}, but nothing can go out`, `The stick is set to tag with priority ${d.pri}, and the OLT set up nothing that carries that priority, `
-      + 'so nothing from the router goes out.', 'Set the VLAN priority your ISP uses (Config, VLAN).', 'config/vlan');
+    done('traffic', 'fail', trText('linkcheck.nothingGoesOutNoGem')`nothing goes out; no GEM port for priority ${d.pri}`);
+    return verdict('traffic', 'bad', trText('linkcheck.butNothingCanGoOut')`${up}, but nothing can go out`, trText('linkcheck.theStickIsSetTo')`The stick is set to tag with priority ${d.pri}, and the OLT set up nothing that carries that priority, so nothing from the router goes out.`, trText('linkcheck.setTheVlanPriorityYour')`Set the VLAN priority your ISP uses (Config, VLAN).`, 'config/vlan');
   }
   /* Said only when the router gets no answer: a table can be refused in a
      part that this line does not need, and an idle line is not a fault. */
   if (f.refused > 0 && f.way === 'unanswered') {
-    done('traffic', 'fail', 'VLAN rules of the provider not applied');
-    return verdict('traffic', 'warn', `${up}, but your router gets almost no answers`, 'The stick could not apply the VLAN rules of your provider, so the frames pass '
-      + 'unchanged.', 'If the internet does not work, choose the VLAN by hand (Config, VLAN). The diagnostics '
-      + 'bundle says which rule and why, in omcid.log.', 'config/vlan', 'system/logs');
+    done('traffic', 'fail', trText('linkcheck.vlanRulesOfTheProvider')`VLAN rules of the provider not applied`);
+    return verdict('traffic', 'warn', trText('linkcheck.butYourRouterGetsAlmost')`${up}, but your router gets almost no answers`, trText('linkcheck.theStickCouldNotApply')`The stick could not apply the VLAN rules of your provider, so the frames pass unchanged.`, trText('linkcheck.ifTheInternetDoesNot')`If the internet does not work, choose the VLAN by hand (Config, VLAN). The diagnostics bundle says which rule and why, in omcid.log.`, 'config/vlan', 'system/logs');
   }
   if (f.way === 'unanswered') {
-    done('traffic', 'fail', 'frames go out on the fibre, next to none comes back to the router');
-    return verdict('traffic', 'warn', `${up}, but your router gets almost no answers`, 'Your router sends, but for some minutes next to nothing has come back '
-      + 'to it from the fibre.', 'If its internet does not work, check the VLAN setting (the stick or the router '
-      + 'tags) against what your ISP expects.', 'config/vlan');
+    done('traffic', 'fail', trText('linkcheck.framesGoOutOnThe')`frames go out on the fibre, next to none comes back to the router`);
+    return verdict('traffic', 'warn', trText('linkcheck.butYourRouterGetsAlmost')`${up}, but your router gets almost no answers`, trText('linkcheck.yourRouterSendsButFor')`Your router sends, but for some minutes next to nothing has come back to it from the fibre.`, trText('linkcheck.ifItsInternetDoesNot')`If its internet does not work, check the VLAN setting (the stick or the router tags) against what your ISP expects.`, 'config/vlan');
   }
   const moved = (t.in || 0) + (t.out || 0);
   if (moved > 0) {
     if (f.way === 'both') {
-      done('traffic', 'ok', 'frames in and out on the fibre port');
-      return works('Traffic passes both ways.');
+      done('traffic', 'ok', trText('linkcheck.framesInAndOutOn')`frames in and out on the fibre port`);
+      return works(trText('linkcheck.trafficPassesBothWays')`Traffic passes both ways.`);
     }
     if (f.way === 'in') {
-      done('traffic', 'wait', 'frames come in from the fibre, none goes out');
+      done('traffic', 'wait', trText('linkcheck.framesComeInFromThe')`frames come in from the fibre, none goes out`);
       return idle(...(f.held ? HELD_BACK : ROUTER_OFF));
     }
-    done('traffic', 'wait', f.way === 'quiet' ? 'no traffic both ways lately' : 'measuring');
-    return works(f.way === 'quiet' ? 'Little traffic lately, which is normal.' : 'Measuring traffic…');
+    done('traffic', 'wait', f.way === 'quiet' ? trText('linkcheck.noTrafficBothWaysLately')`no traffic both ways lately` : trText('flow.measuring')`measuring`);
+    return works(f.way === 'quiet' ? trText('linkcheck.littleTrafficLatelyWhichIs')`Little traffic lately, which is normal.` : trText('linkcheck.measuringTraffic')`Measuring traffic…`);
   }
-  done('traffic', 'wait', 'no byte on the fibre port since the last sample');
+  done('traffic', 'wait', trText('linkcheck.noByteOnTheFibre')`no byte on the fibre port since the last sample`);
   /* Frames went out in the last minutes, or have not stopped for long. */
-  if (f.way === 'both' || f.way === 'quiet' || (f.way !== 'in' && (f.idle || 0) < IDLE_FAIL)) return works('No traffic at the moment.');
+  if (f.way === 'both' || f.way === 'quiet' || (f.way !== 'in' && (f.idle || 0) < IDLE_FAIL)) return works(trText('linkcheck.noTrafficAtTheMoment')`No traffic at the moment.`);
   return idle(...(f.held ? HELD_BACK : ROUTER_OFF));
 }
 

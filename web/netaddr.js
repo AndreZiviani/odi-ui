@@ -24,6 +24,7 @@
  * offering one it knows will be refused.
  */
 
+import { errorText, joined, trText, setText } from './i18n.js';
 import { $, el, get, send } from './dom.js';
 import { S, readValues } from './state.js';
 import { NET_KEYS, setTrialProbe } from './validate.js';
@@ -194,46 +195,39 @@ function routesOnly(h) {
 function dialogView(h, loc) {
   const v = dialogBody(h, loc);
   const only = routesOnly(h);
-  v.title = only ? 'Keep the new static routes?'
-    : routesChanged(h) ? 'Keep the new management address and static routes?'
-      : 'Keep the new management address?';
-  if (!only && routesChanged(h)) v.text += ' The static routes were tried with it and are kept or reverted with it.';
+  v.title = only ? trText('netaddr.keepTheNewStaticRoutes')`Keep the new static routes?`
+    : routesChanged(h) ? trText('netaddr.keepTheNewManagementAddress')`Keep the new management address and static routes?`
+      : trText('page.keepTheNewManagementAddress')`Keep the new management address?`;
+  if (!only && routesChanged(h)) v.text = joined([v.text, trText('netaddr.theStaticRoutesWereTried')` The static routes were tried with it and are kept or reverted with it.`]);
   return v;
 }
 
 function dialogBody(h, loc) {
   if (!h || !h.state) {
-    return { text: 'The stick took the trial. This page asks it again for the state in a few seconds.', link: null, canKeep: false };
+    return { text: trText('netaddr.theStickTookTheTrial')`The stick took the trial. This page asks it again for the state in a few seconds.`, link: null, canKeep: false };
   }
   const fresh = freshAddrs(h);
   const via = (h && h.via) || '';
   if (routesOnly(h)) {
     return {
-      text: 'The static routes are in force now, for this trial only. The addresses did not change, so '
-        + 'this page stays. Check from the other subnet that the stick answers, then press Keep to store '
-        + 'the routes. Revert, or no answer, goes back to the routes before.',
+      text: trText('netaddr.theStaticRoutesAreIn')`The static routes are in force now, for this trial only. The addresses did not change, so this page stays. Check from the other subnet that the stick answers, then press Keep to store the routes. Revert, or no answer, goes back to the routes before.`,
       link: null, canKeep: true,
     };
   }
   if (!fresh.length) {
     return {
-      text: 'Only the netmask changes, so there is no new address to open and this page stays. Keep '
-        + 'it from a computer that is on the new netmask: the stick checks where the request came '
-        + 'from, and refuses a Keep from any other. If it is not kept, the stick goes back by itself.',
+      text: trText('netaddr.onlyTheNetmaskChangesSo')`Only the netmask changes, so there is no new address to open and this page stays. Keep it from a computer that is on the new netmask: the stick checks where the request came from, and refuses a Keep from any other. If it is not kept, the stick goes back by itself.`,
       link: null, canKeep: true,
     };
   }
   if (fresh.includes(via)) {
     return {
-      text: `This page is on the new address (${via}), so it works. Keep stores it; Revert, or no `
-        + 'answer, goes back to the address before.',
+      text: trText('netaddr.thisPageIsOnThe')`This page is on the new address (${via}), so it works. Keep stores it; Revert, or no answer, goes back to the address before.`,
       link: null, canKeep: true,
     };
   }
   return {
-    text: `This page is on ${via || 'the old address'}, which the stick already had, and it stays up `
-      + 'meanwhile. It opens the new address by itself as soon as that answers; press Keep there. '
-      + 'If it never answers, do nothing: the stick goes back by itself. Revert works from here.',
+    text: trText('netaddr.thisPageIsOnWhich')`This page is on ${via || trText('netaddr.theOldAddress')`the old address`}, which the stick already had, and it stays up meanwhile. It opens the new address by itself as soon as that answers; press Keep there. If it never answers, do nothing: the stick goes back by itself. Revert works from here.`,
     link: originOf(fresh[0], loc), canKeep: false,
   };
 }
@@ -244,16 +238,12 @@ const deps = { navigate: (u) => globalThis.location.assign(u), probe: null, slee
 function stopFollow() { following = 0; }
 
 function followText(kind, x) {
-  const list = (Array.isArray(x) ? x : [x]).map((u) => u.replace(/^[a-z]+:\/\//, '').replace(/\/$/, '')).join(' or ');
-  if (kind === 'looking') return `Looking for the new address (${list}). This page opens it as soon as it answers.`;
+  const list = joined((Array.isArray(x) ? x : [x]).map((u) => u.replace(/^[a-z]+:\/\//, '').replace(/\/$/, '')), trText('state.or')` or `);
+  if (kind === 'looking') return trText('netaddr.lookingForTheNewAddress')`Looking for the new address (${list}). This page opens it as soon as it answers.`;
   if (kind === 'stuck') {
-    return `${list} does not answer from this computer yet, and this page keeps trying until the countdown ends. `
-      + 'If this computer has no route to it, or it is the wrong address, press Revert, or do nothing: the '
-      + 'stick goes back by itself and this address keeps working.';
+    return trText('netaddr.doesNotAnswerFromThis')`${list} does not answer from this computer yet, and this page keeps trying until the countdown ends. If this computer has no route to it, or it is the wrong address, press Revert, or do nothing: the stick goes back by itself and this address keeps working.`;
   }
-  return `${list} answers. Opening it now: the browser asks for the password again there, because it keeps `
-    + 'the password per address. The countdown and Keep are on that page. If you cancel the prompt, go '
-    + 'Back to this page.';
+  return trText('netaddr.answersOpeningItNowThe')`${list} answers. Opening it now: the browser asks for the password again there, because it keeps the password per address. The countdown and Keep are on that page. If you cancel the prompt, go Back to this page.`;
 }
 
 /*
@@ -267,8 +257,7 @@ function startFollow() {
   note.textContent = '';
   if (!targets.length || following) return;
   if (wasFollowed(NA)) {
-    note.textContent = 'This page already opened the new address once for this trial and does not '
-      + 'do it again. Use the link to open it.';
+    setText(note, trText('netaddr.thisPageAlreadyOpenedThe')`This page already opened the new address once for this trial and does not do it again. Use the link to open it.`);
     return;
   }
   const id = Date.now() || 1;
@@ -277,7 +266,7 @@ function startFollow() {
   followLoop(targets, {
     alive: () => following === id && dialogOpen && !!NA && NA.state && NA.state.phase === 'trial'
       && followedKey(NA) === want,
-    status: (kind, x) => { note.textContent = followText(kind, x); },
+    status: (kind, x) => { setText(note, followText(kind, x)); },
     go: (url) => { markFollowed(NA); deps.navigate(url); },
     probe: deps.probe,
     sleep: deps.sleep,
@@ -316,12 +305,12 @@ async function startTrial(pairs, out) {
   try {
     res = await post(body.toString());
   } catch (e) {
-    out.append(el('div', 'bad', String(e.message || e)));
+    out.append(el('div', 'bad', errorText(e)));
     return false;
   }
   if (res.output) out.append(el('pre', null, String(res.output).trim()));
   if (!res.ok) {
-    out.append(el('div', 'bad', 'Not tried: ' + (res.error || 'see above') + '. Nothing changed.'));
+    out.append(el('div', 'bad', trText('netaddr.notTriedNothingChanged')`Not tried: ${res.error || trText('netaddr.seeAbove')`see above`}. Nothing changed.`));
     return false;
   }
   await refresh();
@@ -339,14 +328,14 @@ function openDialog() {
   let left = trialLeft(NA);
   const count = $('#netaddr-count');
   const paint = () => {
-    count.textContent = left === null ? '' : `Reverting in ${left} s.`;
+    setText(count, left === null ? '' : trText('hostlink.revertingInS')`Reverting in ${left} s.`);
     const v = dialogView(NA);
     const text = $('#netaddr-text');
-    text.textContent = v.text;
-    $('#netaddr-dialog-title strong').textContent = v.title;
+    setText(text, v.text);
+    setText($('#netaddr-dialog-title strong'), v.title);
     const link = $('#netaddr-link');
     link.hidden = !v.link;
-    if (v.link) { link.href = v.link; link.textContent = v.link; }
+    if (v.link) { link.href = v.link; setText(link, v.link); }
     $('#netaddr-keep').disabled = !v.canKeep;
   };
   paint();
@@ -372,16 +361,14 @@ function openDialog() {
       if (first) startFollow();
       say('#netaddr-dialog-out', null, '');
     } catch (e) {
-      say('#netaddr-dialog-out', 'bad', 'No answer from this address. If you kept the change on the new '
-        + 'address this one is gone: continue there. If you were on the new one and it may be wrong, the '
-        + 'stick goes back by itself when the countdown ends, and the old address works again.');
+      say('#netaddr-dialog-out', 'bad', trText('netaddr.noAnswerFromThisAddress')`No answer from this address. If you kept the change on the new address this one is gone: continue there. If you were on the new one and it may be wrong, the stick goes back by itself when the countdown ends, and the old address works again.`);
       /* From the old address the way on is the new one; from the new one the
          way back is the address before the trial. */
       const st = (NA && NA.state) || {};
       const next = dialogView(NA).link
         || (st.prev_ip && st.prev_ip !== NA.via ? originOf(st.prev_ip) : '');
       if (next) {
-        const a = el('a', 'fwbtn', `Continue on ${next}`);
+        const a = el('a', 'fwbtn', trText('netaddr.continueOn')`Continue on ${next}`);
         a.href = next;
         $('#netaddr-dialog-out').append(a);
       }
@@ -401,29 +388,34 @@ async function closeDialog(h) {
   const to = st.new_LAN_IP_ADDR || '';
   const only = routesOnly(h);
   const what = only ? {
-    trial_confirmed: 'Kept: the static routes are stored.',
-    trial_expired: 'Not kept in time: back to the routes before. Nothing was stored.',
-    trial_reverted: 'Reverted: back to the routes before. Nothing was stored.',
-    trial_failed: 'The routes could not be applied: back to the routes before. Nothing was stored.',
+    trial_confirmed: trText('netaddr.keptTheStaticRoutesAre')`Kept: the static routes are stored.`,
+    trial_expired: trText('netaddr.notKeptInTimeBack')`Not kept in time: back to the routes before. Nothing was stored.`,
+    trial_reverted: trText('netaddr.revertedBackToTheRoutes')`Reverted: back to the routes before. Nothing was stored.`,
+    trial_failed: trText('netaddr.theRoutesCouldNotBe')`The routes could not be applied: back to the routes before. Nothing was stored.`,
   }[st.event] : {
-    trial_confirmed: `Kept: the management address is stored. The stick answers at ${originOf(to)} now.`,
-    trial_expired: 'Not kept in time: back to the address before. Nothing was stored.',
-    trial_reverted: 'Reverted: back to the address before. Nothing was stored.',
-    trial_failed: 'The new address could not be applied: back to the address before. Nothing was stored.',
+    trial_confirmed: trText('netaddr.keptTheManagementAddressIs')`Kept: the management address is stored. The stick answers at ${originOf(to)} now.`,
+    trial_expired: routesChanged(h)
+      ? trText('netaddr.expiredWithRoutes')`Not kept in time: back to the address and routes before. Nothing was stored.`
+      : trText('netaddr.notKeptInTimeBackto')`Not kept in time: back to the address before. Nothing was stored.`,
+    trial_reverted: routesChanged(h)
+      ? trText('netaddr.revertedWithRoutes')`Reverted: back to the address and routes before. Nothing was stored.`
+      : trText('netaddr.revertedBackToTheAddress')`Reverted: back to the address before. Nothing was stored.`,
+    trial_failed: routesChanged(h)
+      ? trText('netaddr.failedWithRoutes')`The new address could not be applied: back to the address and routes before. Nothing was stored.`
+      : trText('netaddr.theNewAddressCouldNot')`The new address could not be applied: back to the address before. Nothing was stored.`,
   }[st.event];
-  const withRoutes = !only && routesChanged(h) && st.event === 'trial_confirmed' ? ' The static routes are stored with it.' : '';
+  const withRoutes = !only && routesChanged(h) && st.event === 'trial_confirmed' ? trText('netaddr.theStaticRoutesAreStored')` The static routes are stored with it.` : '';
   const box = $('#netaddr-result');
   const link = $('#netaddr-result-link');
   link.textContent = '';
-  const worded = what && !only && routesChanged(h) ? what.replace('back to the address before', 'back to the address and routes before') : what;
-  $('#netaddr-result-text').textContent = worded ? worded + withRoutes : st.message
-    || 'The stick did not say how the trial ended. Reload the page to see the addresses it has.';
+  setText($('#netaddr-result-text'), what ? joined([what, withRoutes]) : st.message
+    || trText('netaddr.theStickDidNotSay')`The stick did not say how the trial ended. Reload the page to see the addresses it has.`);
   box.className = 'callout banner' + (st.event === 'trial_confirmed' ? '' : ' warn');
   box.hidden = false;
   if (st.event === 'trial_confirmed') {
     try { await readValues(); renderAll(); } catch (e) { /* the page reloads on the next visit */ }
     if (!only && to && h.via && h.via !== to) {
-      const a = el('a', 'fwbtn', `Continue on ${originOf(to)}`);
+      const a = el('a', 'fwbtn', trText('netaddr.continueOn')`Continue on ${originOf(to)}`);
       a.href = originOf(to);
       link.append(a);
     }
@@ -453,8 +445,8 @@ async function finish(action) {
   acting = true;
   try {
     res = await post('action=' + action);
-  } catch (e) { say('#netaddr-dialog-out', 'bad', String(e.message || e)); return; } finally { acting = false; }
-  if (!res.ok) { say('#netaddr-dialog-out', 'bad', res.error || res.output || action + ' failed'); return; }
+  } catch (e) { say('#netaddr-dialog-out', 'bad', errorText(e)); return; } finally { acting = false; }
+  if (!res.ok) { say('#netaddr-dialog-out', 'bad', res.error || res.output || trText('hostlink.failed')`${action} failed`); return; }
   await closeDialog(await refresh() || NA);
 }
 

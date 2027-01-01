@@ -33,7 +33,8 @@ if [ -n "${PREVIEW_MIB:-}" ]; then MIB_MOUNT=(-v "$(cd "$PREVIEW_MIB" && pwd)":/
 docker run -d --name odi-ui-preview -p 18080:18080 --cap-add SYSLOG -e PREVIEW_TRIAL -e PREVIEW_DEV \
   "${MIB_MOUNT[@]}" -v "$PWD":/src -w /src "$IMAGE" bash -c '
     mkdir -p /etc/confd /etc/config /etc/scripts
-    cp schema/*.tsv web/*.html web/*.css web/*.js /etc/confd/
+    cp schema/*.tsv web/*.html web/*.css web/*.js web/*.json /etc/confd/
+    sh scripts/language-files.sh > /etc/confd/languages.list
     # No credential file on purpose: this is the state a freshly flashed or
     # factory-reset stick is in, and the fallback plus its banner is exactly
     # what wants looking at. Write one here to preview the other state.

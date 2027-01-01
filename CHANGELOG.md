@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- An optional language picker on the sign-in page and beside the theme button. English stays built in. A temporary dictionary failure keeps the saved choice. Nested warnings update when switching languages. Additional dictionaries ship with the assets without recompiling confd.
+
 ## v1.30.0 (2026-12-31)
 
 - System > Logs & tools: the text about the diagnostics bundle no longer says that the last four characters of the serial number,

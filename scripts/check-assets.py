@@ -2,7 +2,7 @@
 """
 Assert web/ and the daemon's asset table agree, in both directions.
 
-The table in src/http.c is the ONLY set of files confd will serve, and it is a
+The static table in src/http.c and the packaged languages.list form a
 list of literals so that nothing derived from a request reaches the filesystem.
 That safety property costs a second list, and two lists drift:
 
@@ -15,6 +15,7 @@ Neither fails loudly on its own, and neither is visible without a device.
 """
 import os
 import re
+import subprocess
 import sys
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -30,7 +31,13 @@ table_files = {f for _, f, _ in rows}
 table_urls = [u for u, _, _ in rows]
 
 on_disk = {f for f in os.listdir(os.path.join(HERE, "web"))
-           if f.endswith((".js", ".css", ".html"))}
+           if f.endswith((".js", ".css", ".html", ".json"))}
+
+# Check the actual manifest generator used by the package and preview.
+manifest = subprocess.check_output(["sh", "scripts/language-files.sh"], cwd=HERE, text=True)
+for name in manifest.splitlines():
+    table_files.add(name)
+    table_urls.append("/" + name)
 
 problems = []
 for f in sorted(on_disk - table_files):

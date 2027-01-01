@@ -13,14 +13,15 @@
  * on the same page, so the check runs again whenever an edit changes.
  */
 
+import { phrase, trText, setAttr } from './i18n.js';
 import { el } from './dom.js';
 import {
   routesParse, routesSerialise, routeRowProblems, routesSetProblem, routeGatewayProblem, routeDestProblem, ROUTES_MAX,
 } from './validate.js';
 
 const COLS = [
-  ['dest', 'Destination', 'default', 'default, or a network with its prefix, e.g. 10.0.0.0/8 (host bits zero)'],
-  ['gw', 'Gateway', '192.168.1.254', 'An address inside the management subnet: the stick must reach it directly'],
+  ['dest', trText('lanroutes.destination')`Destination`, 'default', trText('lanroutes.defaultOrANetworkWith')`default, or a network with its prefix, e.g. 10.0.0.0/8 (host bits zero)`],
+  ['gw', trText('lanroutes.gateway')`Gateway`, '192.168.1.254', trText('lanroutes.anAddressInsideTheManagement')`An address inside the management subnet: the stick must reach it directly`],
 ];
 
 const blank = (r) => r.dest === '' && r.gw === '';
@@ -38,7 +39,7 @@ function renderRoutesEditor(value, onChange) {
   const box = el('div', 'fme routes');
   const rows = routesParse(value || '');
   const msg = el('div', 's-aside fme-msg routes-msg');
-  const add = el('button', 'quiet', 'Add route');
+  const add = el('button', 'quiet', trText('lanroutes.addRoute')`Add route`);
   add.type = 'button';
   const body = el('tbody');
 
@@ -49,13 +50,13 @@ function renderRoutesEditor(value, onChange) {
     const live = rows.filter((r) => !blank(r));
     for (const r of live) {
       const n = rows.indexOf(r) + 1;
-      for (const why of Object.values(routeRowProblems(r))) out.push(`Route ${n}, ${why}`);
+      for (const why of Object.values(routeRowProblems(r))) out.push(trText('lanroutes.route')`Route ${n}, ${why}`);
     }
     const set = routesSetProblem(live);
-    if (set) out.push(set[0].toUpperCase() + set.slice(1));
+    if (set) out.push(phrase(() => String(set)[0].toUpperCase() + String(set).slice(1)));
     for (const r of live) {
       const why = routeDestProblem(r.dest) || routeGatewayProblem(r.gw);
-      if (why) out.push(`Route ${rows.indexOf(r) + 1}, ${why}`);
+      if (why) out.push(trText('lanroutes.route')`Route ${rows.indexOf(r) + 1}, ${why}`);
     }
     return out;
   }
@@ -64,8 +65,7 @@ function renderRoutesEditor(value, onChange) {
     const bad = faults();
     msg.textContent = '';
     if (!rows.some((r) => !blank(r))) {
-      msg.append(el('p', 's-help', 'No static routes. Only needed to reach the stick from another subnet '
-        + 'without NAT: the routes stay on the management side, nothing is routed to or from the fibre.'));
+      msg.append(el('p', 's-help', trText('lanroutes.noStaticRoutesOnlyNeeded')`No static routes. Only needed to reach the stick from another subnet without NAT: the routes stay on the management side, nothing is routed to or from the fibre.`));
     }
     for (const line of bad) msg.append(el('p', 's-warn', line));
     /* No rows, no column heads: the line under the table says there are none. */
@@ -85,20 +85,20 @@ function renderRoutesEditor(value, onChange) {
       for (const input of tr.inputs) {
         const why = input.dataset.col === 'gw' ? p.gw || gw : p.dest || dest;
         input.classList.toggle('invalid', !!why);
-        input.title = why || input.dataset.tip;
+        setAttr(input, 'title', why || input.dataset.tip);
       }
     };
     for (const [col, label, ph, tip] of COLS) {
       const input = el('input', 'mono');
       input.type = 'text';
       input.value = r[col];
-      input.placeholder = ph;
+      setAttr(input, 'placeholder', ph);
       input.spellcheck = false;
       input.autocomplete = 'off';
       input.dataset.col = col;
       input.dataset.tip = tip;
-      input.setAttribute('aria-label', label);
-      input.title = tip;
+      setAttr(input, 'aria-label', label);
+      setAttr(input, 'title', tip);
       input.oninput = input.onchange = () => {
         r[col] = input.value.trim();
         paint();
@@ -109,9 +109,9 @@ function renderRoutesEditor(value, onChange) {
       td.append(input);
       tr.append(td);
     }
-    const rm = el('button', 'danger-quiet', 'Remove');
+    const rm = el('button', 'danger-quiet', trText('app.remove')`Remove`);
     rm.type = 'button';
-    rm.setAttribute('aria-label', 'Remove this route');
+    setAttr(rm, 'aria-label', trText('lanroutes.removeThisRoute')`Remove this route`);
     rm.onclick = () => {
       rows.splice(rows.indexOf(r), 1);
       draw();

@@ -9,6 +9,7 @@
  * import would capture the old empty array.
  */
 
+import { joined, phrase, trText, setAttr } from './i18n.js';
 import { el, get, clearFail } from './dom.js';
 
 const S = {
@@ -40,18 +41,18 @@ const S = {
  * so the price of a change reads the same wherever it is shown.
  */
 const CLASS_LABEL = {
-  live: 'Live',
-  restart: 'Service restart',
-  internet: 'Interrupts internet',
-  reboot: 'Reboot',
+  live: trText('state.live')`Live`,
+  restart: trText('state.serviceRestart')`Service restart`,
+  internet: trText('state.interruptsInternet')`Interrupts internet`,
+  reboot: trText('firmware.reboot')`Reboot`,
 };
 const CLASS_RANK = { live: 1, restart: 2, internet: 3, reboot: 4 };
 /* What each one means, in the words the legend and the tooltips use. */
 const CLASS_MEANS = {
-  live: 'at once',
-  restart: 'internet stays up',
-  internet: 'drops while the line reconnects',
-  reboot: 'from the next start',
+  live: trText('state.atOnce')`at once`,
+  restart: trText('state.internetStaysUp')`internet stays up`,
+  internet: trText('state.dropsWhileTheLineReconnects')`drops while the line reconnects`,
+  reboot: trText('state.fromTheNextStart')`from the next start`,
 };
 /* The ones that ask before they act. */
 const CLASS_CONFIRMS = new Set(['reboot', 'internet']);
@@ -61,7 +62,7 @@ function costBadge(cls, text) {
   const b = el('span', 'cost cost-' + cls);
   /* The words in their own span, so a row can show the bars alone. */
   b.append(el('i', 'bars'), el('span', 'cost-text', text || CLASS_LABEL[cls] || cls));
-  if (CLASS_MEANS[cls]) b.title = CLASS_LABEL[cls] + ': ' + CLASS_MEANS[cls];
+  if (CLASS_MEANS[cls]) setAttr(b, 'title', phrase(() => CLASS_LABEL[cls] + ': ' + CLASS_MEANS[cls]));
   return b;
 }
 
@@ -220,10 +221,10 @@ function leavesOltRules(before, after) {
  * `two` the stick adds what they put on the fibre, so it is only to compare.
  */
 function oltRulesRisk(services, two = false) {
-  const lead = two ? 'The VLAN rules of the OLT stop. ' : 'The VLAN rules of the OLT stop: the stick changes no tag any more. ';
-  const ask = 'the router may now need the VLAN used on the fibre';
+  const lead = two ? trText('state.theVlanRulesOfThe')`The VLAN rules of the OLT stop. ` : trText('state.theVlanRulesOfTheOLT')`The VLAN rules of the OLT stop: the stick changes no tag any more. `;
+  const ask = trText('state.theRouterMayNowNeed')`the router may now need the VLAN used on the fibre`;
   const up = ((services || {}).rows || []).filter((r) => r.state === 'live' && r.kind === 'forward' && (r.dir === '1' || r.dir === '3'));
-  if (!up.length) return two ? lead : `${lead}If they added or changed the VLAN, ${ask}, and the service stops until it tags it.`;
+  if (!up.length) return two ? lead : trText('state.ifTheyAddedOrChanged')`${lead}If they added or changed the VLAN, ${ask}, and the service stops until it tags it.`;
   /* An outer tag that the row does not know on either side, and does not
      change, takes nothing from what the inner one says. */
   const same = (r) => r.wan_outer === '?' && r.pon_outer === '?' && (r.outer_action === 'pass' || r.outer_action === '?')
@@ -238,23 +239,21 @@ function oltRulesRisk(services, two = false) {
     if (r.wan_inner === r.pon_inner && r.pon_inner !== '?' && r.outer_action === 'pass' && r.inner_action === 'pass') continue;
     const read = (tags) => tags.every((v) => /^\d+$/.test(v));
     if (!pon.length && wan.length) {
-      off.add(read(wan) ? 'VLAN ' + wan.join(' outside VLAN ') : 'a VLAN tag');
+      off.add(String(read(wan) ? trText('lanes.vlan')`VLAN ${wan.join(trText('state.outsideVlan')` outside VLAN `)}` : trText('state.aVlanTag')`a VLAN tag`));
     } else if (read(pon)) {
-      if (pon.length && pon.join() !== wan.join()) vlans.add(pon.join(' outside VLAN '));
+      if (pon.length && pon.join() !== wan.join()) vlans.add(pon.join(trText('state.outsideVlan')` outside VLAN `));
     } else if (pon.join() !== wan.join() || pon.includes('?')) unread = true;
   }
-  if (two) return lead + (vlans.size ? `They put VLAN ${[...vlans].join(' or VLAN ')} on the fibre: compare it with the VLANs here. ` : '');
+  if (two) return lead + (vlans.size ? trText('state.theyPutVlanOnThe')`They put VLAN ${[...vlans].join(trText('state.orVlan')` or VLAN `)} on the fibre: compare it with the VLANs here. ` : '');
   if (!vlans.size && !off.size) {
-    return unread ? `${lead}If they added or changed the VLAN, ${ask}, and the service stops until it tags it.` : null;
+    return unread ? trText('state.ifTheyAddedOrChanged')`${lead}If they added or changed the VLAN, ${ask}, and the service stops until it tags it.` : null;
   }
   const said = [];
   if (vlans.size) {
-    said.push(`They put VLAN ${[...vlans].join(' or VLAN ')} on the fibre, so ${ask}: tag it on the WAN of the `
-      + 'router, or the service stops, even with the ONU in O5.');
+    said.push(trText('state.theyPutVlanOnThefibre')`They put VLAN ${[...vlans].join(trText('state.orVlan')` or VLAN `)} on the fibre, so ${ask}: tag it on the WAN of the router, or the service stops, even with the ONU in O5.`);
   }
   if (off.size) {
-    said.push(`They take ${[...off].join(' or ')} off the frames of the router, and that tag would now go out on the fibre: `
-      + 'if the router tags it, stop tagging there, or the service may stop, even with the ONU in O5.');
+    said.push(trText('state.theyTakeOffTheFrames')`They take ${[...off].join(trText('state.or')` or `)} off the frames of the router, and that tag would now go out on the fibre: if the router tags it, stop tagging there, or the service may stop, even with the ONU in O5.`);
   }
   return lead + said.join(' ');
 }
@@ -267,7 +266,8 @@ function oltRulesRisk(services, two = false) {
  * `services` the rules omcid installed, when they could be read.
  */
 function vlanRisk(before, after, services) {
-  return [serviceRisk(before, after, services), mgmtRisk(before, after)].filter(Boolean).join(' ') || null;
+  const describe = () => [serviceRisk(before, after, services), mgmtRisk(before, after)].filter(Boolean).join(' ');
+  return describe() ? phrase(describe) : null;
 }
 
 /* The management VLAN of the stick goes off while a rule of the line names its
@@ -279,7 +279,7 @@ function mgmtRisk(before, after) {
     return [id === 'stick' || id === 'both' ? v.VLAN_MANU_TAG_VID : '', twoTags(id) ? v.VLAN_MANU_OUTER_VID : ''].some((x) => Number(x) === m);
   };
   return m >= 2 && adds(after) && !adds(before)
-    ? `VLAN ${m} is also the management VLAN of the stick, which goes off while the line uses it: the stick answers on its untagged address only.` : null;
+    ? trText('state.vlanIsAlsoTheManagement')`VLAN ${m} is also the management VLAN of the stick, which goes off while the line uses it: the stick answers on its untagged address only.` : null;
 }
 
 function serviceRisk(before, after, services) {
@@ -291,14 +291,11 @@ function serviceRisk(before, after, services) {
     const [was, now] = [before, after].map((v) => v.SVLAN_TPID_8100 === '1');
     if (was === now) return rest;
     return (rest ? rest + ' ' : '') + (now
-      ? 'SVLAN_TPID_8100 goes on: after the next restart the stick drops everything that comes down with one VLAN tag. Only a line '
-        + 'whose OLT sends rules with two tags needs it.'
-      : 'SVLAN_TPID_8100 goes off: restart the stick right after the save. Until then, if it has started with it, it drops what '
-        + 'comes down with one VLAN tag.');
+      ? trText('state.svlanTpid8100GoesOn')`SVLAN_TPID_8100 goes on: after the next restart the stick drops everything that comes down with one VLAN tag. Only a line whose OLT sends rules with two tags needs it.`
+      : trText('state.svlanTpid8100GoesOff')`SVLAN_TPID_8100 goes off: restart the stick right after the save. Until then, if it has started with it, it drops what comes down with one VLAN tag.`);
   }
   /* The key goes at once, the TPID of the switch only with a restart. */
-  return `The stick stops adding the outer VLAN ${before.VLAN_MANU_OUTER_VID} at once. Restart it right after the save: until then, `
-    + `if it has started for two tags, it drops what comes down with one.${rest ? ' ' + rest : ''}`;
+  return trText('state.theStickStopsAddingThe')`The stick stops adding the outer VLAN ${before.VLAN_MANU_OUTER_VID} at once. Restart it right after the save: until then, if it has started for two tags, it drops what comes down with one.${rest ? ' ' + rest : ''}`;
 }
 
 /* The same for a change to two tags, or of one with them. */
@@ -310,16 +307,10 @@ function outerRisk(before, after, services) {
   const wait = before.SVLAN_TPID_8100 !== '1' && after.SVLAN_TPID_8100 === '1';
   if (id === vlanChoice(before) && !wait) {
     if (same('VLAN_MANU_OUTER_VID') && (id === 'outer' || same('VLAN_MANU_TAG_VID'))) return null;
-    return `The stick adds VLAN ${o}${id === 'both' ? ` around VLAN ${i}` : ' around the tag of the router'} from now on. If the OLT `
-      + 'does not carry it the service stops at once, even with the ONU in O5.';
+    return trText('state.theStickAddsVlanFrom')`The stick adds VLAN ${o}${id === 'both' ? trText('state.aroundVlan')` around VLAN ${i}` : trText('state.aroundTheTagOfThe')` around the tag of the router`} from now on. If the OLT does not carry it the service stops at once, even with the ONU in O5.`;
   }
-  return (leavesOltRules(before, after) ? oltRulesRisk(services, true) : '')
-    + `The stick adds VLAN ${o} ` + (id === 'both' ? `around VLAN ${i}: the router has to send untagged frames, so remove the VLAN from its WAN. `
-      : 'around the VLAN the router sends: the router has to tag the inner one. ')
-    + (wait ? 'This needs a restart of the stick. Until then ' + (id === 'both' ? `it adds VLAN ${i} alone` : 'what the router sends passes as is')
-      + ', and the service may be down. ' : '')
-    + 'While it runs, every other service of the line stops, TV and phone too, IGMP snooping does not run, and the stick is reached on '
-    + 'its untagged address only.';
+  return trText('state.theStickAddsVlanWhile')`${leavesOltRules(before, after) ? oltRulesRisk(services, true) : ''}The stick adds VLAN ${o} ${id === 'both' ? trText('state.aroundVlanTheRouterHas')`around VLAN ${i}: the router has to send untagged frames, so remove the VLAN from its WAN. `
+      : trText('state.aroundTheVlanTheRouter')`around the VLAN the router sends: the router has to tag the inner one. `}${wait ? trText('state.thisNeedsARestartOf')`This needs a restart of the stick. Until then ${id === 'both' ? trText('state.itAddsVlanAlone')`it adds VLAN ${i} alone` : trText('state.whatTheRouterSendsPasses')`what the router sends passes as is`}, and the service may be down. ` : ''}While it runs, every other service of the line stops, TV and phone too, IGMP snooping does not run, and the stick is reached on its untagged address only.`;
 }
 
 /* The same for the choices with one tag or none, the outer VLAN left out. */
@@ -327,23 +318,16 @@ function tagRisk(before, after, services) {
   const was = vlanTag(before);
   const now = vlanTag(after);
   if (vlanChoice(before) !== 'olt' && vlanChoice(after) === 'olt') {
-    return (was === null ? '' : `The stick stops tagging VLAN ${was}. `) + 'The VLAN rules of the OLT apply again: frames of the '
-      + 'router that no rule names may be dropped, so the router may have to tag another VLAN, or none. If the rules do not fit '
-      + 'what the router sends, the service stops, even with the ONU in O5.';
+    return trText('state.theVlanRulesOfTheOLTapply')`${was === null ? '' : trText('state.theStickStopsTaggingVlan')`The stick stops tagging VLAN ${was}. `}The VLAN rules of the OLT apply again: frames of the router that no rule names may be dropped, so the router may have to tag another VLAN, or none. If the rules do not fit what the router sends, the service stops, even with the ONU in O5.`;
   }
   if (was === now) return leavesOltRules(before, after) ? oltRulesRisk(services) : null;
   if (now === null) {
-    return `The stick stops tagging VLAN ${was}: upstream frames reach the OLT as the `
-      + 'router sends them. On a line whose OLT accepts only tagged frames the service '
-      + `stops at once, even with the ONU in O5, unless the router tags VLAN ${was} itself.`;
+    return trText('state.theStickStopsTaggingVlanupstream')`The stick stops tagging VLAN ${was}: upstream frames reach the OLT as the router sends them. On a line whose OLT accepts only tagged frames the service stops at once, even with the ONU in O5, unless the router tags VLAN ${was} itself.`;
   }
   if (was === null) {
-    return `The stick starts tagging untagged frames with VLAN ${now}. If the OLT does not `
-      + 'carry that VLAN the service stops at once, even with the ONU in O5. Frames the router '
-      + 'tags itself no longer pass: remove the VLAN from its WAN.';
+    return trText('state.theStickStartsTaggingUntagged')`The stick starts tagging untagged frames with VLAN ${now}. If the OLT does not carry that VLAN the service stops at once, even with the ONU in O5. Frames the router tags itself no longer pass: remove the VLAN from its WAN.`;
   }
-  return `The stick tags with VLAN ${now} instead of ${was}. If the OLT does not carry `
-    + `VLAN ${now} the service stops at once, even with the ONU in O5.`;
+  return trText('state.theStickTagsWithVlan')`The stick tags with VLAN ${now} instead of ${was}. If the OLT does not carry VLAN ${now} the service stops at once, even with the ONU in O5.`;
 }
 
 /*
@@ -355,15 +339,14 @@ function waitingVlanRisk(stored, sure = false) {
   const tag = vlanTag(stored);
   const id = vlanChoice(stored);
   const outer = stored.VLAN_MANU_OUTER_VID;
-  return (sure ? 'A VLAN change saved earlier is not applied yet, and this save applies it at once: '
-    : 'If a VLAN change waits too, it is applied at once: ') + (twoTags(id)
-    ? `the stick then adds VLAN ${outer} around ${id === 'both' ? `VLAN ${stored.VLAN_MANU_TAG_VID}` : 'the tag of the router'}, if it has started `
-      + `with SVLAN_TPID_8100. If the OLT does not carry VLAN ${outer} the service stops, even with the ONU in O5.`
+  return joined([sure ? trText('state.aVlanChangeSavedEarlier')`A VLAN change saved earlier is not applied yet, and this save applies it at once: `
+    : trText('state.ifAVlanChangeWaits')`If a VLAN change waits too, it is applied at once: `, twoTags(id)
+    ? trText('state.theStickThenAddsVlan')`the stick then adds VLAN ${outer} around ${id === 'both' ? trText('lanes.vlan')`VLAN ${stored.VLAN_MANU_TAG_VID}` : trText('state.theTagOfTheRouter')`the tag of the router`}, if it has started with SVLAN_TPID_8100. If the OLT does not carry VLAN ${outer} the service stops, even with the ONU in O5.`
     : tag !== null
-    ? `the stick then tags with VLAN ${tag}. If the OLT does not carry VLAN ${tag} the service stops, even with the ONU in O5.`
+    ? trText('state.theStickThenTagsWith')`the stick then tags with VLAN ${tag}. If the OLT does not carry VLAN ${tag} the service stops, even with the ONU in O5.`
     : id !== 'olt'
-      ? 'the stick then changes no tag. If the line needs a VLAN the service stops until the router tags it, even with the ONU in O5.'
-      : 'the VLAN rules of the OLT then apply. If they do not fit what the router sends the service stops, even with the ONU in O5.');
+      ? trText('state.theStickThenChangesNo')`the stick then changes no tag. If the line needs a VLAN the service stops until the router tags it, even with the ONU in O5.`
+      : trText('state.theVlanRulesOfTheOLTthen')`the VLAN rules of the OLT then apply. If they do not fit what the router sends the service stops, even with the ONU in O5.`]);
 }
 
 /*

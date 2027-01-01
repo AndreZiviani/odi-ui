@@ -12,6 +12,7 @@
  * shows the same.
  */
 
+import { errorText, phrase, textNode, message, trText, setText } from './i18n.js';
 import { $, el, get, ask, send } from './dom.js';
 import { S, EDITS, readValues, CLASS_LABEL, CLASS_RANK, costBadge, imageAware, settingOf } from './state.js';
 import { renderAll } from './config.js';
@@ -33,25 +34,26 @@ const running = (st) => !steady(st) && st.watcher !== 'none';
 /* The phase of a trial that runs, '' without one, for the link check. */
 const identityTrialPhase = () => (T && running(T) ? T.phase : '');
 
-const labels = (names) => names.map((k) => (S.META[k] || {}).label || k).join(', ').replace(/, ([^,]*)$/, ' and $1');
-const minutes = (s) => { const n = Math.max(1, Math.round(s / 60)); return n === 1 ? 'a minute' : n + ' minutes'; };
+const labels = (names) => phrase(() => names.map((k) =>
+  message('field.' + k + '.label', (S.META[k] || {}).label || k)).join(', ').replace(/, ([^,]*)$/, trText('common.lastInList')` and $1`));
+const minutes = (s) => { const n = Math.max(1, Math.round(s / 60)); return n === 1 ? trText('identitytrial.aMinute')`a minute` : trText('identitytrial.minutes')`${n} minutes`; };
 
 /* Why a trial went back; a reason not here is shown as the stick names it. */
 const WHY = {
   asked: '',
-  refused: ' The OLT refused the new login.',
-  timeout: ' The stick did not reach O5 with the new login in time.',
-  no_light: ' There was no light from the OLT.',
-  no_services: ' The OLT took the new login but set up no service.',
-  sn_not_applied: ' The stick could not set the new serial number.',
-  pw_not_applied: ' The stick could not set the new PLOAM password.',
-  mib_reset_loop: ' The OLT started its setup over and over with the new login.',
-  line_down: ' The line was down when the new login was to be stored.',
-  omcid_restarted: ' The OMCI daemon restarted during the trial.',
-  no_answer: ' The OMCI daemon did not finish the change.',
-  store_changed: ' Another login was saved during the trial, and that one counts.',
+  refused: trText('identitytrial.theOltRefusedTheNew')` The OLT refused the new login.`,
+  timeout: trText('identitytrial.theStickDidNotReach')` The stick did not reach O5 with the new login in time.`,
+  no_light: trText('identitytrial.thereWasNoLightFrom')` There was no light from the OLT.`,
+  no_services: trText('identitytrial.theOltTookTheNew')` The OLT took the new login but set up no service.`,
+  sn_not_applied: trText('identitytrial.theStickCouldNotSet')` The stick could not set the new serial number.`,
+  pw_not_applied: trText('identitytrial.theStickCouldNotSetthe')` The stick could not set the new PLOAM password.`,
+  mib_reset_loop: trText('identitytrial.theOltStartedItsSetup')` The OLT started its setup over and over with the new login.`,
+  line_down: trText('identitytrial.theLineWasDownWhen')` The line was down when the new login was to be stored.`,
+  omcid_restarted: trText('identitytrial.theOmciDaemonRestartedDuring')` The OMCI daemon restarted during the trial.`,
+  no_answer: trText('identitytrial.theOmciDaemonDidNot')` The OMCI daemon did not finish the change.`,
+  store_changed: trText('identitytrial.anotherLoginWasSavedDuring')` Another login was saved during the trial, and that one counts.`,
 };
-const why = (st) => (st.reason in WHY ? WHY[st.reason] : st.reason ? ` The change failed (${st.reason}).` : '');
+const why = (st) => (st.reason in WHY ? WHY[st.reason] : st.reason ? trText('identitytrial.theChangeFailed')` The change failed (${st.reason}).` : '');
 
 /*
  * What the band says and offers for a status: { head, text, bad, keep, back,
@@ -64,50 +66,48 @@ function trialView(st, want = null) {
   const v = (head, text, o = {}) => ({ head, text, bad: false, keep: false, back: false, dismiss: false, ...o });
 
   if (st.phase === 'applying') {
-    if (dead) return v('The trial of the new ISP login stopped.', 'Press Go back now.', { bad: true, back: true });
+    if (dead) return v(trText('identitytrial.theTrialOfTheNew')`The trial of the new ISP login stopped.`, trText('identitytrial.pressGoBackNow')`Press Go back now.`, { bad: true, back: true });
     /* Going back registers once more, up to 170 s. */
     const end = minutes(left + 170);
-    if (want === 'revert') return v('Going back to the ISP login before.', `The stick first ends the registration that runs, in ${minutes(left)} at most.`);
-    return v('Trying the new ISP login.', `The stick registers with the new ${names}, and the internet is down meanwhile. `
-      + (st.light === 'no' ? `There is no light from the OLT: if none comes, the stick goes back by itself in about ${end}.`
-        : 'If the OLT does not take it, the stick goes back by itself.'), { back: true });
+    if (want === 'revert') return v(trText('identitytrial.goingBackToTheIsp')`Going back to the ISP login before.`, trText('identitytrial.theStickFirstEndsThe')`The stick first ends the registration that runs, in ${minutes(left)} at most.`);
+    return v(trText('identitytrial.tryingTheNewIspLogin')`Trying the new ISP login.`, trText('identitytrial.theStickRegistersWithThe')`The stick registers with the new ${names}, and the internet is down meanwhile. ${st.light === 'no' ? trText('identitytrial.thereIsNoLightFrom')`There is no light from the OLT: if none comes, the stick goes back by itself in about ${end}.`
+        : trText('identitytrial.ifTheOltDoesNot')`If the OLT does not take it, the stick goes back by itself.`}`, { back: true });
   }
   if (st.phase === 'watching') {
-    if (dead) return v('The trial of the new ISP login stopped.', 'The stick runs with it, and nothing is stored. Press Keep now or Go back now.', { bad: true, keep: true, back: true });
-    if (want === 'keep') return v('Storing the new ISP login.', 'The stick checks once more that the line is up.');
-    if (want === 'revert') return v('Going back to the ISP login before.', 'The internet drops while the stick registers.');
+    if (dead) return v(trText('identitytrial.theTrialOfTheNew')`The trial of the new ISP login stopped.`, trText('identitytrial.theStickRunsWithIt')`The stick runs with it, and nothing is stored. Press Keep now or Go back now.`, { bad: true, keep: true, back: true });
+    if (want === 'keep') return v(trText('identitytrial.storingTheNewIspLogin')`Storing the new ISP login.`, trText('identitytrial.theStickChecksOnceMore')`The stick checks once more that the line is up.`);
+    if (want === 'revert') return v(trText('identitytrial.goingBackToTheIsp')`Going back to the ISP login before.`, trText('identitytrial.theInternetDropsWhileThe')`The internet drops while the stick registers.`);
     /* Not "is up": the status does not say when it went down since. */
-    return v('The line came up with the new ISP login.', `The stick watches it for ${minutes(left)} more and then stores the new ${names}. `
-      + 'If the line does not hold, it goes back by itself. A reboot goes back too.', { keep: true, back: true });
+    return v(trText('identitytrial.theLineCameUpWith')`The line came up with the new ISP login.`, trText('identitytrial.theStickWatchesItFor')`The stick watches it for ${minutes(left)} more and then stores the new ${names}. If the line does not hold, it goes back by itself. A reboot goes back too.`, { keep: true, back: true });
   }
   if (st.phase === 'storing') {
-    return dead ? v('The new ISP login may be stored in part.', 'Press Go back now. If that does not help, set the login in Config, Line and reboot.', { bad: true, back: true })
-      : v('Storing the new ISP login.', '');
+    return dead ? v(trText('identitytrial.theNewIspLoginMay')`The new ISP login may be stored in part.`, trText('identitytrial.pressGoBackNowIf')`Press Go back now. If that does not help, set the login in Config, Line and reboot.`, { bad: true, back: true })
+      : v(trText('identitytrial.storingTheNewIspLogin')`Storing the new ISP login.`, '');
   }
   if (st.phase === 'reverting') {
-    return dead ? v('The way back to the ISP login before stopped.', 'Press Go back now.', { bad: true, back: true })
-      : v('Going back to the ISP login before.', (why(st) + ' The internet is down while the stick registers.').trim());
+    return dead ? v(trText('identitytrial.theWayBackToThe')`The way back to the ISP login before stopped.`, trText('identitytrial.pressGoBackNow')`Press Go back now.`, { bad: true, back: true })
+      : v(trText('identitytrial.goingBackToTheIsp')`Going back to the ISP login before.`, phrase(() => String(trText('identitytrial.theInternetIsDownWhile')`${why(st)} The internet is down while the stick registers.`).trim()));
   }
   if (st.phase === 'revert_failed') {
-    return v('The stick could not go back to the stored ISP login.', 'It may still run the new one. Press Go back now to try again, or reboot.', { bad: true, back: true });
+    return v(trText('identitytrial.theStickCouldNotGo')`The stick could not go back to the stored ISP login.`, trText('identitytrial.itMayStillRunThe')`It may still run the new one. Press Go back now to try again, or reboot.`, { bad: true, back: true });
   }
 
   const end = { dismiss: true };
-  if (st.outcome === 'kept') return v('The new ISP login is stored.', '', end);
+  if (st.outcome === 'kept') return v(trText('identitytrial.theNewIspLoginIs')`The new ISP login is stored.`, '', end);
   if (st.outcome === 'reverted') {
-    const line = st.revert_result === 'ok' ? ' The line came back up.'
-      : st.revert_result === 'no_light' || st.revert_result === 'activated' ? ' The line had no light then, so it stayed down.'
-        : ' The line did not come up with the stored one.';
-    return v('The stick went back to the stored ISP login.', (why(st) + ' The new one was not stored.' + line).trim(), end);
+    const line = st.revert_result === 'ok' ? trText('identitytrial.theLineCameBackUp')` The line came back up.`
+      : st.revert_result === 'no_light' || st.revert_result === 'activated' ? trText('identitytrial.theLineHadNoLight')` The line had no light then, so it stayed down.`
+        : trText('identitytrial.theLineDidNotCome')` The line did not come up with the stored one.`;
+    return v(trText('identitytrial.theStickWentBackTo')`The stick went back to the stored ISP login.`, phrase(() => String(trText('identitytrial.theNewOneWasNot')`${why(st)} The new one was not stored.${line}`).trim()), end);
   }
   if (st.outcome === 'held') {
-    return v('The new ISP login was not tried.', 'The OLT refused the last changes, so the stick holds the next one back. Save it again to try it anyway.', end);
+    return v(trText('identitytrial.theNewIspLoginWas')`The new ISP login was not tried.`, trText('identitytrial.theOltRefusedTheLast')`The OLT refused the last changes, so the stick holds the next one back. Save it again to try it anyway.`, end);
   }
   if (st.outcome === 'store_failed') {
-    return v('The new ISP login works but could not be stored.', 'It runs until the next reboot. Save it again in Config, Line.', { ...end, bad: true });
+    return v(trText('identitytrial.theNewIspLoginWorks')`The new ISP login works but could not be stored.`, trText('identitytrial.itRunsUntilTheNext')`It runs until the next reboot. Save it again in Config, Line.`, { ...end, bad: true });
   }
   if (st.outcome === 'store_mixed') {
-    return v('Only a part of the new ISP login was stored.', 'Check it in Config, Line and save it again before a reboot.', { ...end, bad: true });
+    return v(trText('identitytrial.onlyAPartOfThe')`Only a part of the new ISP login was stored.`, trText('identitytrial.checkItInConfigLine')`Check it in Config, Line and save it again before a reboot.`, { ...end, bad: true });
   }
   return null;
 }
@@ -134,17 +134,30 @@ function render() {
   /* Written only when it changed: a live region reads out every write. The time
      left stands in a part that is not live, or it would be read every minute. */
   const words = $('#idtrial-text');
-  const [start, time = '', end = ''] = v.text.split(/(\d+ minutes|a minute)/);
+  /* Isolate the same countdown in every language without looking for
+     an English word in the translated sentence. */
+  const left = Number(T.seconds_left);
+  const split = () => {
+    const text = String(v.text);
+    for (const seconds of [left + 170, left]) {
+      const time = String(minutes(seconds));
+      const i = text.indexOf(time);
+      if (i >= 0) return [text.slice(0, i), time, text.slice(i + time.length)];
+    }
+    return [text, '', ''];
+  };
+  const [start, time, end] = split();
   const said = [v.head, start, end].join('|');
   if (words.dataset.said !== said) {
     words.dataset.said = said;
     /* Why a press was refused goes with the words it was about. */
     $('#idtrial-out').textContent = '';
     words.textContent = '';
-    words.append(el('strong', null, v.head), ' ' + start, el('span'), end);
+    words.append(el('strong', null, v.head), textNode(phrase(() => ' ' + split()[0])),
+      el('span'), textNode(phrase(() => split()[2])));
     words.childNodes[2].setAttribute('aria-live', 'off');
   }
-  if (words.childNodes[2].textContent !== time) words.childNodes[2].textContent = time;
+  if (words.childNodes[2].textContent !== time) setText(words.childNodes[2], phrase(() => split()[1]));
   const at = document.activeElement;
   for (const [id, on] of [['#idtrial-keep', v.keep], ['#idtrial-back', v.back], ['#idtrial-dismiss', v.dismiss]]) {
     $(id).hidden = !on;
@@ -215,7 +228,7 @@ async function post(pairs) {
     body: new URLSearchParams(pairs).toString(),
   });
   const res = await r.json();
-  return { ...res, why: res.error || String(res.output || '').replace(/^identity-trial: /gm, '').trim() || 'the stick gave no reason' };
+  return { ...res, why: res.error || String(res.output || '').replace(/^identity-trial: /gm, '').trim() || trText('identitytrial.theStickGaveNoReason')`the stick gave no reason` };
 }
 
 /*
@@ -234,7 +247,7 @@ async function trySaved(pairs, out, saved) {
   const no = (cls, text) => { out.append(el('div', cls, text)); return rest; };
   /* Asked now: a trial may run from another browser. */
   try { await read(); } catch (e) {
-    return no('bad', 'The ISP login was not saved: the stick did not say whether a trial runs. Try again.');
+    return no('bad', trText('identitytrial.theIspLoginWasNot')`The ISP login was not saved: the stick did not say whether a trial runs. Try again.`);
   }
   render();
   /* A safe-mode boot has the fibre off, and after these two there is nothing
@@ -242,39 +255,34 @@ async function trySaved(pairs, out, saved) {
   if (!T || T.safe_mode_boot === '1' || (!running(T) && ['storing', 'revert_failed'].includes(T.phase))) return pairs;
   if (!steady(T)) {
     refresh();
-    return no('bad', 'The ISP login was not saved: a trial of one is not over. See the bar at the top.');
+    return no('bad', trText('identitytrial.theIspLoginWasNotsaved')`The ISP login was not saved: a trial of one is not over. See the bar at the top.`);
   }
   /* In the dark no login can hold, so a trial would only ever go back: a stick
      set up before its fibre is plugged in could not be given one. */
   if (T.light === 'no') {
-    out.append(el('div', 'warn', 'There is no light from the OLT, so the ISP login cannot be tried first. Saved without a trial, a wrong one does not go back by itself.'));
+    out.append(el('div', 'warn', trText('identitytrial.thereIsNoLightFromthe')`There is no light from the OLT, so the ISP login cannot be tried first. Saved without a trial, a wrong one does not go back by itself.`));
     return pairs;
   }
-  if (rest.length) return no('warn', 'The ISP login is not saved yet: it is tried on its own. Press Save again for it.');
+  if (rest.length) return no('warn', trText('identitytrial.theIspLoginIsNot')`The ISP login is not saved yet: it is tried on its own. Press Save again for it.`);
 
   const names = labels(login.map(([k]) => k));
   /* In the order the stick takes and names them, not the order they were typed in. */
   const keys = KEYS.filter((k) => login.some(([x]) => x === k)).join(',');
   const held = T.outcome === 'held';
-  const text = 'Try the new ISP login?\n\n'
-    + (held ? 'The OLT refused the last changes. Check the login with your ISP first.\n\n' : '')
-    + `The stick registers with the new ${names}. The internet drops meanwhile, typically for under a minute.\n\n`
-    + 'If the line comes up, the stick watches it for 10 minutes and then stores the new login. If not, it goes back by '
-    + 'itself: after a few minutes, or about 13 when there is no light. This page shows how it goes.\n\n'
-    + 'OMCI changes saved earlier and not applied yet are applied too, and stay.';
-  if (!(await ask(text, { action: 'Try it', danger: true, badge: costBadge('internet'),
-    badgeText: `${'\u25AE'.repeat(CLASS_RANK.internet)} ${CLASS_LABEL.internet}` }))) return no('warn', 'Not saved.');
+  const text = trText('identitytrial.tryTheNewIspLogin')`Try the new ISP login?\n\n${held ? trText('identitytrial.theOltRefusedTheLastchanges')`The OLT refused the last changes. Check the login with your ISP first.\n\n` : ''}The stick registers with the new ${names}. The internet drops meanwhile, typically for under a minute.\n\nIf the line comes up, the stick watches it for 10 minutes and then stores the new login. If not, it goes back by itself: after a few minutes, or about 13 when there is no light. This page shows how it goes.\n\nOMCI changes saved earlier and not applied yet are applied too, and stay.`;
+  if (!(await ask(text, { action: trText('identitytrial.tryIt')`Try it`, danger: true, badge: costBadge('internet'),
+    badgeText: `${'\u25AE'.repeat(CLASS_RANK.internet)} ${CLASS_LABEL.internet}` }))) return no('warn', trText('identitytrial.notSaved')`Not saved.`);
   let res;
   try {
     res = await post([['action', 'try'], ...(held ? [['confirm', '1']] : []), ...login]);
-  } catch (e) { res = { ok: false, lost: true, why: String(e.message || e) }; }
+  } catch (e) { res = { ok: false, lost: true, why: errorText(e) }; }
   if (!res.ok) {
     await refresh();
     /* An answer that did not come in time: the trial may run all the same. A
        refusal is one, also while another browser tries the same keys. */
     const ours = (res.lost || res.error) && T && running(T) && T.keys === keys;
-    if (!ours) return no('bad', res.lost ? `The stick did not say whether it tries the new ISP login (${res.why}). Reload the page to see.`
-      : `The new ISP login was not tried: ${res.why}`);
+    if (!ours) return no('bad', res.lost ? trText('identitytrial.theStickDidNotSay')`The stick did not say whether it tries the new ISP login (${res.why}). Reload the page to see.`
+      : trText('identitytrial.theNewIspLoginWasnot')`The new ISP login was not tried: ${res.why}`);
   }
   tried = login;
   for (const [k] of login) saved(k);
@@ -298,8 +306,8 @@ async function finish(what) {
   try {
     const res = await post([['action', what]]);
     if (res.ok) asked = { what, phase };
-    else out.append(el('div', 'bad', (what === 'keep' ? 'Not kept: ' : 'Not going back: ') + res.why));
-  } catch (e) { out.append(el('div', 'bad', String(e.message || e))); }
+    else out.append(el('div', 'bad', phrase(() => (what === 'keep' ? trText('identitytrial.notKept')`Not kept: ` : trText('identitytrial.notGoingBack')`Not going back: `) + res.why)));
+  } catch (e) { out.append(el('div', 'bad', errorText(e))); }
   for (const b of ['#idtrial-keep', '#idtrial-back']) $(b).disabled = false;
   /* A button that is off loses the focus. It gets it back, and render() moves
      it on when the button goes. */

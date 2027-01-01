@@ -5,6 +5,7 @@
  * does not come up reverts itself. Committing it is a separate, deliberate act.
  */
 
+import { errorText, joined, trText, setText, textNode, setAttr, bound } from './i18n.js';
 import { $, el, fail, clearFail, get, bytes, ask, send } from './dom.js';
 import { S, CLASS_LABEL, CLASS_RANK, costBadge } from './state.js';
 import { uploadSizeProblem, tarProblem } from './validate.js';
@@ -32,7 +33,7 @@ function uploadImage() {
   const f = $('#fw-file').files && $('#fw-file').files[0];
 
   out.textContent = '';
-  if (!f) { out.append(el('div', 'bad', 'Pick the tarball first.')); return; }
+  if (!f) { out.append(el('div', 'bad', trText('firmware.pickTheTarballFirst')`Pick the tarball first.`)); return; }
 
   /* The daemon refuses the same two things, but only after the bytes have
      travelled: an oversize file would be sent in full to be told so, and a
@@ -43,7 +44,7 @@ function uploadImage() {
     const bad = tarProblem(head);
     if (bad) out.append(el('div', 'bad', bad));
     else sendImage(f, out);
-  }, () => out.append(el('div', 'bad', 'That file could not be read.')));
+  }, () => out.append(el('div', 'bad', trText('firmware.thatFileCouldNotBe')`That file could not be read.`)));
 }
 
 function sendImage(f, out) {
@@ -52,7 +53,7 @@ function sendImage(f, out) {
   const fill = el('div', 'fill');
 
   bar.append(fill);
-  out.append(el('div', null, `Uploading ${f.name} (${bytes(f.size)})…`));
+  out.append(el('div', null, trText('firmware.uploading')`Uploading ${f.name} (${bytes(f.size)})…`));
   out.append(bar);
   btn.disabled = true;
 
@@ -68,21 +69,21 @@ function sendImage(f, out) {
     let j = {};
     try { j = JSON.parse(xhr.responseText); } catch (e) { /* reported below */ }
     if (!j.ok) {
-      out.append(el('div', 'bad', j.error || `upload failed: HTTP ${xhr.status}`));
+      out.append(el('div', 'bad', j.error || trText('firmware.uploadFailedHttp')`upload failed: HTTP ${xhr.status}`));
       return;
     }
     UPLOADED = { name: f.name, bytes: j.bytes, sha256: j.sha256 };
-    out.append(el('div', 'good', `${bytes(j.bytes)} received.`));
+    out.append(el('div', 'good', trText('firmware.received')`${bytes(j.bytes)} received.`));
     /* What the stick received, to compare with the SHA-256 the release page
        and SHA256SUMS give for the file. The updater checks the kernel and
        rootfs md5s from inside the tar before it erases anything, so this is
        about the transfer. */
-    if (j.sha256) out.append(el('div', 'mono', 'sha256 ' + j.sha256));
+    if (j.sha256) out.append(el('div', 'mono', trText('firmware.sha256')`sha256 ${j.sha256}`));
     renderFirmware();
   };
   xhr.onerror = xhr.ontimeout = () => {
     btn.disabled = false;
-    out.append(el('div', 'bad', 'The upload did not complete.'));
+    out.append(el('div', 'bad', trText('firmware.theUploadDidNotComplete')`The upload did not complete.`));
   };
   xhr.send(f);
 }
@@ -107,40 +108,30 @@ function describeSlot(fw, p) {
   const k = slotKind(fw, p);
   const rec = (fw.env || {})['sw_version' + p];
   const bits = [];
-  if (k.kernel) bits.push(`kernel \u201c${k.kernel}\u201d${k.when ? ', built ' + k.when : ''}`);
-  if (rec) bits.push('U-Boot records ' + rec);
-  return bits.join('; ');
+  if (k.kernel) bits.push(trText('firmware.kernel')`kernel “${k.kernel}”${k.when ? trText('firmware.built')`, built ${k.when}` : ''}`);
+  if (rec) bits.push(trText('firmware.uBootRecords')`U-Boot records ${rec}`);
+  return joined(bits, '; ');
 }
 
 /* What Try asks: which image would boot, and that an upload alone is not it. */
 function tryQuestion(fw, p, committed) {
-  const kind = { odi: 'odi-oss', stock: 'the stock firmware', other: 'an image that is not odi-oss' }[slotKind(fw, p).kind];
-  return `Try partition ${p}? It holds ${kind || 'an image this page cannot identify'} (${describeSlot(fw, p) || 'no details'}).\n\n`
-    + (UPLOADED && !UPLOADED.sent ? 'The file you uploaded has not been written to a partition yet, so this does not '
-      + 'boot it: write it first.\n\n' : '')
-    + `The partition boots once, at the next reboot. If it fails, the stick returns to partition ${committed}, `
-    + 'the committed one, on its own.';
+  const kind = { odi: 'odi-oss', stock: trText('firmware.theStockFirmware')`the stock firmware`, other: trText('firmware.anImageThatIsNot')`an image that is not odi-oss` }[slotKind(fw, p).kind];
+  return trText('firmware.tryPartitionItHoldsThe')`Try partition ${p}? It holds ${kind || trText('firmware.anImageThisPageCannot')`an image this page cannot identify`} (${describeSlot(fw, p) || trText('firmware.noDetails')`no details`}).\n\n${UPLOADED && !UPLOADED.sent ? trText('firmware.theFileYouUploadedHas')`The file you uploaded has not been written to a partition yet, so this does not boot it: write it first.\n\n` : ''}The partition boots once, at the next reboot. If it fails, the stick returns to partition ${committed}, the committed one, on its own.`;
 }
 
 async function writeImage(part, fw) {
   const out = $('#fwout');
   const k = slotKind(fw || {}, part);
 
-  if (!(await ask(`Write the uploaded image to partition ${part}?\n\n`
-      + 'This takes about eighty seconds and the stick must not lose power '
-      + 'meanwhile. The partition you are running now is not touched, and '
-      + 'nothing boots the new one until you try it.', { action: `Write partition ${part}` }))) return;
+  if (!(await ask(trText('firmware.writeTheUploadedImageTo')`Write the uploaded image to partition ${part}?\n\nThis takes about eighty seconds and the stick must not lose power meanwhile. The partition you are running now is not touched, and nothing boots the new one until you try it.`, { action: trText('firmware.writePartition')`Write partition ${part}` }))) return;
   /* A second question, only when there is something to lose: the other slot
      is where the stock firmware is kept as the fallback on most sticks, and
      writing it is a choice that cannot be taken back from this page. */
-  if (k.kind !== 'odi' && !(await ask(`Partition ${part} holds `
-      + (k.kind === 'stock' ? 'the stock firmware' : k.kind === 'other' ? 'an image that is not odi-oss'
-        : 'an image this page cannot identify')
-      + ` (${describeSlot(fw || {}, part) || 'no details'}).\n\n`
-      + 'Writing replaces it, and you lose it as a fallback. Overwrite it?', { action: `Overwrite partition ${part}`, danger: true }))) return;
+  if (k.kind !== 'odi' && !(await ask(trText('firmware.partitionHoldsWritingReplacesIt')`Partition ${part} holds ${k.kind === 'stock' ? trText('firmware.theStockFirmware')`the stock firmware` : k.kind === 'other' ? trText('firmware.anImageThatIsNot')`an image that is not odi-oss`
+        : trText('firmware.anImageThisPageCannot')`an image this page cannot identify`} (${describeSlot(fw || {}, part) || trText('firmware.noDetails')`no details`}).\n\nWriting replaces it, and you lose it as a fallback. Overwrite it?`, { action: trText('firmware.overwritePartition')`Overwrite partition ${part}`, danger: true }))) return;
 
   out.textContent = '';
-  out.append(el('div', 'warn', `Writing partition ${part}.`));
+  out.append(el('div', 'warn', trText('firmware.writingPartition')`Writing partition ${part}.`));
   /* Held before the request: with a starter that blocks, or a slow answer,
      the button would be on for the whole of it. */
   if (RB) holdReboot(RB, part);
@@ -149,9 +140,9 @@ async function writeImage(part, fw) {
      would offer the copy and the write meanwhile. A refusal puts them back;
      a write that starts is followed, and the render after it redraws them. */
   const up = $('#upload');
-  const upBefore = up ? up.textContent : '';
-  if (up) up.textContent = uploadCommands(location.hostname, part, `Partition ${part} is being written. Wait for that write to end.`, true);
-  const giveBack = () => { if (up) up.textContent = upBefore; releaseReboot(); };
+  const upBefore = up ? bound(up) : '';
+  if (up) setText(up, uploadCommands(location.hostname, part, trText('firmware.partitionIsBeingWrittenWait')`Partition ${part} is being written. Wait for that write to end.`, true));
+  const giveBack = () => { if (up) setText(up, upBefore); releaseReboot(); };
   try {
     const r = await send('/api/firmware', {
       method: 'POST',
@@ -163,7 +154,7 @@ async function writeImage(part, fw) {
     const j = await r.json();
     if (j.output) out.append(el('pre', null, String(j.output).trim()));
     if (!j.ok) {
-      out.append(el('div', 'bad', j.error || 'the updater refused'));
+      out.append(el('div', 'bad', j.error || trText('firmware.theUpdaterRefused')`the updater refused`));
       giveBack();
       return;
     }
@@ -172,7 +163,7 @@ async function writeImage(part, fw) {
        finished, and its answer above is the whole story. */
     await followWrite(part);
   } catch (e) {
-    out.append(el('div', 'bad', String(e.message || e)));
+    out.append(el('div', 'bad', errorText(e)));
     giveBack();
   }
 }
@@ -184,9 +175,9 @@ async function writeImage(part, fw) {
    archive a running write reads. `stock` is a stick running a stock-based
    image: its starter waits anyway and refuses a third argument. Pure. */
 function uploadCommands(host, other, noWrite, writing, stock) {
-  return [
-    '# on your machine, in the odi-oss checkout',
-    'make image                     # -> out/image/<version>.tar',
+  return joined([
+    trText('firmware.onComputer')`# on your machine, in the odi-oss checkout`,
+    `make image                     # -> out/image/<version>.tar`,
     '',
     ...(writing ? [] : [
       'IMG=out/image/<version>.tar',
@@ -195,10 +186,11 @@ function uploadCommands(host, other, noWrite, writing, stock) {
       '',
     ]),
     ...(noWrite
-      ? [`# no write command now${other === undefined ? '' : ` for partition ${other}`}:`, `# ${noWrite}`]
-      : [`# writes partition ${other}, the one this stick is not running, and waits`,
+      ? [other === undefined ? trText('firmware.noCommand')`# no write command now:`
+          : trText('firmware.noCommandFor')`# no write command now for partition ${other}:`, joined(['# ', noWrite])]
+      : [trText('firmware.writesSlot')`# writes partition ${other}, the one this stick is not running, and waits`,
         `ssh root@${host} '/etc/scripts/fwu_starter.sh ${stock ? '' : '--foreground '}${other} /tmp/img.tar'`]),
-  ].join('\n');
+  ], '\n');
 }
 
 /* The Reboot button of the current render, for followWrite to hold. */
@@ -206,7 +198,7 @@ let RB = null;
 
 function holdReboot(btn, slot) {
   btn.disabled = true;
-  btn.title = `Partition ${slot} is being written; reboot when it finishes.`;
+  setAttr(btn, 'title', trText('firmware.partitionIsBeingWrittenReboot')`Partition ${slot} is being written; reboot when it finishes.`);
 }
 
 function releaseReboot() {
@@ -217,9 +209,7 @@ function releaseReboot() {
 
 /* What the page says of a write whose writer is gone without a recorded result. */
 function writeUnknownText(slot) {
-  return `The writer of partition ${slot} has ended without recording a result, so whether `
-    + 'it finished is unknown (a killed writer cannot record one). Check the state of the '
-    + 'partition, in the log above and on the cards, before trying it or rebooting.';
+  return trText('firmware.theWriterOfPartitionHas')`The writer of partition ${slot} has ended without recording a result, so whether it finished is unknown (a killed writer cannot record one). Check the state of the partition, in the log above and on the cards, before trying it or rebooting.`;
 }
 
 /* Poll a background write until it says ok or failed. One poll at a time:
@@ -267,9 +257,7 @@ async function followLoop(part, deps = followDeps) {
     try { fw = await deps.get('/api/firmware'); } catch (e) { fw = null; }
     if (!fw || typeof fw !== 'object') {
       if (++lost >= WRITE_LOST_POLLS) {
-        out.append(el('div', 'bad', `Lost contact with the stick, so the write of partition ${part} `
-          + 'is unknown. Reload the page once it answers, and read the status before '
-          + 'trying or rebooting.'));
+        out.append(el('div', 'bad', trText('firmware.lostContactWithTheStick')`Lost contact with the stick, so the write of partition ${part} is unknown. Reload the page once it answers, and read the status before trying or rebooting.`));
         break;
       }
       await deps.sleep(WRITE_POLL_MS);
@@ -281,22 +269,17 @@ async function followLoop(part, deps = followDeps) {
        had finished when the write request returned ok. */
     if (!w) {
       if (UPLOADED) UPLOADED.sent = true;
-      out.append(el('div', 'good', `Partition ${part} written. Press Try on it — a `
-        + 'trial boots once, and reverts by itself if the image does not come up.'));
+      out.append(el('div', 'good', trText('firmware.partitionWrittenPressTryOn')`Partition ${part} written. Press Try on it — a trial boots once, and reverts by itself if the image does not come up.`));
       break;
     }
-    log.textContent = writeLogText(w.log);
+    setText(log, writeLogText(w.log));
     if (w.state === 'ok') {
       if (UPLOADED) UPLOADED.sent = true;
-      out.append(el('div', 'good', `Partition ${w.slot} written and read back. Press Try `
-        + 'on it — a trial boots once, and reverts by itself if the image does not '
-        + 'come up.'));
+      out.append(el('div', 'good', trText('firmware.partitionWrittenAndReadBack')`Partition ${w.slot} written and read back. Press Try on it — a trial boots once, and reverts by itself if the image does not come up.`));
       break;
     }
     if (w.state === 'failed') {
-      out.append(el('div', 'bad', `The write of partition ${w.slot} failed`
-        + (w.rc ? ` (exit ${w.rc})` : '') + '. The log above says whether it got as '
-        + 'far as erasing; the running partition was not touched.'));
+      out.append(el('div', 'bad', trText('firmware.theWriteOfPartitionFailed')`The write of partition ${w.slot} failed${w.rc ? trText('firmware.exit')` (exit ${w.rc})` : ''}. The log above says whether it got as far as erasing; the running partition was not touched.`));
       break;
     }
     if (w.state === 'unknown') {
@@ -322,24 +305,21 @@ function writeRefusal(fw, p) {
   const env = fw.env || {};
   const fb = (fw.fallback || {}).sw_commit;
   const slot = (v) => v === '0' || v === '1';
-  if (!slot(env.sw_active)) return 'The stick cannot tell which partition it is running, so neither is offered for writing.';
-  if (p === env.sw_active) return 'This is the partition the stick is running.';
-  if (p === env.sw_tryactive) return 'A trial of this partition is pending. Cancel it to write here.';
+  if (!slot(env.sw_active)) return trText('firmware.theStickCannotTellWhich')`The stick cannot tell which partition it is running, so neither is offered for writing.`;
+  if (p === env.sw_active) return trText('firmware.thisIsThePartitionThe')`This is the partition the stick is running.`;
+  if (p === env.sw_tryactive) return trText('firmware.aTrialOfThisPartition')`A trial of this partition is pending. Cancel it to write here.`;
   if (!slot(env.sw_tryactive) && env.sw_tryactive !== '2') {
-    return 'The stick cannot tell whether a trial is pending, so writing is refused.';
+    return trText('firmware.theStickCannotTellWhether')`The stick cannot tell whether a trial is pending, so writing is refused.`;
   }
-  if (!slot(env.sw_commit)) return 'The stick cannot tell which partition is committed, so writing is refused.';
+  if (!slot(env.sw_commit)) return trText('firmware.theStickCannotTellWhichpartition')`The stick cannot tell which partition is committed, so writing is refused.`;
   if (p === env.sw_commit) {
-    return 'This is the committed partition, the one a failed trial goes back to. '
-      + 'Commit the running image before writing here.';
+    return trText('firmware.thisIsTheCommittedPartition')`This is the committed partition, the one a failed trial goes back to. Commit the running image before writing here.`;
   }
   if (fw.fallback_unsure === true) {
-    return 'The fallback copy of the U-Boot environment could not be read, so writing is refused. '
-      + 'Reload the page to read it again.';
+    return trText('firmware.theFallbackCopyOfThe')`The fallback copy of the U-Boot environment could not be read, so writing is refused. Reload the page to read it again.`;
   }
   if (p === fb) {
-    return 'The fallback copy of the U-Boot environment still commits to this partition. '
-      + 'Commit the running image before writing here.';
+    return trText('firmware.theFallbackCopyOfTheU')`The fallback copy of the U-Boot environment still commits to this partition. Commit the running image before writing here.`;
   }
   return null;
 }
@@ -366,11 +346,11 @@ async function renderFirmware() {
     const k = slotKind(fw, p);
     const card = el('section', 'slot' + (p === booted ? ' running' : ''));
     const head = el('div', 'slot-head');
-    head.append(el('h2', null, 'Partition ' + p));
+    head.append(el('h2', null, trText('firmware.partition')`Partition ${p}`));
     const tags = el('span', 'slot-tags');
-    if (p === booted) tags.append(el('span', 'tag live', 'Running'));
-    if (p === committed) tags.append(el('span', 'tag', 'Committed'));
-    if (p === pending && pending !== '2') tags.append(el('span', 'tag warn', 'Trial pending'));
+    if (p === booted) tags.append(el('span', 'tag live', trText('firmware.runningMore')`Running`));
+    if (p === committed) tags.append(el('span', 'tag', trText('firmware.committedMore')`Committed`));
+    if (p === pending && pending !== '2') tags.append(el('span', 'tag warn', trText('firmware.trialPending')`Trial pending`));
     head.append(tags);
     card.append(head);
 
@@ -380,23 +360,21 @@ async function renderFirmware() {
        recorded, and odi-oss fwu.sh records nothing unless asked.
     */
     const dl = el('dl', 'slot-kv');
-    const kindText = { odi: 'odi-oss', stock: 'Stock firmware', other: 'Not odi-oss', unknown: 'Unknown' }[k.kind];
+    const kindText = { odi: 'odi-oss', stock: trText('firmware.stockFirmware')`Stock firmware`, other: trText('firmware.notOdiOss')`Not odi-oss`, unknown: trText('firmware.unknown')`Unknown` }[k.kind];
     if (p === booted) {
       const running = (fw.build || {}).image || fw.running || env['sw_version' + p] || 'unknown';
-      dl.append(el('dt', null, 'Image'), el('dd', 'strong', running));
+      dl.append(el('dt', null, trText('firmware.image')`Image`), el('dd', 'strong', running));
     } else {
-      dl.append(el('dt', null, 'Holds'), el('dd', 'strong', kindText));
+      dl.append(el('dt', null, trText('firmware.holds')`Holds`), el('dd', 'strong', kindText));
     }
-    if (k.kernel) dl.append(el('dt', null, 'Kernel'), el('dd', null, k.kernel + (k.when ? ', built ' + k.when : '')));
+    if (k.kernel) dl.append(el('dt', null, trText('firmware.kernelMore')`Kernel`), el('dd', null, joined([k.kernel, k.when ? trText('firmware.built')`, built ${k.when}` : ''])));
     const rec = env['sw_version' + p];
-    if (rec) dl.append(el('dt', null, 'U-Boot records'), el('dd', 'mono', rec));
+    if (rec) dl.append(el('dt', null, trText('firmware.uBootRecordsMore')`U-Boot records`), el('dd', 'mono', rec));
     card.append(dl);
 
     const acts = el('div', 'slot-acts');
     if (p !== booted && (k.kind === 'stock' || k.kind === 'other')) {
-      card.append(el('p', 'callout warn', `Partition ${p} holds `
-        + (k.kind === 'stock' ? 'the stock firmware' : 'an image that is not odi-oss')
-        + '. Writing replaces it, and you lose it as a fallback.'));
+      card.append(el('p', 'callout warn', trText('firmware.partitionHoldsWritingReplacesItand')`Partition ${p} holds ${k.kind === 'stock' ? trText('firmware.theStockFirmware')`the stock firmware` : trText('firmware.anImageThatIsNot')`an image that is not odi-oss`}. Writing replaces it, and you lose it as a fallback.`));
     }
     /* Try only the slot you are NOT running: a trial of the running one
        boots what is already up. Committing the running slot is the same act
@@ -404,19 +382,18 @@ async function renderFirmware() {
     if (p === pending) {
       /* Armed and not yet booted: any reset runs it, a power cut or the
          watchdog included, so it can be taken back. */
-      const b = el('button', null, 'Cancel the trial');
+      const b = el('button', null, trText('firmware.cancelTheTrial')`Cancel the trial`);
       b.type = 'button';
       b.onclick = () => fwAction('cancel', p,
-        `Partition ${p} will no longer boot at the next reboot; the stick keeps booting `
-        + `partition ${committed}.`);
+        trText('firmware.partitionWillNoLongerBoot')`Partition ${p} will no longer boot at the next reboot; the stick keeps booting partition ${committed}.`);
       acts.append(b);
     } else if (p !== committed && p !== booted && k.kind === 'unknown') {
       /* No uImage magic in the kernel partition: erased, or cut short by an
          interrupted write. The bootloader would refuse it, and the daemon
          refuses to arm it, so the button would only fail. */
-      acts.append(el('span', 'hint', 'Partition ' + p + ' holds no kernel the bootloader would boot. Write an image to it first.'));
+      acts.append(el('span', 'hint', trText('firmware.partitionHoldsNoKernelThe')`Partition ${p} holds no kernel the bootloader would boot. Write an image to it first.`));
     } else if (p !== committed && p !== booted) {
-      const b = el('button', null, 'Try partition ' + p);
+      const b = el('button', null, trText('firmware.tryPartition')`Try partition ${p}`);
       b.type = 'button';
       b.onclick = () => fwAction('try', p, tryQuestion(fw, p, committed));
       acts.append(b);
@@ -424,7 +401,7 @@ async function renderFirmware() {
     if (p !== committed && p === booted) {
       const notes = devNotes(fw);
       if (notes.length) card.append(...notes);
-      const b = el('button', 'primary', 'Commit to partition ' + p);
+      const b = el('button', 'primary', trText('firmware.commitToPartition')`Commit to partition ${p}`);
       b.type = 'button';
       b.onclick = () => commitRunning();
       acts.append(b);
@@ -443,12 +420,12 @@ async function renderFirmware() {
       if (why) {
         acts.append(el('span', 'hint', why));
       } else if (UPLOADED) {
-        const b = el('button', 'danger', 'Write the uploaded image here');
+        const b = el('button', 'danger', trText('firmware.writeTheUploadedImageHere')`Write the uploaded image here`);
         b.type = 'button';
         b.onclick = () => writeImage(p, fw);
         acts.append(b);
       } else {
-        acts.append(el('span', 'hint', 'Upload an image below to write it here.'));
+        acts.append(el('span', 'hint', trText('firmware.uploadAnImageBelowTo')`Upload an image below to write it here.`));
       }
     }
     if (acts.children.length) card.append(acts);
@@ -468,41 +445,44 @@ async function renderFirmware() {
      copy either: it could overwrite the archive that write reads. */
   const other = booted === '0' ? '1' : booted === '1' ? '0' : undefined;
   const noWrite = writing
-    ? `Partition ${fw.write.slot} is being written. Wait for that write to end.`
+    ? trText('firmware.partitionIsBeingWrittenWait')`Partition ${fw.write.slot} is being written. Wait for that write to end.`
     : other === undefined ? writeRefusal(fw, '0') : writeRefusal(fw, other);
   const running = slotKind(fw, booted).kind;
-  $('#upload').textContent = uploadCommands(location.hostname, other, noWrite, writing,
-    running === 'stock' || running === 'other');
+  setText($('#upload'), uploadCommands(location.hostname, other, noWrite, writing,
+    running === 'stock' || running === 'other'));
 
   /* What this image was built from, and which confd is answering: a binary
      at /etc/config/confd/confd overrides the image copy and survives
      reflashing, so the two drift apart silently. */
   const bl = el('section', 'block build');
   const bh = el('div', 'block-head');
-  bh.append(el('h2', null, 'This image'));
+  bh.append(el('h2', null, trText('firmware.thisImage')`This image`));
   const trial = booted !== undefined && committed !== undefined && booted !== committed;
   /* The class badge is the button: its label IS the cost. */
   const rb = el('button', 'danger cost-reboot');
   rb.type = 'button';
-  rb.append(el('i', 'bars'), document.createTextNode('Reboot'));
+  rb.append(el('i', 'bars'), textNode(trText('firmware.reboot')`Reboot`));
   /* Off while a write runs: the page re-renders when it ends, which turns
      the button back on. confd refuses the reboot too. */
   RB = rb;
   if (writing) holdReboot(rb, fw.write.slot);
   rb.onclick = () => fwAction('reboot', '',
-    'The stick reboots and the fibre service drops for about two minutes.'
-    + (trial ? ` This is a trial of partition ${booted}: the reboot comes back on `
-      + `partition ${committed}, the committed one, not on this image.` : ''));
+    trText('firmware.theStickRebootsAndThe')`The stick reboots and the fibre service drops for about two minutes.${trial ? trText('firmware.thisIsATrialOf')` This is a trial of partition ${booted}: the reboot comes back on partition ${committed}, the committed one, not on this image.` : ''}`);
   bh.append(rb);
   bl.append(bh);
   const b = fw.build || {};
   const kv = el('dl', 'kv');
-  for (const key of ['image', 'base', 'confd', 'exporter', 'built']) {
-    if (key in b) kv.append(el('dt', null, key === 'confd' ? 'Config UI' : key[0].toUpperCase() + key.slice(1)),
+  const names = {
+    image: trText('firmware.image')`Image`, base: trText('firmware.base')`Base`,
+    confd: trText('firmware.configUi')`Config UI`, exporter: trText('firmware.exporter')`Exporter`,
+    built: trText('firmware.buildDate')`Built`,
+  };
+  for (const key of Object.keys(names)) {
+    if (key in b) kv.append(el('dt', null, names[key]),
       el('dd', 'mono', b[key]));
   }
-  kv.append(el('dt', null, 'Answering'),
-    el('dd', 'mono', 'confd ' + (fw.confd || 'unknown') + (fw.exe ? ', ' + fw.exe : '')));
+  kv.append(el('dt', null, trText('firmware.answering')`Answering`),
+    el('dd', 'mono', trText('firmware.confd')`confd ${fw.confd || trText('firmware.unknownMore')`unknown`}${fw.exe ? ', ' + fw.exe : ''}`));
   bl.append(kv);
   /*
      An override is decided by WHERE the running confd came from, not by
@@ -514,22 +494,20 @@ async function renderFirmware() {
   */
   const override = /^\/(etc|var)\/config\//.test(fw.exe || '');
   if (!Object.keys(b).length) {
-    bl.append(el('p', 'hint', 'No /etc/odi-build in this image, so it predates build manifests.'));
+    bl.append(el('p', 'hint', trText('firmware.noEtcOdiBuildIn')`No /etc/odi-build in this image, so it predates build manifests.`));
   } else if (override) {
     bl.append(el('p', 'callout warn',
-      `The config UI answering runs from ${fw.exe}, not the copy this image ships: `
-      + 'an override in /etc/config is in use, and it survives reflashing.'));
+      trText('firmware.theConfigUiAnsweringRuns')`The config UI answering runs from ${fw.exe}, not the copy this image ships: an override in /etc/config is in use, and it survives reflashing.`));
   }
   host.append(bl);
 
-  if (fw.mem) $('#memtotal').textContent = fw.mem;
+  if (fw.mem) setText($('#memtotal'), fw.mem);
 
   if (fw.write && fw.write.state === 'unknown') {
     host.append(el('p', 'callout warn', writeUnknownText(fw.write.slot)));
   }
   if (writing) {
-    host.append(el('p', 'callout warn', `Partition ${fw.write.slot} is being written. `
-      + 'Do not reboot or power off until it finishes.'));
+    host.append(el('p', 'callout warn', trText('firmware.partitionIsBeingWrittenDo')`Partition ${fw.write.slot} is being written. Do not reboot or power off until it finishes.`));
     followWrite(fw.write.slot);
   }
 }
@@ -542,9 +520,9 @@ async function fwAction(action, partition, warning) {
   const out = $('#fwout');
   out.textContent = '';
   const reboot = action === 'reboot';
-  if (!(await ask(warning + '\n\nContinue?', {
-    action: reboot ? 'Reboot' : action === 'try' ? `Try partition ${partition}` : action === 'cancel' ? 'Cancel the trial' : 'Continue',
-    back: action === 'cancel' ? 'Keep the trial' : 'Cancel',
+  if (!(await ask(trText('firmware.continue')`${warning}\n\nContinue?`, {
+    action: reboot ? trText('firmware.reboot')`Reboot` : action === 'try' ? trText('firmware.tryPartition')`Try partition ${partition}` : action === 'cancel' ? trText('firmware.cancelTheTrial')`Cancel the trial` : trText('page.continue')`Continue`,
+    back: action === 'cancel' ? trText('firmware.keepTheTrial')`Keep the trial` : trText('page.cancel')`Cancel`,
     danger: reboot,
     badge: reboot ? costBadge('reboot') : null,
     badgeText: reboot ? '\u25AE'.repeat(CLASS_RANK.reboot) + ' ' + CLASS_LABEL.reboot : '',
@@ -556,23 +534,22 @@ async function fwAction(action, partition, warning) {
       body: 'action=' + action + '&partition=' + encodeURIComponent(partition),
     });
     const res = await r.json();
-    if (!res.ok) { out.append(el('div', 'bad', res.error || 'failed')); return; }
+    if (!res.ok) { out.append(el('div', 'bad', res.error || trText('firmware.failed')`failed`)); return; }
 
     if (action === 'try') {
       out.append(el('div', 'warn',
-        `Partition ${partition} is armed for one boot. Reboot to try it; if it ` +
-        `does not come up the stick returns here on its own.`));
+        trText('firmware.partitionIsArmedForOne')`Partition ${partition} is armed for one boot. Reboot to try it; if it does not come up the stick returns here on its own.`));
     } else if (action === 'commit') {
-      out.append(el('div', 'good', `Committed: partition ${partition} is now the one it boots.`));
+      out.append(el('div', 'good', trText('firmware.committedPartitionIsNowThe')`Committed: partition ${partition} is now the one it boots.`));
     } else if (action === 'cancel') {
-      out.append(el('div', 'good', `The trial of partition ${partition} is cancelled.`));
+      out.append(el('div', 'good', trText('firmware.theTrialOfPartitionIs')`The trial of partition ${partition} is cancelled.`));
     } else {
       followReboot();
       return;
     }
     await renderFirmware();
   } catch (e) {
-    out.append(el('div', 'bad', String(e.message || e)));
+    out.append(el('div', 'bad', errorText(e)));
   }
 }
 
@@ -608,27 +585,23 @@ function rebootView(phase, secs) {
   const pct = phase === 'back' ? 100 : Math.min(95, Math.round(secs * 100 / REBOOT_EXPECTED_S));
   const v = { pct, secs, reload: false, text: '' };
   if (phase === 'back') {
-    v.text = 'The stick is back. Opening the sign-in page…';
+    v.text = trText('firmware.theStickIsBackOpening')`The stick is back. Opening the sign-in page…`;
   } else if (phase === 'stopped') {
     v.reload = true;
-    v.text = `This page stopped following the reboot after ${Math.round(secs / 60)} minutes. `
-      + 'Reload it to see where the stick is. If it ran a trial image, it comes back on the committed '
-      + 'one, at the address that image has.';
+    v.text = trText('firmware.thisPageStoppedFollowingThe')`This page stopped following the reboot after ${Math.round(secs / 60)} minutes. Reload it to see where the stick is. If it ran a trial image, it comes back on the committed one, at the address that image has.`;
   } else if (phase === 'stopping') {
-    v.text = 'Shutting down…';
+    v.text = trText('firmware.shuttingDown')`Shutting down…`;
     if (secs >= REBOOT_NOT_DOWN_S) {
       v.reload = true;
-      v.text = `The stick still answers after ${secs} s: the reboot may not have started. Reload this page to see.`;
+      v.text = trText('firmware.theStickStillAnswersAfter')`The stick still answers after ${secs} s: the reboot may not have started. Reload this page to see.`;
     }
   } else if (secs >= REBOOT_SLOW_S) {
     v.reload = true;
-    v.text = `No answer after ${Math.round(secs / 60)} minutes. If the stick ran a trial image that did not `
-      + 'come up, it reverts to the committed one by itself, which takes another minute or two. '
-      + 'This page keeps trying.';
+    v.text = trText('firmware.noAnswerAfterMinutesIf')`No answer after ${Math.round(secs / 60)} minutes. If the stick ran a trial image that did not come up, it reverts to the committed one by itself, which takes another minute or two. This page keeps trying.`;
   } else if (secs > REBOOT_EXPECTED_S) {
-    v.text = 'Starting up, taking longer than usual. This page opens again as soon as the stick answers.';
+    v.text = trText('firmware.startingUpTakingLongerThan')`Starting up, taking longer than usual. This page opens again as soon as the stick answers.`;
   } else {
-    v.text = 'Starting up. This page opens again as soon as the stick answers.';
+    v.text = trText('firmware.startingUpThisPageOpens')`Starting up. This page opens again as soon as the stick answers.`;
   }
   return v;
 }
@@ -670,8 +643,8 @@ async function followReboot() {
   await rebootLoop(rebootDeps, (v) => {
     $('#reboot-fill').style.width = v.pct + '%';
     bar.setAttribute('aria-valuenow', String(v.pct));
-    $('#reboot-secs').textContent = v.secs + ' s';
-    $('#reboot-text').textContent = v.text;
+    setText($('#reboot-secs'), v.secs + ' s');
+    setText($('#reboot-text'), v.text);
     $('#reboot-acts').hidden = !v.reload;
   });
 }
@@ -693,12 +666,11 @@ function devNotes(fw) {
   const arp = fw.dev_confirm_arp;
   if (typeof arp === 'string') {
     out.push(el('p', 'callout warn', arp
-      ? `confirm-arp is set (address ${arp}): every boot of a committed slot needs an ARP reply from `
-        + `${arp}, or it resets. Remove /etc/config/confirm-arp before committing.`
-      : 'confirm-arp is present but has no address, so it has no effect.'));
+      ? trText('firmware.confirmArpIsSetAddress')`confirm-arp is set (address ${arp}): every boot of a committed slot needs an ARP reply from ${arp}, or it resets. Remove /etc/config/confirm-arp before committing.`
+      : trText('firmware.confirmArpIsPresentBut')`confirm-arp is present but has no address, so it has no effect.`));
   }
   if (fw.dev_breadcrumbs === true) {
-    out.push(el('p', 'hint', 'breadcrumbs.on is present: temporary debug logging. Remove it when you are done.'));
+    out.push(el('p', 'hint', trText('firmware.breadcrumbsOnIsPresentTemporary')`breadcrumbs.on is present: temporary debug logging. Remove it when you are done.`));
   }
   return out;
 }
@@ -727,15 +699,14 @@ function renderTrial() {
 
   const back = main !== undefined && main !== run ? main : alt;
   const k = slotKind(fw, back);
-  const holds = { odi: 'an odi-oss image', stock: 'the stock firmware', other: 'an image that is not odi-oss',
-                  unknown: 'an image this page cannot identify' }[k.kind];
+  const holds = { odi: trText('firmware.anOdiOssImage')`an odi-oss image`, stock: trText('firmware.theStockFirmware')`the stock firmware`, other: trText('firmware.anImageThatIsNot')`an image that is not odi-oss`,
+                  unknown: trText('firmware.anImageThisPageCannot')`an image this page cannot identify` }[k.kind];
   const rec = env['sw_version' + back];
   /* Generic on purpose: no claim about what the other slot holds. It is not
      always the stock firmware, and System > Firmware says what it is. */
-  $('#trial-what').textContent = main !== run
-    ? `This image (partition ${run}) is not committed. The next reboot returns to partition ${back}.`
-    : `Partition ${run} is committed in the active U-Boot copy, but the fallback copy still names `
-      + `partition ${back}. If the active copy is ever lost, the stick boots that.`;
+  setText($('#trial-what'), main !== run
+    ? trText('firmware.thisImagePartitionIsNot')`This image (partition ${run}) is not committed. The next reboot returns to partition ${back}.`
+    : trText('firmware.partitionIsCommittedInThe')`Partition ${run} is committed in the active U-Boot copy, but the fallback copy still names partition ${back}. If the active copy is ever lost, the stick boots that.`);
 
   /* Offered for either copy: with the active one committed and the fallback
      naming another slot, fwu.sh refuses every write until they agree, and
@@ -760,9 +731,7 @@ async function commitRunning() {
   const out = $('#trial-out');
   out.textContent = '';
   if (run === undefined) return;
-  if (!(await ask(`Commit to partition ${run}?\n\nIt becomes the one the stick boots by default`
-      + (back !== undefined && back !== run ? `, instead of partition ${back}.` : '.')
-    + ' If it later fails to come up, the stick keeps booting it: there is no trial to fall back from.', { action: `Commit partition ${run}` }))) return;
+  if (!(await ask(trText('firmware.commitToPartitionItBecomes')`Commit to partition ${run}?\n\nIt becomes the one the stick boots by default${back !== undefined && back !== run ? trText('firmware.insteadOfPartition')`, instead of partition ${back}.` : '.'} If it later fails to come up, the stick keeps booting it: there is no trial to fall back from.`, { action: trText('firmware.commitPartition')`Commit partition ${run}` }))) return;
   const btn = $('#trial-commit');
   btn.disabled = true;
   try {
@@ -772,19 +741,17 @@ async function commitRunning() {
       body: 'action=commit&partition=' + encodeURIComponent(run),
     });
     const res = await r.json();
-    if (!res.ok) { out.append(el('div', 'bad', res.error || 'not committed')); return; }
+    if (!res.ok) { out.append(el('div', 'bad', res.error || trText('firmware.notCommitted')`not committed`)); return; }
     S.FW = await get('/api/firmware');
     renderTrial();
     if (!$('#trialbanner').hidden) {
-      out.append(el('div', 'bad', 'Committed, but the stick still reports a trial: '
-        + `over SSH, nv getenv; nv fallback show which copy still says something other than sw_commit=${run}.`));
+      out.append(el('div', 'bad', trText('firmware.committedButTheStickStill')`Committed, but the stick still reports a trial: over SSH, nv getenv; nv fallback show which copy still says something other than sw_commit=${run}.`));
     } else if (res.refreshed === false) {
-      out.append(el('div', null, 'Committed in both environment copies. The exporter and the login notice '
-        + 'still show the old state until slot-state.sh runs (over SSH) or the next reboot.'));
+      out.append(el('div', null, trText('firmware.committedInBothEnvironmentCopies')`Committed in both environment copies. The exporter and the login notice still show the old state until slot-state.sh runs (over SSH) or the next reboot.`));
     }
     if (!$('#p-system').hidden) await renderFirmware();
   } catch (e) {
-    out.append(el('div', 'bad', String(e.message || e)));
+    out.append(el('div', 'bad', errorText(e)));
   } finally { btn.disabled = false; }
 }
 

@@ -6,6 +6,7 @@
  * any of this.
  */
 
+import { messageError, errorText, joined, trText, setText, setAttr, wireLanguage } from './i18n.js';
 import { $, el, fail, clearFail, get, oneAtATime, ask, once, wireTheme, wireHelp, send } from './dom.js';
 import { S, EDITS, readValues, pwGate, identityReported, imageAware, vlanTag, waitingVlanRisk } from './state.js';
 import { liveFibreRates } from './overview.js';
@@ -110,7 +111,7 @@ function route() {
     view = tab + '/' + on.dataset.sub;
   }
   VIEW = view;
-  if (view !== 'status') stopLight('Stopped when you left this view.');
+  if (view !== 'status') stopLight(trText('app.stoppedWhenYouLeftThis')`Stopped when you left this view.`);
   showAuth();
   /* Asked for by toPassword(): the field can take the focus once its view shows. */
   if (FOCUS_PASSWORD && view === 'system/access') { FOCUS_PASSWORD = false; $('#pw-pass').focus(); }
@@ -203,6 +204,7 @@ wireLight(() => refresh());
 $('#reset-go').onclick = resetConfig;
 wireRestore();
 wirePhone();
+wireLanguage();
 wireTheme();
 wireHelp();
 wireFirmware();
@@ -280,7 +282,7 @@ async function savePasswordOnce() {
       body: new URLSearchParams({ user, password: pass, current }).toString(),
     });
     const j = await r.json();
-    if (!j.ok) { out.append(el('div', 'bad', j.error || 'refused')); return; }
+    if (!j.ok) { out.append(el('div', 'bad', j.error || trText('app.refused')`refused`)); return; }
     /* This browser stays signed in; confd has signed out every other one. */
     const [said, others] = passwordSavedText(user, hostlinkNow());
     out.append(el('div', 'good', said), el('div', null, others));
@@ -296,14 +298,13 @@ async function savePasswordOnce() {
       /* The password is saved: a failed read must not leave the page locked.
          Said above every view: this one goes away with the gate. A later
          change of the password had the values already. */
-      if (S.FW.defaultauth) fail('The settings could not be read again, so the serial number, the passwords, the LOID and the fixed entity answers look empty here. '
-        + 'Reload the page before you change them.', 'values');
+      if (S.FW.defaultauth) fail(trText('app.theSettingsCouldNotBe')`The settings could not be read again, so the serial number, the passwords, the LOID and the fixed entity answers look empty here. Reload the page before you change them.`, 'values');
     }
     /* The safe-mode bar says whether a password is saved (defaultauth), so
        it is drawn again from the answer checkAuth just read. */
     await checkAuth();
     renderBanner();
-  } catch (e) { out.append(el('div', 'bad', String(e.message || e))); }
+  } catch (e) { out.append(el('div', 'bad', errorText(e))); }
 }
 
 /*
@@ -329,7 +330,7 @@ async function renderIdentitySnapshot() {
     const [j] = await Promise.all([get('/api/identity-snapshot', { timeout: 10000 }), META_READY]);
     if (!j.available || !Array.isArray(j.keys)) return;
     const meta = $('#identity-snapshot-meta');
-    meta.textContent = snapshotTaken(j);
+    setText(meta, snapshotTaken(j));
     meta.hidden = !meta.textContent;
     rows.textContent = '';
     rows.append(...snapshotRows(j.keys));
@@ -341,7 +342,7 @@ async function restoreIdentitySnapshot() {
   const b = $('#identity-restore-go'), check = $('#identity-restore-confirm');
   const out = $('#identity-restore-result');
   if (!check.checked) return;
-  if (EDITS.size) { out.textContent = 'Save or discard pending edits first.'; return; }
+  if (EDITS.size) { setText(out, trText('app.saveOrDiscardPendingEdits')`Save or discard pending edits first.`); return; }
   b.disabled = check.disabled = true;
   try {
     const r = await send('/api/identity-snapshot', {
@@ -349,14 +350,14 @@ async function restoreIdentitySnapshot() {
       body: '_confirm=identity',
     });
     const j = await r.json();
-    let msg = j.ok ? 'Stored identity restored. Nothing has been applied.' :
-      'Restore could be incomplete. Check saved settings before applying.';
-    if (j.omci) msg += ' OMCI keys changed: apply.sh omci interrupts internet.';
-    if (j.reboot) msg += ' The Ethernet MAC changed: it takes effect only after a reboot.';
-    msg += ' Reload this page before editing again; apply or reboot only when ready.';
-    out.textContent = msg;
+    let msg = j.ok ? trText('app.storedIdentityRestoredNothingHas')`Stored identity restored. Nothing has been applied.` :
+      trText('app.restoreCouldBeIncompleteCheck')`Restore could be incomplete. Check saved settings before applying.`;
+    if (j.omci) msg = joined([msg, trText('app.omciKeysChangedApplySh')` OMCI keys changed: apply.sh omci interrupts internet.`]);
+    if (j.reboot) msg = joined([msg, trText('app.theEthernetMacChangedIt')` The Ethernet MAC changed: it takes effect only after a reboot.`]);
+    msg = joined([msg, trText('app.reloadThisPageBeforeEditing')` Reload this page before editing again; apply or reboot only when ready.`]);
+    setText(out, msg);
     await renderIdentitySnapshot();
-  } catch (e) { out.textContent = 'Restore result unknown. Reload and check the stored settings.'; }
+  } catch (e) { setText(out, trText('app.restoreResultUnknownReloadAnd')`Restore result unknown. Reload and check the stored settings.`); }
   finally { check.checked = false; check.disabled = false; b.disabled = true; }
 }
 
@@ -371,10 +372,10 @@ async function keepIdentitySnapshot() {
       body: '_confirm=identity&action=keep',
     });
     const j = await r.json();
-    out.textContent = j.ok ? 'The current values are now the snapshot. Nothing else changed.' :
-      'Could not keep the current values as the snapshot. Nothing was applied.';
+    setText(out, j.ok ? trText('app.theCurrentValuesAreNow')`The current values are now the snapshot. Nothing else changed.` :
+      trText('app.couldNotKeepTheCurrent')`Could not keep the current values as the snapshot. Nothing was applied.`);
     await renderIdentitySnapshot();
-  } catch (e) { out.textContent = 'Result unknown. Reload and check the snapshot.'; }
+  } catch (e) { setText(out, trText('app.resultUnknownReloadAndCheck')`Result unknown. Reload and check the snapshot.`); }
   finally { check.checked = false; check.disabled = false; b.disabled = true; }
 }
 
@@ -382,7 +383,7 @@ function renderLoginPonSwitch() {
   const sw = (S.FW || {}).switches || {};
   const supported = Object.hasOwn(sw, 'login-pon-state.on');
   $('#login-pon-block').hidden = !supported || !!S.FW.defaultauth;
-  $('#login-pon-toggle').textContent = sw['login-pon-state.on'] ? 'Turn off' : 'Turn on';
+  setText($('#login-pon-toggle'), sw['login-pon-state.on'] ? trText('app.turnOff')`Turn off` : trText('access.turnOn')`Turn on`);
 }
 
 async function toggleLoginPonSwitch() {
@@ -398,11 +399,11 @@ async function toggleLoginPonSwitch() {
       body: new URLSearchParams({ name: 'login-pon-state.on', on: on ? '0' : '1' }).toString(),
     });
     const j = await r.json();
-    if (!j.ok) { out.textContent = j.error || 'Could not save setting.'; return; }
+    if (!j.ok) { setText(out, j.error || trText('app.couldNotSaveSetting')`Could not save setting.`); return; }
     S.FW.switches['login-pon-state.on'] = j.on;
     renderLoginPonSwitch();
-    out.textContent = j.on ? 'Fibre status is shown on sign-in.' : 'Fibre status is hidden on sign-in.';
-  } catch (e) { out.textContent = 'Could not save setting.'; }
+    setText(out, j.on ? trText('app.fibreStatusIsShownOn')`Fibre status is shown on sign-in.` : trText('app.fibreStatusIsHiddenOn')`Fibre status is hidden on sign-in.`);
+  } catch (e) { setText(out, trText('app.couldNotSaveSetting')`Could not save setting.`); }
   finally { b.disabled = false; }
 }
 
@@ -412,7 +413,7 @@ async function renderSshKeys() {
   try {
     const j = await get('/api/sshkeys');
     SSH_LINES = j.keys.map((k) => k.line);
-    if (!j.keys.length) { box.append(el('p', 'hint', 'No keys yet: SSH accepts the root password only.')); return; }
+    if (!j.keys.length) { box.append(el('p', 'hint', trText('app.noKeysYetSshAccepts')`No keys yet: SSH accepts the root password only.`)); return; }
     const t = el('ul', 'keylist');
     for (const k of j.keys) {
       const li = el('li');
@@ -421,15 +422,15 @@ async function renderSshKeys() {
       li.append(el('span', 'k-type', parts[0] || ''));
       li.append(el('span', 'k-blob mono', blob.length > 24 ? blob.slice(0, 12) + '\u2026' + blob.slice(-8) : blob));
       li.append(el('span', 'k-comment', parts.slice(2).join(' ')));
-      const del = el('button', 'danger-quiet', 'Remove');
+      const del = el('button', 'danger-quiet', trText('app.remove')`Remove`);
       del.type = 'button';
-      del.setAttribute('aria-label', 'Remove key ' + (parts.slice(2).join(' ') || blob.slice(-8)));
+      setAttr(del, 'aria-label', trText('app.removeKey')`Remove key ${parts.slice(2).join(' ') || blob.slice(-8)}`);
       del.onclick = () => delSshKey(k.i, k.line);
       li.append(del);
       t.append(li);
     }
     box.append(t);
-  } catch (e) { box.append(el('div', 'bad', String(e.message || e))); }
+  } catch (e) { box.append(el('div', 'bad', errorText(e))); }
 }
 
 async function addSshKey() {
@@ -445,11 +446,11 @@ async function addSshKey() {
       body: new URLSearchParams({ key }).toString(),
     });
     const j = await r.json();
-    if (!j.ok) { out.append(el('div', 'bad', j.error || 'refused')); return; }
+    if (!j.ok) { out.append(el('div', 'bad', j.error || trText('app.refused')`refused`)); return; }
     $('#sshkey-new').value = '';
-    out.append(el('div', 'good', 'Added. dropbear reads the file on every login; nothing to restart.'));
+    out.append(el('div', 'good', trText('app.addedDropbearReadsTheFile')`Added. dropbear reads the file on every login; nothing to restart.`));
     await renderSshKeys();
-  } catch (e) { out.append(el('div', 'bad', String(e.message || e))); }
+  } catch (e) { out.append(el('div', 'bad', errorText(e))); }
 }
 
 export async function delSshKey(i, line) {
@@ -457,11 +458,9 @@ export async function delSshKey(i, line) {
   out.textContent = '';
   /* The only way into a keys-only stick, and a removal that cannot be undone
      from here: the key has to be pasted again. */
-  if (!(await ask('Remove this key?\n\n'
-      + (SSH_LINES.length <= 1
-        ? 'It is the last one: on an image whose root password is locked, nothing else lets you log in over ssh. '
-        : 'Whoever holds its private half can no longer log in. ')
-      + 'To get it back you have to paste it again.\n\nContinue?', { action: 'Remove key', danger: true }))) return;
+  if (!(await ask(trText('app.removeThisKeyToGet')`Remove this key?\n\n${SSH_LINES.length <= 1
+        ? trText('app.itIsTheLastOne')`It is the last one: on an image whose root password is locked, nothing else lets you log in over ssh. `
+        : trText('app.whoeverHoldsItsPrivateHalf')`Whoever holds its private half can no longer log in. `}To get it back you have to paste it again.\n\nContinue?`, { action: trText('app.removeKeyMore')`Remove key`, danger: true }))) return;
   try {
     const r = await send('/api/sshkeys', {
       method: 'POST',
@@ -471,9 +470,9 @@ export async function delSshKey(i, line) {
     const j = await r.json();
     /* Refused or not, the list is read again: a refusal is most often a list
        that no longer matches the file. */
-    if (!j.ok) out.append(el('div', 'bad', j.error || 'refused'));
+    if (!j.ok) out.append(el('div', 'bad', j.error || trText('app.refused')`refused`));
     await renderSshKeys();
-  } catch (e) { out.append(el('div', 'bad', String(e.message || e))); }
+  } catch (e) { out.append(el('div', 'bad', errorText(e))); }
 }
 
 /*
@@ -490,15 +489,7 @@ async function resetConfig() {
   const btn = $('#reset-go');
 
   out.textContent = '';
-  if (!(await ask('Reset the service configuration to the image defaults?\n\n'
-      + 'The keys in /etc/config_default.xml go back to their defaults: the four '
-      + 'LOID keys are emptied, and DEVICE_TYPE, DUAL_MGMT_MODE and the three '
-      + 'OMCI_CUSTOM masks are reset. OMCI_CUSTOM_ME goes back to 65536, which '
-      + 'clears bit 64 (the CTC ONU capability entity) and bit 256 (the VEIP '
-      + 'slot of OMCI_VEIP_SLOT_ID) that the OMCI daemon of this image acts on, '
-      + 'so the ONU can look different to the OLT after OMCI is applied. The '
-      + 'management IP, the VLAN, the PLOAM password, the serial number and the '
-      + 'MAC keys are NOT touched.\n\nA backup downloads first.', { action: 'Back up and reset', danger: true }))) return;
+  if (!(await ask(trText('app.resetTheServiceConfigurationTo')`Reset the service configuration to the image defaults?\n\nThe keys in /etc/config_default.xml go back to their defaults: the four LOID keys are emptied, and DEVICE_TYPE, DUAL_MGMT_MODE and the three OMCI_CUSTOM masks are reset. OMCI_CUSTOM_ME goes back to 65536, which clears bit 64 (the CTC ONU capability entity) and bit 256 (the VEIP slot of OMCI_VEIP_SLOT_ID) that the OMCI daemon of this image acts on, so the ONU can look different to the OLT after OMCI is applied. The management IP, the VLAN, the PLOAM password, the serial number and the MAC keys are NOT touched.\n\nA backup downloads first.`, { action: trText('app.backUpAndReset')`Back up and reset`, danger: true }))) return;
 
   btn.disabled = true;
   let asked = false;
@@ -506,10 +497,10 @@ async function resetConfig() {
     /* The same backup as the Backup block: encrypted when a password is given. */
     const pw = $('#reset-pass').value;
 
-    if (pw !== $('#reset-pass2').value) throw new Error('the two backup passwords differ; nothing was reset');
-    out.append(el('div', null, 'Downloading a backup…'));
+    if (pw !== $('#reset-pass2').value) throw messageError(trText('app.theTwoBackupPasswordsDiffer')`the two backup passwords differ; nothing was reset`);
+    out.append(el('div', null, trText('app.downloadingABackup')`Downloading a backup…`));
     const done = await saveBackup(pw);
-    out.append(el('div', 'good', `Backup saved (${done.size} bytes${done.encrypted ? ', encrypted' : ', not encrypted'}).`));
+    out.append(el('div', 'good', trText('app.backupSavedBytes')`Backup saved (${done.size} bytes${done.encrypted ? trText('app.encrypted')`, encrypted` : trText('app.notEncrypted')`, not encrypted`}).`));
 
     asked = true;
     const p = await send('/api/reset', {
@@ -519,7 +510,7 @@ async function resetConfig() {
     });
     const j = await p.json();
     if (j.output) out.append(el('pre', null, j.output.trim()));
-    if (!j.ok) { out.append(el('div', 'bad', j.error || 'the reset reported a failure')); return; }
+    if (!j.ok) { out.append(el('div', 'bad', j.error || trText('app.theResetReportedAFailure')`the reset reported a failure`)); return; }
     const before = S.VALUES;
     try {
       await readValues();
@@ -530,21 +521,19 @@ async function resetConfig() {
     /* omcid reads the LOID keys and bits 64 and 256 of OMCI_CUSTOM_ME, and
        they apply the way every omcid key does; the rest of the reset keys
        are read only by the stock firmware. */
-    out.append(el('div', 'warn', 'Written. The LOID keys and OMCI_CUSTOM_ME take '
-      + 'effect when OMCI is applied or at the '
-      + 'next reboot; the other reset keys are read only by the stock firmware.'));
+    out.append(el('div', 'warn', trText('app.writtenTheLoidKeysAnd')`Written. The LOID keys and OMCI_CUSTOM_ME take effect when OMCI is applied or at the next reboot; the other reset keys are read only by the stock firmware.`));
     /* Live unless a key that re-registers the ONU is seen to have changed: omcid then
        says whether something else waits, and the page asks before that. */
     if (imageAware()) {
       const full = omciCost(Object.keys(S.VALUES).filter((k) => S.VALUES[k] !== before[k]),
         before, S.VALUES) === 'internet';
-      offer(out, 'omci', full ? 'internet' : 'live', 'Apply now', () => applyOmci(out, full, !full),
+      offer(out, 'omci', full ? 'internet' : 'live', trText('app.applyNow')`Apply now`, () => applyOmci(out, full, !full),
         full ? null : el('div', 'warn', waitingVlanRisk(S.VALUES)));
     }
   } catch (e) {
-    out.append(el('div', 'bad', String(e.message || e)));
-    out.append(el('div', null, asked ? 'The reset may have been done: reload the page and look at the values.'
-      : 'Nothing was reset.'));
+    out.append(el('div', 'bad', errorText(e)));
+    out.append(el('div', null, asked ? trText('app.theResetMayHaveBeen')`The reset may have been done: reload the page and look at the values.`
+      : trText('app.nothingWasReset')`Nothing was reset.`));
   } finally {
     btn.disabled = false;
   }

@@ -15,6 +15,7 @@
  * the page makes anyway.
  */
 
+import { joined, trText, setText } from './i18n.js';
 import { $, el, get, once } from './dom.js';
 import {
   S, EDITS, VLAN_SET, vlanChoice, vlanPicked, vlanNow, twoTags, outerKnown, cfgNum, costBadge, imageAware, settingOf, waitingVlanRisk,
@@ -34,13 +35,11 @@ const TPID = 'SVLAN_TPID_8100';
 
 /* id, the choice, what it means, the rows it uses. */
 const CHOICES = [
-  ['olt', 'Automatic, the stick follows the OLT', 'The stick adds, removes or changes the VLAN by the rules the OLT sends. Once it is in force, the link above shows '
-    + 'what to set on the router. With no rules, the stick changes no tag.', []],
-  ['stick', 'Untagged, the stick adds the VLAN', 'The stick puts the VLAN on what the router sends, and takes it off what comes back.', [VID, PRI]],
-  ['router', 'Tagged with the VLAN, the stick passes it on', 'You set the VLAN on the WAN of the router. The stick changes no tag.', []],
-  ['outer', 'Tagged, and the stick adds an outer VLAN', 'For a line with two VLANs: the router sends the one of your provider, and the stick puts the one of the network '
-    + 'operator around it.', [OUTER, PRI]],
-  ['both', 'Untagged, the stick adds both VLANs', 'For a line with two VLANs and a router that sends none.', [OUTER, VID, PRI]],
+  ['olt', trText('delivery.automaticTheStickFollowsThe')`Automatic, the stick follows the OLT`, trText('delivery.theStickAddsRemovesOr')`The stick adds, removes or changes the VLAN by the rules the OLT sends. Once it is in force, the link above shows what to set on the router. With no rules, the stick changes no tag.`, []],
+  ['stick', trText('delivery.untaggedTheStickAddsThe')`Untagged, the stick adds the VLAN`, trText('delivery.theStickPutsTheVlan')`The stick puts the VLAN on what the router sends, and takes it off what comes back.`, [VID, PRI]],
+  ['router', trText('delivery.taggedWithTheVlanThe')`Tagged with the VLAN, the stick passes it on`, trText('delivery.youSetTheVlanOn')`You set the VLAN on the WAN of the router. The stick changes no tag.`, []],
+  ['outer', trText('delivery.taggedAndTheStickAdds')`Tagged, and the stick adds an outer VLAN`, trText('delivery.forALineWithTwo')`For a line with two VLANs: the router sends the one of your provider, and the stick puts the one of the network operator around it.`, [OUTER, PRI]],
+  ['both', trText('delivery.untaggedTheStickAddsBoth')`Untagged, the stick adds both VLANs`, trText('delivery.forALineWithTwoVLANs')`For a line with two VLANs and a router that sends none.`, [OUTER, VID, PRI]],
 ];
 
 /* --- the choice and its keys ------------------------------------------------ */
@@ -92,7 +91,7 @@ const num = (k) => (EDITS.has(k) ? EDITS.get(k) : KEPT[k] !== undefined ? KEPT[k
 /* --- the drawings ----------------------------------------------------------- */
 
 const SENT = 'sent';
-const NAMES = { [SENT]: 'router tag', '?': 'VLAN ?' };
+const NAMES = { [SENT]: trText('delivery.routerTag')`router tag`, '?': trText('delivery.vlan')`VLAN ?` };
 const tagName = (v) => NAMES[v] || 'VLAN ' + v;
 /* A number as typed, `?` for one that is not there or not a number yet. */
 const vidOf = (v) => (/^\d{1,7}$/.test(v) ? String(Number(v)) : '?');
@@ -114,12 +113,12 @@ function drawing(id) {
   const s = sides(id);
   const side = (cap, tags, other) => {
     const c = el('span', 'deliver-side');
-    c.append(el('small', '', cap), tagBox(tags, other, s ? 'untagged' : 'set by the OLT', tagName));
+    c.append(el('small', '', cap), tagBox(tags, other, s ? trText('delivery.untagged')`untagged` : trText('delivery.setByTheOlt')`set by the OLT`, tagName));
     return c;
   };
   const none = [null, null];
-  box.append(side('On the fibre', s ? s.pon : none, s ? s.wan : none), el('i', 'deliver-wire'),
-    side('At the router', s ? s.wan : none, s ? s.pon : none));
+  box.append(side(trText('delivery.onTheFibre')`On the fibre`, s ? s.pon : none, s ? s.wan : none), el('i', 'deliver-wire'),
+    side(trText('delivery.atTheRouter')`At the router`, s ? s.wan : none, s ? s.pon : none));
   return box;
 }
 
@@ -141,10 +140,10 @@ function parseVlan(raw) {
    meanwhile. */
 const WHY = [
   [/S-VLAN TPID is not 0x8100/, (V) => (V[TPID] === '1'
-    ? 'the stick has to restart first, as it takes up two tags only when it starts.' : 'SVLAN_TPID_8100 is off.')],
-  [/no service of the line carries it/, (V) => `the OLT set up no service on VLAN ${vidOf(V[OUTER] || '')}.`],
-  [/no service yet/, () => 'the OLT has set up no service yet.'],
-  [/takes VLAN_MANU_TAG_PRI/, (V) => `the service on VLAN ${vidOf(V[OUTER] || '')} does not take this priority, or the rule was refused. Nothing passes.`, true],
+    ? trText('delivery.theStickHasToRestart')`the stick has to restart first, as it takes up two tags only when it starts.` : trText('delivery.svlanTpid8100IsOff')`SVLAN_TPID_8100 is off.`)],
+  [/no service of the line carries it/, (V) => trText('delivery.theOltSetUpNo')`the OLT set up no service on VLAN ${vidOf(V[OUTER] || '')}.`],
+  [/no service yet/, () => trText('delivery.theOltHasSetUp')`the OLT has set up no service yet.`],
+  [/takes VLAN_MANU_TAG_PRI/, (V) => trText('delivery.theServiceOnVlanDoes')`the service on VLAN ${vidOf(V[OUTER] || '')} does not take this priority, or the rule was refused. Nothing passes.`, true],
 ];
 
 /*
@@ -152,34 +151,41 @@ const WHY = [
  * r is parseVlan(), V the stored values.
  */
 function inForce(r, V) {
-  if (!r) return { ok: null, text: 'The stick does not say what runs now.' };
+  if (!r) return { ok: null, text: trText('delivery.theStickDoesNotSay')`The stick does not say what runs now.` };
   const id = vlanChoice(V);
   const tag = /^applied: vid (\d+) pri (\d+)/.exec(r.manual);
   const out = /^applied: vid (\d+) pri (\d+)/.exec(r.outer);
-  if (r.waits.length) return { ok: false, text: `Saved and not applied yet: ${r.waits.join(', ')}.` };
-  const runs = out ? `The stick adds VLAN ${out[1]}` + (tag ? ` around VLAN ${tag[1]}, both with priority ${out[2]}.` : ` around the tag of the router, with priority ${out[2]}.`)
-    : tag ? `The stick adds VLAN ${tag[1]} with priority ${tag[2]}.`
-    : /^OLT rules/.test(r.handling) ? 'The rules of the OLT decide.'
-    : r.handling ? 'The stick changes no tag.' : '';
+  if (r.waits.length) return { ok: false, text: trText('delivery.savedAndNotAppliedYet')`Saved and not applied yet: ${r.waits.join(', ')}.` };
+  const runs = out ? trText('delivery.theStickAddsVlan')`The stick adds VLAN ${out[1]}${tag ? trText('delivery.aroundVlanBothWithPriority')` around VLAN ${tag[1]}, both with priority ${out[2]}.` : trText('delivery.aroundTheTagOfThe')` around the tag of the router, with priority ${out[2]}.`}`
+    : tag ? trText('delivery.theStickAddsVlanWith')`The stick adds VLAN ${tag[1]} with priority ${tag[2]}.`
+    : /^OLT rules/.test(r.handling) ? trText('delivery.theRulesOfTheOlt')`The rules of the OLT decide.`
+    : r.handling ? trText('delivery.theStickChangesNoTag')`The stick changes no tag.` : '';
   if (twoTags(id)) {
     if (out) {
       const same = Number(out[1]) === Number(V[OUTER]) && Number(out[2]) === priOf(V)
         && (id === 'both' ? !!tag && Number(tag[1]) === Number(V[VID]) : !tag);
-      return same ? { ok: true, text: runs } : { ok: false, text: 'The stick still does what was set before. ' + runs };
+      return same ? { ok: true, text: runs } : { ok: false, text: trText('delivery.theStickStillDoesWhat')`The stick still does what was set before. ${runs}` };
     }
-    if (!r.outer) return { ok: null, text: 'The stick does not say what it does with the outer VLAN.' };
+    if (!r.outer) return { ok: null, text: trText('delivery.theStickDoesNotSaywhat')`The stick does not say what it does with the outer VLAN.` };
     const said = r.outer.replace(/^.*?not applied: */, '');
     const w = WHY.find(([re]) => re.test(said));
-    return { ok: false, text: 'The outer VLAN is not added: ' + (w ? w[1](V) : said + '.') + (runs && !(w && w[2]) ? ' Meanwhile: ' + runs[0].toLowerCase() + runs.slice(1) : '') };
+    // Translate the whole continuation. No language has to derive a
+    // mid-sentence form by lowercasing an already translated sentence.
+    const meanwhile = !runs || (w && w[2]) ? ''
+      : tag ? trText('delivery.meanwhileTagged')` Meanwhile: the stick adds VLAN ${tag[1]} with priority ${tag[2]}.`
+      : /^OLT rules/.test(r.handling) ? trText('delivery.meanwhileOlt')` Meanwhile: the rules of the OLT decide.`
+      : trText('delivery.meanwhilePass')` Meanwhile: the stick changes no tag.`;
+    return { ok: false, text: trText('delivery.theOuterVlanIsNot')`The outer VLAN is not added: ${w ? w[1](V) : said + '.'}${meanwhile}` };
   }
-  if (id === 'stick' && /^not applied/.test(r.manual)) return { ok: false, text: 'No VLAN is added: it needs a VLAN ID and a priority.' };
+  if (id === 'stick' && /^not applied/.test(r.manual)) return { ok: false, text: trText('delivery.noVlanIsAddedIt')`No VLAN is added: it needs a VLAN ID and a priority.` };
   if (out || (tag && (id !== 'stick' || Number(tag[1]) !== Number(V[VID]) || Number(tag[2]) !== priOf(V)))
       || (r.handling && (id !== 'olt') === /^OLT rules/.test(r.handling))) {
-    return { ok: false, text: 'The stick still does what was set before.' + (runs ? ' ' + runs : '') };
+    return { ok: false, text: runs ? trText('delivery.theStickStillDoesWhat')`The stick still does what was set before. ${runs}`
+      : trText('delivery.theStickStillDoesWhatwas')`The stick still does what was set before.` };
   }
-  if (id !== 'olt' && r.tpid && V[TPID] === '1') return { ok: false, text: 'SVLAN_TPID_8100 is on with no outer VLAN, so the stick drops what comes down with one tag.' };
-  if (vlanHeld(V, r)) return { ok: false, text: 'The stick has to restart: it still works for two tags, and drops what comes down with one.' };
-  if (!runs) return { ok: null, text: 'The stick does not say what runs now.' };
+  if (id !== 'olt' && r.tpid && V[TPID] === '1') return { ok: false, text: trText('delivery.svlanTpid8100IsOn')`SVLAN_TPID_8100 is on with no outer VLAN, so the stick drops what comes down with one tag.` };
+  if (vlanHeld(V, r)) return { ok: false, text: trText('delivery.theStickHasToRestartit')`The stick has to restart: it still works for two tags, and drops what comes down with one.` };
+  if (!runs) return { ok: null, text: trText('delivery.theStickDoesNotSay')`The stick does not say what runs now.` };
   return { ok: true, text: runs };
 }
 
@@ -242,23 +248,21 @@ const keysOf = (V) => VLAN_SET.map((k) => V[k] || '').join();
 /* What the router did since: '' while there is nothing to follow. */
 function sinceText(w) {
   if (!w) return '';
-  const lead = 'Since the change: ';
-  if (w.off) return lead + 'the stick is not registered with the OLT, so nothing can be seen yet.';
+  const lead = trText('delivery.sinceTheChange')`Since the change: `;
+  if (w.off) return trText('delivery.theStickIsNotRegistered')`${lead}the stick is not registered with the OLT, so nothing can be seen yet.`;
   const y = w.T && w.T.way;
   if (y && y.way === 'unanswered') {
-    return lead + 'your router sends, and nothing comes back for three minutes. Compare the VLAN and who adds it with what your '
-      + 'provider says, or go back to the choice you had.';
+    return trText('delivery.yourRouterSendsAndNothing')`${lead}your router sends, and nothing comes back for three minutes. Compare the VLAN and who adds it with what your provider says, or go back to the choice you had.`;
   }
   if (w.T && w.T.held && w.T.held.held) {
-    return lead + 'something on the router side sends, and the stick lets none of it out. Compare the choice with what your router sends: '
-      + 'untagged, or with the VLAN.';
+    return trText('delivery.somethingOnTheRouterSide')`${lead}something on the router side sends, and the stick lets none of it out. Compare the choice with what your router sends: untagged, or with the VLAN.`;
   }
   /* Some OLTs send unicast of their own, also to a router that never sent. */
   const sent = y && (y.asks > 0 || y.outUcast !== null || y.asked > y.start);
-  if (sent && y.sawIn) return lead + 'your router sends, and answers come back.';
-  if (y && y.asks && y.way === 'quiet') return lead + 'your router sends little, and nothing has come back yet.';
-  if (y && y.asks) return lead + 'your router sends. No answer yet: give it three minutes.';
-  return lead + 'waiting for your router to send.';
+  if (sent && y.sawIn) return trText('delivery.yourRouterSendsAndAnswers')`${lead}your router sends, and answers come back.`;
+  if (y && y.asks && y.way === 'quiet') return trText('delivery.yourRouterSendsLittleAnd')`${lead}your router sends little, and nothing has come back yet.`;
+  if (y && y.asks) return trText('delivery.yourRouterSendsNoAnswer')`${lead}your router sends. No answer yet: give it three minutes.`;
+  return trText('delivery.waitingForYourRouterTo')`${lead}waiting for your router to send.`;
 }
 
 /* The line has been in O5 for a minute: before that the OLT may still be
@@ -372,7 +376,7 @@ const showVlan = () => { WANTED = true; TRIES = 0; return HOST ? readVlan() : un
 
 /* Why a choice cannot be taken, or ''. */
 const blocked = (id) => (twoTags(id) && !outerKnown() ? (S.FW.outer_vid === false
-  ? 'This firmware has no setting for it. Update the firmware to use it.' : 'The stick did not say whether this firmware can do it. Reload the page.') : '');
+  ? trText('delivery.thisFirmwareHasNoSetting')`This firmware has no setting for it. Update the firmware to use it.` : trText('delivery.theStickDidNotSay')`The stick did not say whether this firmware can do it. Reload the page.`) : '');
 
 function choose(id) {
   for (const k of [VID, PRI, OUTER]) if (EDITS.has(k)) KEPT[k] = EDITS.get(k);
@@ -389,22 +393,21 @@ function choose(id) {
 }
 
 const fill = (node, ...kids) => { node.textContent = ''; node.append(...kids); };
-const say = (node, text) => { if (node.textContent !== text) node.textContent = text; node.hidden = !text; };
+const say = (node, text) => { if (node.textContent !== text) setText(node, text); node.hidden = !text; };
 
 /* What saving the edits costs and stops, beside the choice before the save. */
 function costOf(id) {
   if (![...EDITS.keys()].some((k) => VLAN_SET.includes(k))) return null;
   const after = vlanNow();
   if (twoTags(id)) {
-    return vlanHeld(after, NOW.r) ? ['reboot', 'Works only after a restart of the stick, about two minutes without internet. '
-      + (id === 'both' ? 'Until then the stick adds the inner VLAN alone.' : 'Until then what the router sends passes as is.')]
-      : ['live', 'Works at once: the stick has started for two tags.'];
+    return vlanHeld(after, NOW.r) ? ['reboot', trText('delivery.worksOnlyAfterARestart')`Works only after a restart of the stick, about two minutes without internet. ${id === 'both' ? trText('delivery.untilThenTheStickAdds')`Until then the stick adds the inner VLAN alone.` : trText('delivery.untilThenWhatTheRouter')`Until then what the router sends passes as is.`}`]
+      : ['live', trText('delivery.worksAtOnceTheStick')`Works at once: the stick has started for two tags.`];
   }
   const [was, now] = [S.VALUES, after].map((v) => v[TPID] === '1');
-  if (now && !was) return ['reboot', 'After the next restart the stick drops everything that comes down with one VLAN tag. Only a line whose OLT sends rules with two tags needs SVLAN_TPID_8100.'];
+  if (now && !was) return ['reboot', trText('delivery.afterTheNextRestartThe')`After the next restart the stick drops everything that comes down with one VLAN tag. Only a line whose OLT sends rules with two tags needs SVLAN_TPID_8100.`];
   /* Never started with it, so nothing is dropped and nothing waits. */
   return was && !now && !(NOW.r && !NOW.r.tpid)
-    ? ['reboot', 'Restart the stick right after the save: until then it still works for two tags, and drops what comes down with one.'] : null;
+    ? ['reboot', trText('delivery.restartTheStickRightAfter')`Restart the stick right after the save: until then it still works for two tags, and drops what comes down with one.`] : null;
 }
 
 /* Everything that follows the numbers and the answers, with the rows left alone. */
@@ -417,16 +420,16 @@ function paint() {
   /* The owner replaced a forward operation: the filters are not what they say. */
   const only = FACTS && !S.VALUES.RTK_DEVINFO_SPECVER && FACTS.only;
   say(PARTS.none, n && only && !only.includes(n)
-    ? `The OLT set up no service on VLAN ${n}. It has VLAN ${only.sort((a, b) => a - b).join(', ')}.` : '');
+    ? trText('delivery.theOltSetUpNoservice')`The OLT set up no service on VLAN ${n}. It has VLAN ${only.sort((a, b) => a - b).join(', ')}.` : '');
   /* Why Save is off, in sight: these are not told under a field. */
   const todo = vlanPickProblems();
-  say(PARTS.todo, todo.length ? 'Not ready to save: ' + todo.map(([, w]) => w).join('; ') + '.' : '');
+  say(PARTS.todo, todo.length ? trText('delivery.notReadyToSave')`Not ready to save: ${joined(todo.map(([, w]) => w), '; ')}.` : '');
   const cost = costOf(id);
   PARTS.cost.hidden = !cost;
-  if (cost) fill(PARTS.cost, costBadge(cost[0]), el('span', '', ' ' + cost[1]));
+  if (cost) fill(PARTS.cost, costBadge(cost[0]), el('span', '', joined([' ', cost[1]])));
   const f = inForce(NOW.r, S.VALUES);
-  const text = !NOW.asked ? 'Reading…' : NOW.error ? 'The stick could not be asked: ' + NOW.error : f.text;
-  fill(PARTS.now, el('b', f.ok === true ? 'good' : f.ok === false ? 'warn' : '', f.ok === true ? 'The saved choice is in force. ' : f.ok === false ? 'The saved choice is not in force. ' : ''),
+  const text = !NOW.asked ? trText('delivery.reading')`Reading…` : NOW.error ? trText('delivery.theStickCouldNotBe')`The stick could not be asked: ${NOW.error}` : f.text;
+  fill(PARTS.now, el('b', f.ok === true ? 'good' : f.ok === false ? 'warn' : '', f.ok === true ? trText('delivery.theSavedChoiceIsIn')`The saved choice is in force. ` : f.ok === false ? trText('delivery.theSavedChoiceIsNot')`The saved choice is not in force. ` : ''),
     el('span', '', text));
   paintSince();
 }
@@ -451,7 +454,7 @@ function renderDelivery(host, row, redraw) {
   const id = S.VLAN_PICK;
   PARTS = {};
   const set = el('fieldset', 'deliver');
-  set.append(el('legend', '', 'What does your router send?'));
+  set.append(el('legend', '', trText('delivery.whatDoesYourRouterSend')`What does your router send?`));
   for (const [c, label, help, keys] of CHOICES) {
     const no = blocked(c);
     const li = el('div', 'deliver-choice' + (c === id ? ' on' : '') + (no ? ' off' : ''));
@@ -469,7 +472,7 @@ function renderDelivery(host, row, redraw) {
     const body = el('div', 'deliver-body');
     body.id = 'vlan-help-' + c;
     const about = el('p', 's-help', help);
-    if (twoTags(c)) about.append(el('b', '', ' Experimental.'));
+    if (twoTags(c)) about.append(el('b', '', trText('delivery.experimental')` Experimental.`));
     body.append(about);
     if (no) body.append(el('p', 's-warn', no));
     PARTS[c] = el('div', '');
@@ -480,7 +483,7 @@ function renderDelivery(host, row, redraw) {
   PARTS.now = el('p', 'deliver-now');
   PARTS.since = el('p', 'deliver-since');
   PARTS.since.setAttribute('role', 'status');
-  const again = el('button', 'quiet', 'Read again');
+  const again = el('button', 'quiet', trText('omci.readAgain')`Read again`);
   again.type = 'button';
   again.onclick = () => { forgetFilterVids(); return once(again, readVlan); };
   const foot = el('div', 'deliver-foot');
@@ -500,15 +503,14 @@ function picked(id, keys, row) {
   PARTS.todo = el('p', 's-warn');
   box.append(PARTS.todo, PARTS.none, PARTS.cost);
   if (twoTags(id)) {
-    box.append(el('p', 's-help', 'While it runs, only the service on the outer VLAN works: every other service of the line stops, TV and phone '
-      + 'too, and IGMP snooping does not run. The page of the stick answers on its untagged address only, not inside a VLAN of the line.'));
+    box.append(el('p', 's-help', trText('delivery.whileItRunsOnlyThe')`While it runs, only the service on the outer VLAN works: every other service of the line stops, TV and phone too, and IGMP snooping does not run. The page of the stick answers on its untagged address only, not inside a VLAN of the line.`));
   }
   const lacks = !EDITS.has(TPID) && id === vlanChoice(S.VALUES) && missingKey(S.VALUES);
   if (lacks) {
     const on = lacks[1] === '1';
-    const p = el('p', 's-warn deliver-lacks', on ? 'SVLAN_TPID_8100 is off, and the outer VLAN needs it. '
-      : 'SVLAN_TPID_8100 is on with no outer VLAN: once the stick has started with it, nothing comes down with one tag. ');
-    const b = el('button', 'chip', on ? 'Turn it on' : 'Turn it off');
+    const p = el('p', 's-warn deliver-lacks', on ? trText('delivery.svlanTpid8100IsOffand')`SVLAN_TPID_8100 is off, and the outer VLAN needs it. `
+      : trText('delivery.svlanTpid8100IsOnwith')`SVLAN_TPID_8100 is on with no outer VLAN: once the stick has started with it, nothing comes down with one tag. `);
+    const b = el('button', 'chip', on ? trText('delivery.turnItOn')`Turn it on` : trText('delivery.turnItOff')`Turn it off`);
     b.type = 'button';
     b.onclick = () => { EDITS.set(lacks[0], lacks[1]); REDRAW(false); document.dispatchEvent(new Event('edits-changed')); };
     p.append(b);

@@ -47,8 +47,9 @@ fi
 # at the page -- the decode degrades silently rather than erroring.
 # settings.tsv too, for the same reason: without it an odi-oss stick falls
 # back to offering every key as editable.
-ASSETS=(schema/keys.tsv schema/meta.tsv schema/consumers.tsv schema/features.tsv
-        schema/settings.tsv web/*.html web/*.css web/*.js)
+sh scripts/language-files.sh > build/languages.list
+ASSETS=(build/languages.list schema/keys.tsv schema/meta.tsv schema/consumers.tsv schema/features.tsv
+        schema/settings.tsv web/*.html web/*.css web/*.js web/*.json)
 
 echo "==> free space on the config partition"
 # What this actually needs, on jffs2 rather than on your disk.

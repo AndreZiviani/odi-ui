@@ -31,23 +31,24 @@
     <span class="device"></span>
     <a class="linepill" id="linepill" href="#status" hidden></a>
   </div>
-  <nav class="tabs" role="tablist" aria-label="Sections">
-    <button role="tab" id="tab-status" aria-controls="p-status" data-tab="status">Status</button>
-    <button role="tab" id="tab-config" aria-controls="p-config" data-tab="config">Config</button>
+  <nav class="tabs" role="tablist" aria-label="Sections" data-i18n-aria-label="page.sections">
+    <button role="tab" id="tab-status" aria-controls="p-status" data-tab="status" data-i18n="nav.status">Status</button>
+    <button role="tab" id="tab-config" aria-controls="p-config" data-tab="config" data-i18n="nav.config">Config</button>
     <button role="tab" id="tab-omci" aria-controls="p-omci" data-tab="omci">OMCI</button>
-    <button role="tab" id="tab-system" aria-controls="p-system" data-tab="system">System</button>
+    <button role="tab" id="tab-system" aria-controls="p-system" data-tab="system" data-i18n="nav.system">System</button>
   </nav>
   <div class="top-end">
-    <button id="setup-open" class="quiet" type="button" hidden>Setup</button>
-    <button id="helptoggle" class="quiet helptoggle" type="button" aria-pressed="false" hidden title="Show the help for every field">
+    <button id="setup-open" class="quiet" type="button" hidden data-i18n="page.setup">Setup</button>
+    <button id="helptoggle" class="quiet helptoggle" type="button" aria-pressed="false" hidden title="Show the help for every field" data-i18n-title="page.showTheHelpForEvery">
       <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></svg>
-      <span>Full help</span>
+      <span data-i18n="page.fullHelp">Full help</span>
     </button>
-    <button id="themetoggle" class="quiet themetoggle" type="button" aria-label="Switch to light mode" title="Switch to light mode">
+    <select id="language" aria-label="Language" data-i18n-aria-label="common.language" hidden></select>
+    <button id="themetoggle" class="quiet themetoggle" type="button" aria-label="Switch to light mode" title="Switch to light mode" data-i18n-aria-label="page.switchToLightMode" data-i18n-title="page.switchToLightMode">
       <svg id="ico-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg>
       <svg id="ico-moon" viewBox="0 0 24 24" aria-hidden="true" hidden><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
     </button>
-    <form method="post" action="/api/logout"><button id="logout" class="quiet" type="submit">Sign out</button></form>
+    <form method="post" action="/api/logout"><button id="logout" class="quiet" type="submit" data-i18n="page.signOut">Sign out</button></form>
   </div>
   <!-- The header bars, most severe first: red (the chip is critical), then the
        yellow stripes (trial boot, safe mode, fallbacks), then the blue notice.
@@ -61,22 +62,22 @@
        it goes when the kernel clears the alarm. -->
   <div id="chipbanner" class="trial hot" role="status" hidden>
     <p id="chip-text"></p>
-    <a id="chip-open" class="button" href="#status">Show on Status</a>
+    <a id="chip-open" class="button" href="#status" data-i18n="page.showOnStatus">Show on Status</a>
   </div>
   <!-- A trial boot: shown on every view, in the sticky header, for as long
        as U-Boot would boot another partition next. Not dismissible. -->
   <div id="trialbanner" class="trial" role="status" hidden>
-    <p><strong>Trial boot.</strong> <span id="trial-what"></span></p>
-    <button id="trial-commit" class="primary" type="button">Commit to this image</button>
+    <p><strong data-i18n="page.trialBoot">Trial boot.</strong> <span id="trial-what"></span></p>
+    <button id="trial-commit" class="primary" type="button" data-i18n="page.commitToThisImage">Commit to this image</button>
     <div id="trial-dev"></div>
     <div id="trial-out"></div>
   </div>
   <!-- A trial of the ISP login, and how it ended (identitytrial.js). -->
   <div id="idtrial" class="trial" role="status" hidden>
     <p id="idtrial-text"></p>
-    <button id="idtrial-keep" class="primary" type="button">Keep now</button>
-    <button id="idtrial-back" type="button">Go back now</button>
-    <button id="idtrial-dismiss" type="button">Dismiss</button>
+    <button id="idtrial-keep" class="primary" type="button" data-i18n="page.keepNow">Keep now</button>
+    <button id="idtrial-back" type="button" data-i18n="page.goBackNow">Go back now</button>
+    <button id="idtrial-dismiss" type="button" data-i18n="page.dismiss">Dismiss</button>
     <div id="idtrial-out"></div>
   </div>
   <!-- The image changed what runs by itself: the same band as the trial boot,
@@ -84,30 +85,30 @@
        safe mode is under System > Access ("Locked out?"), behind Details. -->
   <div id="safebanner" class="trial" role="status" hidden>
     <p id="safe-text"></p>
-    <a id="safe-details" href="#system/access">Details</a>
-    <button id="safe-password" type="button" hidden>Set a new password</button>
-    <button id="hostlink-ack" type="button" hidden>Acknowledge</button>
+    <a id="safe-details" href="#system/access" data-i18n="page.details">Details</a>
+    <button id="safe-password" type="button" hidden data-i18n="page.setANewPassword">Set a new password</button>
+    <button id="hostlink-ack" type="button" hidden data-i18n="page.acknowledge">Acknowledge</button>
   </div>
   <!-- The config store was recreated from the image defaults at boot (odi-oss
        config-reseed.sh): the serial number is empty and the PON stays down
        until it is set. Stays until acknowledged. -->
   <div id="reseedbanner" class="trial" role="status" hidden>
     <p id="reseed-text"></p>
-    <a class="button" href="#config/line">Line settings</a>
-    <a class="button" href="#system/backup">Backup &amp; reset</a>
-    <button id="reseed-ack" type="button">Acknowledge</button>
+    <a class="button" href="#config/line" data-i18n="page.lineSettings">Line settings</a>
+    <a class="button" href="#system/backup" data-i18n="page.backupReset">Backup &amp; reset</a>
+    <button id="reseed-ack" type="button" data-i18n="page.acknowledge">Acknowledge</button>
     <div id="reseed-out"></div>
   </div>
   <div id="fallbackbanner" class="trial" role="status" hidden>
     <p id="fallback-text"></p>
-    <a href="#config/network">Host port settings</a>
+    <a href="#config/network" data-i18n="page.hostPortSettings">Host port settings</a>
   </div>
   <!-- A newer odi-oss release (updates.js), found by this browser, not by the
        stick. Unlike the bars above it can be dismissed, once per version. -->
   <div id="updatebanner" class="trial update" role="status" hidden>
     <p id="update-text"></p>
-    <button id="update-notes-open" type="button">What changed</button>
-    <button id="update-dismiss" type="button">Dismiss</button>
+    <button id="update-notes-open" type="button" data-i18n="page.whatChanged">What changed</button>
+    <button id="update-dismiss" type="button" data-i18n="page.dismiss">Dismiss</button>
   </div>
 </header>
 
@@ -116,17 +117,17 @@
 <div id="netaddr-result" class="callout banner" role="status" hidden>
   <p id="netaddr-result-text"></p>
   <span id="netaddr-result-link"></span>
-  <button id="netaddr-result-ok" type="button">Dismiss</button>
+  <button id="netaddr-result-ok" type="button" data-i18n="page.dismiss">Dismiss</button>
 </div>
 <main>
   <!-- ============================================================ Status -->
   <section id="p-status" class="panel" role="tabpanel" aria-labelledby="tab-status">
     <!-- The answer first: what the link check found, and what to set on the router (status.js). -->
     <div class="answer" id="answer">
-      <h2 id="lc-head" aria-live="polite">Reading the line</h2>
+      <h2 id="lc-head" aria-live="polite" data-i18n="status.readingTheLine">Reading the line</h2>
       <div class="state-note" id="lc-finding"></div>
       <p id="routersay" hidden></p>
-      <p class="help" id="lc-help" hidden>Asking for help? <a href="#system/logs">System &rsaquo; Logs</a>
+      <p class="help" id="lc-help" hidden data-i18n="status.askingForHelp0Has">Asking for help? <a href="#system/logs" data-i18n="status.systemLogs">System &rsaquo; Logs</a>
          has the diagnostics bundle to attach, and says what to write with it.</p>
     </div>
     <div class="status-grid">
@@ -134,22 +135,22 @@
         <!-- Each status poll rebuilds #rx, so the live view (light.js) stands beside it. -->
         <div class="rx">
           <div class="meter" id="rx"></div>
-          <button id="lt-go" type="button">Watch live</button>
+          <button id="lt-go" type="button" data-i18n="status.watchLive">Watch live</button>
           <p id="lt-note" class="hint" role="status" tabindex="-1"></p>
           <div id="light" hidden>
-            <p id="lt-say">Reading the level.</p>
-            <p class="lt-cap"><span>Level, dBm</span><span id="lt-at"></span></p>
+            <p id="lt-say" data-i18n="status.readingTheLevel">Reading the level.</p>
+            <p class="lt-cap"><span data-i18n="status.levelDbm">Level, dBm</span><span id="lt-at"></span></p>
             <div class="lt-box">
               <div id="lt-y" aria-hidden="true"></div>
               <div id="lt-plot" role="img">
                 <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path id="lt-grid"/><path id="lt-edge"/><path id="lt-line"/></svg>
-                <span id="lt-limit" hidden>&minus;27 dBm, weakest usable</span>
+                <span id="lt-limit" hidden data-i18n="status.27DbmWeakestUsable">&minus;27 dBm, weakest usable</span>
                 <i id="lt-cross" hidden></i>
                 <i id="lt-dot" hidden></i>
               </div>
             </div>
-            <p class="lt-x"><span id="lt-from">2 min ago</span><span id="lt-to">now</span></p>
-            <p class="hint">Only in this page: a reload or a new start clears it.</p>
+            <p class="lt-x"><span id="lt-from" data-i18n="status.2MinAgo">2 min ago</span><span id="lt-to" data-i18n="status.now">now</span></p>
+            <p class="hint" data-i18n="status.onlyInThisPageA">Only in this page: a reload or a new start clears it.</p>
           </div>
         </div>
         <div class="meter" id="loss" hidden></div>
@@ -157,12 +158,12 @@
       </div>
       <div class="status-side">
         <section class="block">
-          <h2>Registration</h2>
-          <ol class="ladder" id="ladder" aria-label="ONU state"></ol>
+          <h2 data-i18n="status.registration">Registration</h2>
+          <ol class="ladder" id="ladder" aria-label="ONU state" data-i18n-aria-label="status.onuState"></ol>
           <p class="state-note" id="statenote"></p>
           <!-- The link check, stage by stage (linkcheck.js). -->
           <div id="linkcheck" hidden>
-            <ol class="stages" id="lc-stages" aria-label="Link check"></ol>
+            <ol class="stages" id="lc-stages" aria-label="Link check" data-i18n-aria-label="status.linkCheck"></ol>
           </div>
           <dl class="env" id="lineup" hidden></dl>
           <dl class="env" id="ranging" hidden></dl>
@@ -171,35 +172,35 @@
       </div>
       <div class="status-facts">
         <section class="block">
-          <h2>Transceiver</h2>
+          <h2 data-i18n="status.transceiver">Transceiver</h2>
           <dl class="env" id="env"></dl>
         </section>
         <!-- The stick itself, not the optics module; shown when the kernel has the sensor. -->
         <section class="block" id="stickblock" hidden>
-          <h2>Stick</h2>
+          <h2 data-i18n="status.stick">Stick</h2>
           <dl class="env" id="stick"></dl>
-          <p class="help" id="chip-help" hidden>The chip temperature is read from the SoC sensor. Its scale is not verified against a reference, so read it as a trend rather than an exact figure. The limits are set high on purpose, and nothing is shut down automatically: the page only warns.</p>
+          <p class="help" id="chip-help" hidden data-i18n="status.theChipTemperatureIsRead">The chip temperature is read from the SoC sensor. Its scale is not verified against a reference, so read it as a trend rather than an exact figure. The limits are set high on purpose, and nothing is shut down automatically: the page only warns.</p>
         </section>
       </div>
     </div>
 
     <!-- The stick, part by part, each with its live figure (overview.js). -->
-    <div class="overview" id="overview" role="group" aria-label="The stick, part by part"></div>
+    <div class="overview" id="overview" role="group" aria-label="The stick, part by part" data-i18n-aria-label="status.theStickPartByPart"></div>
 
     <!-- The whole PON, every ONU on the fibre together, not this stick; shown when the driver has the counters. -->
     <section class="block" id="ponblock" hidden>
-      <h2>Shared PON, all ONUs</h2>
+      <h2 data-i18n="status.sharedPonAllOnus">Shared PON, all ONUs</h2>
       <div class="pon" id="pon"></div>
-      <p class="help">How busy the download side of the fibre is that you share with your neighbours. An estimate; your own traffic is under Forwarding.</p>
+      <p class="help" data-i18n="status.howBusyTheDownloadSide">How busy the download side of the fibre is that you share with your neighbours. An estimate; your own traffic is under Forwarding.</p>
       <details class="more">
-        <summary>What the figure leaves out</summary>
-        <p>It is worked out from the idle frames the OLT sends when nobody needs the
+        <summary data-i18n="status.whatTheFigureLeavesOut">What the figure leaves out</summary>
+        <p data-i18n="status.itIsWorkedOutFrom">It is worked out from the idle frames the OLT sends when nobody needs the
            capacity, as the average between two refreshes, about 15 seconds: a
            burst shorter than that, a speed test for one, shows at a fraction of
            its rate. The colour of the bar is a guide, blue under 50 %, yellow
            from 50 %, red from 80 %. The page keeps no history; that is the
            metrics exporter's job.</p>
-        <p>Frame headers and management traffic count as in use, so a PON with no
+        <p data-i18n="status.frameHeadersAndManagementTraffic">Frame headers and management traffic count as in use, so a PON with no
            traffic at all reads a little above zero. An OLT may send dummy frames
            in place of idle ones, which would read as load. It says nothing about
            the upstream, and nothing about who the traffic belongs to.</p>
@@ -210,18 +211,18 @@
       <!-- Line errors, drops and PAUSE, every second; shown when the answer has any. -->
       <section class="block" id="errblock" aria-labelledby="errhead" hidden>
         <div class="block-head">
-          <h2 id="errhead">Errors and drops</h2>
-          <button id="errrate" type="button" class="quiet" hidden>Show per second</button>
-          <button id="errcount" type="button">Count from now</button>
+          <h2 id="errhead" data-i18n="status.errorsAndDrops">Errors and drops</h2>
+          <button id="errrate" type="button" class="quiet" hidden data-i18n="status.showPerSecond">Show per second</button>
+          <button id="errcount" type="button" data-i18n="status.countFromNow">Count from now</button>
         </div>
-        <p class="help">Since the stick started. <em>Count from now</em> shows only new ones, until you close the page.</p>
+        <p class="help" data-i18n="status.sinceTheStickStarted0">Since the stick started. <em data-i18n="status.countFromNow">Count from now</em> shows only new ones, until you close the page.</p>
         <p class="hint" id="errnote" role="status"></p>
         <table class="data err" id="errtable">
-          <thead><tr><th scope="col">Counter</th><th scope="col">Since start</th><th scope="col" id="errsincehead">Per second</th></tr></thead>
+          <thead><tr><th scope="col" data-i18n="status.counter">Counter</th><th scope="col" data-i18n="status.sinceStart">Since start</th><th scope="col" id="errsincehead" data-i18n="status.perSecond">Per second</th></tr></thead>
           <tbody id="errrows"></tbody>
         </table>
         <p class="err-quiet" id="errquiet"></p>
-        <button id="errall" type="button" class="chip" hidden>Show all rows</button>
+        <button id="errall" type="button" class="chip" hidden data-i18n="status.showAllRows">Show all rows</button>
         <p class="hint" id="errfec" hidden></p>
         <p class="hint" id="erralarms" hidden></p>
       </section>
@@ -229,12 +230,12 @@
       <!-- Beside Errors and drops; side by side when that one is hidden (style.css). -->
       <div class="traffic">
         <section class="block">
-          <h2>Forwarding</h2>
+          <h2 data-i18n="status.forwarding">Forwarding</h2>
           <div class="flow" id="flow"></div>
-          <p class="help">Healthy looks like a mirror: what the fibre receives, the host side sends.</p>
+          <p class="help" data-i18n="status.healthyLooksLikeAMirror">Healthy looks like a mirror: what the fibre receives, the host side sends.</p>
           <details class="more">
-            <summary>Why rates, not totals</summary>
-            <p>Traffic crosses the switch in hardware, so these counters are the only
+            <summary data-i18n="status.whyRatesNotTotals">Why rates, not totals</summary>
+            <p data-i18n="status.trafficCrossesTheSwitchIn">Traffic crosses the switch in hardware, so these counters are the only
                place forwarding is visible. Compare the rates, measured between two
                refreshes of this page, not the running totals: a side can count
                frames that never reach the other one, and the stock firmware clears
@@ -244,97 +245,97 @@
 
         <section class="block">
           <div class="block-head">
-            <h2>Learned addresses</h2>
-            <button id="l2-load" type="button">Read the MAC table</button>
+            <h2 data-i18n="status.learnedAddresses">Learned addresses</h2>
+            <button id="l2-load" type="button" data-i18n="status.readTheMacTable">Read the MAC table</button>
           </div>
-          <p class="help">Every address the switch has learned, and the side it learned it on.</p>
+          <p class="help" data-i18n="status.everyAddressTheSwitchHas">Every address the switch has learned, and the side it learned it on.</p>
           <div id="l2"></div>
         </section>
       </div>
     </div>
 
     <details class="more">
-      <summary>Raw diag output</summary>
+      <summary data-i18n="status.rawDiagOutput">Raw diag output</summary>
       <pre id="raw"></pre>
     </details>
   </section>
 
   <!-- ============================================================ Config -->
   <section id="p-config" class="panel" role="tabpanel" aria-labelledby="tab-config" hidden>
-    <nav class="subtabs" role="tablist" aria-label="Config">
-      <button role="tab" id="st-config-line" aria-controls="c-line" data-sub="line">Line</button>
+    <nav class="subtabs" role="tablist" aria-label="Config" data-i18n-aria-label="nav.config">
+      <button role="tab" id="st-config-line" aria-controls="c-line" data-sub="line" data-i18n="config.line">Line</button>
       <button role="tab" id="st-config-vlan" aria-controls="c-vlan" data-sub="vlan">VLAN</button>
-      <button role="tab" id="st-config-identity" aria-controls="c-identity" data-sub="identity">ONU identity</button>
-      <button role="tab" id="st-config-network" aria-controls="c-network" data-sub="network">Network</button>
-      <button role="tab" id="st-config-services" aria-controls="c-services" data-sub="services">Services</button>
-      <button role="tab" id="st-config-other" aria-controls="c-other" data-sub="other" hidden>Other</button>
-      <button role="tab" id="st-config-stock" aria-controls="c-stock" data-sub="stock">Stock keys</button>
+      <button role="tab" id="st-config-identity" aria-controls="c-identity" data-sub="identity" data-i18n="config.onuIdentity">ONU identity</button>
+      <button role="tab" id="st-config-network" aria-controls="c-network" data-sub="network" data-i18n="config.network">Network</button>
+      <button role="tab" id="st-config-services" aria-controls="c-services" data-sub="services" data-i18n="config.services">Services</button>
+      <button role="tab" id="st-config-other" aria-controls="c-other" data-sub="other" hidden data-i18n="config.other">Other</button>
+      <button role="tab" id="st-config-stock" aria-controls="c-stock" data-sub="stock" data-i18n="config.stockKeys">Stock keys</button>
     </nav>
     <p class="legend" id="legend"></p>
 
     <div class="sub" id="c-line" role="tabpanel" aria-labelledby="st-config-line" data-sub="line">
-      <p class="lede">What the OLT authenticates this ONU by.</p>
+      <p class="lede" data-i18n="line.whatTheOltAuthenticatesThis">What the OLT authenticates this ONU by.</p>
       <div class="settings" id="set-line"></div>
     </div>
     <div class="sub" id="c-vlan" role="tabpanel" aria-labelledby="st-config-vlan" data-sub="vlan" hidden>
-      <p class="lede">Who puts the VLAN on your internet traffic: the setting is for the whole line. <a class="whole" href="#omci/services">What the stick does with each service now</a></p>
+      <p class="lede" data-i18n="vlan.whoPutsTheVlanOn">Who puts the VLAN on your internet traffic: the setting is for the whole line. <a class="whole" href="#omci/services" data-i18n="vlan.whatTheStickDoesWith">What the stick does with each service now</a></p>
       <div class="settings" id="set-vlan"></div>
     </div>
     <div class="sub" id="c-identity" role="tabpanel" aria-labelledby="st-config-identity" data-sub="identity" hidden>
-      <p class="lede">What the OLT is told this ONU is.</p>
+      <p class="lede" data-i18n="identity.whatTheOltIsTold">What the OLT is told this ONU is.</p>
       <div id="identity-switch" class="switchrow" hidden></div>
       <div id="identity-out"></div>
       <section class="block" id="identity-snapshot" hidden>
-        <h2>First captured identity</h2>
+        <h2 data-i18n="identity.firstCapturedIdentity">First captured identity</h2>
         <p id="identity-snapshot-meta" class="help"></p>
-        <p class="help">The snapshot is the identity this stick held at the first boot of this image.
+        <p class="help" data-i18n="identity.theSnapshotIsTheIdentity">The snapshot is the identity this stick held at the first boot of this image.
            If the configuration was erased before that, it holds defaults. If you set the identity
            yourself after installing, keep the current values instead of restoring.</p>
         <div id="identity-snapshot-rows"></div>
-        <p class="help">The values themselves are never shown here. Restoring stores the captured
+        <p class="help" data-i18n="identity.theValuesThemselvesAreNever">The values themselves are never shown here. Restoring stores the captured
            values again, an empty one too, without applying them or rebooting. A setting the stick
            did not hold at the capture is left as it is.</p>
         <div class="snap-act">
-          <label class="check"><input type="checkbox" id="identity-restore-confirm">
+          <label class="check" data-i18n="identity.0IConfirmRestoringThis"><input type="checkbox" id="identity-restore-confirm">
             I confirm restoring this stick's first captured identity.</label>
-          <button id="identity-restore-go" type="button" disabled>Restore first captured identity</button>
+          <button id="identity-restore-go" type="button" disabled data-i18n="identity.restoreFirstCapturedIdentity">Restore first captured identity</button>
         </div>
         <div class="snap-act">
-          <label class="check"><input type="checkbox" id="identity-keep-confirm">
+          <label class="check" data-i18n="identity.0IConfirmKeepingThis"><input type="checkbox" id="identity-keep-confirm">
             I confirm keeping this stick's current identity as the snapshot.</label>
-          <button id="identity-keep-go" type="button" disabled>Keep the current values as the snapshot</button>
+          <button id="identity-keep-go" type="button" disabled data-i18n="identity.keepTheCurrentValuesAs">Keep the current values as the snapshot</button>
         </div>
         <p id="identity-restore-result" role="status"></p>
       </section>
       <div class="settings" id="set-identity"></div>
       <details class="expert" id="expert" hidden>
-        <summary>Expert settings</summary>
-        <p class="s-warn">These change how the stick presents itself to the OLT. A wrong
+        <summary data-i18n="identity.expertSettings">Expert settings</summary>
+        <p class="s-warn" data-i18n="identity.theseChangeHowTheStick">These change how the stick presents itself to the OLT. A wrong
           value can stop the OLT from provisioning the ONU, and the line drops while
           the ONU re-registers. Change them only to match what a native ONU reports.</p>
         <div class="settings" id="set-expert"></div>
       </details>
     </div>
     <div class="sub" id="c-network" role="tabpanel" aria-labelledby="st-config-network" data-sub="network" hidden>
-      <p class="lede">How you reach this stick from the host side.</p>
+      <p class="lede" data-i18n="network.howYouReachThisStick">How you reach this stick from the host side.</p>
       <div class="settings" id="set-network"></div>
       <!-- Not schema rows: HOST_AUTONEG and HOST_SERDES are never written by Save.
            hostlink.js runs a trial the image reverts by itself unless kept. -->
       <section class="block" id="hostlink" hidden>
-        <div class="block-head"><h2>Host port</h2></div>
+        <div class="block-head"><h2 data-i18n="network.hostPort">Host port</h2></div>
         <div class="settings">
           <div class="setting" id="hostlink-an">
             <div class="s-label">
-              <div class="s-title"><label class="s-name" for="hostlink-try">Auto-negotiation</label></div>
-              <p class="s-help">With the router on the SFP edge. Leave it on unless the router port has
+              <div class="s-title"><label class="s-name" for="hostlink-try" data-i18n="network.autoNegotiation">Auto-negotiation</label></div>
+              <p class="s-help" data-i18n="network.withTheRouterOnThe">With the router on the SFP edge. Leave it on unless the router port has
                 auto-negotiation off. A change is a trial: it reverts by itself after two minutes unless you
                 keep it, and keeping it only works if this page still answers in the new mode.</p>
               <p class="s-help" id="hostlink-an-fb" hidden></p>
-              <p class="s-help" id="hostlink-an-na" hidden>Not changeable while the host port runs 2.5G, HiSGMII or SGMII:
+              <p class="s-help" id="hostlink-an-na" hidden data-i18n="network.notChangeableWhileTheHost">Not changeable while the host port runs 2.5G, HiSGMII or SGMII:
                 the link mode sets it and the port is forced. Go back to Fiber 1G below to change it.</p>
               <details class="s-more">
-                <summary>If the stick becomes unreachable</summary>
-                <p>A boot whose host link does not come up with auto-negotiation off falls back to on for
+                <summary data-i18n="network.ifTheStickBecomesUnreachable">If the stick becomes unreachable</summary>
+                <p data-i18n="network.aBootWhoseHostLink">A boot whose host link does not come up with auto-negotiation off falls back to on for
                    that boot, and the banner says so. If it still cannot be reached: plug it in, wait about
                    80 seconds, pull it, wait a few seconds; three times in a row; then plug it in and leave
                    it in. That boot is the safe mode: it clears this setting and runs auto-negotiation
@@ -343,24 +344,24 @@
             </div>
             <div class="s-control">
               <div class="s-inline">
-                <button id="hostlink-try" type="button">Try auto-negotiation off</button>
-                <button id="hostlink-keep-on" type="button" hidden>Keep auto-negotiation on</button>
+                <button id="hostlink-try" type="button" data-i18n="network.tryAutoNegotiationOff">Try auto-negotiation off</button>
+                <button id="hostlink-keep-on" type="button" hidden data-i18n="network.keepAutoNegotiationOn">Keep auto-negotiation on</button>
               </div>
               <div id="hostlink-out"></div>
             </div>
           </div>
           <div class="setting" id="hostlink-sd" hidden>
             <div class="s-label">
-              <div class="s-title"><label class="s-name" for="hostlink-sd-mode">Link mode</label></div>
-              <p class="s-help">How the host port talks to the router. Leave it on Fiber 1G (the default and
+              <div class="s-title"><label class="s-name" for="hostlink-sd-mode" data-i18n="network.linkMode">Link mode</label></div>
+              <p class="s-help" data-i18n="network.howTheHostPortTalks">How the host port talks to the router. Leave it on Fiber 1G (the default and
                 the most compatible) unless the router port needs another mode. 2.5G is for a router port
                 that runs 2.5G, with auto-negotiation off. SGMII (1G, no negotiation) is only for a router
                 port set to SGMII at 1 Gbit/s. A wrong mode makes the stick unreachable until the trial
                 reverts by itself, after 120 seconds; keeping it only works if this page still answers in
                 the new mode.</p>
               <details class="s-more">
-                <summary>If the stick becomes unreachable</summary>
-                <p>A boot in 2.5G, HiSGMII or SGMII that sees no link falls back to Fiber 1G for that boot, and
+                <summary data-i18n="network.ifTheStickBecomesUnreachable">If the stick becomes unreachable</summary>
+                <p data-i18n="network.aBootIn25g">A boot in 2.5G, HiSGMII or SGMII that sees no link falls back to Fiber 1G for that boot, and
                    the banner says so; the setting is kept. In SGMII a router port in another mode can go
                    unnoticed, so there may be no fallback. If it still cannot be reached: plug it in, wait about
                    80 seconds, pull it, wait a few seconds; three times in a row; then plug it in and leave it
@@ -371,7 +372,7 @@
             <div class="s-control">
               <div class="s-inline">
                 <select id="hostlink-sd-mode"></select>
-                <button id="hostlink-sd-try" type="button">Try this mode</button>
+                <button id="hostlink-sd-try" type="button" data-i18n="network.tryThisMode">Try this mode</button>
               </div>
               <div id="hostlink-sd-out"></div>
             </div>
@@ -379,28 +380,28 @@
         </div>
         <div class="settings compact" id="hostlink-now"></div>
         <dialog id="hostlink-dialog" aria-labelledby="hostlink-dialog-title">
-          <p id="hostlink-dialog-title"><strong>Keep this setting?</strong> <span id="hostlink-count"></span></p>
-          <p class="help">If this page answers, the link works in the new mode. Keep stores it; Revert, or no
+          <p id="hostlink-dialog-title"><strong data-i18n="network.keepThisSetting">Keep this setting?</strong> <span id="hostlink-count"></span></p>
+          <p class="help" data-i18n="network.ifThisPageAnswersThe">If this page answers, the link works in the new mode. Keep stores it; Revert, or no
             answer, goes back to the mode before.</p>
           <div class="switchrow">
-            <button id="hostlink-keep" class="primary" type="button">Keep</button>
-            <button id="hostlink-revert" type="button">Revert</button>
+            <button id="hostlink-keep" class="primary" type="button" data-i18n="network.keep">Keep</button>
+            <button id="hostlink-revert" type="button" data-i18n="network.revert">Revert</button>
           </div>
           <div id="hostlink-dialog-out"></div>
         </dialog>
       </section>
     </div>
     <div class="sub" id="c-services" role="tabpanel" aria-labelledby="st-config-services" data-sub="services" hidden>
-      <p class="lede">Where this stick sends its logs, gets its time, and how it treats multicast.</p>
+      <p class="lede" data-i18n="services.whereThisStickSendsIts">Where this stick sends its logs, gets its time, and how it treats multicast.</p>
       <div class="settings" id="set-services"></div>
     </div>
     <div class="sub" id="c-other" role="tabpanel" aria-labelledby="st-config-other" data-sub="other" hidden>
       <div class="settings" id="set-other"></div>
     </div>
     <div class="sub" id="c-stock" role="tabpanel" aria-labelledby="st-config-stock" data-sub="stock" hidden>
-      <p class="lede" id="advanced-deck">Every key the device stores.</p>
-      <input id="filter" type="search" placeholder="Filter by name" autocomplete="off" aria-label="Filter keys">
-      <p class="help">Backups and restores carry every one of these, whether or not this page offers it for editing.</p>
+      <p class="lede" id="advanced-deck" data-i18n="stock.everyKeyTheDeviceStores">Every key the device stores.</p>
+      <input id="filter" type="search" placeholder="Filter by name" autocomplete="off" aria-label="Filter keys" data-i18n-placeholder="stock.filterByName" data-i18n-aria-label="stock.filterKeys">
+      <p class="help" data-i18n="stock.backupsAndRestoresCarryEvery">Backups and restores carry every one of these, whether or not this page offers it for editing.</p>
       <div class="settings" id="sections"></div>
     </div>
   </section>
@@ -408,50 +409,50 @@
   <!-- ============================================================== OMCI -->
   <section id="p-omci" class="panel" role="tabpanel" aria-labelledby="tab-omci" hidden>
     <nav class="subtabs" role="tablist" aria-label="OMCI">
-      <button role="tab" id="st-omci-services" aria-controls="o-services" data-sub="services">Services</button>
-      <button role="tab" id="st-omci-topology" aria-controls="o-topology" data-sub="topology">Topology</button>
-      <button role="tab" id="st-omci-mib" aria-controls="o-mib" data-sub="mib">MIB browser</button>
-      <button role="tab" id="st-omci-phone" aria-controls="o-phone" data-sub="phone">Phone</button>
+      <button role="tab" id="st-omci-services" aria-controls="o-services" data-sub="services" data-i18n="config.services">Services</button>
+      <button role="tab" id="st-omci-topology" aria-controls="o-topology" data-sub="topology" data-i18n="omci.topology">Topology</button>
+      <button role="tab" id="st-omci-mib" aria-controls="o-mib" data-sub="mib" data-i18n="omci.mibBrowser">MIB browser</button>
+      <button role="tab" id="st-omci-phone" aria-controls="o-phone" data-sub="phone" data-i18n="omci.phone">Phone</button>
     </nav>
 
     <div class="sub" id="o-services" role="tabpanel" aria-labelledby="st-omci-services" data-sub="services">
       <div class="block-head">
-        <p class="lede">What the OLT built on this ONU. When it disagrees with Config, the line is right.</p>
-        <button id="services-reload" type="button">Read again</button>
+        <p class="lede" data-i18n="omci.whatTheOltBuiltOn">What the OLT built on this ONU. When it disagrees with Config, the line is right.</p>
+        <button id="services-reload" type="button" data-i18n="omci.readAgain">Read again</button>
       </div>
       <div id="services-cards" class="cards"></div>
       <details id="services-tables" class="me-tables">
-        <summary>The setup with your provider, table by table</summary>
+        <summary data-i18n="omci.theSetupWithYourProvider">The setup with your provider, table by table</summary>
         <div id="services-table-cards" class="cards"></div>
       </details>
     </div>
 
     <div class="sub" id="o-topology" role="tabpanel" aria-labelledby="st-omci-topology" data-sub="topology" hidden>
       <div class="block-head">
-        <p class="lede">How the entities the OLT created connect, from the fibre to the ports. Read from the MIB on demand. Click a box to follow its path.</p>
-        <button id="topo-reload" type="button">Read again</button>
+        <p class="lede" data-i18n="omci.howTheEntitiesTheOlt">How the entities the OLT created connect, from the fibre to the ports. Read from the MIB on demand. Click a box to follow its path.</p>
+        <button id="topo-reload" type="button" data-i18n="omci.readAgain">Read again</button>
       </div>
       <p id="topo-msg" class="hint" role="status" aria-live="polite"></p>
-      <p class="topo-scroll hint">Nine columns: scroll the drawing sideways.</p>
+      <p class="topo-scroll hint" data-i18n="omci.nineColumnsScrollTheDrawing">Nine columns: scroll the drawing sideways.</p>
       <div id="topo-graph" class="topo"></div>
-      <p class="topo-legend hint"><span><span class="topo-key olt"></span> created by the OLT</span> <span><span class="topo-key onu"></span> created by the ONU</span> <span><span class="topo-key unused"></span> stored, not on a path from a GEM port to a UNI</span></p>
+      <p class="topo-legend hint"><span data-i18n="omci.0CreatedByTheOlt"><span class="topo-key olt"></span> created by the OLT</span> <span data-i18n="omci.0CreatedByTheOnu"><span class="topo-key onu"></span> created by the ONU</span> <span data-i18n="omci.0StoredNotOnA"><span class="topo-key unused"></span> stored, not on a path from a GEM port to a UNI</span></p>
       <div id="topo-facts"></div>
     </div>
 
     <div class="sub" id="o-phone" role="tabpanel" aria-labelledby="st-omci-phone" data-sub="phone" hidden>
       <div class="block-head">
-        <p class="lede">The phone lines the OLT provisioned. The stick has no phone socket and registers nothing: the router behind it registers the line, with these values.</p>
-        <button id="phone-reload" type="button">Read again</button>
+        <p class="lede" data-i18n="omci.thePhoneLinesTheOlt">The phone lines the OLT provisioned. The stick has no phone socket and registers nothing: the router behind it registers the line, with these values.</p>
+        <button id="phone-reload" type="button" data-i18n="omci.readAgain">Read again</button>
       </div>
       <div id="phone-off" class="me-card" hidden>
-        <p class="me-state">Phone ports are off</p>
-        <p class="hint">The stick tells the OLT it has no phone port, so no line is provisioned. To turn them on, set <a href="#config/OMCI_POTS_PORTS">Phone (POTS) ports</a> to 1 or 2, then apply. That re-registers the ONU and interrupts the internet for a moment. The stick still has no phone socket: your router behind it registers the line.</p>
+        <p class="me-state" data-i18n="omci.phonePortsAreOff">Phone ports are off</p>
+        <p class="hint" data-i18n="omci.theStickTellsTheOlt">The stick tells the OLT it has no phone port, so no line is provisioned. To turn them on, set <a href="#config/OMCI_POTS_PORTS" data-i18n="omci.phonePotsPorts">Phone (POTS) ports</a> to 1 or 2, then apply. That re-registers the ONU and interrupts the internet for a moment. The stick still has no phone socket: your router behind it registers the line.</p>
       </div>
       <div id="phone-tools" class="formrow" hidden>
-        <button id="phone-secrets" type="button">Show secrets</button>
+        <button id="phone-secrets" type="button" data-i18n="omci.showSecrets">Show secrets</button>
         <span id="phone-ask" hidden>
-          <label>Admin password <input id="phone-pass" type="password" autocomplete="current-password" maxlength="128"></label>
-          <button id="phone-show" type="button" class="primary">Show</button>
+          <label data-i18n="omci.adminPassword0">Admin password <input id="phone-pass" type="password" autocomplete="current-password" maxlength="128"></label>
+          <button id="phone-show" type="button" class="primary" data-i18n="omci.show">Show</button>
         </span>
         <span id="phone-msg" class="hint" role="status" aria-live="polite"></span>
       </div>
@@ -461,53 +462,53 @@
 
     <div class="sub" id="o-mib" role="tabpanel" aria-labelledby="st-omci-mib" data-sub="mib" hidden>
       <div class="block-head">
-        <p class="lede">Every table, the entities in it and their attributes, exactly as <code>omcicli mib get</code> prints them. Read-only.</p>
-        <button id="me-refresh" type="button">Read again</button>
-        <button id="me-count" type="button" title="Reads every table once, one at a time">Count entities</button>
+        <p class="lede" data-i18n="omci.everyTableTheEntitiesIn">Every table, the entities in it and their attributes, exactly as <code>omcicli mib get</code> prints them. Read-only.</p>
+        <button id="me-refresh" type="button" data-i18n="omci.readAgain">Read again</button>
+        <button id="me-count" type="button" title="Reads every table once, one at a time" data-i18n="omci.countEntities" data-i18n-title="omci.readsEveryTableOnceOne">Count entities</button>
       </div>
       <div class="formrow mib-tools">
-        <label class="mib-filter">Filter tables <input id="me-filter" type="search" autocomplete="off" placeholder="class id or name"></label>
+        <label class="mib-filter" data-i18n="omci.filterTables0">Filter tables <input id="me-filter" type="search" autocomplete="off" placeholder="class id or name" data-i18n-placeholder="omci.classIdOrName"></label>
         <div class="mib-lookup">
-          <label>Look up class id or name <input id="me-classid" autocomplete="off" placeholder="84"></label>
-          <label>Entity <input id="me-entity" autocomplete="off" placeholder="all"></label>
-          <button id="me-go" class="primary" type="button">Read</button>
+          <label data-i18n="omci.lookUpClassIdOr">Look up class id or name <input id="me-classid" autocomplete="off" placeholder="84"></label>
+          <label data-i18n="omci.entity0">Entity <input id="me-entity" autocomplete="off" placeholder="all" data-i18n-placeholder="omci.all"></label>
+          <button id="me-go" class="primary" type="button" data-i18n="omci.read">Read</button>
         </div>
       </div>
       <p id="me-status" class="hint mib-status" aria-live="polite"></p>
       <div class="mib" id="me-browser" data-pane="tables">
         <section class="mib-pane mib-tables" aria-labelledby="me-h-tables">
-          <div class="mib-head"><h3 id="me-h-tables">Tables</h3><span class="mib-count" id="me-n-tables"></span></div>
-          <div class="mib-row mib-cols" aria-hidden="true"><span>Class</span><span>Name</span><span title="Entities">Ent</span></div>
+          <div class="mib-head"><h3 id="me-h-tables" data-i18n="omci.tables">Tables</h3><span class="mib-count" id="me-n-tables"></span></div>
+          <div class="mib-row mib-cols" aria-hidden="true"><span data-i18n="omci.class">Class</span><span data-i18n="omci.name">Name</span><span title="Entities" data-i18n="omci.ent" data-i18n-title="omci.entities">Ent</span></div>
           <div class="mib-list" id="me-tables-list"></div>
         </section>
         <section class="mib-pane mib-entities" aria-labelledby="me-h-entities">
-          <button class="quiet mib-back" id="me-back-tables" type="button">&lsaquo; Tables</button>
-          <div class="mib-head"><h3 id="me-h-entities">Entities</h3><span class="mib-count" id="me-n-entities"></span></div>
+          <button class="quiet mib-back" id="me-back-tables" type="button" data-i18n="omci.tablesDetail">&lsaquo; Tables</button>
+          <div class="mib-head"><h3 id="me-h-entities" data-i18n="omci.entities">Entities</h3><span class="mib-count" id="me-n-entities"></span></div>
           <p class="me-src mib-src" id="me-entities-src"></p>
-          <div class="mib-row mib-cols" aria-hidden="true"><span>Entity</span><span>Dec</span><span>Attrs</span></div>
+          <div class="mib-row mib-cols" aria-hidden="true"><span data-i18n="omci.entity">Entity</span><span data-i18n="omci.dec">Dec</span><span data-i18n="omci.attrs">Attrs</span></div>
           <div class="mib-list" id="me-entities-list"></div>
         </section>
         <section class="mib-pane mib-attrs" aria-labelledby="me-h-attrs">
-          <button class="quiet mib-back" id="me-back-entities" type="button">&lsaquo; Entities</button>
+          <button class="quiet mib-back" id="me-back-entities" type="button" data-i18n="omci.entitiesDetail">&lsaquo; Entities</button>
           <div class="mib-head">
-            <h3 id="me-h-attrs">Attributes</h3><span class="mib-count" id="me-n-attrs"></span>
-            <span class="mib-seg" role="group" aria-label="Attribute view">
-              <button id="me-view-parsed" type="button" aria-pressed="true">Parsed</button><button id="me-view-raw" type="button" aria-pressed="false">Raw</button>
+            <h3 id="me-h-attrs" data-i18n="omci.attributes">Attributes</h3><span class="mib-count" id="me-n-attrs"></span>
+            <span class="mib-seg" role="group" aria-label="Attribute view" data-i18n-aria-label="omci.attributeView">
+              <button id="me-view-parsed" type="button" aria-pressed="true" data-i18n="omci.parsed">Parsed</button><button id="me-view-raw" type="button" aria-pressed="false" data-i18n="omci.raw">Raw</button>
             </span>
           </div>
           <div class="mib-list mib-body" id="me-attrs-body"></div>
         </section>
       </div>
-      <h3 class="mib-dumps-head">Data path</h3>
-      <div class="chips" id="me-dumps" aria-label="Data path dumps"></div>
+      <h3 class="mib-dumps-head" data-i18n="omci.dataPath">Data path</h3>
+      <div class="chips" id="me-dumps" aria-label="Data path dumps" data-i18n-aria-label="omci.dataPathDumps"></div>
       <div id="me-out"></div>
       <details class="more">
-        <summary>Why nothing here writes, and where the table list comes from</summary>
-        <p><code>omcicli mib set</code> exists and is out of reach on purpose. The
+        <summary data-i18n="omci.whyNothingHereWritesAnd">Why nothing here writes, and where the table list comes from</summary>
+        <p data-i18n="omci.0ExistsAndIsOut"><code>omcicli mib set</code> exists and is out of reach on purpose. The
            MIB is the OLT&rsquo;s copy of the service and it is rebuilt at every
            re-registration, so a change made here would survive one reboot and
            not the next. Settings that persist are on Config.</p>
-        <p>The table list is a capture, not a query: <code>omcicli get tables</code>
+        <p data-i18n="omci.theTableListIsA">The table list is a capture, not a query: <code>omcicli get tables</code>
            returns nothing and leaves the stock <code>omci_app</code> unable to
            answer anything until it is restarted. This image&rsquo;s omcid answers
            it safely, but the refusal stays for the stock slot.</p>
@@ -517,59 +518,59 @@
 
   <!-- ============================================================ System -->
   <section id="p-system" class="panel" role="tabpanel" aria-labelledby="tab-system" hidden>
-    <nav class="subtabs" role="tablist" aria-label="System">
-      <button role="tab" id="st-system-firmware" aria-controls="s-firmware" data-sub="firmware">Firmware</button>
-      <button role="tab" id="st-system-access" aria-controls="s-access" data-sub="access">Access</button>
-      <button role="tab" id="st-system-backup" aria-controls="s-backup" data-sub="backup">Backup &amp; reset</button>
-      <button role="tab" id="st-system-logs" aria-controls="s-logs" data-sub="logs">Logs &amp; tools</button>
+    <nav class="subtabs" role="tablist" aria-label="System" data-i18n-aria-label="nav.system">
+      <button role="tab" id="st-system-firmware" aria-controls="s-firmware" data-sub="firmware" data-i18n="system.firmware">Firmware</button>
+      <button role="tab" id="st-system-access" aria-controls="s-access" data-sub="access" data-i18n="system.access">Access</button>
+      <button role="tab" id="st-system-backup" aria-controls="s-backup" data-sub="backup" data-i18n="page.backupReset">Backup &amp; reset</button>
+      <button role="tab" id="st-system-logs" aria-controls="s-logs" data-sub="logs" data-i18n="system.logsTools">Logs &amp; tools</button>
     </nav>
 
     <!-- Firmware -->
     <div class="sub" id="s-firmware" role="tabpanel" aria-labelledby="st-system-firmware" data-sub="firmware">
       <div id="parts"></div>
       <details class="more" id="commit-why">
-        <summary>What committing means</summary>
-        <p>U-Boot boots the <strong>committed</strong> partition by default, every
+        <summary data-i18n="firmware.whatCommittingMeans">What committing means</summary>
+        <p data-i18n="firmware.uBootBootsThe0">U-Boot boots the <strong data-i18n="firmware.committed">committed</strong> partition by default, every
            time: the one marked Committed above (<code>sw_commit</code>).</p>
-        <p>A trial boot is one-shot. Trying a partition boots it once; the next
+        <p data-i18n="firmware.aTrialBootIsOne">A trial boot is one-shot. Trying a partition boots it once; the next
            reboot, whether the image came up or not, returns to the committed
            partition.</p>
-        <p>Committing makes the running image the default, so it is what every
+        <p data-i18n="firmware.committingMakesTheRunningImage">Committing makes the running image the default, so it is what every
            later reboot comes back to.</p>
-        <p>A committed image that later fails keeps booting itself: there is no
+        <p data-i18n="firmware.aCommittedImageThatLater">A committed image that later fails keeps booting itself: there is no
            trial left to fall back from. Check that it registers and carries
            traffic before you commit to it.</p>
       </details>
 
       <section class="block">
-        <h2>Load a new image</h2>
+        <h2 data-i18n="firmware.loadANewImage">Load a new image</h2>
         <div class="formrow">
-          <label>Image tarball <input id="fw-file" type="file" accept=".tar,application/x-tar"></label>
-          <button id="fw-upload" type="button">Upload</button>
+          <label data-i18n="firmware.imageTarball0">Image tarball <input id="fw-file" type="file" accept=".tar,application/x-tar"></label>
+          <button id="fw-upload" type="button" data-i18n="firmware.upload">Upload</button>
         </div>
-        <p class="help">Uploading only stages it in RAM. Writing it to a partition is a separate step.</p>
+        <p class="help" data-i18n="firmware.uploadingOnlyStagesItIn">Uploading only stages it in RAM. Writing it to a partition is a separate step.</p>
         <div id="fw-upload-out"></div>
         <div id="fwout"></div>
         <details class="more">
-          <summary>How a trial boot works</summary>
-          <p>Trying a partition boots it <strong>once</strong>, with the hardware
+          <summary data-i18n="firmware.howATrialBootWorks">How a trial boot works</summary>
+          <p data-i18n="firmware.tryingAPartitionBootsIt">Trying a partition boots it <strong data-i18n="firmware.once">once</strong>, with the hardware
              watchdog armed. If the image does not come up, the stick returns by
              itself to whichever partition is committed &mdash; no console, no
              intervention. A trial that boots fine still reverts at the next
              reboot, so committing to it is a separate decision you make after seeing
              it work.</p>
-          <p>Writing takes about eighty seconds and runs on the stick by itself:
+          <p data-i18n="firmware.writingTakesAboutEightySeconds">Writing takes about eighty seconds and runs on the stick by itself:
              this page follows it, and closing the page does not stop it. Do not
              power the stick off until it says written.</p>
-          <p><code>/tmp</code> is a RAM disk sharing
-             <span id="memtotal">27&nbsp;MB</span> with everything else running,
+          <p data-i18n="firmware.0IsARamDisk"><code>/tmp</code> is a RAM disk sharing
+             <span id="memtotal" data-i18n="firmware.27Mb">27&nbsp;MB</span> with everything else running,
              so the image sits there only until it is written. The updater checks
              the md5 of both the kernel and the root filesystem before it erases
              anything.</p>
         </details>
         <details class="more">
-          <summary>What the OLT is told about the version</summary>
-          <p>On this image the OLT is told <code>0.0.0</code> for both software
+          <summary data-i18n="firmware.whatTheOltIsTold">What the OLT is told about the version</summary>
+          <p data-i18n="firmware.onThisImageTheOlt">On this image the OLT is told <code>0.0.0</code> for both software
              images, whatever the partitions hold, unless the ONU identity switch
              on Config is on &mdash; then it is told <code>OMCI_SW_VER1</code> for
              image 0 and <code>OMCI_SW_VER2</code> for image 1. Both keys are
@@ -577,13 +578,13 @@
              boots.</p>
         </details>
         <details class="more">
-          <summary>Doing it from a shell instead</summary>
+          <summary data-i18n="firmware.doingItFromAShell">Doing it from a shell instead</summary>
           <pre id="upload"></pre>
         </details>
       </section>
 
       <section class="block" id="update-check">
-        <h2>New releases</h2>
+        <h2 data-i18n="firmware.newReleases">New releases</h2>
         <div id="update-switch" class="switchrow"></div>
         <div id="update-out"></div>
       </section>
@@ -592,40 +593,40 @@
     <!-- Access -->
     <div class="sub" id="s-access" role="tabpanel" aria-labelledby="st-system-access" data-sub="access" hidden>
       <section class="block" id="name-block">
-        <h2>Device name</h2>
-        <p class="help">What the page header and the browser tab call this stick. It saves with the rest of Config.</p>
+        <h2 data-i18n="access.deviceName">Device name</h2>
+        <p class="help" data-i18n="access.whatThePageHeaderAnd">What the page header and the browser tab call this stick. It saves with the rest of Config.</p>
         <div class="settings solo" id="set-system"></div>
       </section>
 
       <section class="block" id="pw-block">
-        <h2>Sign-in for this page</h2>
+        <h2 data-i18n="access.signInForThisPage">Sign-in for this page</h2>
         <!-- Shown while the built-in admin / admin is in force: the page is
              this block and nothing else until a password is saved (app.js). -->
-        <p id="pw-gate" class="callout warn" hidden>This stick has no password of its own yet and answers to
+        <p id="pw-gate" class="callout warn" hidden data-i18n="access.thisStickHasNoPassword">This stick has no password of its own yet and answers to
            the built-in <code>admin</code> / <code>admin</code>. Set one to open the rest of the page.</p>
         <div class="formrow">
-          <label>Username <input id="pw-user" autocomplete="username" value="admin" maxlength="64"></label>
+          <label data-i18n="login.username0">Username <input id="pw-user" autocomplete="username" value="admin" maxlength="64"></label>
           <!-- Asked only while a password of its own is in force (app.js,
                showAuth): the built-in default is the way back in. -->
-          <label id="pw-cur-row" hidden>Current password <input id="pw-cur" type="password"
+          <label id="pw-cur-row" hidden data-i18n="access.currentPassword0">Current password <input id="pw-cur" type="password"
                  autocomplete="current-password" maxlength="128"></label>
-          <label>New password <input id="pw-pass" type="password"
-                 autocomplete="new-password" placeholder="4 to 128 characters" maxlength="128"></label>
-          <label>Again <input id="pw-pass2" type="password"
-                 autocomplete="new-password" placeholder="the same password" maxlength="128"></label>
-          <button id="pw-save" class="primary" type="button">Save password</button>
+          <label data-i18n="access.newPassword0">New password <input id="pw-pass" type="password"
+                 autocomplete="new-password" placeholder="4 to 128 characters" maxlength="128" data-i18n-placeholder="access.4To128Characters"></label>
+          <label data-i18n="access.again0">Again <input id="pw-pass2" type="password"
+                 autocomplete="new-password" placeholder="the same password" maxlength="128" data-i18n-placeholder="access.theSamePassword"></label>
+          <button id="pw-save" class="primary" type="button" data-i18n="access.savePassword">Save password</button>
         </div>
-        <p class="help">Signs you in to this page only: not SSH, and nothing the OLT sees.</p>
+        <p class="help" data-i18n="access.signsYouInToThis">Signs you in to this page only: not SSH, and nothing the OLT sees.</p>
         <details class="more">
-          <summary>Where it is kept, and what erases it</summary>
-          <p>In <code>/etc/config/confd.auth</code>, which is created here if it
+          <summary data-i18n="access.whereItIsKeptAnd">Where it is kept, and what erases it</summary>
+          <p data-i18n="access.in0WhichIsCreated">In <code>/etc/config/confd.auth</code>, which is created here if it
              does not exist yet, and which survives reflashing. A factory reset
              erases it and the page falls back to <code>admin</code> /
              <code>admin</code> until you set one again.</p>
         </details>
         <details class="more" id="safemode-help">
-          <summary>Locked out? The safe mode</summary>
-          <p><strong>What it is.</strong> A recovery boot. For that one boot the fibre (PON) is off, so there is
+          <summary data-i18n="access.lockedOutTheSafeMode">Locked out? The safe mode</summary>
+          <p data-i18n="access.0ARecoveryBootFor"><strong data-i18n="access.whatItIs">What it is.</strong> A recovery boot. For that one boot the fibre (PON) is off, so there is
              no internet through this stick and it does not disturb the line; the host port runs
              Fiber 1G with auto-negotiation. Entered after short power cycles, it also clears a setting that
              forced auto-negotiation off or picked 2.5G or HiSGMII. SGMII is kept for the next boot; to drop it,
@@ -633,14 +634,14 @@
              power (below), this page accepts <code>admin</code> / <code>admin</code> and root over SSH
              accepts the password <code>admin</code>. The saved password and SSH keys are unchanged: they
              come back at the next boot.</p>
-          <p><strong>When the stick enters it by itself.</strong> Three resets in a row by its watchdog, or a
+          <p data-i18n="access.0ThreeResetsInA"><strong data-i18n="access.whenTheStickEntersIt">When the stick enters it by itself.</strong> Three resets in a row by its watchdog, or a
              settings partition that cannot be used, also end in the safe mode, so the stick stays reachable.
              Nobody used the power then, so the default passwords stay closed: your saved password and SSH
              keys still apply. With an unusable settings partition the saved password cannot be read, and
              this page then refuses every sign-in until one power cycle (leave the stick off for ten
              seconds) opens <code>admin</code> / <code>admin</code>. After watchdog resets use the
              power-ups below.</p>
-          <p><strong>How to leave it.</strong> If you lost your password, set a new one here: it is saved and
+          <p data-i18n="access.0IfYouLostYour"><strong data-i18n="access.howToLeaveIt">How to leave it.</strong> If you lost your password, set a new one here: it is saved and
              takes effect from the next boot, and the rest of this page opens. While this page answers to
              <code>admin</code> / <code>admin</code> it adds no SSH key and gives no backup, for the whole boot:
              add a key after the reboot, or now over SSH as root with the password <code>admin</code> (unless the
@@ -652,14 +653,14 @@
              ends by itself: the stick reboots after 30 minutes, so the fibre does not stay off on a stick
              nobody is looking at. The reboot waits for a firmware write that is running. Acknowledge keeps
              the safe mode up until you reboot.</p>
-          <p><strong>How to enter it.</strong> Plug the stick in, wait about 80 seconds, pull it, wait a few
+          <p data-i18n="access.0PlugTheStickIn"><strong data-i18n="access.howToEnterIt">How to enter it.</strong> Plug the stick in, wait about 80 seconds, pull it, wait a few
              seconds. Do that five times in a row (three times when the host port is set to 2500BASE-X,
              HiSGMII or SGMII, or to auto-negotiation off), then plug it in and leave it in: that boot is the safe
              mode. Do not pull it again. Not sure which count applies: do it three times first, and if
              <code>admin</code> / <code>admin</code> is still refused a few minutes later, five times. Each
              power-up has to end roughly 60 to 110 seconds after power-on (the stick spends about
              54 seconds before its kernel starts; that can vary by board).</p>
-          <p><strong>The trade-off.</strong> Anyone who can power-cycle the stick can do this, and gets
+          <p data-i18n="access.0AnyoneWhoCanPower"><strong data-i18n="access.theTradeOff">The trade-off.</strong> Anyone who can power-cycle the stick can do this, and gets
              the default password for that boot, for 30 minutes unless they acknowledge. A reset the stick
              records as its own (its watchdog, a crash, a reboot) gives nobody the default password. One
              case is not told apart: three or five short boots in a row, with no recorded reason for the
@@ -669,33 +670,33 @@
       </section>
 
       <section class="block" id="login-pon-block" hidden>
-        <h2>Fibre status on the sign-in page</h2>
-        <p class="help">Allow anyone who can open the sign-in page to see whether the fibre is registered.
+        <h2 data-i18n="access.fibreStatusOnTheSign">Fibre status on the sign-in page</h2>
+        <p class="help" data-i18n="access.allowAnyoneWhoCanOpen">Allow anyone who can open the sign-in page to see whether the fibre is registered.
            No diagnostics or other details are shown. Off by default.</p>
-        <button id="login-pon-toggle" type="button">Turn on</button>
+        <button id="login-pon-toggle" type="button" data-i18n="access.turnOn">Turn on</button>
         <p id="login-pon-out" role="status"></p>
       </section>
       <section class="block" id="device-login">
-        <h2>Device login</h2>
-        <p class="help">The SSH username and password on this stick. They save with the rest of Config.</p>
+        <h2 data-i18n="access.deviceLogin">Device login</h2>
+        <p class="help" data-i18n="access.theSshUsernameAndPassword">The SSH username and password on this stick. They save with the rest of Config.</p>
         <div class="settings" id="accounts"></div>
       </section>
 
       <section class="block">
-        <h2>SSH keys</h2>
-        <p class="help">Keys that log in as <code>root</code> without a password. They survive a reflash.</p>
+        <h2 data-i18n="access.sshKeys">SSH keys</h2>
+        <p class="help" data-i18n="access.keysThatLogInAs">Keys that log in as <code>root</code> without a password. They survive a reflash.</p>
         <div id="sshkeys"></div>
         <div class="formrow">
-          <label class="grow">Add a public key <input id="sshkey-new" autocomplete="off" spellcheck="false"
-                 placeholder="ssh-ed25519 AAAA… comment"></label>
-          <button id="sshkey-add" type="button">Add key</button>
+          <label class="grow" data-i18n="access.addAPublicKey0">Add a public key <input id="sshkey-new" autocomplete="off" spellcheck="false"
+                 placeholder="ssh-ed25519 AAAA… comment" data-i18n-placeholder="access.sshEd25519AaaaComment"></label>
+          <button id="sshkey-add" type="button" data-i18n="access.addKey">Add key</button>
         </div>
-        <p id="sshkey-locked" class="callout warn" hidden>A key logs in as <code>root</code>, so this page adds
+        <p id="sshkey-locked" class="callout warn" hidden data-i18n="access.aKeyLogsInAs">A key logs in as <code>root</code>, so this page adds
            none while it answers to the built-in <code>admin</code> / <code>admin</code>. On a safe-mode boot
            that is the whole boot: add the key after the reboot, or over SSH.</p>
         <details class="more">
-          <summary>How keys are stored</summary>
-          <p>One OpenSSH line each, as <code>ssh-keygen</code> prints them. They are
+          <summary data-i18n="access.howKeysAreStored">How keys are stored</summary>
+          <p data-i18n="access.oneOpensshLineEachAs">One OpenSSH line each, as <code>ssh-keygen</code> prints them. They are
              the way in on this image: its root password is fixed per build. Kept
              in <code>/etc/config/dropbear.d/authorized_keys</code>, beside the host
              key, so they survive a firmware reflash. dropbear reads the file on
@@ -705,24 +706,24 @@
       </section>
 
       <section class="block" id="host-names">
-        <h2>Host names</h2>
-        <p class="help">This page answers to the stick IP address, to names without a dot and to names ending in
+        <h2 data-i18n="access.hostNames">Host names</h2>
+        <p class="help" data-i18n="access.thisPageAnswersToThe">This page answers to the stick IP address, to names without a dot and to names ending in
            <code>.lan</code>, <code>.local</code>, <code>.home.arpa</code> and similar. Any other name is refused,
            so that a web page cannot reach the stick through a name it owns. If your own DNS gives the stick a
            name, list it here.</p>
         <div id="hosts"></div>
         <div class="formrow">
-          <label class="grow">Add a name <input id="host-new" autocomplete="off" spellcheck="false" autocapitalize="off"
-                 placeholder="stick.example.net"></label>
-          <button id="host-add" type="button" disabled>Add name</button>
+          <label class="grow" data-i18n="access.addAName0">Add a name <input id="host-new" autocomplete="off" spellcheck="false" autocapitalize="off"
+                 placeholder="stick.example.net" data-i18n-placeholder="access.stickExampleNet"></label>
+          <button id="host-add" type="button" disabled data-i18n="access.addName">Add name</button>
         </div>
-        <p id="host-locked" class="callout warn" hidden>A name widens who can address the stick, so this page adds
+        <p id="host-locked" class="callout warn" hidden data-i18n="access.aNameWidensWhoCan">A name widens who can address the stick, so this page adds
            none while it answers to the built-in <code>admin</code> / <code>admin</code>. Set a password
            under System, Access first.</p>
         <div id="host-out"></div>
         <details class="more">
-          <summary>How names are stored</summary>
-          <p>One name each, in lower case, in <code>/etc/config/confd.hosts</code>, so they survive a firmware
+          <summary data-i18n="access.howNamesAreStored">How names are stored</summary>
+          <p data-i18n="access.oneNameEachInLower">One name each, in lower case, in <code>/etc/config/confd.hosts</code>, so they survive a firmware
              reflash. The list is read on every request, so a change is live at once and nothing restarts. Only
              plain host names are taken: no wildcard, no port, no IP address (an IP address always works, so
              the stick stays reachable by it). At most 16 names. The file is not part of the configuration
@@ -735,82 +736,82 @@
     <div class="sub" id="s-backup" role="tabpanel" aria-labelledby="st-system-backup" data-sub="backup" hidden>
       <div class="block-row">
         <section class="block">
-          <h2>Backup</h2>
-          <p class="help">Both config stores, identity included: the serial number, the line login and the keys.
+          <h2 data-i18n="backup.backup">Backup</h2>
+          <p class="help" data-i18n="backup.bothConfigStoresIdentityIncluded">Both config stores, identity included: the serial number, the line login and the keys.
              Take one before anything you cannot undo, and protect it with a password.</p>
           <div class="grid2">
-            <label>Password <input id="backup-pass" type="password" autocomplete="new-password"></label>
-            <label>Again <input id="backup-pass2" type="password" autocomplete="new-password"></label>
-            <p id="backup-locked" class="callout warn" hidden>No backup while this page answers to the built-in
+            <label data-i18n="login.password0">Password <input id="backup-pass" type="password" autocomplete="new-password"></label>
+            <label data-i18n="access.again0">Again <input id="backup-pass2" type="password" autocomplete="new-password"></label>
+            <p id="backup-locked" class="callout warn" hidden data-i18n="backup.noBackupWhileThisPage">No backup while this page answers to the built-in
                <code>admin</code> / <code>admin</code>. On a safe-mode boot that is the whole boot: take the
                backup after the reboot.</p>
-            <button id="backup-go" type="button" class="primary">Download encrypted backup</button>
-            <button id="backup-plain" type="button">Download without encryption</button>
+            <button id="backup-go" type="button" class="primary" data-i18n="backup.downloadEncryptedBackup">Download encrypted backup</button>
+            <button id="backup-plain" type="button" data-i18n="backup.downloadWithoutEncryption">Download without encryption</button>
           </div>
-          <p class="help">The password is not stored anywhere: without it the file cannot be read, here or
-             anywhere else.<span id="backup-plain-help"> The plain file keeps every secret readable by anyone
+          <p class="help" data-i18n="backup.thePasswordIsNotStored">The password is not stored anywhere: without it the file cannot be read, here or
+             anywhere else.<span id="backup-plain-help" data-i18n="backup.thePlainFileKeepsEvery"> The plain file keeps every secret readable by anyone
              who gets it.</span></p>
           <div id="backup-out"></div>
         </section>
 
         <section class="block">
-          <h2>Restore</h2>
+          <h2 data-i18n="backup.restore">Restore</h2>
           <div class="formrow">
-            <label class="grow">Backup file <input id="restore-file" type="file" accept=".xml,.enc,text/xml,text/plain"></label>
+            <label class="grow" data-i18n="backup.backupFile0">Backup file <input id="restore-file" type="file" accept=".xml,.enc,text/xml,text/plain"></label>
           </div>
           <div class="formrow" id="restore-pass-row" hidden>
-            <label>Password <input id="restore-pass" type="password" autocomplete="off"></label>
-            <button id="restore-decrypt" type="button">Decrypt</button>
+            <label data-i18n="login.password0">Password <input id="restore-pass" type="password" autocomplete="off"></label>
+            <button id="restore-decrypt" type="button" data-i18n="backup.decrypt">Decrypt</button>
           </div>
-          <p class="help">Nothing is written until you have seen what differs.</p>
+          <p class="help" data-i18n="backup.nothingIsWrittenUntilYou">Nothing is written until you have seen what differs.</p>
           <details class="more">
-            <summary>What a restore is allowed to write</summary>
-            <p>Every value goes through the same validation the Config fields use, so
+            <summary data-i18n="backup.whatARestoreIsAllowed">What a restore is allowed to write</summary>
+            <p data-i18n="backup.everyValueGoesThroughThe">Every value goes through the same validation the Config fields use, so
                the SerDes keys stay refused. Each identity row (the serial number, PLOAM
                password, MAC addresses and key, model, PON type and vendor id, and the
                identity switch the backup records) has its own tick box, unticked: a
-               backup restored onto a <em>different</em> stick would otherwise
+               backup restored onto a <em data-i18n="backup.different">different</em> stick would otherwise
                overwrite the serial number and MAC key its line authenticates on. Tick
                only the rows to copy.</p>
           </details>
           <div id="restore-out"></div>
-          <p><button id="restore-go" type="button">Write the differences</button></p>
+          <p><button id="restore-go" type="button" data-i18n="backup.writeTheDifferences">Write the differences</button></p>
         </section>
       </div>
 
       <section class="block">
-        <h2>Reset the service config</h2>
+        <h2 data-i18n="backup.resetTheServiceConfig">Reset the service config</h2>
         <div class="pairs">
           <div>
-            <h3>Keeps</h3>
+            <h3 data-i18n="backup.keeps">Keeps</h3>
             <ul>
-              <li>the management IP and the second address</li>
-              <li>the VLAN and the PLOAM password</li>
+              <li data-i18n="backup.theManagementIpAndThe">the management IP and the second address</li>
+              <li data-i18n="backup.theVlanAndThePloam">the VLAN and the PLOAM password</li>
               <li><code>GPON_SN</code>, <code>MAC_KEY</code>, <code>ELAN_MAC_ADDR</code></li>
-              <li>every key the defaults file does not name</li>
-              <li>this page&rsquo;s sign-in and the SSH keys</li>
+              <li data-i18n="backup.everyKeyTheDefaultsFile">every key the defaults file does not name</li>
+              <li data-i18n="backup.thisPageSSignIn">this page&rsquo;s sign-in and the SSH keys</li>
             </ul>
           </div>
           <div>
-            <h3>Resets</h3>
+            <h3 data-i18n="backup.resets">Resets</h3>
             <ul>
-              <li>the four LOID keys, emptied</li>
-              <li><code>DEVICE_TYPE</code>, <code>DUAL_MGMT_MODE</code> and the three
+              <li data-i18n="backup.theFourLoidKeysEmptied">the four LOID keys, emptied</li>
+              <li data-i18n="backup.01AndTheThree"><code>DEVICE_TYPE</code>, <code>DUAL_MGMT_MODE</code> and the three
                   <code>OMCI_CUSTOM</code> masks, which the stock firmware reads
                   (this image reads bits 64 and 256 of <code>OMCI_CUSTOM_ME</code>, the CTC capability entity and the VEIP slot, which reset clears, and bit 1 of <code>OMCI_CUSTOM_MCAST</code>, which reset leaves as it is)</li>
             </ul>
           </div>
         </div>
         <div class="formrow">
-          <label>Backup password <input id="reset-pass" type="password" autocomplete="new-password"></label>
-          <label>Again <input id="reset-pass2" type="password" autocomplete="new-password"></label>
+          <label data-i18n="backup.backupPassword0">Backup password <input id="reset-pass" type="password" autocomplete="new-password"></label>
+          <label data-i18n="access.again0">Again <input id="reset-pass2" type="password" autocomplete="new-password"></label>
         </div>
-        <p class="help">A backup downloads first; the reset does not start until your browser has the file.
+        <p class="help" data-i18n="backup.aBackupDownloadsFirstThe">A backup downloads first; the reset does not start until your browser has the file.
            With a password it is encrypted; with both fields empty it is a plain file.
            The store is shared with the stock firmware in the other slot, so it is reset there too.</p>
         <details class="more">
-          <summary>Why this is not <code>flash_eraseall</code></summary>
-          <p>Reset merges the image defaults, <code>/etc/config_default.xml</code>,
+          <summary data-i18n="backup.whyThisIsNot0">Why this is not <code>flash_eraseall</code></summary>
+          <p data-i18n="backup.resetMergesTheImageDefaults">Reset merges the image defaults, <code>/etc/config_default.xml</code>,
              into the service store with <code>flash default cs</code>; the LOID keys
              then take effect when OMCI is applied. It rewrites the named keys
              rather than erasing the partition, so <code>GPON_SN</code>,
@@ -819,9 +820,9 @@
              recipe every forum thread gives &mdash; takes all of it, and is why
              people end up with sticks that never get past O0.</p>
         </details>
-        <p id="reset-locked" class="callout warn" hidden><em>Back up, then reset</em> is off because the
+        <p id="reset-locked" class="callout warn" hidden data-i18n="backup.0IsOffBecauseThe"><em data-i18n="backup.backUpThenReset">Back up, then reset</em> is off because the
            backup is: the reset does not start without one. On a safe-mode boot, reset after the reboot.</p>
-        <p><button id="reset-go" class="danger" type="button">Back up, then reset</button></p>
+        <p><button id="reset-go" class="danger" type="button" data-i18n="backup.backUpThenReset">Back up, then reset</button></p>
         <div id="reset-out"></div>
       </section>
     </div>
@@ -830,19 +831,19 @@
     <div class="sub" id="s-logs" role="tabpanel" aria-labelledby="st-system-logs" data-sub="logs" hidden>
       <section class="block">
         <div class="block-head">
-          <h2>Kernel log</h2>
-          <label class="check"><input id="log-heartbeat" type="checkbox"> Show heartbeats</label>
-          <button id="log-reload" type="button">Refresh</button>
-          <input id="log-filter" type="search" placeholder="Filter lines" autocomplete="off" aria-label="Filter log lines">
+          <h2 data-i18n="logs.kernelLog">Kernel log</h2>
+          <label class="check" data-i18n="logs.0ShowHeartbeats"><input id="log-heartbeat" type="checkbox"> Show heartbeats</label>
+          <button id="log-reload" type="button" data-i18n="logs.refresh">Refresh</button>
+          <input id="log-filter" type="search" placeholder="Filter lines" autocomplete="off" aria-label="Filter log lines" data-i18n-placeholder="logs.filterLines" data-i18n-aria-label="logs.filterLogLines">
         </div>
-        <p class="help">The ring buffer the kernel and the boot scripts write to. To keep daemon logs, set a
-           <a href="#config/services">remote syslog server</a>.</p>
+        <p class="help" data-i18n="logs.theRingBufferTheKernel">The ring buffer the kernel and the boot scripts write to. To keep daemon logs, set a
+           <a href="#config/services" data-i18n="logs.remoteSyslogServer">remote syslog server</a>.</p>
         <p id="log-count" class="hint" hidden></p>
         <p id="log-said" class="vh" role="status"></p>
         <div id="log-out"></div>
         <details class="more">
-          <summary>How it is read</summary>
-          <p>From <code>/dev/kmsg</code> on the odi-oss kernel, which gives every
+          <summary data-i18n="logs.howItIsRead">How it is read</summary>
+          <p data-i18n="logs.from0OnTheOdi">From <code>/dev/kmsg</code> on the odi-oss kernel, which gives every
              record its time since boot, and with <code>klogctl</code> on the stock
              one; both read the buffer without consuming it
              &mdash; <code>cat /proc/kmsg</code> would eat the history and then
@@ -853,18 +854,18 @@
       </section>
 
       <section class="block">
-        <h2>Diagnostics bundle</h2>
-        <p class="help">Logs, the previous boot&rsquo;s kernel log, slot state and the config with every
+        <h2 data-i18n="logs.diagnosticsBundle">Diagnostics bundle</h2>
+        <p class="help" data-i18n="logs.logsThePreviousBootS">Logs, the previous boot&rsquo;s kernel log, slot state and the config with every
            password redacted, as one <code>.tar.gz</code> to attach to a bug report. The serial number,
            the MACs and the LOID are masked, so the bundle can go in a
            public issue. <code>SUMMARY.txt</code> inside is one screen of the main facts. Building it takes under a minute,
            longer on a busy stick, and the page pauses its live updates while it does.</p>
-        <p><button id="diag-go" type="button" class="button">Download diagnostics</button></p>
+        <p><button id="diag-go" type="button" class="button" data-i18n="logs.downloadDiagnostics">Download diagnostics</button></p>
         <div id="diag-out"></div>
         <details class="more">
-          <summary>What to write with it</summary>
-          <p>The bundle cannot tell these. Copy the lines into the report and fill them in:</p>
-          <pre>ISP and line type (GPON, the OLT vendor if known):
+          <summary data-i18n="logs.whatToWriteWithIt">What to write with it</summary>
+          <p data-i18n="logs.theBundleCannotTellThese">The bundle cannot tell these. Copy the lines into the report and fill them in:</p>
+          <pre data-i18n="logs.ispAndLineTypeGpon">ISP and line type (GPON, the OLT vendor if known):
 Router behind the stick, and how it connects (VLAN, PPPoE or DHCP):
 What was changed, and when:
 What was seen (no sync, drops, slow), and since when:
@@ -873,15 +874,15 @@ Does the stock firmware work on the same line:</pre>
       </section>
 
       <section class="block">
-        <h2>Ping</h2>
+        <h2 data-i18n="logs.ping">Ping</h2>
         <div class="formrow">
-          <label>IPv4 address <input id="ping-host" autocomplete="off" inputmode="decimal" placeholder="192.168.1.254" maxlength="15"></label>
-          <button id="ping-go" type="button">Ping</button>
+          <label data-i18n="logs.ipv4Address0">IPv4 address <input id="ping-host" autocomplete="off" inputmode="decimal" placeholder="192.168.1.254" maxlength="15"></label>
+          <button id="ping-go" type="button" data-i18n="logs.ping">Ping</button>
         </div>
-        <p class="help">From the stick itself, over the management LAN. Addresses only: a name lookup would hang this page.</p>
+        <p class="help" data-i18n="logs.fromTheStickItselfOver">From the stick itself, over the management LAN. Addresses only: a name lookup would hang this page.</p>
         <details class="more">
-          <summary>Why not names</summary>
-          <p>With no route to a resolver, a name lookup would hang rather than
+          <summary data-i18n="logs.whyNotNames">Why not names</summary>
+          <p data-i18n="logs.withNoRouteToA">With no route to a resolver, a name lookup would hang rather than
              fail, and this daemon serves one request at a time. What a ping
              answers here is whether the management path works in both
              directions &mdash; worth knowing when this page loads but a scrape
@@ -901,29 +902,29 @@ Does the stock firmware work on the same line:</pre>
     </div>
     <label id="confirmwrap" class="check" hidden>
       <input type="checkbox" id="confirm">
-      <span>Change keys the line authenticates on: <span id="confirmwhat"></span></span>
+      <span data-i18n="page.changeKeysTheLineAuthenticates">Change keys the line authenticates on: <span id="confirmwhat"></span></span>
     </label>
     <div class="saveacts">
-      <button id="discard" class="quiet" type="button">Discard</button>
-      <button id="save" class="primary" type="button">Save changes</button>
+      <button id="discard" class="quiet" type="button" data-i18n="page.discard">Discard</button>
+      <button id="save" class="primary" type="button" data-i18n="page.saveChanges">Save changes</button>
     </div>
   </div>
   <div id="saveout-wrap" class="saveout-wrap" hidden>
     <div id="saveout"></div>
-    <button id="saveout-dismiss" class="quiet" type="button">Dismiss</button>
+    <button id="saveout-dismiss" class="quiet" type="button" data-i18n="page.dismiss">Dismiss</button>
   </div>
 </div>
 
 <!-- The management address trial (netaddr.js): modal on every tab while one
      runs, and on every page load that finds one. -->
 <dialog id="netaddr-dialog" aria-labelledby="netaddr-dialog-title">
-  <p id="netaddr-dialog-title"><strong>Keep the new management address?</strong> <span id="netaddr-count"></span></p>
+  <p id="netaddr-dialog-title"><strong data-i18n="page.keepTheNewManagementAddress">Keep the new management address?</strong> <span id="netaddr-count"></span></p>
   <p class="help" id="netaddr-text"></p>
   <p class="help" id="netaddr-follow" role="status"></p>
   <p><a id="netaddr-link" href="#" hidden></a></p>
   <div class="switchrow">
-    <button id="netaddr-keep" class="primary" type="button">Keep</button>
-    <button id="netaddr-revert" type="button">Revert</button>
+    <button id="netaddr-keep" class="primary" type="button" data-i18n="network.keep">Keep</button>
+    <button id="netaddr-revert" type="button" data-i18n="network.revert">Revert</button>
   </div>
   <div id="netaddr-dialog-out"></div>
 </dialog>
@@ -934,28 +935,28 @@ Does the stock firmware work on the same line:</pre>
 <dialog id="wizard" aria-labelledby="wizard-title">
   <div class="wiz-head">
     <p id="wizard-count" class="hint"></p>
-    <button id="wizard-x" class="quiet" type="button" aria-label="Close the setup">&times;</button>
+    <button id="wizard-x" class="quiet" type="button" aria-label="Close the setup" data-i18n-aria-label="page.closeTheSetup">&times;</button>
   </div>
   <h2 id="wizard-title" tabindex="-1"></h2>
-  <ol id="wizard-steps" class="wiz-steps" aria-label="Setup steps"></ol>
+  <ol id="wizard-steps" class="wiz-steps" aria-label="Setup steps" data-i18n-aria-label="page.setupSteps"></ol>
   <div id="wizard-body"></div>
   <div class="wiz-foot">
-    <button id="wizard-back" type="button">Back</button>
-    <button id="wizard-next" class="primary" type="button">Next</button>
-    <button id="wizard-skip" class="quiet" type="button">Skip, I'll use Config</button>
+    <button id="wizard-back" type="button" data-i18n="page.back">Back</button>
+    <button id="wizard-next" class="primary" type="button" data-i18n="page.next">Next</button>
+    <button id="wizard-skip" class="quiet" type="button" data-i18n="page.skipILlUseConfig">Skip, I'll use Config</button>
   </div>
 </dialog>
 
 <!-- Following a reboot (firmware.js): modal and not closable, since nothing on
      the page works until the stick answers again. -->
 <dialog id="reboot-dialog" aria-labelledby="reboot-title">
-  <p id="reboot-title"><strong>Rebooting the stick</strong> <span id="reboot-secs"></span></p>
+  <p id="reboot-title"><strong data-i18n="page.rebootingTheStick">Rebooting the stick</strong> <span id="reboot-secs"></span></p>
   <div id="reboot-bar" class="progress" role="progressbar" aria-label="Reboot progress"
-       aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="reboot-fill" class="fill"></div></div>
+       aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" data-i18n-aria-label="page.rebootProgress"><div id="reboot-fill" class="fill"></div></div>
   <p id="reboot-text" class="help" role="status"></p>
-  <p class="help">The fibre service comes back a little after this page.</p>
+  <p class="help" data-i18n="page.theFibreServiceComesBack">The fibre service comes back a little after this page.</p>
   <div id="reboot-acts" class="switchrow" hidden>
-    <button id="reboot-reload" class="primary" type="button">Reload</button>
+    <button id="reboot-reload" class="primary" type="button" data-i18n="page.reload">Reload</button>
   </div>
 </dialog>
 
@@ -963,25 +964,25 @@ Does the stock firmware work on the same line:</pre>
      dismissed then, since the stick answers nothing else and the polls are paused
      anyway; after the answer it closes by itself or with Close. -->
 <dialog id="diag-dialog" aria-labelledby="diag-title" aria-describedby="diag-body">
-  <h2 id="diag-title" tabindex="-1">Building the diagnostics bundle</h2>
+  <h2 id="diag-title" tabindex="-1" data-i18n="page.buildingTheDiagnosticsBundle">Building the diagnostics bundle</h2>
   <div id="diag-bar" class="progress" aria-hidden="true"><div class="fill"></div></div>
   <p id="diag-clock" aria-hidden="true"></p>
   <div id="diag-body" role="status"></div>
   <p id="diag-mask" class="help"></p>
   <div id="diag-acts" class="switchrow" hidden>
-    <button id="diag-close" class="primary" type="button" hidden>Close</button>
+    <button id="diag-close" class="primary" type="button" hidden data-i18n="page.close">Close</button>
   </div>
 </dialog>
 
 <!-- Notes of the odi-oss releases newer than this image (updates.js). -->
 <dialog id="update-dialog" aria-labelledby="update-dialog-title">
-  <h2 id="update-dialog-title">Newer odi-oss releases</h2>
-  <p class="help">Nothing is downloaded or flashed from here. To install one, get its
+  <h2 id="update-dialog-title" data-i18n="page.newerOdiOssReleases">Newer odi-oss releases</h2>
+  <p class="help" data-i18n="page.nothingIsDownloadedOrFlashed">Nothing is downloaded or flashed from here. To install one, get its
      image from the release page and load it on the
-     <a id="update-fw-link" href="#system/firmware">Firmware tab</a>.</p>
+     <a id="update-fw-link" href="#system/firmware" data-i18n="page.firmwareTab">Firmware tab</a>.</p>
   <div id="update-list"></div>
   <div class="switchrow">
-    <button id="update-close" class="primary" type="button">Close</button>
+    <button id="update-close" class="primary" type="button" data-i18n="page.close">Close</button>
   </div>
 </dialog>
 
@@ -991,8 +992,8 @@ Does the stock firmware work on the same line:</pre>
   <div id="ask-head" class="ask-head"></div>
   <div id="ask-body" class="ask-body"></div>
   <div class="ask-acts">
-    <button id="ask-cancel" type="button">Cancel</button>
-    <button id="ask-ok" class="primary" type="button">Continue</button>
+    <button id="ask-cancel" type="button" data-i18n="page.cancel">Cancel</button>
+    <button id="ask-ok" class="primary" type="button" data-i18n="page.continue">Continue</button>
   </div>
 </dialog>
 

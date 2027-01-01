@@ -44,7 +44,8 @@ fi
 # real ones rather than teaching it about a prefix it would only need for tests.
 mkdir -p /etc/confd /etc/config
 cp schema/keys.tsv schema/meta.tsv schema/consumers.tsv schema/features.tsv schema/settings.tsv /etc/confd/
-cp web/*.html web/*.css web/*.js /etc/confd/
+cp web/*.html web/*.css web/*.js web/*.json /etc/confd/
+sh scripts/language-files.sh > /etc/confd/languages.list
 printf '%s' "$AUTH" > /etc/config/confd.auth
 chmod 600 /etc/config/confd.auth
 
@@ -1209,6 +1210,13 @@ t=$(curl -s -o /dev/null -w '%{time_total}' "$L/api/schema")
 check "a request with no credential is not delayed" yes "$(awk -v t="$t" 'BEGIN { print (t < 0.8) ? "yes" : "no" }')"
 check "the sign-in page needs no credential" 200 "$(code "$L/login")"
 check "  nor its script" 200 "$(code "$L/login.js")"
+check "  nor the language module" 200 "$(code "$L/i18n.js")"
+for f in web/*.json; do
+	check "  nor ${f##*/}" 200 "$(code "$L/${f##*/}")"
+done
+check "the dictionary list is private" 401 "$(code "$L/languages.list")"
+check "a dictionary cannot name another directory" 401 "$(code "$L/lang-aa%2Flogin.json")"
+check "a language prefix does not expose a file" 401 "$(code "$L/lang-secret.json")"
 check "  nor the stylesheet" 200 "$(code "$L/style.css")"
 check "  and keeps its query" 200 "$(code "$L/login?out=1")"
 check "nothing else is served without one" 401 "$(code "$L/app.js")"
@@ -1915,7 +1923,7 @@ echo "== web assets"
 # Every module the page imports must actually be served, and nothing outside
 # the table may be. A 404 on one module is a blank page in a browser and
 # nothing at all in a log.
-for f in web/*.js web/*.css web/*.html; do
+for f in web/*.js web/*.css web/*.html web/*.json; do
 	b=$(basename "$f")
 	u="/$b"; [ "$b" = index.html ] && u="/"; [ "$b" = login.html ] && u="/login"
 	check "serves $b" 200 "$(code -u "$AUTH" "http://127.0.0.1:$PORT$u")"

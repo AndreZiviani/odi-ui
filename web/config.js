@@ -8,6 +8,7 @@
  * section maps to, or under Other.
  */
 
+import { joined, phrase, textNode, trText, message, setText, setAttr, bound } from './i18n.js';
 import { $, el, get, createHelpToggle } from './dom.js';
 import {
   S, EDITS, VLAN_SET, provenance, applyOf, dependsUnmet, gatesOthers, dropIgnoredEdits, decodeMask,
@@ -100,12 +101,14 @@ const WITHHELD = ['GPON_SN', 'GPON_PLOAM_PASSWD', 'ELAN_MAC_ADDR', 'GPON_ONU_MOD
   'LOID_PASSWD_OLD', 'ONU_HW_VERSION', 'ONU_VENDOR_ID', 'MAC_KEY', 'PON_VENDOR_ID', 'GPON_PLOAM_FORMAT'];
 const withheld = (name) => S.VALUES[name] === '' && !!S.FW.defaultauth && WITHHELD.includes(name);
 const isRare = (row) => (settingOf(row.name) || {}).rare === 'yes';
+const fieldLabel = (key) => message('field.' + key + '.label', (S.META[key] || {}).label || key);
 const labelOf = (row) => ((S.META[row.name] || {}).label || row.name).replace(' (experimental)', '');
+const shortLabel = (row) => message('field.' + row.name + '.label', labelOf(row));
 
 /* Where the page warns, or answers a save or a restore, about a key by name. */
 const SAID_IN = ['#lc-finding', '#safe-text', '#fallback-text', '#err', '#saveout', '#restore-out'];
 const matters = (row) => EDITS.has(row.name) || row.name === ASKED || withheld(row.name)
-  || SAID_IN.some((id) => { const t = $(id).textContent; return t.includes(row.name) || t.includes(labelOf(row)); });
+  || SAID_IN.some((id) => { const t = $(id).textContent; return t.includes(row.name) || t.includes(labelOf(row)) || t.includes(String(fieldLabel(row.name))); });
 const isSet = (row) => !empty(row.name) && S.VALUES[row.name] !== settingOf(row.name).unset;
 
 /* The VLAN keys are the question of that subtab (delivery.js), never left out. */
@@ -122,7 +125,7 @@ function drawRows(host, rows) {
   if (!inFold.length) return;
   const fold = el('details', 'expert rare');
   fold.open = OPEN.has(host.id);
-  fold.append(el('summary', null, `Rarely needed (${inFold.length})`), ...inFold.map((r) => renderRow(r)));
+  fold.append(el('summary', null, trText('config.rarelyNeeded')`Rarely needed (${inFold.length})`), ...inFold.map((r) => renderRow(r)));
   fold.ontoggle = () => {
     if (fold.open) { OPEN.add(host.id); return; }
     /* Closed by hand: what was changed in it comes out, above it. */
@@ -226,9 +229,9 @@ function utcLabel(east) {
   return 'UTC' + (east < 0 ? '-' : '+') + h + (mi || se ? ':' + p(mi) : '') + (se ? ':' + p(se) : '');
 }
 
-const span = (abs) => (abs < 60 ? abs + ' s' : abs < 3600 ? Math.round(abs / 60) + ' min'
-  : abs < 172800 ? Math.round(abs / 3600) + ' h' : abs < 63115200 ? Math.round(abs / 86400) + ' days'
-  : Math.round(abs / 31557600) + ' years');
+const span = (abs) => (abs < 60 ? abs + ' s' : abs < 3600 ? trText('config.min')`${Math.round(abs / 60)} min`
+  : abs < 172800 ? Math.round(abs / 3600) + ' h' : abs < 63115200 ? trText('config.days')`${Math.round(abs / 86400)} days`
+  : trText('config.years')`${Math.round(abs / 31557600)} years`);
 
 function ntpLine(d, seen, server) {
   const out = { clock: '', clockWarn: false, ntp: '', ntpWarn: false };
@@ -243,36 +246,36 @@ function ntpLine(d, seen, server) {
     const diff = Math.round(now - seen / 1000);
     const abs = Math.abs(diff);
     const gap = span(abs);
-    out.clock = 'Stick clock ' + ldate(now) + ' ' + lhms(now) + ' ' + tag;
-    if (zone) out.clock += ' (' + utcLabel(east) + (zone.dst ? ', daylight saving not shown' : '') + '), ' + utcHms(now) + ' UTC';
-    out.clock += ', ';
-    if (abs < 2) out.clock += 'matches this browser';
-    else out.clock += gap + (diff > 0 ? ' ahead of' : ' behind') + ' this browser';
+    out.clock = trText('config.stickClock')`Stick clock ${ldate(now)} ${lhms(now)} ${tag}`;
+    if (zone) out.clock = joined([out.clock, ' (' + utcLabel(east), zone.dst ? trText('config.daylightSavingNotShown')`, daylight saving not shown` : '', '), ' + utcHms(now) + ' UTC']);
+    out.clock = joined([out.clock, ', ']);
+    if (abs < 2) out.clock = joined([out.clock, trText('config.matchesThisBrowser')`matches this browser`]);
+    else out.clock = joined([out.clock, diff > 0 ? trText('config.clockAhead')`${gap} ahead of this browser` : trText('config.clockBehind')`${gap} behind this browser`]);
     /* Past a minute it is no rounding error: logs, certificates and the
        OLT's timestamps will not line up with anything. */
-    if (abs > 60) { out.clockWarn = true; out.clock += ', one of the two clocks is wrong'; }
+    if (abs > 60) { out.clockWarn = true; out.clock = joined([out.clock, trText('config.oneOfTheTwoClocks')`, one of the two clocks is wrong`]); }
   }
   const hm = (t) => (ldate(t) === ldate(now) ? '' : ldate(t) + ' ') + lhms(t).slice(0, 5) + ' ' + tag;
   const n = d && d.ntp;
   const num = (v) => (v !== '' && v !== undefined && Number.isFinite(Number(v)) ? Number(v) : null);
   if (!String(server || '').trim()) {
-    out.ntp = 'NTP is off';
+    out.ntp = trText('config.ntpIsOff')`NTP is off`;
   } else if (!n) {
-    out.ntp = 'No sync yet (the time service is starting, or the server is not answering)';
+    out.ntp = trText('config.noSyncYetTheTime')`No sync yet (the time service is starting, or the server is not answering)`;
     out.ntpWarn = true;
   } else if (n.event === 'unsync') {
     const last = num(n.last_sync);
-    out.ntp = 'Lost sync (' + (last ? 'last sync ' + hm(last) : 'never synced') + ')';
+    out.ntp = trText('config.lostSync')`Lost sync (${last ? trText('config.lastSync')`last sync ${hm(last)}` : trText('config.neverSynced')`never synced`})`;
     out.ntpWarn = true;
   } else {
     const at = num(n.last_sync) || num(n.time);
     const off = num(n.offset);
-    out.ntp = 'Last NTP sync ' + (at ? hm(at) : 'time unknown');
+    out.ntp = trText('config.lastNtpSync')`Last NTP sync ${at ? hm(at) : trText('config.timeUnknown')`time unknown`}`;
     /* The first sync after a boot steps the clock from 1970: an offset of
        decades is "set the clock", not a correction worth printing to the
        microsecond. */
-    if (off !== null && Math.abs(off) >= 60) out.ntp += ', set the clock (it was ' + span(Math.round(Math.abs(off))) + ' off)';
-    else if (off !== null) out.ntp += ', corrected ' + Math.abs(off).toString() + ' s';
+    if (off !== null && Math.abs(off) >= 60) out.ntp = joined([out.ntp, trText('config.setTheClockItWas')`, set the clock (it was ${span(Math.round(Math.abs(off)))} off)`]);
+    else if (off !== null) out.ntp = joined([out.ntp, trText('config.correctedS')`, corrected ${Math.abs(off).toString()} s`]);
   }
   return out;
 }
@@ -289,12 +292,14 @@ function drawNtp() {
   if (!box || !ntpLast) return;
   const { d, seen } = ntpLast;
   const nowMs = Date.now();
-  const p = ntpLine({ ...d, now: Number(d.now) + (nowMs - seen) / 1000 }, nowMs, S.VALUES.NTP_SERVER);
+  const server = S.VALUES.NTP_SERVER;
+  const reading = () => ntpLine({ ...d, now: Number(d.now) + (nowMs - seen) / 1000 }, nowMs, server);
+  const p = reading();
   box.textContent = '';
   const part = (text, warn) => { if (text) box.append(el('span', warn ? 's-warn' : null, text)); };
-  part(p.clock, p.clockWarn);
+  if (p.clock) part(phrase(() => reading().clock), p.clockWarn);
   if (p.clock && p.ntp) box.append(document.createTextNode(' · '));
-  part(p.ntp, p.ntpWarn);
+  if (p.ntp) part(phrase(() => reading().ntp), p.ntpWarn);
 }
 async function refreshNtp() {
   let d, seen;
@@ -354,12 +359,12 @@ function stockOffer(row, raw) {
 /* What an empty field says: what the image does without a value, where the
    schema knows it, and the range. */
 function emptyText(row, set, meta) {
-  if (withheld(row.name)) return 'not shown until the reboot';
+  if (withheld(row.name)) return trText('config.notShownUntilTheReboot')`not shown until the reboot`;
   const range = (meta.range || '').replace('-', '–');
   if (!set || !set.empty) return range;
   const sn = snFromHex(S.VALUES.GPON_SN || '') || S.VALUES.GPON_SN;
   const id = row.name === 'ONU_VENDOR_ID' && snToHex(sn) ? sn.slice(0, 4) + ', ' : '';
-  return `empty: ${id}${set.empty}${range && ` (${range})`}`;
+  return trText('config.empty')`empty: ${id}${set.empty}${range && ` (${range})`}`;
 }
 
 function renderValue(row, raw, readonly = false) {
@@ -388,12 +393,12 @@ function renderValue(row, raw, readonly = false) {
      holds does nothing, and a stale or odd one only invites a fix nobody
      needs. The stored value is under Details, for when the mode changes. */
   if (dependsUnmet(row) && !readonly) {
-    box.append(el('span', 's-ro', 'Not used in this mode'));
+    box.append(el('span', 's-ro', trText('config.notUsedInThisMode')`Not used in this mode`));
     return box;
   }
   if (row.writable === 'never' || readonly || (set && set.pair)) {
-    box.append(withheld(row.name) ? el('span', 's-ro', 'not shown until the reboot') : el('span', 's-ro mono', shown === undefined ? '(not set)'
-      : shown === '' ? '(empty)' : shown));
+    box.append(withheld(row.name) ? el('span', 's-ro', trText('config.notShownUntilTheReboot')`not shown until the reboot`) : el('span', 's-ro mono', shown === undefined ? trText('config.notSet')`(not set)`
+      : shown === '' ? trText('common.empty')`(empty)` : shown));
     return box;
   }
 
@@ -404,7 +409,7 @@ function renderValue(row, raw, readonly = false) {
      the password step on a safe-mode boot. An empty table would say there are none,
      and one row added and saved would replace the ones the stick holds. */
   if (row.type === 'fixedme' && raw === '' && S.FW && S.FW.defaultauth) {
-    box.append(el('span', 's-ro', 'Not shown until the reboot'));
+    box.append(el('span', 's-ro', trText('config.notShownUntilTheRebootMore')`Not shown until the reboot`));
     return box;
   }
   if (row.type === 'fixedme' || row.type === 'routes') {
@@ -426,7 +431,7 @@ function renderValue(row, raw, readonly = false) {
     input = el('select');
     for (const pair of meta.options.split('|')) {
       const eq = pair.indexOf('=');
-      const o = el('option', null, pair.slice(eq + 1));
+      const o = el('option', null, message('field.' + row.name + '.option.' + pair.slice(0, eq), pair.slice(eq + 1)));
       o.value = pair.slice(0, eq);
       input.append(o);
     }
@@ -437,12 +442,12 @@ function renderValue(row, raw, readonly = false) {
        does not describe can still read "(not set)". */
     if (raw === undefined || raw === '') {
       if (fallback === undefined) {
-        const o = el('option', null, '(not set)');
+        const o = el('option', null, trText('config.notSet')`(not set)`);
         o.value = '';
         input.append(o);
       }
     } else if (![...input.options].some((o) => o.value === raw)) {
-      const o = el('option', null, raw + ' (current, not a listed value)');
+      const o = el('option', null, trText('config.currentNotAListedValue')`${raw} (current, not a listed value)`);
       o.value = raw;
       input.append(o);
     }
@@ -461,7 +466,7 @@ function renderValue(row, raw, readonly = false) {
     input.autocomplete = 'off';
     if (row.type === 'int') input.inputMode = 'numeric';
     if (row.type !== 'string' && row.type !== 'hostport' && row.type !== 'ascii14' && row.type !== 'ascii4' && row.type !== 'tzstr' && !/^str\d+$/.test(row.type)) input.classList.add('mono');
-    input.placeholder = emptyText(row, set, meta);
+    setAttr(input, 'placeholder', emptyText(row, set, meta));
   }
   input.id = 'f-' + row.name;
   input.dataset.name = row.name;
@@ -472,10 +477,10 @@ function renderValue(row, raw, readonly = false) {
   let follow = null;
   /* Back to the stored value, for this one field: Discard in the save bar
      drops every edit at once. */
-  const undo = el('button', 'quiet s-undo', 'Undo');
+  const undo = el('button', 'quiet s-undo', trText('config.undo')`Undo`);
   undo.type = 'button';
-  undo.title = 'Back to the stored value';
-  undo.setAttribute('aria-label', 'Undo the change to ' + (meta.label || row.name));
+  setAttr(undo, 'title', trText('config.backToTheStoredValue')`Back to the stored value`);
+  setAttr(undo, 'aria-label', trText('config.undoTheChangeTo')`Undo the change to ${fieldLabel(row.name)}`);
   undo.hidden = !EDITS.has(row.name);
   undo.onclick = () => {
     EDITS.delete(row.name);
@@ -486,8 +491,7 @@ function renderValue(row, raw, readonly = false) {
     document.dispatchEvent(new Event('edits-changed'));
   };
   /* The switch above the rows says it once; a value typed here is out of its sight on a phone. */
-  const untold = el('div', 's-aside s-warn', 'The OLT will not see this value: the stick reports the image defaults. '
-    + 'To change that, use "Report the stored identity" at the top of this page.');
+  const untold = el('div', 's-aside s-warn', trText('config.theOltWillNotSee')`The OLT will not see this value: the stick reports the image defaults. To change that, use "Report the stored identity" at the top of this page.`);
   untold.hidden = !EDITS.has(row.name);
   input.oninput = input.onchange = () => {
     const vidWasLocked = gatesOthers(row.name) && vidLocked();
@@ -532,7 +536,7 @@ function renderValue(row, raw, readonly = false) {
   /* The rows left out until this one is on. */
   const more = gatesOthers(row.name) ? S.SCHEMA.filter((r) => settingOf(r.name) && offered(r) && leftOut(r)
     && S.META[r.name].depends.split('&').some((c) => c.split('=')[0] === row.name)) : [];
-  if (more.length) box.append(el('div', 's-aside', 'More settings when it is on: ' + more.map((r) => `${labelOf(r)} (${r.name})`).join(', ') + '.'));
+  if (more.length) box.append(el('div', 's-aside', trText('config.moreSettingsWhenItIs')`More settings when it is on: ${phrase(() => more.map((r) => `${shortLabel(r)} (${r.name})`).join(', '))}.`));
 
   /* The OMCI_CUSTOM_* masks decode to the plugins the image will load, on
      every keystroke: the point is to see what a value DOES before saving it.
@@ -543,14 +547,14 @@ function renderValue(row, raw, readonly = false) {
     const paint = (v) => {
       const d = decodeMask(row.name, v);
       bits.textContent = '';
-      if (String(v ?? '').trim() === '') { bits.append(el('div', null, 'not set')); return; }
-      if (!d) { bits.append(el('div', null, 'not a number')); return; }
-      if (!d.n) { bits.append(el('div', null, 'no features enabled')); return; }
+      if (String(v ?? '').trim() === '') { bits.append(el('div', null, trText('config.notSetMore')`not set`)); return; }
+      if (!d) { bits.append(el('div', null, trText('config.notANumber')`not a number`)); return; }
+      if (!d.n) { bits.append(el('div', null, trText('config.noFeaturesEnabled')`no features enabled`)); return; }
       for (const b of d.known)
         bits.append(el('div', null, '0x' + b.bit.toString(16) + '  ' + b.names.join(', ')));
       for (const b of d.unknown)
         bits.append(el('div', 'unknownbit',
-          '0x' + b.toString(16) + '  no plugin in this image, does nothing'));
+          trText('config.0xNoPluginInThis')`0x${b.toString(16)}  no plugin in this image, does nothing`));
     };
     paint(shown);
     follow = paint;
@@ -563,7 +567,7 @@ function renderValue(row, raw, readonly = false) {
     const aside = el('div', 's-aside');
     const paint = (v) => {
       const hex = snToHex(v);
-      aside.textContent = hex ? 'In hex: ' + hex : 'Also takes the 16 hex digits of a modem ID';
+      setText(aside, hex ? trText('config.inHex')`In hex: ${hex}` : trText('config.alsoTakesThe16Hex')`Also takes the 16 hex digits of a modem ID`);
     };
     paint(input.value);
     follow = paint;
@@ -573,13 +577,13 @@ function renderValue(row, raw, readonly = false) {
   const offer = stockOffer(row, raw);
   if (offer) {
     const aside = el('div', 's-aside');
-    const use = el('button', 'chip', 'Use this value');
+    const use = el('button', 'chip', trText('config.useThisValue')`Use this value`);
     use.type = 'button';
     use.onclick = () => { input.value = offer[1]; input.oninput(); input.focus(); };
-    aside.append(el('span', null, 'The stock firmware has '), el('span', 'mono', offer[1]), el('span', null, ` for this (${offer[0]}). `), use);
-    aside.append(el('div', null, 'A line that already works does not need it. ' + (identitySwitchOn()
-      ? 'The OLT reads it once it is saved and applied.'
-      : 'The OLT is told a saved value only while the stick reports the stored identity: that is off now, see the top of this page.')));
+    aside.append(el('span', null, trText('config.theStockFirmwareHas')`The stock firmware has `), el('span', 'mono', offer[1]), el('span', null, trText('config.forThis')` for this (${offer[0]}). `), use);
+    aside.append(el('div', null, trText('config.aLineThatAlreadyWorks')`A line that already works does not need it. ${identitySwitchOn()
+      ? trText('config.theOltReadsItOnce')`The OLT reads it once it is saved and applied.`
+      : trText('config.theOltIsToldA')`The OLT is told a saved value only while the stick reports the stored identity: that is off now, see the top of this page.`}`));
     follow = (v) => { aside.hidden = v !== ''; };
     follow(input.value);
     box.append(aside);
@@ -612,8 +616,9 @@ function renderValue(row, raw, readonly = false) {
         o.value = v;
         list.append(o);
       }
-      aside.textContent = (vids.length === 1 ? 'The OLT allows VLAN ' : 'The OLT allows VLANs ')
-        + vids.join(', ') + ' (VLAN filter, ME 84).';
+      setText(aside, vids.length === 1
+        ? trText('config.allowedVlan')`The OLT allows VLAN ${vids[0]} (VLAN filter, ME 84).`
+        : trText('config.allowedVlans')`The OLT allows VLANs ${vids.join(', ')} (VLAN filter, ME 84).`);
       aside.hidden = false;
       if (mayFill && vids.length === 1 && (raw === undefined || raw === '') && !EDITS.get(row.name) && input.value === '') {
         input.value = vids[0];
@@ -630,14 +635,14 @@ function renderValue(row, raw, readonly = false) {
        44454641554c54000000: read the text before the padding. */
     const unpadded = txt === null && raw ? String(raw).replace(/(00)+$/, '') : '';
     const padTxt = unpadded && unpadded.length < String(raw).length ? hexAscii(unpadded) : null;
-    box.append(el('div', 's-aside', txt !== null ? 'Reads as “' + txt + '”'
-      : padTxt !== null ? 'Reads as “' + padTxt + '”, padded with zero bytes' : 'Not printable ASCII'));
+    box.append(el('div', 's-aside', txt !== null ? trText('config.readsAs')`Reads as “${txt}”`
+      : padTxt !== null ? trText('config.readsAsPaddedWithZero')`Reads as “${padTxt}”, padded with zero bytes` : trText('config.notPrintableAscii')`Not printable ASCII`));
   }
 
   /* A stored server that fails the rule now (a route, an address or the DNS
      servers changed after it was saved) is not refused, only said. */
   const stale = serverWarning(row.name);
-  if (stale) box.append(el('div', 's-aside s-warn', 'The saved value cannot be used now. ' + stale));
+  if (stale) box.append(el('div', 's-aside s-warn', trText('config.theSavedValueCannotBe')`The saved value cannot be used now. ${stale}`));
 
   /* The VLAN address the stick turned off by itself: a management address was
      changed after the VLAN was saved. */
@@ -650,7 +655,7 @@ function renderValue(row, raw, readonly = false) {
 
   /* The clock line is filled in from /api/ntp once the row is on the page. */
   if (row.name === 'NTP_SERVER') {
-    box.append(el('div', 's-aside ntpinfo', 'Reading the stick clock…'));
+    box.append(el('div', 's-aside ntpinfo', trText('config.readingTheStickClock')`Reading the stick clock…`));
     startNtpTimer();
   }
   return box;
@@ -661,20 +666,26 @@ function renderRow(row, readonly) {
   const meta = S.META[row.name] || {};
   const set = settingOf(row.name);
   const prov = provenance(row, S.VALUES[row.name]);
+  const from = prov?.from === 'image default' ? trText('config.imageDefault')`image default`
+    : prov?.from === 'baseline' ? trText('config.baseline')`baseline` : '';
+  const previous = prov?.was === '' ? trText('common.empty')`(empty)` : prov?.was;
   const wrap = el('div', 'setting');
   wrap.dataset.name = row.name;
 
   const left = el('div', 's-label');
-  const name = el('label', 's-name', meta.label || row.name);
+  const name = el('label', 's-name', fieldLabel(row.name));
   const unmet = dependsUnmet(row);
   if (!(row.writable === 'never' || readonly || (set && set.pair) || unmet)) name.htmlFor = 'f-' + row.name;
 
   /* The help sits behind the ? by the name.
   The ? opens the one-line help, with the long reason still one more click away under Details. */
   const helpText = splitHelp(meta.help, set && set.note);
+  for (const part of ['first', 'rest', 'note']) {
+    if (helpText[part]) helpText[part] = message('field.' + row.name + '.' + part, helpText[part]);
+  }
   const helpBox = el('div', 's-helpbox');
   helpBox.id = 'help-' + row.name;
-  const helpButton = createHelpToggle(helpBox, meta.label || row.name);
+  const helpButton = createHelpToggle(helpBox, fieldLabel(row.name));
   const title = el('div', 's-title');
   title.append(name, helpButton, el('span', 's-key mono', row.name));
   left.append(title, helpBox);
@@ -682,7 +693,7 @@ function renderRow(row, readonly) {
   /* The things that are wrong NOW stay visible: a value the firmware is
      currently ignoring is not a detail. */
   if (row.name === 'LAN_IP_ADDR' && S.FW.lanip_override) {
-    left.append(el('p', 's-warn', 'Ignored while /etc/config/lan-ip exists: that file sets the address, with a /24 mask.'));
+    left.append(el('p', 's-warn', trText('config.ignoredWhileEtcConfigLan')`Ignored while /etc/config/lan-ip exists: that file sets the address, with a /24 mask.`));
   }
   /* omcid moves the VEIP to the slot only while OMCI_CUSTOM_ME has bit 0x100,
      as the stock firmware does, and that key is on the read-only Stock keys
@@ -690,10 +701,7 @@ function renderRow(row, readonly) {
   if (row.name === 'OMCI_VEIP_SLOT_ID') {
     const me = Number(S.VALUES.OMCI_CUSTOM_ME);
     if (!(me & 0x100)) {
-      left.append(el('p', 's-warn', 'Has no effect yet: OMCI_CUSTOM_ME ('
-        + (Number.isFinite(me) ? me : 'not set') + ') does not have bit 256 (0x100), so the VEIP stays in slot 6. '
-        + 'Over ssh: flash set OMCI_CUSTOM_ME ' + ((Number.isFinite(me) ? me : 0) | 0x100)
-        + ', then Apply now.'));
+      left.append(el('p', 's-warn', trText('config.hasNoEffectYetOmci')`Has no effect yet: OMCI_CUSTOM_ME (${Number.isFinite(me) ? me : trText('config.notSetMore')`not set`}) does not have bit 256 (0x100), so the VEIP stays in slot 6. Over ssh: flash set OMCI_CUSTOM_ME ${(Number.isFinite(me) ? me : 0) | 0x100}, then Apply now.`));
     }
   }
   /* omcid builds its rules from the override and leaves the attribute as the
@@ -702,38 +710,34 @@ function renderRow(row, readonly) {
      as "not applied" to anyone following a guide for the stock firmware. Said
      by the row while a value is stored, on the image that behaves this way. */
   if (row.name === 'RTK_DEVINFO_SPECVER' && imageAware() && S.VALUES[row.name]) {
-    left.append(el('p', 's-help', 'The OMCI tab and omcicli mib get 84 keep showing the FwdOp the OLT set '
-      + '(0x10, for example): the override changes how frames are forwarded, not that value. '
-      + 'To see it in force: omcli vlan over ssh, or pon/omcli_vlan.txt in the diagnostics bundle '
-      + '(System, Download diagnostics).'));
+    left.append(el('p', 's-help', trText('config.theOmciTabAndOmcicli')`The OMCI tab and omcicli mib get 84 keep showing the FwdOp the OLT set (0x10, for example): the override changes how frames are forwarded, not that value. To see it in force: omcli vlan over ssh, or pon/omcli_vlan.txt in the diagnostics bundle (System, Download diagnostics).`));
   }
   if (unmet) {
-    left.append(el('p', 's-help', 'Not editable now: the firmware ignores this key unless '
-      + unmet.join(' and ') + '. Change that first.'));
+    left.append(el('p', 's-help', trText('config.notEditableNowTheFirmware')`Not editable now: the firmware ignores this key unless ${joined(unmet, trText('common.and')` and `)}. Change that first.`));
   }
 
   const more = [];
   if (helpText.rest) more.push(['', helpText.rest]);
   if (helpText.note) more.push(['', helpText.note]);
-  if (set && set.pair) more.push(['Written with', set.pair + ': edit that one.']);
+  if (set && set.pair) more.push([trText('config.writtenWith')`Written with`, trText('config.editThatOne')`${set.pair}: edit that one.`]);
   if (meta.options) {
-    more.push(['Accepts', meta.options.split('|').map((p) => p.slice(0, p.indexOf('='))).join(', ')]);
+    more.push([trText('config.accepts')`Accepts`, meta.options.split('|').map((p) => p.slice(0, p.indexOf('='))).join(', ')]);
   }
   /* Who reads the key. Useful even where the timing is unknown, and it is
      what the apply class was derived from. */
   const rd = imageAware() ? (set ? set.reader : '') : (S.CONS[row.name] || {}).readers;
-  if (rd) more.push(['Read by', rd.split(',').map((x) => x.trim()).join(', ')]);
+  if (rd) more.push([trText('config.readBy')`Read by`, rd.split(',').map((x) => x.trim()).join(', ')]);
   if (set && set.unset && (S.VALUES[row.name] === undefined || S.VALUES[row.name] === '')) {
-    more.push(['Stored', `not set (the image uses ${set.unset})`]);
+    more.push([trText('config.stored')`Stored`, trText('config.notSetTheImageUses')`not set (the image uses ${set.unset})`]);
   }
   if (unmet && S.VALUES[row.name] !== undefined) {
-    more.push(['Stored', `${S.VALUES[row.name] === '' ? '(empty)' : S.VALUES[row.name]} (used again once ${unmet.join(' and ')})`]);
+    more.push([trText('config.stored')`Stored`, trText('config.usedAgainOnce')`${S.VALUES[row.name] === '' ? trText('common.empty')`(empty)` : S.VALUES[row.name]} (used again once ${joined(unmet, trText('common.and')` and `)})`]);
   }
-  if (prov && prov.was !== undefined) more.push(['Was', `${prov.was === '' ? '(empty)' : prov.was} (${prov.from})`]);
+  if (prov && prov.was !== undefined) more.push([trText('config.was')`Was`, trText('config.previousValue')`${previous} (${from})`]);
   if (helpText.first) helpBox.append(el('p', 's-help', helpText.first));
   if (more.length) {
     const d = el('details', 's-more');
-    d.append(el('summary', null, 'Details'));
+    d.append(el('summary', null, trText('page.details')`Details`));
     const dl = el('dl');
     for (const [k, v] of more) {
       if (k) dl.append(el('dt', null, k));
@@ -764,7 +768,7 @@ function renderRow(row, readonly) {
     const badge = costBadge(cls, text);
     badge.classList.add('icon-only');
     badge.setAttribute('role', 'img');
-    badge.setAttribute('aria-label', badge.title || text || CLASS_LABEL[cls] || cls);
+    setAttr(badge, 'aria-label', bound(badge, 'title') || text || CLASS_LABEL[cls] || cls);
     tags.append(badge);
   };
   if (imageAware()) {
@@ -773,19 +777,19 @@ function renderRow(row, readonly) {
     if (set && !set.pair) addCostIcon(set.apply);
   } else {
     const ap = applyOf(row);
-    if (ap === 'restart:omci') addCostIcon('internet', 'Restarts OMCI');
+    if (ap === 'restart:omci') addCostIcon('internet', trText('config.restartsOmci')`Restarts OMCI`);
     if (ap === 'reboot') addCostIcon('reboot');
   }
-  if (row.writable === 'never') tags.append(el('span', 'tag', 'Never written'));
+  if (row.writable === 'never') tags.append(el('span', 'tag', trText('config.neverWritten')`Never written`));
   if (row.writable === 'identity' && !readonly) {
-    const t = el('span', 'tag identity', 'Identity');
-    t.title = 'The OLT recognises this ONU by this key. Saving a change asks you to confirm first.';
+    const t = el('span', 'tag identity', trText('config.identity')`Identity`);
+    setAttr(t, 'title', trText('config.theOltRecognisesThisOnu')`The OLT recognises this ONU by this key. Saving a change asks you to confirm first.`);
     tags.append(t);
   }
   if (prov && !unmet) {
-    const t = el('span', 'tag ' + prov.cls, prov.label === 'image default' ? 'Default' : 'Changed');
-    t.title = prov.was === undefined ? 'Unchanged: the value this image ships with.'
-      : `${prov.from}: ${prov.was === '' ? '(empty)' : prov.was}`;
+    const t = el('span', 'tag ' + prov.cls, prov.label === 'image default' ? trText('config.default')`Default` : trText('config.changed')`Changed`);
+    setAttr(t, 'title', prov.was === undefined ? trText('config.unchangedTheValueThisImage')`Unchanged: the value this image ships with.`
+      : trText('config.previousSource')`${from}: ${previous}`);
     tags.append(t);
   }
   if (tags.children.length) fieldWithTags.append(tags);
@@ -807,7 +811,7 @@ function renderConfig(hostSel, rows, filter, sections = false, readonly = false)
   const f = (filter || '').toLowerCase();
   const bySection = {};
 
-  const match = (row) => row.name.toLowerCase().includes(f) || ((S.META[row.name] || {}).label || '').toLowerCase().includes(f);
+  const match = (row) => row.name.toLowerCase().includes(f) || ((S.META[row.name] || {}).label || '').toLowerCase().includes(f) || String(fieldLabel(row.name)).toLowerCase().includes(f);
   for (const row of rows) {
     if (f && !match(row) && !row.section.includes(f)) continue;
     (bySection[sections ? row.section : ''] ||= []).push(row);
@@ -820,16 +824,16 @@ function renderConfig(hostSel, rows, filter, sections = false, readonly = false)
   /* The same words may name a setting on another subtab, also a folded one. */
   const there = f && hostSel === '#sections' && imageAware() ? S.SCHEMA.filter((r) => settingOf(r.name) && match(r) && viewOf(r.name)) : [];
   if (there.length) {
-    const p = el('p', 's-found', 'On another tab: ');
+    const p = el('p', 's-found', trText('config.onAnotherTab')`On another tab: `);
     there.forEach((r, i) => {
-      const a = el('a', null, `${labelOf(r)} (${r.name})`);
+      const a = el('a', null, phrase(() => `${shortLabel(r)} (${r.name})`));
       a.href = `#${viewOf(r.name)}/${r.name}`;
       if (i) p.append(document.createTextNode(', '));
       p.append(a);
     });
     host.append(p);
   }
-  if (!Object.keys(bySection).length && !there.length && f) host.append(el('p', 'hint', 'No key matches “' + filter + '”.'));
+  if (!Object.keys(bySection).length && !there.length && f) host.append(el('p', 'hint', trText('config.noKeyMatches')`No key matches “${filter}”.`));
 }
 
 /* The cost legend, once, above the subtabs' content. */
@@ -837,10 +841,10 @@ function renderLegend() {
   const host = $('#legend');
   host.textContent = '';
   if (!imageAware()) return;
-  host.append(el('span', 'legend-lead', 'If changed:'));
+  host.append(el('span', 'legend-lead', trText('config.ifChanged')`If changed:`));
   for (const c of ['live', 'restart', 'internet', 'reboot']) {
     const s = el('span', 'legend-item');
-    s.append(costBadge(c), document.createTextNode(CLASS_MEANS[c]));
+    s.append(costBadge(c), textNode(CLASS_MEANS[c]));
     host.append(s);
   }
 }
@@ -861,8 +865,8 @@ function markPending() {
     const c = counts[b.dataset.sub] || 0;
     if (!c) { if (n) n.remove(); continue; }
     if (!n) { n = el('span', 'pending'); b.append(n); }
-    n.textContent = String(c);
-    n.title = c + ' unsaved';
+    setText(n, String(c));
+    setAttr(n, 'title', trText('config.unsaved')`${c} unsaved`);
   }
 }
 
@@ -878,7 +882,7 @@ function renderDeviceName() {
   const name = String((S.VALUES || {}).ODI_DEVICE_NAME || '').trim();
   const text = name || DEVICE_TEXT;
   const head = document.querySelector('header.top .device');
-  if (head) head.textContent = text;
+  if (head) setText(head, text);
   setTitle(text);
 }
 
@@ -932,15 +936,14 @@ function renderAll() {
     /* The device-login keys are the stock firmware accounts; this image
        logs in as root with SSH keys, so the section is not offered. */
     $('#device-login').hidden = true;
-    $('#advanced-deck').textContent = 'Keys only the stock firmware reads, shown read-only. '
-      + 'They stay because the config partition is shared with the other slot.';
+    setText($('#advanced-deck'), trText('config.keysOnlyTheStockFirmware')`Keys only the stock firmware reads, shown read-only. They stay because the config partition is shared with the other slot.`);
   } else {
     /* No settings table: every key offered, as before it existed. The account
        keys are the stock SSH login, so they live on System > Access. */
     renderConfig('#accounts', S.SCHEMA.filter((r) => r.common === 'yes' && r.section === 'accounts'), '');
     renderConfig('#sections', S.SCHEMA.filter(offered), filter, true);
-    $('#st-config-stock').textContent = 'All keys';
-    $('#advanced-deck').textContent = 'Every key the device stores, editable.';
+    setText($('#st-config-stock'), trText('config.allKeys')`All keys`);
+    setText($('#advanced-deck'), trText('config.everyKeyTheDeviceStores')`Every key the device stores, editable.`);
   }
   markPending();
 }

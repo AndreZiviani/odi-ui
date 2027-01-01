@@ -18,6 +18,7 @@
  * over goes at its end.
  */
 
+import { joined, ending, phrase, trText, setText, setAttr } from './i18n.js';
 import { el, bitrate } from './dom.js';
 
 const isVid = (v) => /^\d{1,4}$/.test(v || '') && Number(v) < 4096;
@@ -183,11 +184,11 @@ function buildLanes(rows, ctx = {}) {
   return lanes.map((l, i) => [l, i]).sort((a, b) => rank(a[0]) - rank(b[0]) || a[1] - b[1]).map((x) => x[0]);
 }
 
-const vlan = (v) => (v === '*' ? 'any VLAN' : 'VLAN ' + v);
+const vlan = (v) => (v === '*' ? trText('lanes.anyVlan')`any VLAN` : trText('lanes.vlan')`VLAN ${v}`);
 const list = (t) => t.filter((v) => v !== null && v !== undefined);
 /* A tag of VLAN 0 is a priority and no VLAN: nothing to set on a router. */
 const zero = (t) => t[0] === null && t[1] === '0';
-const words = (t) => (list(t).length ? list(t).map(vlan).join(' outside ') : 'untagged');
+const words = (t) => (list(t).length ? joined(list(t).map(vlan), trText('lanes.outside')` outside `) : trText('delivery.untagged')`untagged`);
 
 /* What the stick does to go from the tags of one side to those of the other. */
 function change(from, to) {
@@ -198,9 +199,9 @@ function change(from, to) {
     if (from[i] !== null) off.push(from[i]);
     if (to[i] !== null) on.push(to[i]);
   }
-  const say = (a) => a.map(vlan).join(' and ');
-  if (!off.length && !on.length) return 'passes as is';
-  return !off.length ? 'adds ' + say(on) : !on.length ? 'removes ' + say(off) : 'replaces ' + say(off) + ' with ' + say(on);
+  const say = (a) => joined(a.map(vlan), trText('common.and')` and `);
+  if (!off.length && !on.length) return trText('lanes.passesAsIs')`passes as is`;
+  return !off.length ? trText('lanes.adds')`adds ${say(on)}` : !on.length ? trText('lanes.removes')`removes ${say(off)}` : trText('lanes.replacesWith')`replaces ${say(off)} with ${say(on)}`;
 }
 
 /* Who chose the tag a lane adds to untagged frames, '' when that is not
@@ -211,8 +212,8 @@ function change(from, to) {
 function tagSource(l, v) {
   if (!l.hasUp || !bare(l.wan) || bare(l.pon) || v.VLAN_CFG_TYPE === undefined) return '';
   const own = l.rows.some((r) => r.rule_gen === '5' && r.dir === '3') && l.pon[1] === String(Number(v.VLAN_MANU_TAG_VID));
-  if (v.VLAN_CFG_TYPE === '1') return own && v.VLAN_MANU_MODE === '1' ? 'The tag is your setting in Config, VLAN.' : '';
-  return own ? '' : 'The tag comes from the OLT.';
+  if (v.VLAN_CFG_TYPE === '1') return own && v.VLAN_MANU_MODE === '1' ? trText('lanes.theTagIsYourSetting')`The tag is your setting in Config, VLAN.` : '';
+  return own ? '' : trText('lanes.theTagComesFromThe')`The tag comes from the OLT.`;
 }
 
 /* Bytes/s in Mbit/s. */
@@ -227,12 +228,11 @@ const KBIT_LIKE = 2500000;
 /* The upload limit the OLT set on the GEM ports of a lane. */
 function limitWords(l) {
   const known = l.limits.filter((x) => x[1] !== null);
-  if (!known.length) return 'The OLT names an upload limit for this service, which could not be read.';
-  const say = (b) => mbit(b) + (l.kbit ? ' (or ' + mbit(b * 125) + ', if it wrote kbit/s)' : '');
+  if (!known.length) return trText('lanes.theOltNamesAnUpload')`The OLT names an upload limit for this service, which could not be read.`;
+  const say = (b) => joined([mbit(b), l.kbit ? trText('lanes.orIfItWroteKbit')` (or ${mbit(b * 125)}, if it wrote kbit/s)` : '']);
   const values = [...new Set(known.map((x) => x[1]))];
   /* With the GEM port: another lane may use the same one, and then share its limit. */
-  return 'Upload limit set by the OLT: '
-    + values.map((b) => say(b) + ' on GEM port ' + known.filter((x) => x[1] === b).map((x) => x[0]).join(', ')).join('; ') + '.';
+  return trText('lanes.uploadLimitSetByThe')`Upload limit set by the OLT: ${joined(values.map((b) => trText('lanes.onGemPort')`${say(b)} on GEM port ${known.filter((x) => x[1] === b).map((x) => x[0]).join(', ')}`), '; ')}.`;
 }
 
 /*
@@ -244,10 +244,9 @@ function limitNote(lanes, v) {
   const all = lanes.flatMap((l) => l.limits).map((x) => x[1]).filter((b) => b !== null);
   if (!all.length) return '';
   const on = /^1/.test(v.OMCI_GEM_US_RATE || '');
-  return [v.VLAN_CFG_TYPE === undefined ? '' : (on ? 'The stick applies the upload limit too: OMCI_GEM_US_RATE is on'
-    : 'The stick does not apply the upload limit, only the OLT can: OMCI_GEM_US_RATE is off') + ' (a change counts from the next restart).',
-  lanes.some((l) => l.kbit) ? 'Some OLTs write kbit/s where bytes/s are expected: if your plan is faster than the small number, the large one is probably meant'
-    + (on ? ', and OMCI_GEM_US_RATE slows your upload: turn it off.' : '.') : ''].filter(Boolean).join(' ');
+  return joined([v.VLAN_CFG_TYPE === undefined ? '' : trText('lanes.aChangeCountsFromThe')`${on ? trText('lanes.theStickAppliesTheUpload')`The stick applies the upload limit too: OMCI_GEM_US_RATE is on`
+    : trText('lanes.theStickDoesNotApply')`The stick does not apply the upload limit, only the OLT can: OMCI_GEM_US_RATE is off`} (a change counts from the next restart).`,
+  lanes.some((l) => l.kbit) ? trText('lanes.someOltsWriteKbitS')`Some OLTs write kbit/s where bytes/s are expected: if your plan is faster than the small number, the large one is probably meant${on ? trText('lanes.andOmciGemUsRate')`, and OMCI_GEM_US_RATE slows your upload: turn it off.` : '.'}` : ''].filter(Boolean), ' ');
 }
 
 /*
@@ -260,22 +259,22 @@ function laneWords(l, all, values = {}) {
   const w = { title: '', does: [], router: '', notes };
 
   if (l.kind === 'unread') {
-    w.title = 'A rule this page cannot read';
+    w.title = trText('lanes.aRuleThisPageCannot')`A rule this page cannot read`;
     w.router = l.rows[0].state === 'pending'
-      ? 'omcid could not remove this rule, so it may still be installed, and it no longer says what it does.'
-      : 'omcid does not say what this rule does to the tags. This is the rule as it prints it.';
+      ? trText('lanes.omcidCouldNotRemoveThis')`omcid could not remove this rule, so it may still be installed, and it no longer says what it does.`
+      : trText('lanes.omcidDoesNotSayWhat')`omcid does not say what this rule does to the tags. This is the rule as it prints it.`;
     return w;
   }
-  if (l.state !== 'live') notes.push('omcid did not send this rule to the switch, so it does nothing now.');
+  if (l.state !== 'live') notes.push(trText('lanes.omcidDidNotSendThis')`omcid did not send this rule to the switch, so it does nothing now.`);
 
   if (l.kind === 'drop') {
     const v = vlan(l.hasUp ? l.wan[1] : l.pon[1]);
-    w.title = v + ', dropped';
-    w.does = [['drops it', l.hasUp ? 'from the router' : 'from the fibre']];
-    w.router = l.hasUp ? (l.split ? 'The OLT asks the stick to drop some of what the router sends on ' + v + '.' : 'Do not use ' + v + ' on the router: the OLT asks the stick to drop it.')
-      : 'Nothing to set on the router: ' + v + ' belongs to a service that is not for it, so the stick keeps it out.';
-    if (l.hasUp && !l.split) notes.push('The rule list does not say whether this is for one priority only: see VLAN translation, under The setup with your provider, below.');
-    if (l.split) notes.push('Another lane passes some frames of this VLAN. The rule list does not say which: see VLAN translation, under The setup with your provider, below.');
+    w.title = trText('lanes.dropped')`${v}, dropped`;
+    w.does = [[trText('lanes.dropsIt')`drops it`, l.hasUp ? trText('lanes.fromTheRouter')`from the router` : trText('lanes.fromTheFibre')`from the fibre`]];
+    w.router = l.hasUp ? (l.split ? trText('lanes.theOltAsksTheStick')`The OLT asks the stick to drop some of what the router sends on ${v}.` : trText('lanes.doNotUseOnThe')`Do not use ${v} on the router: the OLT asks the stick to drop it.`)
+      : trText('lanes.nothingToSetOnThe')`Nothing to set on the router: ${v} belongs to a service that is not for it, so the stick keeps it out.`;
+    if (l.hasUp && !l.split) notes.push(trText('lanes.theRuleListDoesNot')`The rule list does not say whether this is for one priority only: see VLAN translation, under The setup with your provider, below.`);
+    if (l.split) notes.push(trText('lanes.anotherLanePassesSomeFrames')`Another lane passes some frames of this VLAN. The rule list does not say which: see VLAN translation, under The setup with your provider, below.`);
     return w;
   }
 
@@ -283,57 +282,56 @@ function laneWords(l, all, values = {}) {
   if (as) {
     /* A rewrite to the same VLAN: only the priority can change. */
     const re = l.rows.some((r) => /rewrite/.test(r.outer_action + r.inner_action));
-    w.does = [[re ? 'keeps the VLAN, may change its priority' : 'passes as is', l.hasUp && l.hasDown ? 'both ways' : l.hasUp ? 'toward the operator' : 'toward the router']];
+    w.does = [[re ? trText('lanes.keepsTheVlanMayChange')`keeps the VLAN, may change its priority` : trText('lanes.passesAsIs')`passes as is`, l.hasUp && l.hasDown ? trText('lanes.bothWays')`both ways` : l.hasUp ? trText('lanes.towardTheOperator')`toward the operator` : trText('lanes.towardTheRouter')`toward the router`]];
   } else {
-    if (l.hasUp) w.does.push([change(l.wan, l.pon), 'toward the operator']);
-    if (l.hasDown) w.does.push([change(l.pon, l.wan), 'toward the router']);
+    if (l.hasUp) w.does.push([change(l.wan, l.pon), trText('lanes.towardTheOperator')`toward the operator`]);
+    if (l.hasDown) w.does.push([change(l.pon, l.wan), trText('lanes.towardTheRouter')`toward the router`]);
   }
 
   const inner = list(l.wan);
   if (l.mcast) {
-    w.title = 'Multicast';
-    if (l.kind !== 'tags') w.router = 'Multicast reaches the router with the tags it has on the fibre. The rule names no VLAN, so this page cannot say which one the router should expect.';
-    else if (bare(l.wan)) w.router = (bare(l.pon) ? 'Multicast' : zero(l.pon) ? 'Multicast with a tag of VLAN 0 (a priority and no VLAN)' : 'Multicast on ' + words(l.pon))
-      + ' reaches the router untagged: receive it on the WAN port with no VLAN.';
-    else if (zero(l.wan)) w.router = 'This multicast reaches the router with a tag of VLAN 0, a priority and no VLAN: there is no VLAN to set for it, and a router that drops such frames does not get it.';
-    else w.router = 'Receive multicast on ' + words(l.wan) + ' on the router' + (as ? ': the stick leaves the tag on.' : ': the stick changes the tag on the way.');
-    if (l.kind === 'tags' && all.some((o) => !o.mcast && o.hasDown)) notes.push('Multicast on the VLAN of another lane is handed over as that lane says.');
+    w.title = trText('lanes.multicast')`Multicast`;
+    if (l.kind !== 'tags') w.router = trText('lanes.multicastReachesTheRouterWith')`Multicast reaches the router with the tags it has on the fibre. The rule names no VLAN, so this page cannot say which one the router should expect.`;
+    else if (bare(l.wan)) w.router = trText('lanes.reachesTheRouterUntaggedReceive')`${bare(l.pon) ? trText('lanes.multicast')`Multicast` : zero(l.pon) ? trText('lanes.multicastWithATagOf')`Multicast with a tag of VLAN 0 (a priority and no VLAN)` : trText('lanes.multicastOn')`Multicast on ${words(l.pon)}`} reaches the router untagged: receive it on the WAN port with no VLAN.`;
+    else if (zero(l.wan)) w.router = trText('lanes.thisMulticastReachesTheRouter')`This multicast reaches the router with a tag of VLAN 0, a priority and no VLAN: there is no VLAN to set for it, and a router that drops such frames does not get it.`;
+    else w.router = trText('lanes.receiveMulticastOnOnThe')`Receive multicast on ${words(l.wan)} on the router${as ? trText('lanes.theStickLeavesTheTag')`: the stick leaves the tag on.` : trText('lanes.theStickChangesTheTag')`: the stick changes the tag on the way.`}`;
+    if (l.kind === 'tags' && all.some((o) => !o.mcast && o.hasDown)) notes.push(trText('lanes.multicastOnTheVlanOf')`Multicast on the VLAN of another lane is handed over as that lane says.`);
   } else if (l.kind === 'every') {
-    w.title = others ? 'Everything else' : 'Everything, on any VLAN';
-    w.router = others ? 'Frames no other lane names pass with the tags they have. Set on the router the VLAN your provider expects.'
-      : 'Set on the router the VLAN your provider expects, or none if it expects none. The stick changes no tag, and its rules do not name the VLAN.';
+    w.title = others ? trText('lanes.everythingElse')`Everything else` : trText('lanes.everythingOnAnyVlan')`Everything, on any VLAN`;
+    w.router = others ? trText('lanes.framesNoOtherLaneNames')`Frames no other lane names pass with the tags they have. Set on the router the VLAN your provider expects.`
+      : trText('lanes.setOnTheRouterThe')`Set on the router the VLAN your provider expects, or none if it expects none. The stick changes no tag, and its rules do not name the VLAN.`;
   } else if (l.kind === 'any') {
-    w.title = others ? 'Any other VLAN' : 'Any VLAN';
-    w.router = 'Set on the router the VLAN your provider expects: tagged frames pass unchanged, and the rules do not name the VLAN.';
+    w.title = others ? trText('lanes.anyOtherVlan')`Any other VLAN` : trText('lanes.anyVlanMore')`Any VLAN`;
+    w.router = trText('lanes.setOnTheRouterTheVLAN')`Set on the router the VLAN your provider expects: tagged frames pass unchanged, and the rules do not name the VLAN.`;
     /* rule_gen 3 is one rule a priority, eight of them for all. */
     const up = l.rows.filter((r) => r.dir !== '2');
-    if (up.length && up.length < 8 && up.every((r) => r.rule_gen === '3')) notes.push('Only frames of some priorities (802.1p) take this lane, and the rule list does not name them: frames of another priority may not pass.');
+    if (up.length && up.length < 8 && up.every((r) => r.rule_gen === '3')) notes.push(trText('lanes.onlyFramesOfSomePriorities')`Only frames of some priorities (802.1p) take this lane, and the rule list does not name them: frames of another priority may not pass.`);
   } else {
-    w.title = bare(l.pon) ? 'Untagged on the fibre' : words(l.pon) + ' on the fibre';
+    w.title = bare(l.pon) ? trText('lanes.untaggedOnTheFibre')`Untagged on the fibre` : trText('lanes.onTheFibre')`${words(l.pon)} on the fibre`;
     if (!l.hasUp) {
-      w.router = 'Only what comes down: the router gets it ' + (bare(l.wan) ? 'untagged' : zero(l.wan) ? 'with a tag of VLAN 0' : 'on ' + words(l.wan)) + '.';
+      w.router = trText('lanes.onlyWhatComesDownThe')`Only what comes down: the router gets it ${bare(l.wan) ? trText('delivery.untagged')`untagged` : zero(l.wan) ? trText('lanes.withATagOfVlan')`with a tag of VLAN 0` : trText('lanes.on')`on ${words(l.wan)}`}.`;
     } else {
-      const start = !inner.length ? 'Set no VLAN on the router: it sends this untagged'
-        : zero(l.wan) ? 'There is no VLAN to set: this is for frames the router sends with a tag of VLAN 0'
-        : l.wan[1] === '*' && l.pon[1] === '*' ? 'Set on the router ' + (l.wan[0] === null ? '' : 'two tags (QinQ), ' + vlan(l.wan[0]) + ' outside ') + 'the VLAN your provider expects, which the rule does not name'
-        : inner.includes('*') ? 'The router may send ' + words(l.wan)
-          : inner.length === 1 ? 'Set ' + words(l.wan) + ' on the router'
-            : 'Set two tags on the router (QinQ), ' + words(l.wan);
+      const start = !inner.length ? trText('lanes.setNoVlanOnThe')`Set no VLAN on the router: it sends this untagged`
+        : zero(l.wan) ? trText('lanes.thereIsNoVlanTo')`There is no VLAN to set: this is for frames the router sends with a tag of VLAN 0`
+        : l.wan[1] === '*' && l.pon[1] === '*' ? trText('lanes.setOnTheRouterTheVLANyour')`Set on the router ${l.wan[0] === null ? '' : trText('lanes.twoTagsQinqOutside')`two tags (QinQ), ${vlan(l.wan[0])} outside `}the VLAN your provider expects, which the rule does not name`
+        : inner.includes('*') ? trText('lanes.theRouterMaySend')`The router may send ${words(l.wan)}`
+          : inner.length === 1 ? trText('lanes.setOnTheRouter')`Set ${words(l.wan)} on the router`
+            : trText('lanes.setTwoTagsOnThe')`Set two tags on the router (QinQ), ${words(l.wan)}`;
       const did = change(l.wan, l.pon);
-      w.router = start + '; the stick ' + (as ? 'passes it unchanged' : did
-        + (/^adds/.test(did) && inner.length && l.wan[0] === null && l.pon[1] === l.wan[1] ? ' around it' : '')) + '.';
+      w.router = trText('lanes.theStick')`${start}; the stick ${as ? trText('lanes.passesItUnchanged')`passes it unchanged` : joined([did,
+        (l.pon[0] !== null && inner.length && l.wan[0] === null && l.pon[1] === l.wan[1] ? trText('lanes.aroundIt')` around it` : '')])}.`;
     }
   }
 
-  if (!l.mcast && (l.wan[1] === '0' || l.pon[1] === '0')) notes.push('VLAN 0 is a tag that carries a priority and no VLAN.');
-  if (l.vid0) notes.push('Frames tagged VLAN 0 (a priority and no VLAN) go the same way.');
-  if (l.eapol) notes.push('802.1X sign-in frames keep no tag, because VLAN_EAPOL_UNTAGGED is on.');
-  if (l.outerOnly) notes.push('Coming down, the stick compares only the outer tag, ' + vlan(l.pon[0]) + ': a frame with another VLAN inside it goes the same way.');
-  if (!l.mcast && l.hasUp && !l.hasDown) notes.push('This rule works toward the operator only. Replies on the same VLAN come back by another lane, or not at all.');
-  if (l.split) notes.push('Another lane takes some of the same frames. The stick tells them apart by priority or frame type, which its rule list does not name: see VLAN translation, under The setup with your provider, below.');
-  if (l.up.size > 1) notes.push(l.byPri ? 'The priority of a frame picks its GEM port. Topology shows which.'
-    : 'The rule list does not say how a frame picks one of the GEM ports.');
-  if (l.noQueue.length) notes.push('omcid names no upload queue (T-CONT) for GEM port ' + l.noQueue.join(', ') + ', so what the router sends may not leave the stick. The OLT assigns the queue.');
+  if (!l.mcast && (l.wan[1] === '0' || l.pon[1] === '0')) notes.push(trText('lanes.vlan0IsATag')`VLAN 0 is a tag that carries a priority and no VLAN.`);
+  if (l.vid0) notes.push(trText('lanes.framesTaggedVlan0A')`Frames tagged VLAN 0 (a priority and no VLAN) go the same way.`);
+  if (l.eapol) notes.push(trText('lanes.8021xSignInFrames')`802.1X sign-in frames keep no tag, because VLAN_EAPOL_UNTAGGED is on.`);
+  if (l.outerOnly) notes.push(trText('lanes.comingDownTheStickCompares')`Coming down, the stick compares only the outer tag, ${vlan(l.pon[0])}: a frame with another VLAN inside it goes the same way.`);
+  if (!l.mcast && l.hasUp && !l.hasDown) notes.push(trText('lanes.thisRuleWorksTowardThe')`This rule works toward the operator only. Replies on the same VLAN come back by another lane, or not at all.`);
+  if (l.split) notes.push(trText('lanes.anotherLaneTakesSomeOf')`Another lane takes some of the same frames. The stick tells them apart by priority or frame type, which its rule list does not name: see VLAN translation, under The setup with your provider, below.`);
+  if (l.up.size > 1) notes.push(l.byPri ? trText('lanes.thePriorityOfAFrame')`The priority of a frame picks its GEM port. Topology shows which.`
+    : trText('lanes.theRuleListDoesNotsay')`The rule list does not say how a frame picks one of the GEM ports.`);
+  if (l.noQueue.length) notes.push(trText('lanes.omcidNamesNoUploadQueue')`omcid names no upload queue (T-CONT) for GEM port ${l.noQueue.join(', ')}, so what the router sends may not leave the stick. The OLT assigns the queue.`);
   if (l.limits.length) w.limit = limitWords(l);
   if (l.kind === 'tags' && !l.mcast) w.source = tagSource(l, values);
   return w;
@@ -346,10 +344,10 @@ function restWords(lanes) {
   if (!up.length || lanes.some((l) => l.kind === 'unread') || up.some((l) => l.kind === 'every')) return '';
   const noTag = up.some((l) => l.kind === 'tags' && bare(l.wan));
   const anyVid = up.some((l) => l.kind === 'any' || (l.kind === 'tags' && l.wan[0] === null && l.wan[1] === '*'));
-  return (noTag ? '' : 'No rule takes untagged frames, so the router has to tag what it sends. ')
-    + (anyVid ? '' : up.every((l) => l.kind === 'tags' && bare(l.wan))
-      ? 'Leave the router without a VLAN: what it sends on a VLAN does not reach your provider.'
-      : 'Any other VLAN set on the router does not reach your provider.');
+  return joined([(noTag ? '' : trText('lanes.noRuleTakesUntaggedFrames')`No rule takes untagged frames, so the router has to tag what it sends. `),
+    (anyVid ? '' : up.every((l) => l.kind === 'tags' && bare(l.wan))
+      ? trText('lanes.leaveTheRouterWithoutA')`Leave the router without a VLAN: what it sends on a VLAN does not reach your provider.`
+      : trText('lanes.anyOtherVlanSetOn')`Any other VLAN set on the router does not reach your provider.`)]);
 }
 
 /* --- the rates ---------------------------------------------------------------- */
@@ -414,9 +412,9 @@ const ratesShown = () => SLOTS.length > 0 && SLOTS[0].box.offsetParent !== null;
 function paintRates() {
   for (const { box, dir, gems } of SLOTS) {
     const r = gems.map((g) => (RATES ? RATES.get(dir + ' ' + g) : undefined));
-    const text = r.includes(undefined) ? '\u2014' : r.includes(null) ? 'measuring'
+    const text = r.includes(undefined) ? '\u2014' : r.includes(null) ? trText('flow.measuring')`measuring`
       : bitrate(r.reduce((a, b) => a + b, 0));
-    if (box.textContent !== text) box.textContent = text;
+    if (box.textContent !== text) setText(box, text);
   }
 }
 
@@ -438,10 +436,10 @@ function rateLine(l, all) {
   const shared = [];
   let ports = 0;
   let shown = 0;
-  for (const [dir, name] of [['ds', 'Download'], ['us', 'Upload']]) {
+  for (const [dir, name] of [['ds', trText('lanes.download')`Download`], ['us', trText('lanes.upload')`Upload`]]) {
     const gems = gemsOf(l, dir);
     if (!gems.length) continue;
-    const span = el('span', '', name + ' ');
+    const span = el('span', '', phrase(() => name + ' '));
     const box = el('b', '');
     span.append(box);
     if (shown++) p.append(document.createTextNode(' '));
@@ -449,14 +447,12 @@ function rateLine(l, all) {
     SLOTS.push({ box, dir, gems });
     ports = Math.max(ports, gems.length);
     const o = all.filter((x) => x !== l && gemsOf(x, dir).some((g) => gems.includes(g)));
-    if (o.length) shared.push(name.toLowerCase());
+    if (o.length) shared.push(phrase(() => String(name).toLowerCase()));
     o.forEach((x) => others.add(x));
   }
   if (!shown) return null;
   if (shared.length)
-    p.append(el('small', '', (shown === 1 ? 'This number is' : shared.length === 2 ? 'These numbers are' : 'The ' + shared[0] + ' number is')
-      + ' for all traffic on the GEM port' + (ports > 1 ? 's' : '') + ', shared with '
-      + (others.size === 1 ? 'another lane.' : others.size + ' other lanes.')));
+    p.append(el('small', '', trText('lanes.forAllTrafficOnThe')`${shown === 1 ? trText('lanes.thisNumberIs')`This number is` : shared.length === 2 ? trText('lanes.theseNumbersAre')`These numbers are` : trText('lanes.theNumberIs')`The ${shared[0]} number is`} for all traffic on the GEM port${ending(ports > 1 ? 's' : '')}, shared with ${others.size === 1 ? trText('lanes.anotherLane')`another lane.` : trText('lanes.otherLanes')`${others.size} other lanes.`}`));
   return p;
 }
 
@@ -470,8 +466,8 @@ function tagBox(tags, other, none, name = vlan) {
   const t = list(tags);
   const box = el('span', 'lane-tags' + (t.length ? '' : ' bare'));
   box.setAttribute('role', 'img');
-  box.setAttribute('aria-label', t.length ? t.map(name).join(' outside ') : none);
-  if (!t.length) { box.textContent = none; return box; }
+  setAttr(box, 'aria-label', t.length ? joined(t.map(name), trText('lanes.outside')` outside `) : none);
+  if (!t.length) { setText(box, none); return box; }
   let at = box;
   tags.forEach((v, i) => {
     if (v === null) return;
@@ -484,11 +480,11 @@ function tagBox(tags, other, none, name = vlan) {
 
 function gemText(l) {
   const s = (x) => [...x].join(', ');
-  const p = (x) => 'GEM port' + (x.size > 1 ? 's ' : ' ') + s(x);
-  if (!l.up.size && !l.down.size) return l.kind === 'drop' ? '' : 'GEM port not known';
+  const p = (x) => trText('lanes.gemPort')`GEM port${ending(x.size > 1 ? 's ' : ' ')}${s(x)}`;
+  if (!l.up.size && !l.down.size) return l.kind === 'drop' ? '' : trText('lanes.gemPortNotKnown')`GEM port not known`;
   if (!l.up.size || !l.down.size) return p(l.up.size ? l.up : l.down);
   if (s(l.up) === s(l.down)) return p(l.up);
-  return p(l.up) + ' up, ' + s(l.down) + ' down';
+  return trText('lanes.upDown')`${p(l.up)} up, ${s(l.down)} down`;
 }
 
 function cell(cls, head) {
@@ -497,7 +493,7 @@ function cell(cls, head) {
   return c;
 }
 
-const HEADS = ['On the fibre', 'What the stick does', 'At the router'];
+const HEADS = [trText('delivery.onTheFibre')`On the fibre`, trText('lanes.whatTheStickDoes')`What the stick does`, trText('delivery.atTheRouter')`At the router`];
 
 function drawLane(l, all, values) {
   const w = laneWords(l, all, values);
@@ -512,7 +508,7 @@ function drawLane(l, all, values) {
   const fibre = cell('lane-fibre', HEADS[0]);
   const stick = cell('lane-stick', HEADS[1]);
   const router = cell('lane-router', HEADS[2]);
-  const none = l.kind === 'drop' ? 'nothing' : l.kind === 'every' ? 'any tags or none' : 'untagged';
+  const none = l.kind === 'drop' ? trText('lanes.nothing')`nothing` : l.kind === 'every' ? trText('lanes.anyTagsOrNone')`any tags or none` : trText('delivery.untagged')`untagged`;
   fibre.append(tagBox(l.pon, l.wan, none));
   const gem = gemText(l);
   const does = el('span', 'lane-does');
@@ -527,7 +523,7 @@ function drawLane(l, all, values) {
   if (gem) row.append(el('span', 'lane-gem', gem));
   row.append(stick, router);
   li.append(row, ...[rateLine(l, all)].filter(Boolean));
-  const more = [w.source, ...w.notes].filter(Boolean).join(' ');
+  const more = joined([w.source, ...w.notes].filter(Boolean), ' ');
   if (more) li.append(el('p', 'lane-more', more));
   if (w.limit) li.append(el('p', 'lane-more', w.limit));
   return li;
@@ -544,12 +540,11 @@ function drawLanes(lanes, values, whole = true) {
   for (const l of lanes) ul.append(drawLane(l, lanes, values));
   /* The lanes say different things to set, and only one is the internet. */
   if (lanes.filter((l) => l.hasUp && l.kind !== 'drop').length > 1)
-    box.append(el('p', 'me-note', 'Each lane speaks for its own frames only, and the rules do not say which one carries the internet: '
-      + 'follow the lane that takes the VLAN your provider gave you, or untagged frames if it gave none.'));
+    box.append(el('p', 'me-note', trText('lanes.eachLaneSpeaksForIts')`Each lane speaks for its own frames only, and the rules do not say which one carries the internet: follow the lane that takes the VLAN your provider gave you, or untagged frames if it gave none.`));
   box.append(head, ul);
   paintRates();
   if (SLOTS.length)
-    box.append(el('p', 'me-note', 'Download and upload are roughly what the GEM port of the lane carries now, an average over about ten seconds.'));
+    box.append(el('p', 'me-note', trText('lanes.downloadAndUploadAreRoughly')`Download and upload are roughly what the GEM port of the lane carries now, an average over about ten seconds.`));
   const rest = whole ? restWords(lanes) : '';
   if (rest) box.append(el('p', 'me-note', rest));
   const limit = limitNote(lanes, values);
@@ -557,8 +552,8 @@ function drawLanes(lanes, values, whole = true) {
   /* The setting is read at boot, and the page has only the stored one. */
   if (lanes.some((l) => [l.wan, l.pon].some((t) => t && t[0])))
     box.append(el('p', 'me-note', values.SVLAN_TPID_8100 === '1'
-      ? 'An outer tag here has TPID 0x8100, because SVLAN_TPID_8100 is on. If it was turned on after the last restart of the stick, the tag still has 0x88a8.'
-      : 'An outer tag here is an S-tag, TPID 0x88a8 (802.1ad), not a second 0x8100 tag, unless the stick last started with SVLAN_TPID_8100 on.'));
+      ? trText('lanes.anOuterTagHereHas')`An outer tag here has TPID 0x8100, because SVLAN_TPID_8100 is on. If it was turned on after the last restart of the stick, the tag still has 0x88a8.`
+      : trText('lanes.anOuterTagHereIs')`An outer tag here is an S-tag, TPID 0x88a8 (802.1ad), not a second 0x8100 tag, unless the stick last started with SVLAN_TPID_8100 on.`));
   return box;
 }
 
@@ -580,21 +575,24 @@ function routerSay(s, values) {
     && !lanes.some((o) => o !== l && o.hasUp && (o.kind === 'drop' ? same(o.wan, l.wan) : same(o.pon, l.pon) && !same(o.wan, l.wan)));
   if (!up.length || lanes.some((l) => l.kind === 'unread') || !up.every(sure)) return '';
   const none = up.find((l) => bare(l.wan));
-  const vlans = [...new Set(up.filter((l) => !bare(l.wan)).map((l) => words(l.wan)))];
-  if (!vlans.length) return bare(none.pon) ? 'set no VLAN.' : 'set no VLAN, the stick adds the tag.';
-  if (vlans.length === 1 && !none) return 'set ' + (list(up[0].wan).length > 1 ? 'two VLAN tags (QinQ), ' : '') + vlans[0] + '.';
+  const vlans = [...new Map(up.filter((l) => !bare(l.wan)).map((l) => [list(l.wan).join(), words(l.wan)])).values()];
+  if (!vlans.length) return bare(none.pon) ? trText('lanes.setNoVlan')`set no VLAN.` : trText('lanes.setNoVlanTheStick')`set no VLAN, the stick adds the tag.`;
+  if (vlans.length === 1 && !none) return trText('lanes.set')`set ${list(up[0].wan).length > 1 ? trText('lanes.twoVlanTagsQinq')`two VLAN tags (QinQ), ` : ''}${vlans[0]}.`;
   /* The provider names the VLAN on the fibre. Where the stick changes the tags
      the router needs another one, so those services are told one by one. */
   const as = (l) => same(l.wan, l.pon) && !bare(l.wan);
   const other = up.filter((l) => !as(l));
   if (other.some((l) => !list(l.pon).every((v) => isVid(v) && v !== '0'))) return '';
-  const each = [...new Set(other.map((l) => ' If your provider gave you ' + (bare(l.pon) ? 'none, set none.'
-    : words(l.pon) + (bare(l.wan) ? ' or none, set no VLAN: the stick adds the tag.' : ', set ' + words(l.wan) + '.'))))];
-  if (each.length > 3) return '';
-  const kept = [...new Set(up.filter(as).map((l) => words(l.wan)))];
-  const named = kept.length > 4 ? kept.length + ' VLANs' : kept.join(', ').replace(/, ([^,]*)$/, ' and $1');
-  return (kept.length ? 'set the VLAN your provider gave you for the internet. This line has services on ' + named + '.'
-    : 'it depends on the VLAN your provider gave you for the internet.') + each.join('');
+  const describe = () => {
+    const each = [...new Set(other.map((l) => String(trText('lanes.ifYourProviderGaveYou')` If your provider gave you ${bare(l.pon) ? trText('lanes.noneSetNone')`none, set none.`
+      : words(l.pon) + (bare(l.wan) ? trText('lanes.orNoneSetNoVlan')` or none, set no VLAN: the stick adds the tag.` : trText('lanes.setMore')`, set ${words(l.wan)}.`)}`)))];
+    if (each.length > 3) return '';
+    const kept = [...new Set(up.filter(as).map((l) => String(words(l.wan))))];
+    const named = kept.length > 4 ? trText('lanes.vlans')`${kept.length} VLANs` : kept.join(', ').replace(/, ([^,]*)$/, trText('common.lastInList')` and $1`);
+    return (kept.length ? trText('lanes.setTheVlanYourProvider')`set the VLAN your provider gave you for the internet. This line has services on ${named}.`
+      : trText('lanes.itDependsOnTheVlan')`it depends on the VLAN your provider gave you for the internet.`) + each.join('');
+  };
+  return describe() ? phrase(describe) : '';
 }
 
 export { routerSay, buildLanes, laneWords, restWords, drawLanes, tagBox, takeFlows, forgetRates, ratesShown };

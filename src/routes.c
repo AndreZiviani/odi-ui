@@ -1385,7 +1385,8 @@ static int serve_public(int conn, unsigned long body_have, unsigned long body_wa
 		return 0;
 
 	if (spre(req, "GET ") &&
-	    (seq(target, "/login") || seq(target, "/login.js") || seq(target, "/style.css"))) {
+	    (seq(target, "/login") || seq(target, "/login.js") || seq(target, "/style.css") ||
+	     seq(target, "/i18n.js") || seq(target, "/languages.json") || spre(target, "/lang-"))) {
 		/* Signed in already: nothing to do there. */
 		if (seq(target, "/login") && session_live(req)) {
 			respond(conn, "303 See Other", "text/plain", "Location: /\r\n");

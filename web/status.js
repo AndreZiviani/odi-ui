@@ -6,6 +6,7 @@
  * costs no C and no reflash.
  */
 
+import { joined, phrase, setTitle as pageTitle, trText, setText, textNode, setAttr } from './i18n.js';
 import { $, el, reconcile } from './dom.js';
 import { renderFlow } from './flow.js';
 import { renderOverview } from './overview.js';
@@ -43,10 +44,10 @@ const num = (s, re) => { const m = re.exec(s || ''); return m ? m[1] : null; };
  * +1.5 to +5 launched, -28 sensitivity -- and is not what this stick is.)
  */
 const OPTICS = {
-  rx: { name: 'Receive', lo: -30, hi: -4, winLo: -27, winHi: -8,
-        loName: 'sensitivity', hiName: 'overload', note: 'Class B+ receive window' },
-  tx: { name: 'Transmit', lo: -3, hi: 8, winLo: 0.5, winHi: 5,
-        loName: 'minimum', hiName: 'maximum', note: 'Class B+ launch power' },
+  rx: { name: trText('status.receive')`Receive`, lo: -30, hi: -4, winLo: -27, winHi: -8,
+        loName: trText('status.sensitivity')`sensitivity`, hiName: trText('status.overload')`overload`, note: trText('status.classBReceiveWindow')`Class B+ receive window` },
+  tx: { name: trText('status.transmit')`Transmit`, lo: -3, hi: 8, winLo: 0.5, winHi: 5,
+        loName: trText('status.minimum')`minimum`, hiName: trText('status.maximum')`maximum`, note: trText('status.classBLaunchPower')`Class B+ launch power` },
 };
 /*
  * "Near the edge" is the outer 16% of the window at each end, not a fixed
@@ -85,12 +86,12 @@ function meter(hostSel, spec, value) {
   const pct = (v) => ((Math.max(spec.lo, Math.min(spec.hi, v)) - spec.lo) / (spec.hi - spec.lo)) * 100;
 
   let verdict = 'none';
-  let say = 'No reading';
+  let say = trText('status.noReading')`No reading`;
   if (value !== null) {
     const m = Math.min(value - spec.winLo, spec.winHi - value);
-    if (value < spec.winLo || value > spec.winHi) { verdict = 'bad'; say = 'Out of window'; }
-    else if ((spec.upperOnly ? spec.winHi - value : m) < tight(spec)) { verdict = 'warn'; say = 'Near the edge'; }
-    else { verdict = 'ok'; say = 'In window'; }
+    if (value < spec.winLo || value > spec.winHi) { verdict = 'bad'; say = trText('status.outOfWindow')`Out of window`; }
+    else if ((spec.upperOnly ? spec.winHi - value : m) < tight(spec)) { verdict = 'warn'; say = trText('status.nearTheEdge')`Near the edge`; }
+    else { verdict = 'ok'; say = trText('status.inWindow')`In window`; }
   }
   host.className = 'meter v-' + verdict;
 
@@ -108,15 +109,17 @@ function meter(hostSel, spec, value) {
   win.style.left = pct(spec.winLo) + '%';
   win.style.width = (pct(spec.winHi) - pct(spec.winLo)) + '%';
   win.style.setProperty('--t', TIGHT_SHARE * 100 + '%');
-  win.title = spec.upperOnly
-    ? 'Green: the window. Yellow: the upper ' + TIGHT_SHARE * 100 + ' %, near the limit.'
-    : 'Green: the middle of the window. Yellow: the outer ' + TIGHT_SHARE * 100 + ' % at each end, near the edge.';
+  setAttr(win, 'title', spec.upperOnly
+    ? trText('status.greenTheWindowYellowThe')`Green: the window. Yellow: the upper ${TIGHT_SHARE * 100} %, near the limit.`
+    : trText('status.greenTheMiddleOfThe')`Green: the middle of the window. Yellow: the outer ${TIGHT_SHARE * 100} % at each end, near the edge.`);
   /* Outside the window, on both sides. */
   const below = el('div', 'out lo');
   below.style.width = pct(spec.winLo) + '%';
   const above = el('div', 'out hi');
   above.style.width = (100 - pct(spec.winHi)) + '%';
-  below.title = above.title = 'Outside the window';
+  const outside = trText('status.outsideTheWindow')`Outside the window`;
+  setAttr(below, 'title', outside);
+  setAttr(above, 'title', outside);
   scale.append(below, above, el('div', 'ticks'), win);
   if (value !== null) {
     const n = el('div', 'needle');
@@ -140,39 +143,37 @@ function meter(hostSel, spec, value) {
     d.style.width = Math.abs(pct(b) - pct(a)) + '%';
     /* The figure always shows; the edge name goes first when the line is
        too short to hold both (a narrow screen, a reading near an edge). */
-    const [fig, ...rest] = text.split(' dB ');
-    const t = el('span', null, fig + ' dB');
-    t.append(el('em', null, ' ' + rest.join(' dB ')));
+    const parts = () => String(text).split(' dB ');
+    const t = el('span', null, phrase(() => parts()[0] + ' dB'));
+    t.append(el('em', null, phrase(() => ' ' + parts().slice(1).join(' dB '))));
     d.append(t);
     dims.append(d);
   };
-  let label = spec.name + ': no reading.';
+  let label = trText('status.noReadingMore')`${spec.name}: no reading.`;
   if (value !== null) {
     const toLo = value - spec.winLo;
     const toHi = spec.winHi - value;
     if (toLo < 0) {
-      dim(value, spec.winLo, `${(-toLo).toFixed(1)} dB below ${spec.loName}`, 'over lo');
-      label = `${signed(value, dig)} ${unit}, ${(-toLo).toFixed(1)} dB below the ${spec.loName} edge.`;
+      dim(value, spec.winLo, trText('status.dbBelow')`${(-toLo).toFixed(1)} dB below ${spec.loName}`, 'over lo');
+      label = trText('status.dbBelowTheEdge')`${signed(value, dig)} ${unit}, ${(-toLo).toFixed(1)} dB below the ${spec.loName} edge.`;
     } else if (toHi < 0) {
-      dim(spec.winHi, value, `${(-toHi).toFixed(1)} dB over ${spec.hiName}`, 'over hi');
-      label = `${signed(value, dig)} ${unit}, ${(-toHi).toFixed(1)} dB over the ${spec.hiName} edge.`;
+      dim(spec.winHi, value, trText('status.dbOver')`${(-toHi).toFixed(1)} dB over ${spec.hiName}`, 'over hi');
+      label = trText('status.dbOverTheEdge')`${signed(value, dig)} ${unit}, ${(-toHi).toFixed(1)} dB over the ${spec.hiName} edge.`;
     } else {
-      dim(spec.winLo, value, `${toLo.toFixed(1)} dB to ${spec.loName}`, toLo < tight(spec) && !spec.upperOnly ? 'tight' : '');
-      dim(value, spec.winHi, `${toHi.toFixed(1)} dB to ${spec.hiName}`, toHi < tight(spec) ? 'tight' : '');
-      label = `${signed(value, dig)} ${unit}: ${toLo.toFixed(1)} dB above ${spec.loName}, `
-        + `${toHi.toFixed(1)} dB below ${spec.hiName}.`;
+      dim(spec.winLo, value, trText('status.dbTo')`${toLo.toFixed(1)} dB to ${spec.loName}`, toLo < tight(spec) && !spec.upperOnly ? 'tight' : '');
+      dim(value, spec.winHi, trText('status.dbTo')`${toHi.toFixed(1)} dB to ${spec.hiName}`, toHi < tight(spec) ? 'tight' : '');
+      label = trText('status.dbAboveDbBelow')`${signed(value, dig)} ${unit}: ${toLo.toFixed(1)} dB above ${spec.loName}, ${toHi.toFixed(1)} dB below ${spec.hiName}.`;
     }
   }
   const inst = el('div', 'instrument');
   inst.setAttribute('role', 'img');
-  inst.setAttribute('aria-label', label + ' ' + spec.note + ', '
-    + signed(spec.winLo, 1) + ' to ' + signed(spec.winHi, 1) + ' ' + unit + '.');
+  setAttr(inst, 'aria-label', trText('status.to')`${label} ${spec.note}, ${signed(spec.winLo, 1)} to ${signed(spec.winHi, 1)} ${unit}.`);
   inst.append(scale, lab, dims);
   host.append(inst);
   fitDims(host);
   if (fitObserver && !host.dataset.fit) { host.dataset.fit = '1'; fitObserver.observe(host); }
   const foot = el('p', 'm-note');
-  foot.textContent = spec.foot || `${spec.note}, ${signed(spec.winLo, 1)} to ${signed(spec.winHi, 1)} ${unit}`;
+  setText(foot, spec.foot || trText('status.toMore')`${spec.note}, ${signed(spec.winLo, 1)} to ${signed(spec.winHi, 1)} ${unit}`);
   host.append(foot);
   return { verdict, value };
 }
@@ -204,17 +205,17 @@ function pathLoss(st, rxv) {
   const tol = -30 + Number(m[3]) / 10;
   const loss = tol - rxv;
   const cls = ODN_CLASS[Number(m[1])];
-  const who = m[2] === '1' ? 'Reach extender' : 'OLT';
+  const who = m[2] === '1' ? trText('status.reachExtender')`Reach extender` : 'OLT';
   const r = ODN_LOSS[cls];
   if (!r) {
-    $('#rx').append(el('p', 'm-note', `Path loss about ${loss.toFixed(1)} dB (${who} sends ${signed(tol, 1)} dBm)`));
+    $('#rx').append(el('p', 'm-note', trText('status.pathLossAboutDbSends')`Path loss about ${loss.toFixed(1)} dB (${who} sends ${signed(tol, 1)} dBm)`));
     return loss;
   }
   host.hidden = false;
   meter('#loss', {
-    name: 'Path loss', unit: 'dB', digits: 1, lo: r[0] - 8, hi: r[1] + 5, winLo: r[0], winHi: r[1],
-    loName: 'class minimum', hiName: 'class limit', note: `Class ${cls} loss range`, upperOnly: true,
-    foot: `Estimate. ${who} sends ${signed(tol, 1)} dBm, class ${cls}: ${r[0]} to ${r[1]} dB`,
+    name: trText('status.pathLoss')`Path loss`, unit: 'dB', digits: 1, lo: r[0] - 8, hi: r[1] + 5, winLo: r[0], winHi: r[1],
+    loName: trText('status.classMinimum')`class minimum`, hiName: trText('status.classLimit')`class limit`, note: trText('status.classLossRange')`Class ${cls} loss range`, upperOnly: true,
+    foot: trText('status.estimateSendsDbmClassTo')`Estimate. ${who} sends ${signed(tol, 1)} dBm, class ${cls}: ${r[0]} to ${r[1]} dB`,
   }, loss);
   return loss;
 }
@@ -268,20 +269,17 @@ function eqd(st, now) {
     try { localStorage.setItem(EQD_KEY, JSON.stringify(next)); } catch (e) { /* not kept */ }
   }
   const dt = el('dt', null, 'EqD');
-  dt.title = 'Equalisation delay the OLT set at ranging. It depends on a reference only the OLT knows, '
-    + 'so it gives no distance.';
-  const dd = el('dd', 'num', `${bits} bit`);
+  setAttr(dt, 'title', trText('status.equalisationDelayTheOltSet')`Equalisation delay the OLT set at ranging. It depends on a reference only the OLT knows, so it gives no distance.`);
+  const dd = el('dd', 'num', trText('status.bit')`${bits} bit`);
   dd.append(el('em', null, ` ${(bits / 1244.16).toFixed(1)} µs`));
   host.append(dt, dd);
   const shown = next.from !== null;
   if (shown) {
     const d = next.base - next.from;
-    const since = el('dt', null, 'Changed');
-    since.title = 'Against the settled figure before it, as this browser saw it. Given as the fibre it equals: '
-      + 'it also moves when the OLT changes its reference or the stick its response time.';
+    const since = el('dt', null, trText('config.changed')`Changed`);
+    setAttr(since, 'title', trText('status.againstTheSettledFigureBefore')`Against the settled figure before it, as this browser saw it. Given as the fibre it equals: it also moves when the OLT changes its reference or the stick its response time.`);
     host.append(since, el('dd', 'num',
-      `${d < 0 ? '−' : '+'}${Math.abs(d)} bit ≈ ${d < 0 ? '+' : '−'}${(Math.abs(d) * M_PER_BIT).toFixed(0)} m fibre, `
-      + new Date(next.at).toISOString().slice(0, 10)));
+      trText('status.bitMFibre')`${d < 0 ? '−' : '+'}${Math.abs(d)} bit ≈ ${d < 0 ? '+' : '−'}${(Math.abs(d) * M_PER_BIT).toFixed(0)} m fibre, ${new Date(next.at).toISOString().slice(0, 10)}`));
   }
   host.hidden = false;
   return { bits, base: next.base, from: next.from, shown };
@@ -290,8 +288,8 @@ function eqd(st, now) {
 /* O1 to O5 is a real sequence — an ONU climbs it on every registration — which
    is the one thing on this page worth numbering. */
 const STATES = {
-  O1: 'Initial', O2: 'Standby', O3: 'Serial number',
-  O4: 'Ranging', O5: 'Operational', O6: 'Intermittent', O7: 'Emergency stop',
+  O1: trText('overview.initial')`Initial`, O2: trText('overview.standby')`Standby`, O3: trText('overview.serialNumber')`Serial number`,
+  O4: trText('overview.ranging')`Ranging`, O5: trText('status.operational')`Operational`, O6: trText('overview.intermittent')`Intermittent`, O7: trText('overview.emergencyStop')`Emergency stop`,
 };
 
 /* The five steps in `host`: also those of the live view of the setup wizard. */
@@ -300,7 +298,7 @@ function drawLadder(host, state) {
   const n = state ? Number(state.slice(1)) : 0;
   for (let i = 1; i <= 5; i++) {
     const li = el('li', null, 'O' + i);
-    li.title = STATES['O' + i];
+    setAttr(li, 'title', STATES['O' + i]);
     if (i === n) li.setAttribute('aria-current', 'step');
     /* O6 and O7 are outside the ladder: the line left O5. */
     if (i < n && n <= 5) li.classList.add('done');
@@ -313,9 +311,9 @@ function ladder(state) {
   drawLadder($('#ladder'), state);
   const note = $('#statenote');
   note.classList.toggle('bad', state !== 'O5');
-  note.textContent = !state ? 'No state reported.'
-    : state === 'O5' ? 'Operational. The line is registered.'
-    : (STATES[state] || state) + ': not yet operational.';
+  setText(note, !state ? trText('status.noStateReported')`No state reported.`
+    : state === 'O5' ? trText('status.operationalTheLineIsRegistered')`Operational. The line is registered.`
+    : trText('status.notYetOperational')`${STATES[state] || state}: not yet operational.`);
 }
 /*
  * How long the line has been in its state, from /api/status in_state_s
@@ -331,10 +329,10 @@ function lineUp(state, sec) {
   const t = state ? upFor(sec) : null;
   host.hidden = t === null;
   if (t === null) return;
-  const dt = el('dt', null, state === 'O5' ? 'Line up' : 'In ' + state);
-  dt.title = state === 'O5'
-    ? 'Since the ONU last reached O5. Any drop, a pulled fibre included, starts it over; a reboot of the stick does too.'
-    : 'Time in this state alone, not since the line went down.';
+  const dt = el('dt', null, state === 'O5' ? trText('status.lineUp')`Line up` : trText('status.in')`In ${state}`);
+  setAttr(dt, 'title', state === 'O5'
+    ? trText('status.sinceTheOnuLastReached')`Since the ONU last reached O5. Any drop, a pulled fibre included, starts it over; a reboot of the stick does too.`
+    : trText('status.timeInThisStateAlone')`Time in this state alone, not since the line went down.`);
   host.append(dt, el('dd', 'num', t));
 }
 
@@ -351,7 +349,7 @@ function chipRow(chip) {
   const level = chip.crit_alarm ? 'critical' : chip.max_alarm ? 'warning' : null;
   if (!level) return [t, 'num'];
   const lim = level === 'critical' ? chip.crit : chip.max;
-  return [`${t}, above the ${level} limit` + (typeof lim === 'number' ? ` (${deg(lim)})` : ''),
+  return [trText('status.aboveTheLimit')`${t}, above the ${level} limit${typeof lim === 'number' ? ` (${deg(lim)})` : ''}`,
     level === 'critical' ? 'bad' : 'warn'];
 }
 
@@ -362,9 +360,9 @@ function chipRow(chip) {
 function upFor(sec) {
   if (!/^\d+$/.test(sec || '')) return null;
   const n = Number(sec);
-  if (n < 60) return 'under a minute';
+  if (n < 60) return trText('status.underAMinute')`under a minute`;
   const d = Math.floor(n / 86400), h = Math.floor((n % 86400) / 3600), m = Math.floor((n % 3600) / 60);
-  return d ? `${d} d ${h} h ${m} min` : h ? `${h} h ${m} min` : `${m} min`;
+  return d ? trText('status.dHMin')`${d} d ${h} h ${m} min` : h ? trText('status.hMin')`${h} h ${m} min` : trText('config.min')`${m} min`;
 }
 
 /*
@@ -375,17 +373,17 @@ function upFor(sec) {
  * is shown as the kernel wrote it.
  */
 const REASONS = {
-  power: ['Power loss or cold start', ''],
-  reboot: ['Restart', ''],
-  halt: ['Halt', ''],
-  poweroff: ['Power off', ''],
-  panic: ['Kernel panic', 'bad'],
-  oops: ['Kernel oops', 'bad'],
-  wdt_client: ['Watchdog: a service stopped answering', 'warn'],
-  wdt_mem: ['Watchdog: memory ran low', 'warn'],
-  wdt_userland: ['Watchdog: the boot was not confirmed', 'warn'],
-  wdt_cpu_rx: ['Watchdog: the CPU port stopped receiving', 'warn'],
-  unknown: ['Unknown: a hang or an older image', 'warn'],
+  power: [trText('status.powerLossOrColdStart')`Power loss or cold start`, ''],
+  reboot: [trText('status.restart')`Restart`, ''],
+  halt: [trText('status.halt')`Halt`, ''],
+  poweroff: [trText('status.powerOff')`Power off`, ''],
+  panic: [trText('status.kernelPanic')`Kernel panic`, 'bad'],
+  oops: [trText('status.kernelOops')`Kernel oops`, 'bad'],
+  wdt_client: [trText('status.watchdogAServiceStoppedAnswering')`Watchdog: a service stopped answering`, 'warn'],
+  wdt_mem: [trText('status.watchdogMemoryRanLow')`Watchdog: memory ran low`, 'warn'],
+  wdt_userland: [trText('status.watchdogTheBootWasNot')`Watchdog: the boot was not confirmed`, 'warn'],
+  wdt_cpu_rx: [trText('status.watchdogTheCpuPortStopped')`Watchdog: the CPU port stopped receiving`, 'warn'],
+  unknown: [trText('status.unknownAHangOrAn')`Unknown: a hang or an older image`, 'warn'],
 };
 
 function prevBoot(line) {
@@ -395,7 +393,7 @@ function prevBoot(line) {
   if (!m) return null;
   const r = Object.prototype.hasOwnProperty.call(REASONS, m[1]) ? REASONS[m[1]] : null;
   if (!r) return [m[2] ? `${m[1]}: ${m[2]}` : m[1], 'warn'];
-  if (m[1] === 'wdt_client' && m[2]) return [`Watchdog: ${m[2]} stopped answering`, 'warn'];
+  if (m[1] === 'wdt_client' && m[2]) return [trText('status.watchdogStoppedAnswering')`Watchdog: ${m[2]} stopped answering`, 'warn'];
   return r;
 }
 
@@ -407,9 +405,8 @@ function chipBar(chip) {
   const p = $('#chip-text');
   p.textContent = '';
   if (!hot) return;
-  p.append(el('strong', null, 'The chip is very hot'),
-    document.createTextNode(` (${deg(chip.celsius)}${typeof chip.crit === 'number' ? ', limit ' + deg(chip.crit) : ''}). `
-      + 'Check the airflow around the router\'s SFP cage.'));
+  p.append(el('strong', null, trText('status.theChipIsVeryHot')`The chip is very hot`),
+    textNode(trText('status.checkTheAirflowAroundThe')` (${deg(chip.celsius)}${typeof chip.crit === 'number' ? trText('status.limit')`, limit ${deg(chip.crit)}` : ''}). Check the airflow around the router's SFP cage.`));
 }
 
 /*
@@ -502,12 +499,12 @@ function renderPon(st, state) {
 
   const read = el('div', 'm-read');
   /* Only a figure is set in the readout face; the wait for one is said plainly. */
-  read.append(el('span', load ? 'num' : 'pon-wait', load ? '\u2248 ' + ponPct(load.pct) : (live ? 'measuring' : '\u2014')));
-  if (load) read.append(el('span', 'unit', '% of the downstream in use'));
+  read.append(el('span', load ? 'num' : 'pon-wait', load ? '\u2248 ' + ponPct(load.pct) : (live ? trText('flow.measuring')`measuring` : '\u2014')));
+  if (load) read.append(el('span', 'unit', trText('status.ofTheDownstreamInUse')`% of the downstream in use`));
   host.append(read);
   if (load) {
     host.append(el('p', 'pon-rate',
-      `\u2248 ${load.mbps < 100 ? load.mbps.toFixed(1) : load.mbps.toFixed(0)} of ${load.of.toFixed(0)} Mbit/s sent to all ONUs`));
+      trText('status.ofMbitSSentTo')`≈ ${load.mbps < 100 ? load.mbps.toFixed(1) : load.mbps.toFixed(0)} of ${load.of.toFixed(0)} Mbit/s sent to all ONUs`));
   }
 
   const bar = el('div', 'scale pon-bar');
@@ -539,20 +536,20 @@ function renderPon(st, state) {
  * any other fall means the counters started over. Either drops the count.
  */
 const ERR_GROUPS = [
-  ['Fibre line, from the OLT', [
-    ['ds_fec_uncorr', 'Uncorrectable blocks', 'Data damaged beyond repair on the fibre. If it keeps rising, check the fibre and the signal level.'],
-    ['ds_bip_err', 'Blocks with bit errors', 'The line check found a damaged bit. A few are normal.'],
-    ['ds_fec_corr', 'Repaired blocks', 'Error correction fixed these, so nothing was lost.'],
+  [trText('status.fibreLineFromTheOlt')`Fibre line, from the OLT`, [
+    ['ds_fec_uncorr', trText('status.uncorrectableBlocks')`Uncorrectable blocks`, trText('status.dataDamagedBeyondRepairOn')`Data damaged beyond repair on the fibre. If it keeps rising, check the fibre and the signal level.`],
+    ['ds_bip_err', trText('status.blocksWithBitErrors')`Blocks with bit errors`, trText('status.theLineCheckFoundA')`The line check found a damaged bit. A few are normal.`],
+    ['ds_fec_corr', trText('status.repairedBlocks')`Repaired blocks`, trText('status.errorCorrectionFixedTheseSo')`Error correction fixed these, so nothing was lost.`],
   ]],
-  ['Router side of the switch', [
-    ['host_discards', 'Frames not forwarded', 'Frames from your router that the switch did not pass on. An upload faster than the line takes shows up here.'],
-    ['host_drop_events', 'Overload drops', 'The switch ran short of room for frames from your router.'],
-    ['host_pause_tx', 'PAUSE sent', 'The stick asked your router to wait a moment.'],
-    ['host_pause_rx', 'PAUSE received', 'Your router asked the stick to wait a moment.'],
+  [trText('status.routerSideOfTheSwitch')`Router side of the switch`, [
+    ['host_discards', trText('status.framesNotForwarded')`Frames not forwarded`, trText('status.framesFromYourRouterThat')`Frames from your router that the switch did not pass on. An upload faster than the line takes shows up here.`],
+    ['host_drop_events', trText('status.overloadDrops')`Overload drops`, trText('status.theSwitchRanShortOf')`The switch ran short of room for frames from your router.`],
+    ['host_pause_tx', trText('status.pauseSent')`PAUSE sent`, trText('status.theStickAskedYourRouter')`The stick asked your router to wait a moment.`],
+    ['host_pause_rx', trText('status.pauseReceived')`PAUSE received`, trText('status.yourRouterAskedTheStick')`Your router asked the stick to wait a moment.`],
   ]],
-  ['Fibre side of the switch', [
-    ['pon_discards', 'Frames not forwarded', 'Often traffic of another service on the line, which is harmless. Fast downloads can add some too.'],
-    ['pon_drop_events', 'Overload drops', 'The switch ran short of room for frames from the fibre.'],
+  [trText('status.fibreSideOfTheSwitch')`Fibre side of the switch`, [
+    ['pon_discards', trText('status.framesNotForwarded')`Frames not forwarded`, trText('status.oftenTrafficOfAnotherService')`Often traffic of another service on the line, which is harmless. Fast downloads can add some too.`],
+    ['pon_drop_events', trText('status.overloadDrops')`Overload drops`, trText('status.theSwitchRanShortOfroom')`The switch ran short of room for frames from the fibre.`],
   ]],
 ];
 const ERR_KEYS = ERR_GROUPS.flatMap(([, rows]) => rows.map((r) => r[0]));
@@ -575,16 +572,16 @@ function errRead(p) {
   }
   const up = /^\d+$/.test(p.uptime || '') ? Number(p.uptime) : null;
   const startOver = (what) => {
-    ERR.note = ERR.since === null ? what + '.'
-      : what + ', so the count from ' + errClock(ERR.since.at) + ' was dropped.';
+    ERR.note = ERR.since === null ? joined([what, '.'])
+      : trText('status.soTheCountFromWas')`${what}, so the count from ${errClock(ERR.since.at)} was dropped.`;
     ERR.since = null;
     ERR.read = {};
   };
-  if (up !== null && ERR.up !== null && (up < ERR.up || (now - ERR.at) / 1000 - (up - ERR.up) > ERR_SLACK_S)) startOver('The stick restarted');
+  if (up !== null && ERR.up !== null && (up < ERR.up || (now - ERR.at) / 1000 - (up - ERR.up) > ERR_SLACK_S)) startOver(trText('status.theStickRestarted')`The stick restarted`);
   else if (Object.entries(vals).some(([k, v]) => {
     const r = ERR.read[k];
     return r && v < r.v && !(ERR_PORT.test(k) && r.v >= ERR_WRAP_FROM);
-  })) startOver('A counter started over');
+  })) startOver(trText('status.aCounterStartedOver')`A counter started over`);
   if (up !== null) { ERR.up = up; ERR.at = now; }
   ERR.shown = vals;
   ERR.fec = typeof p.ds_fec === 'string' ? p.ds_fec.trim() : '';
@@ -641,16 +638,16 @@ function errPaint() {
   const table = $('#errtable');
   table.hidden = !rows.length;
   reconcile($('#errrows'), ...rows);
-  const set = (id, text) => { const n = $(id); if (n.textContent !== text) n.textContent = text; n.hidden = !text; };
-  set('#errsincehead', ERR.since === null ? 'Per second' : 'Since then');
-  set('#errquiet', rows.length ? (hidden ? 'The other counters are zero.' : '') : 'No errors or drops.');
-  set('#errfec', ERR.fec === '0' ? 'Error correction (FEC) is off on this line now, so no new FEC blocks are counted.' : '');
+  const set = (id, text) => { const n = $(id); if (n.textContent !== text) setText(n, text); n.hidden = !text; };
+  set('#errsincehead', ERR.since === null ? trText('status.perSecond')`Per second` : trText('status.sinceThen')`Since then`);
+  set('#errquiet', rows.length ? (hidden ? trText('status.theOtherCountersAreZero')`The other counters are zero.` : '') : trText('status.noErrorsOrDrops')`No errors or drops.`);
+  set('#errfec', ERR.fec === '0' ? trText('status.errorCorrectionFecIsOff')`Error correction (FEC) is off on this line now, so no new FEC blocks are counted.` : '');
   set('#erralarms', ERR.alarms);
   set('#errnote', ERR.note);
   $('#errrate').hidden = ERR.since === null;
   const all = $('#errall');
   all.hidden = !hidden && !ERR.all;
-  all.textContent = ERR.all ? 'Hide zero rows' : 'Show all rows';
+  setText(all, ERR.all ? trText('status.hideZeroRows')`Hide zero rows` : trText('status.showAllRows')`Show all rows`);
 }
 
 /* The one-second tick. */
@@ -664,9 +661,9 @@ function renderErrors(p) {
    both outside O5, where nothing is measured, so none is not said there. */
 function errAlarms(lines, state) {
   const known = lines.map((l) => /\b(SF|SD)\b/.exec(l) && [/\b(SF|SD)\b/.exec(l)[1], !/clear/i.test(l)]).filter(Boolean);
-  const up = known.filter((a) => a[1]).map((a) => (a[0] === 'SF' ? 'signal fail (SF)' : 'signal degrade (SD)'));
-  ERR.alarms = up.length ? 'Signal alarm raised: ' + up.join(' and ') + '. The fibre line has too many errors.'
-    : known.length && (!state || state === 'O5') ? 'Signal quality alarms: none.' : '';
+  const up = known.filter((a) => a[1]).map((a) => (a[0] === 'SF' ? trText('status.signalFailSf')`signal fail (SF)` : trText('status.signalDegradeSd')`signal degrade (SD)`));
+  ERR.alarms = up.length ? trText('status.signalAlarmRaisedTheFibre')`Signal alarm raised: ${joined(up, trText('common.and')` and `)}. The fibre line has too many errors.`
+    : known.length && (!state || state === 'O5') ? trText('status.signalQualityAlarmsNone')`Signal quality alarms: none.` : '';
   errPaint();
 }
 
@@ -675,7 +672,7 @@ function errCountFromNow() {
      brought are on screen: the count starts from those. */
   for (const r of Object.values(ERR.read)) if (r.last) Object.assign(r, r.last);
   ERR.since = { at: Date.now(), n: {} };
-  ERR.note = 'Counting from ' + errClock(ERR.since.at) + '.';
+  ERR.note = trText('status.countingFrom')`Counting from ${errClock(ERR.since.at)}.`;
   errPaint();
 }
 function errShowRate() {
@@ -703,7 +700,7 @@ function liveRx(value) {
 function renderStatus(raw, chip, st) {
   LAST_ST = st;
   const s = sections(raw);
-  $('#raw').textContent = raw;
+  setText($('#raw'), raw);
 
   const dbm = (key) => {
     const v = num(s['pon get transceiver ' + key], /:\s*(-?\d+\.\d+)/);
@@ -738,19 +735,18 @@ function renderStatus(raw, chip, st) {
   los.hidden = !lost;
   los.classList.toggle('bad', lost);
   if (lost) {
-    los.textContent = 'Many routers switch this port off while there is no light, so this page may stop '
-      + 'answering until the fibre is back. That alone does not mean the stick is broken.';
+    setText(los, trText('status.manyRoutersSwitchThisPort')`Many routers switch this port off while there is no light, so this page may stop answering until the fibre is back. That alone does not mean the stick is broken.`);
   }
   const stat = (k, v, cls) => [el('dt', null, k), el('dd', cls || null, v)];
   const temp = num(s['pon get transceiver temperature'], /:\s*(-?\d+\.\d+)/);
   const volt = num(s['pon get transceiver voltage'], /:\s*(-?\d+\.\d+)/);
   const bias = num(s['pon get transceiver bias-current'], /:\s*(-?\d+\.\d+)/);
   const envRows = [
-    ...stat('Temperature', temp === null ? '\u2014' : signed(Number(temp), 1) + ' \u00b0C', 'num'),
-    ...stat('Supply', volt === null ? '\u2014' : Number(volt).toFixed(2) + ' V', 'num'),
-    ...stat('Bias current', bias === null ? '\u2014' : Number(bias).toFixed(1) + ' mA', 'num'),
-    ...stat('Alarms',
-      !alarms.length ? '\u2014' : asserted.length ? asserted.length + ' asserted' : 'All clear',
+    ...stat(trText('status.temperature')`Temperature`, temp === null ? '\u2014' : signed(Number(temp), 1) + ' \u00b0C', 'num'),
+    ...stat(trText('status.supply')`Supply`, volt === null ? '\u2014' : Number(volt).toFixed(2) + ' V', 'num'),
+    ...stat(trText('status.biasCurrent')`Bias current`, bias === null ? '\u2014' : Number(bias).toFixed(1) + ' mA', 'num'),
+    ...stat(trText('status.alarms')`Alarms`,
+      !alarms.length ? '\u2014' : asserted.length ? trText('status.asserted')`${asserted.length} asserted` : trText('status.allClear')`All clear`,
       asserted.length ? 'bad' : (alarms.length ? 'ok' : '')),
   ];
   /* The SoC is the stick, not the optics module, so it is not in the
@@ -760,17 +756,17 @@ function renderStatus(raw, chip, st) {
   $('#stickblock').hidden = !chip && up === null && !prev;
   const prevRow = [];
   if (prev) {
-    const [k, v] = stat('Last restart', prev[0], prev[1]);
-    v.title = st.prev_boot;
+    const [k, v] = stat(trText('status.lastRestart')`Last restart`, prev[0], prev[1]);
+    setAttr(v, 'title', st.prev_boot);
     prevRow.push(k, v);
   }
   reconcile($('#stick'),
-    ...(up !== null ? stat('Uptime', up, 'num') : []),
+    ...(up !== null ? stat(trText('status.uptime')`Uptime`, up, 'num') : []),
     ...prevRow,
-    ...(chip ? stat('Chip temperature (SoC)', ...chipRow(chip)) : []));
+    ...(chip ? stat(trText('status.chipTemperatureSoc')`Chip temperature (SoC)`, ...chipRow(chip)) : []));
   chipBar(chip);
   if (asserted.length) {
-    envRows.push(el('dt', null, 'Asserted'),
+    envRows.push(el('dt', null, trText('status.assertedMore')`Asserted`),
       el('dd', 'bad', asserted.map((l) => l.replace(/\s*Alarm\s*:.*$/i, '').trim()).join(', ')));
   }
   /* Laid over the rows on screen rather than rebuilt (reconcile in dom.js). */
@@ -782,9 +778,9 @@ function renderStatus(raw, chip, st) {
   const ok = state === 'O5' && rx.verdict !== 'none';
   /* A registered line with light outside the window works: yellow, as the headline. */
   pill.className = 'linepill ' + (ok ? (/warn|bad/.test(rx.verdict) ? 'warn' : 'ok') : 'bad');
-  reconcile(pill, el('i', 'dot'), el('span', null, state || 'No state'),
+  reconcile(pill, el('i', 'dot'), el('span', null, state || trText('overview.noState')`No state`),
     ...(rx.value !== null ? [el('span', 'num', signed(rx.value, 1) + ' dBm')] : []));
-  pill.title = !ok ? 'Not healthy: see Status' : 'Registered, receive level ' + (rx.verdict === 'bad' ? 'outside the window' : 'in window');
+  setAttr(pill, 'title', !ok ? trText('status.notHealthySeeStatus')`Not healthy: see Status` : trText('status.registeredReceiveLevel')`Registered, receive level ${rx.verdict === 'bad' ? trText('status.outsideTheWindowMore')`outside the window` : trText('status.inWindowMore')`in window`}`);
 
   renderFlow(s['mib dump counter port all'] || '');
   renderPon(st, state);
@@ -832,8 +828,8 @@ let TITLE = null;
 let AGE = null;   /* the running age in the bar, aria-hidden */
 function ago(ms) {
   const m = Math.floor(ms / 60000);
-  if (m < 1) return 'under a minute ago';
-  return m < 60 ? `${m} min ago` : `${Math.floor(m / 60)} h ${m % 60} min ago`;
+  if (m < 1) return trText('status.underAMinuteAgo')`under a minute ago`;
+  return m < 60 ? trText('status.minAgo')`${m} min ago` : trText('status.hMinAgo')`${Math.floor(m / 60)} h ${m % 60} min ago`;
 }
 function paintStale(old, now) {
   const root = document.documentElement.dataset;
@@ -843,12 +839,12 @@ function paintStale(old, now) {
     if (!root.stale) return;
     delete root.stale;
     note.textContent = '';
-    if (TITLE !== null) document.title = TITLE;
+    if (TITLE !== null) pageTitle(TITLE);
     return;
   }
-  const age = `Last answer ${ago(now - LAST_OK)}.`;
+  const age = trText('status.lastAnswer')`Last answer ${ago(now - LAST_OK)}.`;
   if (root.stale) {
-    if (AGE && AGE.textContent !== age) AGE.textContent = age;
+    if (AGE && AGE.textContent !== age) setText(AGE, age);
     return;
   }
   root.stale = '1';
@@ -856,27 +852,26 @@ function paintStale(old, now) {
   AGE = el('span', null, age);
   AGE.setAttribute('aria-hidden', 'true');
   note.textContent = '';
-  note.append(el('strong', null, 'Not live.'),
-    document.createTextNode(` The stick has not answered since ${t}. `
-      + 'The figures on this page are from then. '), AGE);
+  note.append(el('strong', null, trText('status.notLive')`Not live.`),
+    textNode(trText('status.theStickHasNotAnswered')` The stick has not answered since ${t}. The figures on this page are from then. `), AGE);
   /* The next good answer draws the pill and the answer again. No words from
      the headline: the bar above has just said it. */
   $('#lc-head').setAttribute('aria-live', 'off');
   /* What to do about a fault stays: a router can drop this port with the light. */
   if (/good/.test($('#answer').className)) $('#lc-finding').textContent = '';
-  paintHead('warn', 'No answer from the stick');
+  paintHead('warn', trText('linkcheck.noAnswerFromTheStick')`No answer from the stick`);
   renderRouterSay('');
   pill.className = 'linepill stale';
-  reconcile(pill, el('i', 'dot'), el('span', null, 'No answer'));
-  pill.title = 'No answer to the status poll since ' + t;
+  reconcile(pill, el('i', 'dot'), el('span', null, trText('light.noAnswerMore')`No answer`));
+  setAttr(pill, 'title', trText('status.noAnswerToTheStatus')`No answer to the status poll since ${t}`);
   if (TITLE === null) TITLE = document.title;
-  document.title = 'No answer \u00b7 ' + TITLE;
+  pageTitle(trText('status.noAnswer')`No answer · ${TITLE}`);
 }
 /* The title the page shows, with the No answer prefix while the figures are
    old. The one writer of document.title besides paintStale. */
 function setTitle(base) {
   TITLE = base;
-  document.title = document.documentElement.dataset.stale ? 'No answer \u00b7 ' + base : base;
+  pageTitle(document.documentElement.dataset.stale ? trText('status.noAnswer')`No answer · ${base}` : base);
 }
 /* A good /api/status answer was drawn at `now` (monotonic ms). */
 function markFresh(now, wall = Date.now()) {
@@ -911,7 +906,7 @@ function markFailed(now) {
   if (HELD_AT !== null) return;
   if (LAST_OK !== null) paintStale(true, now);
   /* No answer since the page was opened: no old figures, but no line being read either. */
-  else paintHead('warn', 'No answer from the stick');
+  else paintHead('warn', trText('linkcheck.noAnswerFromTheStick')`No answer from the stick`);
 }
 /* Cheap, no request: true while the figures are old. */
 function checkStale(now) {
@@ -940,10 +935,10 @@ function lineFacts(raw) {
 
 /* The pages a finding links to, by location hash. */
 const PAGES = {
-  'config/line': 'Config, Line',
-  'config/vlan': 'Config, VLAN',
-  'config/identity': 'Config, ONU identity',
-  'system/logs': 'System, Logs & tools',
+  'config/line': trText('status.configLine')`Config, Line`,
+  'config/vlan': trText('status.configVlan')`Config, VLAN`,
+  'config/identity': trText('status.configOnuIdentity')`Config, ONU identity`,
+  'system/logs': trText('status.systemLogsTools')`System, Logs & tools`,
 };
 
 /* The last answer, for the bug report the bundle offers (tools.js). */
@@ -971,7 +966,7 @@ function renderLinkCheck(r) {
   for (const s of r.stages) {
     const li = el('li', s.status);
     li.append(el('span', 'mark', MARKS[s.status] || ''), el('span', null, s.name), el('span', 'ev', s.evidence));
-    li.title = s.status === 'unknown' ? 'This image does not report what this stage needs.' : '';
+    setAttr(li, 'title', s.status === 'unknown' ? trText('status.thisImageDoesNotReport')`This image does not report what this stage needs.` : '');
     ol.append(li);
   }
   /* Said again from here on, after a time without an answer. */
@@ -987,7 +982,7 @@ function renderLinkCheck(r) {
 function paintHead(cls, head) {
   $('#answer').className = 'answer ' + cls;
   const h = $('#lc-head');
-  if (h.textContent !== head) h.textContent = head;
+  if (h.textContent !== head) setText(h, head);
 }
 function paintAnswer({ cls, head, what, todo, links, seen }) {
   paintHead(cls, head);
@@ -995,11 +990,11 @@ function paintAnswer({ cls, head, what, todo, links, seen }) {
   $('#lc-help').hidden = cls !== 'bad';
   const note = $('#lc-finding');
   const parts = what ? [el('p', null, what)] : [];
-  if (seen) parts.push(el('p', 'help', 'Seen: ' + seen + '.'));
+  if (seen) parts.push(el('p', 'help', trText('status.seen')`Seen: ${seen}.`));
   if (todo) {
-    const p = el('p', 'todo', todo + ' ');
+    const p = el('p', 'todo', phrase(() => todo + ' '));
     for (const k of links) {
-      const a = el('a', null, 'Open ' + PAGES[k]);
+      const a = el('a', null, trText('status.open')`Open ${PAGES[k]}`);
       a.href = '#' + k;
       a.dataset.k = k;
       p.append(a, ' ');
@@ -1016,9 +1011,9 @@ function renderRouterSay(text) {
   const p = $('#routersay');
   p.hidden = !text;
   if (!text) return;
-  const a = el('a', 'whole', 'See the services');
+  const a = el('a', 'whole', trText('status.seeTheServices')`See the services`);
   a.href = '#omci/services';
-  reconcile(p, el('b', null, 'On your router: '), document.createTextNode(text + ' '), a);
+  reconcile(p, el('b', null, trText('status.onYourRouter')`On your router: `), textNode(phrase(() => text + ' ')), a);
 }
 
 export { renderRouterSay, PAGES, lastCheck, markFresh, markFailed, checkStale, holdLive, setTitle, STALE_MS, renderStatus, renderLinkCheck, renderPon, sections, upFor, prevBoot, lineFacts, ponLoad, pathLoss, eqd, renderErrors, errForget, errCountFromNow, errShowRate, errShowAll, OPTICS, STATES, drawLadder, tight, signed, liveRx };

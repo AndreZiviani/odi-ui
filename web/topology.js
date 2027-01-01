@@ -19,6 +19,7 @@
  * one, not guessed.
  */
 
+import { joined, trText, setText } from './i18n.js';
 import { $, el } from './dom.js';
 import { fetchMe, attr, unavailable } from './omci.js';
 import { ruleWords } from './services.js';
@@ -30,25 +31,25 @@ const CLASSES = ['262', '268', '266', '281', '130', '47', '45', '11', '329', '13
 /* G.988 says which side creates each class; the ONU makes these at MIB reset. */
 const ONU_MADE = new Set(['262', '11', '329', '134']);
 
-const COLUMNS = ['T-CONT', 'GEM port', 'Interworking', '802.1p mapper',
-  'Bridge port', 'Bridge', 'Bridge port', 'UNI', 'VLAN tagging'];
+const COLUMNS = ['T-CONT', trText('services.gemPort')`GEM port`, trText('topology.interworking')`Interworking`, trText('topology.8021pMapper')`802.1p mapper`,
+  trText('topology.bridgePort')`Bridge port`, trText('topology.bridge')`Bridge`, trText('topology.bridgePort')`Bridge port`, 'UNI', trText('topology.vlanTagging')`VLAN tagging`];
 
 /* The TP type of a bridge port (G.988 9.3.4, attribute 3): which class its TP
    pointer names, and which side of the bridge that puts it on. Type 3 is
    resolved separately, below. */
 const TP_TYPE = {
-  1: { cls: '11', side: 'uni', text: 'Ethernet UNI' },
-  4: { cls: '134', side: 'uni', text: 'IP host' },
-  5: { cls: '266', side: 'ani', text: 'GEM IW TP' },
-  6: { cls: '281', side: 'ani', text: 'multicast IW TP' },
+  1: { cls: '11', side: 'uni', text: trText('topology.ethernetUni')`Ethernet UNI` },
+  4: { cls: '134', side: 'uni', text: trText('topology.ipHost')`IP host` },
+  5: { cls: '266', side: 'ani', text: trText('topology.gemIwTp')`GEM IW TP` },
+  6: { cls: '281', side: 'ani', text: trText('topology.multicastIwTp')`multicast IW TP` },
   11: { cls: '329', side: 'uni', text: 'VEIP' },
 };
 
 /* Extended VLAN tagging (171) association type -> the class it names. */
 const ASSOC = { 0: '47', 1: '130', 2: '11', 3: '134', 5: '266', 6: '281', 10: '329' };
 
-const IW_OPT = { 0: 'circuit emulation', 1: 'MAC bridged', 5: '802.1p mapper', 6: 'downstream broadcast' };
-const DIR = { 1: 'upstream', 2: 'downstream', 3: 'both ways' };
+const IW_OPT = { 0: trText('topology.circuitEmulation')`circuit emulation`, 1: trText('topology.macBridged')`MAC bridged`, 5: trText('topology.8021pMapper')`802.1p mapper`, 6: trText('topology.downstreamBroadcast')`downstream broadcast` };
+const DIR = { 1: trText('services.upstream')`upstream`, 2: trText('services.downstream')`downstream`, 3: trText('lanes.bothWays')`both ways` };
 
 /* 0x0001, 0x601, 1, 01 (odi-oss hex) -> 1; anything else -> NaN. */
 function num(v) {
@@ -115,7 +116,7 @@ function buildGraph(dumps) {
   const follow = (owner, what, ptr, cls, edge) => {
     if (isNull(ptr, has(cls, 0))) return false;
     if (has(cls, ptr)) { edge(); return true; }
-    dangling.push({ from: owner, what, target: 'ME ' + cls + ' ' + hex(ptr) });
+    dangling.push({ from: owner, what, target: trText('topology.me')`ME ${cls} ${hex(ptr)}` });
     return false;
   };
 
@@ -125,48 +126,48 @@ function buildGraph(dumps) {
        still show it: the Alloc-ID also comes by PLOAM, and omcli tcont
        says which one the stick runs on. */
     const unset = alloc === 0xff || alloc === 0xffff;
-    add('262', id, 0, 'T-CONT ' + hex(id),
-      [unset ? 'Alloc-ID not set (' + hex(alloc) + ')' : 'Alloc-ID ' + alloc]).spare = unset;
+    add('262', id, 0, trText('topology.tCont')`T-CONT ${hex(id)}`,
+      [unset ? trText('topology.allocIdNotSet')`Alloc-ID not set (${hex(alloc)})` : trText('topology.allocId')`Alloc-ID ${alloc}`]).spare = unset;
   }
   for (const [id, inst] of rows['268']) {
     const port = val(inst, 'PortID');
     const dir = val(inst, 'Direction');
-    const n = add('268', id, 1, 'GEM ' + (Number.isNaN(port) ? '?' : port),
-      [hex(id) + ', ' + (DIR[dir] || 'direction ' + dir)]);
-    follow(n.key, 'T-CONT pointer', val(inst, 'TcAdapterPtr'), '262', () => link('262', val(inst, 'TcAdapterPtr'), '268', id));
+    const n = add('268', id, 1, trText('topology.gem')`GEM ${Number.isNaN(port) ? '?' : port}`,
+      [joined([hex(id), DIR[dir] || trText('topology.direction')`direction ${dir}`], ', ')]);
+    follow(n.key, trText('topology.tContPointer')`T-CONT pointer`, val(inst, 'TcAdapterPtr'), '262', () => link('262', val(inst, 'TcAdapterPtr'), '268', id));
   }
   for (const cls of ['266', '281']) {
     for (const [id, inst] of rows[cls]) {
       const opt = val(inst, 'IwOpt');
-      const n = add(cls, id, 2, (cls === '281' ? 'Multicast IW ' : 'IW TP ') + hex(id),
-        [cls === '281' ? 'multicast' : (IW_OPT[opt] || 'option ' + opt)]);
-      follow(n.key, 'GEM port pointer', val(inst, 'GemCtpPtr'), '268', () => link('268', val(inst, 'GemCtpPtr'), cls, id));
+      const n = add(cls, id, 2, joined([cls === '281' ? trText('topology.multicastIw')`Multicast IW ` : trText('topology.iwTp')`IW TP `, hex(id)]),
+        [cls === '281' ? trText('topology.multicast')`multicast` : (IW_OPT[opt] || trText('topology.option')`option ${opt}`)]);
+      follow(n.key, trText('topology.gemPortPointer')`GEM port pointer`, val(inst, 'GemCtpPtr'), '268', () => link('268', val(inst, 'GemCtpPtr'), cls, id));
     }
   }
   for (const [id, inst] of rows['130']) {
-    const n = add('130', id, 3, 'Mapper ' + hex(id), []);
+    const n = add('130', id, 3, trText('topology.mapper')`Mapper ${hex(id)}`, []);
     const by = new Map();      /* IW TP id -> the p-bits that reach it */
     for (let p = 0; p < 8; p++) {
       const ptr = val(inst, 'IwTpPtrPbit' + p);
       /* 0 is unset here whatever exists: omcid skips a p-bit pointer of 0
          or 0xffff (apply_bridge.c). */
       if (Number.isNaN(ptr) || ptr === 0 || ptr === 0xffff) continue;
-      if (!has('266', ptr)) { dangling.push({ from: n.key, what: 'p-bit ' + p, target: 'ME 266 ' + hex(ptr) }); continue; }
+      if (!has('266', ptr)) { dangling.push({ from: n.key, what: trText('topology.pBit')`p-bit ${p}`, target: trText('topology.me266')`ME 266 ${hex(ptr)}` }); continue; }
       if (!by.has(ptr)) by.set(ptr, []);
       by.get(ptr).push(p);
     }
     for (const [iw, bits] of by) {
       const label = 'p-bit' + (bits.length > 1 ? 's ' : ' ') + ranges(bits);
-      n.lines.push(label + ' → IW ' + hex(iw));
+      n.lines.push(trText('topology.iw')`${label} → IW ${hex(iw)}`);
       link('266', iw, '130', id, label);
     }
-    if (!by.size) n.lines.push('no p-bit points anywhere');
+    if (!by.size) n.lines.push(trText('topology.noPBitPointsAnywhere')`no p-bit points anywhere`);
   }
   for (const [id, inst] of rows['45'])
-    add('45', id, 5, 'Bridge ' + hex(id), []);
+    add('45', id, 5, trText('topology.bridgeMore')`Bridge ${hex(id)}`, []);
   for (const cls of ['11', '329', '134']) {
-    const name = { 11: 'Ethernet UNI', 329: 'VEIP', 134: 'IP host' }[cls];
-    for (const [id] of rows[cls]) add(cls, id, 7, name + ' ' + hex(id), []);
+    const name = { 11: trText('topology.ethernetUni')`Ethernet UNI`, 329: 'VEIP', 134: trText('topology.ipHost')`IP host` }[cls];
+    for (const [id] of rows[cls]) add(cls, id, 7, joined([name, ' ', hex(id)]), []);
   }
 
   const quirk = [];
@@ -176,7 +177,7 @@ function buildGraph(dumps) {
     let target = TP_TYPE[type] ? TP_TYPE[type].cls : null;
     let to = ptr;
     let side = TP_TYPE[type] ? TP_TYPE[type].side : 'ani';
-    let kind = TP_TYPE[type] ? TP_TYPE[type].text : 'TP type ' + type;
+    let kind = TP_TYPE[type] ? TP_TYPE[type].text : trText('topology.tpType')`TP type ${type}`;
 
     /* TP type 3 is "802.1p mapper" in G.988, and some OLTs point it at the
        GEM IW TP instead (ISP1). omcid takes the IW TP when one of that id
@@ -192,7 +193,7 @@ function buildGraph(dumps) {
         }
       }
       target = iw ? '266' : '130';
-      kind = '802.1p mapper';
+      kind = trText('topology.8021pMapper')`802.1p mapper`;
       if (iw) {
         /* omcid then takes the p-bits from the mapper the IW TP names as
            its service profile, so that mapper is on the path: drawn as
@@ -202,37 +203,35 @@ function buildGraph(dumps) {
            meant, so nothing is said. Only a pointer the two readings
            place apart gets the note. */
         const sp = val(rows['266'].get(ptr), 'ServProPtr');
-        const via = has('130', sp) ? ', through mapper ' + hex(sp) : '';
+        const via = has('130', sp) ? trText('topology.throughMapper')`, through mapper ${hex(sp)}` : '';
         if (via) { target = '130'; to = sp; }
         if (!(via && sp === ptr)) {
-          kind = 'TP type 3, names IW TP ' + hex(ptr);
-          quirk.push(hex(id) + ' \u2192 IW TP ' + hex(ptr) + via);
+          kind = trText('topology.tpType3NamesIw')`TP type 3, names IW TP ${hex(ptr)}`;
+          quirk.push(trText('topology.iwTpMore')`${hex(id)} → IW TP ${hex(ptr)}${via}`);
         }
       }
     }
-    const n = add('47', id, side === 'uni' ? 6 : 4, 'Bridge port ' + hex(id), [kind]);
+    const n = add('47', id, side === 'uni' ? 6 : 4, trText('topology.bridgePortMore')`Bridge port ${hex(id)}`, [kind]);
     n.side = side;
     /* omcid builds no service on an IW TP of interworking option 6, the
        downstream broadcast GEM: apply_qos.c programs it as the broadcast
        flow. Still drawn, since frames do take it, but said. */
     if (type === 5 && has('266', ptr) && val(rows['266'].get(ptr), 'IwOpt') === 6)
-      n.lines.push('broadcast GEM: a flow, not a service');
+      n.lines.push(trText('topology.broadcastGemAFlowNot')`broadcast GEM: a flow, not a service`);
     if (target) {
-      if (side === 'uni') follow(n.key, 'TP pointer', to, target, () => link('47', id, target, to));
-      else follow(n.key, 'TP pointer', to, target, () => link(target, to, '47', id));
+      if (side === 'uni') follow(n.key, trText('topology.tpPointer')`TP pointer`, to, target, () => link('47', id, target, to));
+      else follow(n.key, trText('topology.tpPointer')`TP pointer`, to, target, () => link(target, to, '47', id));
     } else {
-      n.lines.push('TP type ' + type + ' is not drawn');
+      n.lines.push(trText('topology.tpTypeIsNotDrawn')`TP type ${type} is not drawn`);
     }
     const br = val(inst, 'BridgeIdPtr');
-    if (side === 'uni') follow(n.key, 'bridge pointer', br, '45', () => link('45', br, '47', id));
-    else follow(n.key, 'bridge pointer', br, '45', () => link('47', id, '45', br));
+    if (side === 'uni') follow(n.key, trText('topology.bridgePointer')`bridge pointer`, br, '45', () => link('45', br, '47', id));
+    else follow(n.key, trText('topology.bridgePointer')`bridge pointer`, br, '45', () => link('47', id, '45', br));
   }
 
   if (quirk.length)
-    notes.push((quirk.length === 1 ? 'A bridge port has TP type 3 (802.1p mapper) but points'
-      : quirk.length + ' bridge ports have TP type 3 (802.1p mapper) but point') + ' at a GEM IW TP: ' + quirk.join('; ')
-      + '. omcid reads each as that IW TP, with the p-bits of the mapper the IW TP names, '
-      + 'and the picture follows omcid.');
+    notes.push(trText('topology.atAGemIwTp')`${quirk.length === 1 ? trText('topology.aBridgePortHasTp')`A bridge port has TP type 3 (802.1p mapper) but points`
+      : trText('topology.bridgePortsHaveTpType')`${quirk.length} bridge ports have TP type 3 (802.1p mapper) but point`} at a GEM IW TP: ${quirk.join('; ')}. omcid reads each as that IW TP, with the p-bits of the mapper the IW TP names, and the picture follows omcid.`);
 
   /* The VIDs a bridge port filters on (ME 84): what may pass, not which tag
      is added. That is ME 171, the column after the UNI. */
@@ -240,7 +239,7 @@ function buildGraph(dumps) {
     const n = nodes.get(key('47', id));
     const vids = inst.attrs.filter(([k]) => /^FilterTbl\[/i.test(k))
       .map(([, v]) => (/VID\s+(\d+)/.exec(v) || [])[1]).filter(Boolean);
-    if (n && vids.length) n.lines.push('VLAN filter ' + vids.join(', '));
+    if (n && vids.length) n.lines.push(trText('topology.vlanFilter')`VLAN filter ${vids.join(', ')}`);
   }
   for (const [id, inst] of rows['171']) {
     /* The stock dump prints AssociatedMePoint after the rule table, so the
@@ -250,19 +249,17 @@ function buildGraph(dumps) {
     const cls = ASSOC[type];
     const ptr = num(deep('AssociatedMePoint'));
     const rules = inst.groups.filter((g) => /^INDEX\b/i.test(g.label));
-    const n = add('171', id, 8, 'VLAN rules ' + hex(id), []);
-    for (const g of rules) n.lines.push(ruleWords(g) || g.label + ': not read, see the MIB browser');
-    if (!rules.length) n.lines.push('no rules');
+    const n = add('171', id, 8, trText('topology.vlanRules')`VLAN rules ${hex(id)}`, []);
+    for (const g of rules) n.lines.push(ruleWords(g) || trText('topology.notReadSeeTheMib')`${g.label}: not read, see the MIB browser`);
+    if (!rules.length) n.lines.push(trText('topology.noRules')`no rules`);
     const ds = num(deep('DsMode'));
-    if (ds) n.lines.push('downstream mode ' + ds + ', not the reverse');
-    if (cls) follow(n.key, 'associated ME pointer', ptr, cls, () => link(cls, ptr, '171', id));
-    else n.lines.push('set on association type ' + type + ', not drawn');
+    if (ds) n.lines.push(trText('topology.downstreamModeNotTheReverse')`downstream mode ${ds}, not the reverse`);
+    if (cls) follow(n.key, trText('topology.associatedMePointer')`associated ME pointer`, ptr, cls, () => link(cls, ptr, '171', id));
+    else n.lines.push(trText('topology.setOnAssociationTypeNot')`set on association type ${type}, not drawn`);
   }
 
   if (rows['171'].size)
-    notes.push('On a UNI or VEIP, the VLAN tagging column reads each rule for frames from your router towards the fibre. '
-      + 'Downstream the ONU applies the reverse, unless a box says otherwise. '
-      + 'The bridge ports show the ME 84 filter: which VLANs may pass, not which tag is added.');
+    notes.push(trText('topology.onAUniOrVeip')`On a UNI or VEIP, the VLAN tagging column reads each rule for frames from your router towards the fibre. Downstream the ONU applies the reverse, unless a box says otherwise. The bridge ports show the ME 84 filter: which VLANs may pass, not which tag is added.`);
 
   markUsed(nodes, edges);
   return { nodes, edges, dangling, notes };
@@ -344,8 +341,8 @@ function box(n) {
   for (const l of n.lines) b.append(el('span', 'topo-line', l));
   /* What the ONU made for itself (a UNI, an IP host) sits unbridged on many
      lines; only a T-CONT says something by being unused. */
-  if (!n.used && n.cls === '262') b.append(el('span', 'topo-line topo-flag', 'no GEM port in use'));
-  else if (!n.used && !n.onu) b.append(el('span', 'topo-line topo-flag', 'stored, not in a path'));
+  if (!n.used && n.cls === '262') b.append(el('span', 'topo-line topo-flag', trText('topology.noGemPortInUse')`no GEM port in use`));
+  else if (!n.used && !n.onu) b.append(el('span', 'topo-line topo-flag', trText('topology.storedNotInAPath')`stored, not in a path`));
   b.onclick = () => select(n.key);
   return b;
 }
@@ -517,7 +514,7 @@ function renderGraph(host, g) {
     col.append(el('h4', '', name));
     for (const n of cols[i]) {
       if (n.fold) {
-        col.append(el('div', 'topo-box spare', n.fold + ' T-CONTs without an Alloc-ID'));
+        col.append(el('div', 'topo-box spare', trText('topology.tContsWithoutAnAlloc')`${n.fold} T-CONTs without an Alloc-ID`));
         continue;
       }
       col.append(box(n));
@@ -542,7 +539,7 @@ async function renderTopology(force) {
   host.textContent = '';
   host.dataset.sel = '';
   if (facts) facts.textContent = '';
-  msg.textContent = 'Reading ' + CLASSES.length + ' tables…';
+  setText(msg, trText('topology.readingTables')`Reading ${CLASSES.length} tables…`);
 
   const dumps = {};
   const failed = [];
@@ -557,15 +554,15 @@ async function renderTopology(force) {
        for the whole truth. The T-CONTs are the exception: the ONU always
        makes them, so none means the read came back incomplete, as on the
        Services tab. */
-    if (why && !/does not know this table/.test(why)) failed.push('ME ' + cls);
-    else if (!why && cls === '262' && !d.instances.length) failed.push('ME ' + cls);
-    else if (!why && d.truncated) partial.push('ME ' + cls);
+    if (why && !/^no managed entity called /m.test(d.raw || '')) failed.push(trText('services.me')`ME ${cls}`);
+    else if (!why && cls === '262' && !d.instances.length) failed.push(trText('services.me')`ME ${cls}`);
+    else if (!why && d.truncated) partial.push(trText('services.me')`ME ${cls}`);
     dumps[cls] = why ? { instances: [] } : d;
     /* Each read waits up to 2 s, and confd answers nothing else meanwhile:
        after one timeout the daemon is stuck, and the rest would only add to
        the wait. */
     if (why && /timed out/.test(why)) {
-      for (const rest of CLASSES.slice(i + 1)) { failed.push('ME ' + rest); dumps[rest] = { instances: [] }; }
+      for (const rest of CLASSES.slice(i + 1)) { failed.push(trText('services.me')`ME ${rest}`); dumps[rest] = { instances: [] }; }
       break;
     }
   }
@@ -573,9 +570,9 @@ async function renderTopology(force) {
   GRAPH = buildGraph(dumps);
   msg.textContent = '';
   if (!GRAPH.nodes.size) {
-    msg.textContent = failed.length
-      ? 'The MIB could not be read (' + failed.join(', ') + '). Check the MIB browser for the reason.'
-      : 'The MIB holds nothing to draw: the OLT has not provisioned this ONU yet.';
+    setText(msg, failed.length
+      ? trText('topology.theMibCouldNotBe')`The MIB could not be read (${failed.join(', ')}). Check the MIB browser for the reason.`
+      : trText('topology.theMibHoldsNothingTo')`The MIB holds nothing to draw: the OLT has not provisioned this ONU yet.`);
     return;
   }
   renderGraph(host, GRAPH);
@@ -583,15 +580,11 @@ async function renderTopology(force) {
 
   if (!facts) return;
   if (failed.length)
-    facts.append(el('p', 'me-note bad', 'Not read: ' + failed.join(', ')
-      + '. Boxes from those tables are missing, so a path may look broken when it is not.'));
+    facts.append(el('p', 'me-note bad', trText('topology.notReadBoxesFromThose')`Not read: ${failed.join(', ')}. Boxes from those tables are missing, so a path may look broken when it is not.`));
   if (partial.length)
-    facts.append(el('p', 'me-note bad', 'Read only in part, the dump was longer than the daemon will hold: '
-      + partial.join(', ') + '. Entities past the cut are missing, so a pointer to one shows as naming '
-      + 'nothing and a path may look broken when it is not.'));
+    facts.append(el('p', 'me-note bad', trText('topology.readOnlyInPartThe')`Read only in part, the dump was longer than the daemon will hold: ${partial.join(', ')}. Entities past the cut are missing, so a pointer to one shows as naming nothing and a path may look broken when it is not.`));
   for (const d of GRAPH.dangling)
-    facts.append(el('p', 'me-note bad', GRAPH.nodes.get(d.from).title + ': its ' + d.what
-      + ' names ' + d.target + ', which does not exist.'));
+    facts.append(el('p', 'me-note bad', trText('topology.itsNamesWhichDoesNot')`${GRAPH.nodes.get(d.from).title}: its ${d.what} names ${d.target}, which does not exist.`));
   for (const t of GRAPH.notes) facts.append(el('p', 'me-note', t));
 }
 

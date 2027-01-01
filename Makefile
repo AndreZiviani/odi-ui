@@ -29,7 +29,7 @@ STRIP := $(CROSS)strip
 # Identical to odi-sfp-exporter's, and for the same reasons: MIPS-I because the
 # RLX5281 traps on much of MIPS32, big-endian, no FPU, no GOT, and freestanding
 # so nothing is quietly turned back into a libc call.
-CFLAGS  := -std=c99 -Os -Wall -Wextra -Werror=implicit-function-declaration \
+CFLAGS  := -I$(BUILD) -std=c99 -Os -Wall -Wextra -Werror=implicit-function-declaration \
            -march=mips1 -mabi=32 -EB -msoft-float -G0 \
            -fno-pic -mno-abicalls -ffreestanding -fno-builtin \
            -flto \
@@ -157,6 +157,8 @@ check:
 	scripts/sha256-test.sh
 	node scripts/crypto-check.mjs
 	node scripts/web-check.mjs
+	node scripts/i18n-check.mjs
+	python3 scripts/check-languages.py
 
 # Run the daemon under qemu and talk HTTP to it. No stick needed: it is the
 # request path -- framing, auth, form parsing, validation -- that fails silently
@@ -192,7 +194,7 @@ test: verify check smoke
 # so on Linux -- every CI runner -- the host user cannot write into it. macOS
 # maps the ownership and hides that.
 assets: | $(BUILD)
-	$(RUN) sh -c 'rm -rf $(BUILD)/assets && mkdir -p $(BUILD)/assets && cp web/* schema/*.tsv $(BUILD)/assets/ && tar -C $(BUILD)/assets -czf $(BUILD)/confd-assets.tar.gz .'
+	$(RUN) sh -c 'rm -rf $(BUILD)/assets && mkdir -p $(BUILD)/assets && cp web/* schema/*.tsv $(BUILD)/assets/ && sh scripts/language-files.sh > $(BUILD)/assets/languages.list && tar -C $(BUILD)/assets -czf $(BUILD)/confd-assets.tar.gz .'
 
 sums: confd assets
 	$(RUN) sh -c 'cd $(BUILD) && sha256sum confd confd-assets.tar.gz > SHA256SUMS && cat SHA256SUMS'

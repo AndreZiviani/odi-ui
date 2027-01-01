@@ -12,6 +12,7 @@
  * daemon cannot label is far more useful than one it drops.
  */
 
+import { errorText, trText } from './i18n.js';
 import { get } from './dom.js';
 
 /*
@@ -176,7 +177,7 @@ async function fetchOmci(params, opts) {
       ...parseOmci(r.raw || ''),
     };
   } catch (e) {
-    return { raw: '', truncated: false, ok: false, error: String(e.message || e), name: '', instances: [] };
+    return { raw: '', truncated: false, ok: false, error: errorText(e), name: '', instances: [] };
   } finally {
     reads--;
   }
@@ -195,19 +196,15 @@ async function fetchOmci(params, opts) {
  * but a daemon that is not running answers the same way.
  */
 function unavailable(dump) {
-  if (!dump.ok) return dump.error || 'the MIB could not be read';
+  if (!dump.ok) return dump.error || trText('omci.theMibCouldNotBe')`the MIB could not be read`;
   const raw = String(dump.raw || '');
 
   if (!raw.trim())
-    return 'omcicli returned nothing: the OMCI daemon is not answering. '
-         + 'Check that omcid is running (ps); starting it again is described '
-         + 'in the image docs (TOOLS.md, Restarting a daemon).';
+    return trText('omci.omcicliReturnedNothingTheOmci')`omcicli returned nothing: the OMCI daemon is not answering. Check that omcid is running (ps); starting it again is described in the image docs (TOOLS.md, Restarting a daemon).`;
   if (/^no managed entity called /m.test(raw))
-    return 'omcid does not know this table: ' + raw.trim();
+    return trText('omci.omcidDoesNotKnowThis')`omcid does not know this table: ${raw.trim()}`;
   if (/^TableId\s*\[\d+\]\s*Name:/m.test(raw) && !dump.instances.length)
-    return 'omcicli listed its tables instead of reading the one asked for, '
-         + 'which is how the stock omci_app fails when it has stopped '
-         + 'servicing its request queue.';
+    return trText('omci.omcicliListedItsTablesInstead')`omcicli listed its tables instead of reading the one asked for, which is how the stock omci_app fails when it has stopped servicing its request queue.`;
   return null;
 }
 
