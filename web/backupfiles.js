@@ -228,7 +228,7 @@ function renderFiles(plan, host) {
     li.append(lab, el('p', 'help', r.note));
     const what = listing(r.name, r.bytes);
 
-    if (what) li.append(el('p', 'help mono', what));
+    if (what) li.append(el('p', 'help', what));
     list.append(li);
   }
   host.append(list);
