@@ -522,13 +522,15 @@ its own copy of `OMCC_VER` and the four manual VLAN keys (odi-oss
 folded with the rarely needed ones while it is off, and shown only when
 `/api/firmware` says `own_line` (a key that was never set is in no dump).
 
-- Turning it on copies the values in force, so nothing is applied. It is written
-  first, in a request of its own: refused, the values after it are not sent,
-  because they would reach the stock firmware.
+- Turning it on copies the values in force, so nothing is applied. With any of
+  the five in the same Save or restore, it is written first, in a request of its
+  own: refused or unanswered, the values after it are not sent, because they
+  would reach the stock firmware. The page names what was not written.
 - Turning it off brings back the shared values, which nothing on the stick
   shows before the write. A Save that turns it off and changes one of the five
   is refused: the page judged that change against the own values. A restore
-  that turns it off writes all five of the file, also those equal to the own ones.
+  that turns it off writes all five of the file, also those equal to the own
+  ones.
 - Off is an omci apply. With the identity switch on it is *Apply now*, which
   drops the line only if omcid has to register again. With the switch off omcid
   compares no OMCC version, and `apply.sh omci-live` runs with the save.

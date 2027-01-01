@@ -10,7 +10,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   settings while off). With it this firmware keeps its own VLAN tag settings and OMCC version, and the stock firmware
   in the other slot keeps its values. Turning it on changes nothing on the line. Turning it off brings the shared
   values back; the page cannot show them before. A Save refuses to turn it off together with a change to those
-  settings, and a settings restore writes it first. Shown only on a firmware that has the key (`own_line` in
+  settings, and a settings restore writes it first. A Save that gets no further than the switch, refused or
+  unanswered, names what was not written. Shown only on a firmware that has the key (`own_line` in
   `/api/firmware`). A backup made while it is on does not hold the values of the stock firmware.
   (Refs AndreZiviani/odi-oss#552)
 - A save that fails now names the setting by its label instead of the key name, and the name is a link that opens the right subtab and puts the cursor in the field.

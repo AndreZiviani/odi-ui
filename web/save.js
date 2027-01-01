@@ -162,9 +162,18 @@ async function postConfig(pairs) {
   const rest = pairs.filter((p) => p !== on);
   if (!on || !pairs.some(([k]) => OWN_KEYS.includes(k))) return post(pairs);
   const first = await post([on]);
-  if (!first || !(first.results || []).some((x) => x.ok)) return first;
-  const then = await post(rest);
-  return then && { ...then, results: [...first.results, ...(then.results || [])] };
+  if (!first) return first;
+  /* What was written stays reported, and the values left are named. */
+  const done = first.results || [];
+  const left = (why) => [...done, ...rest.filter(([k]) => k !== '_confirm')
+    .map(([name]) => ({ name, ok: false, error: why }))];
+  if (!done.some((x) => x.ok)) return { ...first, results: left('not written, as the setting before it was not') };
+  try {
+    const then = await post(rest);
+    return then && { ...then, results: [...done, ...(then.results || [])] };
+  } catch (e) {
+    return { ...first, results: left(`it may not be written: ${e.message || e}`) };
+  }
 }
 
 /* Every way out of a save, the early ones included, ends in refreshSaveBar():

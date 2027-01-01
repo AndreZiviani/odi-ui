@@ -10349,6 +10349,7 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
   /* Save, against a stick that records what it is sent. */
   const sent = [];
   let refuse = false;
+  let lost = false;
   const answerFor = (body) => {
     const p = [...new URLSearchParams(body)].filter(([k]) => k !== '_confirm');
     for (const [k, v] of p) if (!(refuse && k === 'ODI_OWN_LINE')) API['/api/values'] = { ...API['/api/values'], [k]: v };
@@ -10358,6 +10359,7 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
   globalThis.fetch = async (path, opts) => {
     if (opts && opts.method === 'POST') {
       sent.push(`${String(path)} ${opts.body}`);
+      if (lost && !String(opts.body).startsWith('ODI_OWN_LINE=')) throw new Error('No answer');
       const j = String(path) === '/api/config' ? answerFor(opts.body) : { ok: true, output: '' };
       return { ok: true, status: 200, json: async () => j };
     }
@@ -10384,7 +10386,13 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
   refuse = true;
   await run({}, [['VLAN_MANU_TAG_VID', '40'], ['ODI_OWN_LINE', '1']]);
   ok(posts().length === 1 && EDITS.has('VLAN_MANU_TAG_VID'), 'own line: refused, the VLAN ID is not sent to the shared store');
+  ok(/not written, as the setting before it was not/.test(textOf(doc.querySelector('#saveout'))), 'own line: refused, the values left are named');
   refuse = false;
+  lost = true;
+  const half = await run({}, [['VLAN_MANU_TAG_VID', '40'], ['ODI_OWN_LINE', '1']]);
+  ok(/ODI_OWN_LINE = 1/.test(half) && /may not be written/.test(half) && S.VALUES.ODI_OWN_LINE === '1'
+     && !EDITS.has('ODI_OWN_LINE') && EDITS.has('VLAN_MANU_TAG_VID'), 'own line: the second write unanswered, the switch is still reported as saved: ' + half);
+  lost = false;
   let out = await run({ ODI_OWN_LINE: '1' }, [['ODI_OWN_LINE', '0'], ['VLAN_MANU_TAG_VID', '40']]);
   ok(!sent.length && /Not saved/.test(out) && EDITS.size === 2, 'own line: off together with a VLAN edit writes nothing and says why');
   out = await run({ ODI_OWN_LINE: '1' }, [['ODI_OWN_LINE', '0']], true);
