@@ -794,7 +794,8 @@ async function pollLive() {
     if (L.facts && L.facts.state === 'O5') {
       const m = await (await wfetch('/api/omci?cmd=me&me=268')).json();
       L.gem = m.ok === false ? null : parseOmci(m.raw || '').instances.length;
-      if (L.gem) done = await readRouter(L);
+      /* A failed read here leaves the state and the ports read above. */
+      if (L.gem) done = await readRouter(L).catch(() => false);
     } else { L.mib = ''; L.same = 0; }
   } catch (e) { L.facts = null; }
   if (W.live !== L) return;

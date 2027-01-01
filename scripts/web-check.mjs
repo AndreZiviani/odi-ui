@@ -7706,6 +7706,14 @@ ok(inputsOf('#sections') > 100,
     await settle();
     await run(); await run();
     ok(one().hidden && !cleared, 'wizard router line: rules being rebuilt are waited for');
+    const answering = globalThis.fetch;
+    globalThis.fetch = async (path, init) => {
+      if (/cmd=state/.test(path)) throw new TypeError('no answer');
+      return answering(path, init);
+    };
+    await run();
+    ok(/The line is up\./.test(body()), 'wizard router line: a failed read of it leaves the rest of the view');
+    globalThis.fetch = answering;
     STATE = 'O2';
     SERVICES = READY;
     await run();
