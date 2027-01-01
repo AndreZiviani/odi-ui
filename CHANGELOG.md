@@ -11,7 +11,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   calibration where the stick has it. It stays one text file, encrypted as before, and older backups restore as before.
   Restore lists each file as same, different or not on the stick and writes only the ticked ones: no file is ticked for a
   backup of another stick, calibration asks in a dialog of its own, and the web password and the start-up switches are
-  not written from the page. Before the first write the browser saves what the stick holds, as the way back. New route
+  not written from the page. The restore button says how much it writes and is off when nothing is chosen. Before the first write the browser saves what the stick holds, as the way back. New route
   `POST /api/restore-file`, which reads the file on the stick to the end before it answers that nothing has to be
   written and removes what a power cut left of an earlier write, and keeps to
   the limits of the host name list; `GET /api/backup` adds the file blocks. (odi-oss #743)

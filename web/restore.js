@@ -302,6 +302,7 @@ function renderPlan(plan, host, withFiles) {
 
       box.type = 'checkbox';
       box.checked = false;
+      box.onchange = update;
       PICK.set(name, box);
       lab.append(box, el('span', null, shown), el('span', 'tag identity', 'Identity'));
       key.append(lab);
@@ -325,7 +326,7 @@ function renderPlan(plan, host, withFiles) {
     const all = el('button', 'quiet', 'Tick all identity rows');
 
     all.type = 'button';
-    all.onclick = () => { for (const box of PICK.values()) box.checked = true; };
+    all.onclick = () => { for (const box of PICK.values()) if (!box.disabled) box.checked = true; update(); };
     host.append(el('p', 'help', 'Identity rows are what the OLT knows this stick by. Tick only the ones to '
       + 'copy: onto the stick the backup came from, all of them; onto another stick, only what that '
       + 'stick should answer for. Unticked rows are left as they are.'));
@@ -434,6 +435,36 @@ let BYTES = null;
 let FILES = null;
 let BOXES = new Map();
 let REVIEW = 0;
+/* A write is under way. */
+let BUSY = false;
+
+/* The file rows that are ticked and still to write. */
+function chosenFiles() {
+  return FILES ? FILES.rows.filter((r) => BOXES.has(r.name) && BOXES.get(r.name).checked
+    && !BOXES.get(r.name).disabled) : [];
+}
+
+const count = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`;
+
+/* The button says what a press writes, and is off when that is nothing. */
+function update() {
+  const go = $('#restore-go');
+  const parts = [];
+
+  if (PLAN) {
+    const identity = ticked(PLAN.identity).length + ticked(PLAN.switches).length;
+    const files = chosenFiles().length;
+
+    if (PLAN.change.length) parts.push(count(PLAN.change.length, 'setting'));
+    if (identity) parts.push(count(identity, 'identity item'));
+    if (files) parts.push(count(files, 'file'));
+  }
+  const last = parts.pop();
+
+  go.textContent = last ? 'Write ' + (parts.length ? parts.join(', ') + ' and ' : '') + last
+    : PLAN ? 'Nothing to write' : 'Write to the stick';
+  go.disabled = BUSY || !last;
+}
 
 /* The Backup block: both fields must agree, and an empty one is not a password. */
 function wireBackup() {
@@ -558,18 +589,19 @@ function wireRestore() {
   const passRow = $('#restore-pass-row');
   const decrypt = $('#restore-decrypt');
 
-  go.disabled = true;
+  /* Nothing is chosen yet; a write that was under way is another page load. */
+  BUSY = false;
 
   /* A browser says nothing when the file chosen again is the one it holds. */
   file.onclick = () => { file.value = ''; };
-  const forget = () => { PLAN = null; FILES = null; BOXES = new Map(); REVIEW++; };
+  const forget = () => { PLAN = null; FILES = null; BOXES = new Map(); REVIEW++; update(); };
+  forget();
 
   file.onchange = async () => {
     forget();
     BYTES = null;
     passRow.hidden = true;
     $('#restore-pass').value = '';
-    go.disabled = true;
     out.textContent = '';
     const f = file.files && file.files[0];
 
@@ -587,7 +619,7 @@ function wireRestore() {
   };
 
   /* Compare the files of the backup with those of a backup taken now. */
-  const reviewFiles = async (saved, backup, settings) => {
+  const reviewFiles = async (saved, backup) => {
     const mine = REVIEW;
     const host = el('div');
 
@@ -606,7 +638,8 @@ function wireRestore() {
     if (mine !== REVIEW) return;
     FILES = planFiles(saved, current, whichStick(backup, S.VALUES));
     BOXES = renderFiles(FILES, host);
-    go.disabled = !(settings || BOXES.size);
+    for (const box of BOXES.values()) box.onchange = update;
+    update();
   };
 
   /* Decrypt if need be, then the same parse, diff and review for both kinds. */
@@ -618,8 +651,8 @@ function wireRestore() {
     const backup = parseBackup(text);
     const saved = parseFiles(text);
     PLAN = classify(backup, parseSwitches(text));
-    const settings = renderPlan(PLAN, out, saved.present);
-    go.disabled = !settings;
+    renderPlan(PLAN, out, saved.present);
+    update();
     /* What the file and the stick agree on was stored, not necessarily
        applied: an apply that failed, or a page that was closed first. The
        page cannot tell; omcid can, and what=omci-live only acts on what waits:
@@ -634,13 +667,12 @@ function wireRestore() {
       line('warn', waitingVlanRisk(S.VALUES)));
       offer(out, 'omci', 'live', 'Apply what is stored', () => applyOmci(out, false, true), note);
     }
-    if (saved.present) await reviewFiles(saved, backup, settings);
+    if (saved.present) await reviewFiles(saved, backup);
   };
 
   decrypt.onclick = async () => {
     if (!BYTES) return;
     forget();
-    go.disabled = true;
     out.textContent = '';
     out.append(line(null, 'Decrypting…'));
     await paint();
@@ -654,17 +686,9 @@ function wireRestore() {
     const sws = ticked(plan.switches);
     const pairs = [...plan.change, ...ids];
     const boxes = BOXES;
-    const files = FILES ? FILES.rows.filter((r) => boxes.has(r.name) && boxes.get(r.name).checked
-      && !boxes.get(r.name).disabled) : [];
+    const files = chosenFiles();
 
-    if (!pairs.length && !sws.length && !files.length) {
-      /* Said once, however often the button is pressed. */
-      if (!out.querySelector('.nothing-ticked'))
-        out.append(line('warn nothing-ticked', plan.identity.length || plan.switches.length
-          ? 'Nothing to write: only identity rows differ, and none is ticked.'
-          : 'Nothing to write: tick a file first.'));
-      return;
-    }
+    if (!pairs.length && !sws.length && !files.length) return;
     /* Identity items are what the OLT authenticates this ONU by: written onto
        another stick they put two ONUs on the line with one serial. The tick
        boxes are the first guard, and this asks once more with the ticked
@@ -680,8 +704,17 @@ function wireRestore() {
         && !(await ask(calibrationQuestion(calib, FILES.which), { action: 'Write calibration', danger: true }))) return;
     /* Another file may have been chosen while a dialog was open. */
     if (PLAN !== plan) return;
-    go.disabled = true;
+    BUSY = true;
+    update();
+    try {
+      await write(plan, { ids, sws, pairs, files, boxes });
+    } finally {
+      BUSY = false;
+      update();
+    }
+  };
 
+  const write = async (plan, { ids, sws, pairs, files, boxes }) => {
     /* What is about to be overwritten, saved by the browser first, under the
        password of the file being restored when it has one. */
     try {
@@ -691,7 +724,6 @@ function wireRestore() {
     } catch (e) {
       if (!(await ask('No copy of what the stick holds now could be saved (' + String(e.message || e)
           + '). Write anyway? This restore could not be undone.', { action: 'Write without a copy', danger: true }))) {
-        go.disabled = false;
         return;
       }
     }
@@ -766,8 +798,7 @@ function wireRestore() {
     if (PLAN === plan) {
       PLAN = next;
       for (const k of [...written.map(([w]) => w), ...set]) if (PICK.has(k)) PICK.get(k).disabled = true;
-      go.disabled = !(next.change.length || next.identity.length || next.switches.length
-        || [...boxes.values()].some((b) => !b.disabled));
+      update();
     }
     const left = [...plan.identity.filter(([k]) => !ids.some(([i]) => i === k)).map(([k]) => k),
       ...plan.switches.filter(([k]) => !sws.some(([i]) => i === k)).map(([k]) => k)];

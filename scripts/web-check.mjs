@@ -2442,13 +2442,17 @@ ok(wide.invalid.length === 0, 'an address is judged under the mask the backup ca
       await pick({ ...VID, ...SN, MAC_KEY: 'b'.repeat(32) });
       const box = (name) => all(out, 'label').find((l) => textOf(l).startsWith(name)).children[0];
       await go.onclick();
-      ok(go.disabled === false && /write again to include them/.test(out.textContent), 'restore: with identity rows left, the button that writes them stays on');
+      ok(go.disabled === true && textOf(go) === 'Nothing to write' && /write again to include them/.test(out.textContent),
+         'restore: with only unticked identity rows left, the button is off and says so');
       box('GPON_SN').checked = true;
+      box('GPON_SN').onchange();
+      ok(go.disabled === false && textOf(go) === 'Write 1 identity item', 'restore: ticking a row turns it on and it says what it writes: ' + textOf(go));
       await go.onclick();
       ok(bodies.join(' | ') === 'VLAN_MANU_TAG_VID | GPON_SN,_confirm' && store.GPON_SN === SN.GPON_SN, 'restore: and a second press writes the row ticked since: ' + bodies.join(' | '));
       ok(all(out, 'button').filter((b) => APPLY.test(textOf(b))).length === 1 && box('GPON_SN').disabled === true && !box('MAC_KEY').disabled,
          'restore: with one Apply now for both, and the written row closed');
       box('MAC_KEY').checked = true;
+      box('MAC_KEY').onchange();
       await go.onclick();
       ok(go.disabled === true && bodies.length === 3, 'restore: once nothing is left, the button is off');
       globalThis.fetch = stub;
@@ -10196,6 +10200,7 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
   const BACK = file(ID, SAVED);
 
   await load(BACK);
+  ok(textOf(doc.querySelector('#restore-go')) === 'Write 3 files', 'files: the button counts the ticked files: ' + textOf(doc.querySelector('#restore-go')));
   ok(doc.querySelector('#restore-go').disabled === false && /Files/.test(textOf(out)) && /Laser calibration/.test(textOf(out))
      && !/another stick/.test(textOf(out)), 'files: the plan lists them and the button is live');
   await go();
@@ -10205,6 +10210,14 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
      && log[2][2] === 'calibration' && log[3][2] === null,
   'files: asked about calibration, the copy of the stick saved before the first write, then the ticked files with their hashes: ' + order);
   ok(/written; SSH uses it after the next reboot/.test(textOf(out)), 'files: and says when each takes effect');
+
+  await load(BACK);
+  for (const label of ['Laser calibration (europa.data)', 'SSH host key', 'Extra host names of this page']) {
+    boxFor(label).checked = false;
+    boxFor(label).onchange();
+  }
+  ok(doc.querySelector('#restore-go').disabled === true && textOf(doc.querySelector('#restore-go')) === 'Nothing to write',
+     'files: with nothing ticked the button is off');
 
   await load(BACK);
   yes = (t) => !/calibration/.test(t);
