@@ -833,6 +833,11 @@ path:
 | `confd.hosts` | host names as `/api/hosts` takes them: at most 16, in at most 64 lines and 1022 bytes | 644 |
 | `confd.setup`, `update-check.off`, `login-pon-state.on` | up to 16 bytes | 644 |
 
+`omci_mib.cfg` and `omci_custom_opt.conf` are carried and not written either: only
+the stock firmware reads them, and it copies its own over them at each start
+unless the file sets `DEBUG_MODE`, so one of another build or unit is best put
+back by hand.
+
 `confd.auth` is not on it: setting the password under System, Access does the
 same, and a restored old one could lock the owner out. `odi.conf` is not
 either: its settings go through `/api/config`. The other switch files and

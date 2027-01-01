@@ -70,6 +70,9 @@ const SKIPPED = {
   name: 'its name has characters a backup cannot carry',
 };
 
+/* confd writes ? for a name a backup cannot carry. */
+const nameOf = (name) => (name.endsWith('?') ? 'A file with an unusual name' : name);
+
 /*
  * What confd restores. `tick`: ticked when the file is missing on the stick the
  * backup came from. Nothing is ticked otherwise.
@@ -121,14 +124,21 @@ const KNOWN = {
   },
 };
 
+/* The stock firmware reads these and copies its own over them at each start,
+   unless the file itself sets DEBUG_MODE (its runomci.sh). */
+const OMCI_FILE = 'An OMCI file of the stock firmware, which this one does not read. The stock one replaces it at each '
+  + 'start unless you set DEBUG_MODE in it: if you did, copy it back over SSH.';
+
 /* Files a backup holds that this page does not write, and why. */
 const KEPT = {
   'confd.auth': 'The password of this page. Set it under System, Access instead: an old one could lock you out.',
   'odi.conf': 'Settings only this firmware has. A restore writes them one by one with the other settings.',
+  'omci_mib.cfg': OMCI_FILE,
+  'omci_custom_opt.conf': OMCI_FILE,
   'lan-ip': 'An address that replaces the one in the settings. A wrong one would cut you off.',
 };
 const SWITCH_NOTE = 'A start-up switch. Some of them stop the line or this page, so set it over SSH.';
-const SWITCHES = /(\.off|\.on)$|^(confirm-arp|pon-steps)$/;
+const SWITCHES = /(\.off|\.on)$|^(confirm-arp|pon-steps|gpon-hold)$/;
 
 /* Whether the backup is of the stick in hand: same, other or unknown. */
 function whichStick(backup, values) {
@@ -168,9 +178,8 @@ function planFiles(saved, current, which) {
     const known = Object.hasOwn(KNOWN, name) ? KNOWN[name] : null;
 
     if (!known) {
-      plan.kept.push([name, Object.hasOwn(KEPT, name) ? KEPT[name]
-        : SWITCHES.test(name) ? SWITCH_NOTE
-          : 'A file this page does not know. Copy it over SSH if you need it.']);
+      /* No reason of its own: such names are listed together. */
+      plan.kept.push([name, Object.hasOwn(KEPT, name) ? KEPT[name] : SWITCHES.test(name) ? SWITCH_NOTE : '']);
       continue;
     }
     const now = current.files.get(name);
@@ -232,15 +241,20 @@ function renderFiles(plan, host) {
 
     more.append(el('summary', null, 'In the backup, not restored from this page (' + plan.kept.length + ')'));
     for (const [name, why] of plan.kept) {
+      if (!why) continue;
       const p = el('p', 'help');
 
       p.append(el('code', null, name), ' ' + why);
       more.append(p);
     }
+    const other = plan.kept.filter(([, why]) => !why).map(([name]) => name);
+
+    if (other.length)
+      more.append(el('p', 'help', 'Others, to copy over SSH if you need them: ' + other.join(', ') + '.'));
     host.append(more);
   }
   for (const [name, why] of plan.skipped)
-    host.append(el('div', 'warn', `${name} is not in this backup: ${SKIPPED[why] || why}.`));
+    host.append(el('div', 'warn', `${nameOf(name)} is not in this backup: ${Object.hasOwn(SKIPPED, why) ? SKIPPED[why] : why}.`));
   return pick;
 }
 
@@ -283,4 +297,4 @@ function foreignQuestion(rows) {
     + (rows.some((r) => r.kind !== 'keys') ? '\n\nTwo sticks would share what tells them apart.' : '');
 }
 
-export { parseFiles, whichStick, planFiles, renderFiles, writeFile, calibrationQuestion, foreignQuestion, KNOWN };
+export { nameOf, parseFiles, whichStick, planFiles, renderFiles, writeFile, calibrationQuestion, foreignQuestion, KNOWN };

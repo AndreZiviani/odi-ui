@@ -10320,6 +10320,13 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
   ok(/plain file holds the SSH private key/.test(readFileSync(join(root, 'web', 'index.html'), 'utf8').replace(/\s+/g, ' ')),
      'files: the plain download names the private key it gives away');
 
+  await load(file(ID, [['omci_mib.cfg', 'm'], ['lastgood.xml_bak', 'b'], ['t540.log', 'l'], ['gpon-hold', '']],
+    '<!-- odi-file-skipped name=? reason=name -->\n'));
+  ok(/replaces it at each start unless you set DEBUG_MODE/.test(textOf(out))
+     && /copy over SSH if you need them: lastgood\.xml_bak, t540\.log\./i.test(textOf(out))
+     && /start-up switch/.test(textOf(out)) && /A file with an unusual name is not in this backup/.test(textOf(out)),
+  'files: what is not restored says why, the rest in one line');
+
   await load(BACK.slice(0, -40));
   ok(/damaged or cut/.test(textOf(out)) && doc.querySelector('#restore-go').disabled === true, 'files: a cut backup offers nothing');
 

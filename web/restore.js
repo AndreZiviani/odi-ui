@@ -25,7 +25,7 @@ import { installedRules } from './services.js';
 import { valueProblem, restoreSizeProblem } from './validate.js';
 import { isNetKey, netaddrActive, startTrial } from './netaddr.js';
 import { isEncrypted, encryptBackup, decryptBackup } from './crypto.js';
-import { parseFiles, whichStick, planFiles, renderFiles, writeFile, calibrationQuestion, foreignQuestion } from './backupfiles.js';
+import { nameOf, parseFiles, whichStick, planFiles, renderFiles, writeFile, calibrationQuestion, foreignQuestion } from './backupfiles.js';
 
 /*
  * `flash all` prints the config store as <Value Name="X" Value="Y"/> nested in
@@ -490,7 +490,7 @@ function wireBackup() {
       out.textContent = '';
       out.append(line('good', `Encrypted backup saved (${done.size} bytes). Keep the password: it cannot be recovered.`));
       if (done.skipped.length)
-        out.append(line('warn', 'Not in it: ' + done.skipped.join(', ') + '. Copy them over SSH if you need them.'));
+        out.append(line('warn', 'Not in it: ' + done.skipped.map(nameOf).join(', ') + '. Copy over SSH what you need.'));
     } catch (e) {
       out.textContent = '';
       out.append(line('bad', String(e.message || e)));
