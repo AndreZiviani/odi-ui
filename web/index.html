@@ -362,12 +362,11 @@
                 the new mode.</p>
               <details class="s-more">
                 <summary>If the stick becomes unreachable</summary>
-                <p>A boot in 2.5G, HiSGMII or SGMII that sees no link falls back to Fiber 1G for that boot, and
+                <p>Automatic has no fallback: it keeps searching. A boot in 2.5G, HiSGMII or SGMII that sees no link falls back to Fiber 1G for that boot, and
                    the banner says so; the setting is kept. In SGMII a router port in another mode can go
                    unnoticed, so there may be no fallback. If it still cannot be reached: plug it in, wait about
                    80 seconds, pull it, wait a few seconds; three times in a row; then plug it in and leave it
-                   in. Automatic has no fallback: it keeps searching. That boot is the safe mode: it runs
-                   Fiber 1G and clears this setting, except SGMII,
+                   in. That boot is the safe mode: it runs Fiber 1G and clears this setting, except SGMII,
                    which comes back at the next boot (System, Access has the details).</p>
               </details>
             </div>
