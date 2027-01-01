@@ -2173,6 +2173,14 @@ rm -rf $CF/europa.data.new; mkdir $CF/europa.data.new
 check "a file that cannot be written answers 500" 500 "$(put europa.data $CT/calib '&confirm=calibration' | awk '{print $NF}')"
 check "  and keeps the old one" yes "$(cmp -s $CT/new $CF/europa.data && echo yes || echo no)"
 rmdir $CF/europa.data.new
+# An empty file, as confd.setup is on a stick, and a folder in its place.
+: > $CT/empty
+mkdir $CF/confd.setup; chmod 644 $CF/confd.setup
+check "a folder in the place of an empty file is not taken for it" 500 "$(put confd.setup $CT/empty | awk '{print $NF}')"
+rmdir $CF/confd.setup
+check "an empty switch file goes back" '{"ok":true,"changed":true} 200' "$(put confd.setup $CT/empty)"
+check "  empty, mode 644" "0 644" "$(stat -c '%s %a' $CF/confd.setup | tr '\n' ' ' | sed 's/ $//')"
+rm -f $CF/confd.setup
 # The write stops part way: a file size limit of 1024 bytes on a second daemon.
 ( trap '' XFSZ; ulimit -f 1; exec qemu-mips-static "$BIN" $((PORT + 2)) "$HWMON" ) &
 SMALL=$!

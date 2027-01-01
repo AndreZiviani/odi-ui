@@ -421,7 +421,7 @@ static int holds(const char *path, const char *buf, unsigned long len)
 {
 	char chunk[512];
 	unsigned long at = 0, i;
-	long fd = syscall3(__NR_open, (long)path, O_RDONLY, 0), n;
+	long fd = syscall3(__NR_open, (long)path, O_RDONLY, 0), n = 0;
 	int same = 1;
 
 	if (fd < 0)
@@ -434,7 +434,9 @@ static int holds(const char *path, const char *buf, unsigned long len)
 		at += (unsigned long)n;
 	}
 	syscall3(__NR_close, fd, 0, 0);
-	return same && at == len;
+	/* n is not 0 after a read error: a folder in the place of an empty file
+	 * read as holding it. */
+	return same && n == 0 && at == len;
 }
 
 /*
