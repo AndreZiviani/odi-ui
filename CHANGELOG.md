@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- Config > ONU identity: *First captured identity* is now a section that opens and closes. It is closed while every value is the same as the capture, and open when something differs. The summary line says which, for example *same as now* or *2 settings differ*. This browser remembers when you open or close it; a new difference opens it again. The answer of a restore or keep is never left in a closed section. Refs AndreZiviani/odi-oss#552
 - A save that fails now names the setting by its label instead of the key name, and the name is a link that opens the right subtab and puts the cursor in the field.
 - Setup wizard, VLAN step: each answer now has the drawing of Config > VLAN, the frame on the fibre and at the router, and it follows the VLAN ID as you type it. The VLAN ID and priority fields sit under their own answer, no longer below all of them.
 - Status: under the O1 to O5 ladder, one plain sentence says what the stick is doing in O1 to O4, O6 and O7, also while the checks show. Before, a phone had only the state number.

@@ -9427,6 +9427,109 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
   S.META = keep;
 }
 
+/* --- identity snapshot: closed while nothing differs ------------------------ */
+{
+  const app = await import(join(root, 'web', 'app.js'));
+  const { S } = await import(join(root, 'web', 'state.js'));
+  const keepFetch = globalThis.fetch, had = globalThis.localStorage, keepMeta = S.META;
+  S.META = { GPON_SN: { label: 'Serial number' } };
+  const $ = (sel) => doc.querySelector(sel);
+  const box = $('#identity-snapshot'), head = $('#identity-snapshot-head'), said = $('#identity-snapshot-sum');
+  const out = $('#identity-restore-result');
+  const row = (key, current) => ({ key, captured: 'present', current });
+  let keys = [], available = true;
+  globalThis.fetch = async (path, opts) => {
+    if (opts && opts.method === 'POST') {
+      if (/action=keep/.test(opts.body)) keys = keys.map((k) => row(k.key, 'same'));
+      return { ok: true, status: 200, json: async () => ({ ok: true }) };
+    }
+    return { ok: true, status: 200, json: async () => ({ available, keys }) };
+  };
+  const store = new Map();
+  globalThis.localStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)) };
+  const show = async (...now) => {
+    keys = now;
+    box.open = undefined;
+    await app.renderIdentitySnapshot();
+    return [box.hidden ? 'hidden' : box.open ? 'open' : 'closed', textOf(said)].join(', ');
+  };
+  /* The browser flips a details after the click on its summary. */
+  const click = () => { head.onclick(); box.open = !box.open; };
+  const same = [row('GPON_SN', 'same'), row('LOID', 'same')];
+  const one = [row('GPON_SN', 'different'), row('LOID', 'same')];
+  const two = [row('GPON_SN', 'different'), row('LOID', 'absent')];
+  const is = async (got, want, what) => { const g = await got; ok(g === want, `identity fold: ${what}: ${g}`); };
+
+  out.textContent = '';
+  await is(show(...same), 'closed, same as now', 'closed when every value is the same');
+  await is(show(...one), 'open, 1 setting differs', 'open when one differs');
+  await is(show(...two), 'open, 2 settings differ', 'open when two differ');
+  await is(show(row('GPON_SN', 'later')), 'open, cannot compare', 'open on a state the page does not know');
+  store.clear();
+  await show(...one);
+  click();
+  await is(show(...one), 'closed, 1 setting differs', 'closed by the owner, it stays closed');
+  await is(show(...two), 'open, 2 settings differ', 'a new difference opens it');
+  click();
+  await is(show(...two), 'closed, 2 settings differ', 'closed again, it stays closed');
+  await is(show(...one), 'closed, 1 setting differs', 'a difference that went away does not open it');
+  await is(show(...two), 'open, 2 settings differ', 'and one that came back is new again');
+  await show(...same);
+  click();
+  await is(show(...same), 'open, same as now', 'opened by the owner, it stays open');
+  click();
+  await is(show(...same), 'closed, same as now', 'and closed again');
+
+  /* A result is never left in a closed section. */
+  store.clear();
+  await show(...one);
+  $('#identity-keep-confirm').checked = true;
+  await $('#identity-keep-go').onclick();
+  ok(box.open === true && !box.hidden && textOf(said) === 'same as now' && /now the snapshot/.test(textOf(out)),
+     'identity fold: stays open on the answer of keep, though nothing differs now');
+  click();
+  ok(textOf(out) === '', 'identity fold: closing it puts the answer away');
+  await show(...one);
+  $('#identity-keep-confirm').checked = true;
+  const going = $('#identity-keep-go').onclick();
+  box.open = false;
+  await going;
+  ok(box.open === true, 'identity fold: an answer that arrives after it was closed opens it');
+  const answers = globalThis.fetch;
+  globalThis.fetch = async () => { box.open = false; throw new Error('no answer'); };
+  for (const [what, id] of [['keep', 'keep'], ['restore', 'restore']]) {
+    out.textContent = '';
+    $(`#identity-${id}-confirm`).checked = true;
+    await $(`#identity-${id}-go`).onclick();
+    ok(box.open === true && /unknown/.test(textOf(out)), `identity fold: a ${what} without an answer says so in an open section`);
+  }
+  globalThis.fetch = answers;
+  available = false;
+  await is(show(...same), 'open, could not check', 'the answer stays in sight when the stick cannot be asked again');
+  ok(textOf($('#identity-snapshot-rows')) === '', 'identity fold: and no old table with it');
+  out.textContent = '';
+  await is(show(...same), 'hidden, could not check', 'without an answer and without a snapshot there is no section');
+  available = true;
+
+  store.clear();
+  store.set('confd-identity-fold', '{"open":');
+  await is(show(...same), 'closed, same as now', 'a stored value that cannot be read is ignored');
+  globalThis.localStorage = { getItem() { throw new Error('blocked'); }, setItem() { throw new Error('blocked'); } };
+  await is(show(...one), 'open, 1 setting differs', 'works with storage blocked');
+  click();
+  ok(box.open === false, 'identity fold: and a click does not fail');
+
+  const html = readFileSync(join(root, 'web', 'index.html'), 'utf8');
+  ok(/<details class="expert" id="identity-snapshot" hidden>\s*<summary id="identity-snapshot-head">First captured identity/.test(html),
+     'identity fold: a details element that looks like Expert settings');
+  const src = readFileSync(join(root, 'web', 'app.js'), 'utf8');
+  ok(src.indexOf('\nlet SNAP_DIFFERS') > 0 && src.indexOf('\nlet SNAP_DIFFERS') < src.indexOf('\nroute();'),
+     'identity fold: its state is declared before the first route(), which can draw the view');
+  globalThis.fetch = keepFetch;
+  if (had === undefined) delete globalThis.localStorage; else globalThis.localStorage = had;
+  S.META = keepMeta;
+}
+
 /* --- the link check: what it reads while nothing goes out ------------------ */
 {
   /* Only while nothing goes out, and the tables once for each MIB. */

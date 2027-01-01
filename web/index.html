@@ -285,8 +285,8 @@
       <p class="lede">What the OLT is told this ONU is.</p>
       <div id="identity-switch" class="switchrow" hidden></div>
       <div id="identity-out"></div>
-      <section class="block" id="identity-snapshot" hidden>
-        <h2>First captured identity</h2>
+      <details class="expert" id="identity-snapshot" hidden>
+        <summary id="identity-snapshot-head">First captured identity: <span id="identity-snapshot-sum"></span></summary>
         <p id="identity-snapshot-meta" class="help"></p>
         <p class="help">The snapshot is the identity this stick held at the first boot of this image.
            If the configuration was erased before that, it holds defaults. If you set the identity
@@ -306,7 +306,7 @@
           <button id="identity-keep-go" type="button" disabled>Keep the current values as the snapshot</button>
         </div>
         <p id="identity-restore-result" role="status"></p>
-      </section>
+      </details>
       <div class="settings" id="set-identity"></div>
       <details class="expert" id="expert" hidden>
         <summary>Expert settings</summary>
