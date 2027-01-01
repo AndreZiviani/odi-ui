@@ -863,6 +863,8 @@ function paintStale(old, now) {
   /* What to do about a fault stays: a router can drop this port with the light. */
   if (/good/.test($('#answer').className)) $('#lc-finding').textContent = '';
   paintHead('warn', 'No answer from the stick');
+  /* Said of the silence, not of the line: the next answer is drawn without it. */
+  HEADLINE = null;
   renderRouterSay('');
   pill.className = 'linepill stale';
   reconcile(pill, el('i', 'dot'), el('span', null, 'No answer'));
@@ -909,7 +911,10 @@ function markFailed(now) {
   if (HELD_AT !== null) return;
   if (LAST_OK !== null) paintStale(true, now);
   /* No answer since the page was opened: no old figures, but no line being read either. */
-  else paintHead('warn', 'No answer from the stick');
+  else {
+    paintHead('warn', 'No answer from the stick');
+    HEADLINE = null;
+  }
 }
 /* Cheap, no request: true while the figures are old. */
 function checkStale(now) {

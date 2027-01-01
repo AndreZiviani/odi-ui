@@ -637,6 +637,17 @@ ok(true, 'renderStatus runs against a diag capture');
     ok(rootData.stale === '1' && /^Not live\./.test(note.textContent),
        'stale: a failed poll marks the figures old at once');
     ok(checkStale(t + 202000), 'stale: and they stay old until a good answer, whatever their age');
+    const answered = 'RTK.0> gpon get onu-state\n  Operation State(O5)\n';
+    markFailed(t + 205000);
+    renderStatus(answered, null, null);
+    ok(pill.className === 'linepill' && pill.title === '',
+       'stale: the pill of the next answer does not carry the No answer headline');
+    {
+      const first = await import(join(root, 'web', 'status.js') + '?unanswered');
+      first.markFailed(t);
+      first.renderStatus(answered, null, null);
+      ok(pill.className === 'linepill' && pill.title === '', 'stale: nor after a first poll that failed');
+    }
     markFresh(t + 210000, 0);
     ok(!checkStale(t + 210000 + 30000),
        'stale: the age is measured on the clock it was given, not the wall clock it prints');
