@@ -9,7 +9,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Config, Network, Host port: the link mode has a new choice, *Automatic
   (experimental)*, for the odi-oss `HOST_SERDES=auto`, and *Link mode now*
   says which mode the search runs. It needs an odi-oss image with that mode;
-  an older one answers the try with a message and changes nothing.
+  an older one answers the try with a message and changes nothing. Not yet run
+  on a stick.
 
 ## v1.30.0 (2026-12-31)
 

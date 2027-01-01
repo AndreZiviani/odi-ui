@@ -356,8 +356,9 @@
                 the most compatible) unless the router port needs another mode. 2.5G is for a router port
                 that runs 2.5G, with auto-negotiation off. SGMII (1G, no negotiation) is only for a router
                 port set to SGMII at 1 Gbit/s. Automatic (experimental) tries 2.5G and Fiber 1G, with and
-                without negotiation, and keeps what works; it does not find HiSGMII or SGMII, and with a
-                router that sends nothing the link can drop now and then. A wrong mode makes the stick unreachable until the trial
+                without negotiation, and keeps what works (Link mode now shows what it is trying); it does not
+                find HiSGMII or SGMII, and with a router that sends nothing the link can drop now and then. It
+                has not been tried on a stick yet. A wrong mode makes the stick unreachable until the trial
                 reverts by itself, after 120 seconds; keeping it only works if this page still answers in
                 the new mode.</p>
               <details class="s-more">
