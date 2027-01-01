@@ -401,9 +401,10 @@ async function downloadBundle(d = {}) {
   const save = d.save || saveBlob;
   const later = d.later || ((f, ms) => setTimeout(f, ms));
   const unlater = d.unlater || ((h) => clearTimeout(h));
-  /* The button that asked: System, Help has one of its own. */
+  /* The button that asked, and the place for the answer: System, Help has
+     its own of both. */
   const btn = d.btn || $('#diag-go');
-  const out = $('#diag-out');
+  const out = d.out || $('#diag-out');
   const reload = $('#log-reload');
   const dlg = $('#diag-dialog');
   const title = $('#diag-title');
@@ -556,7 +557,8 @@ function renderHelp() {
   const bug = ask[0].children[0];
   bug.onpointerdown = bug.onfocus = () => { bug.href = reportUrl((S.FW || {}).build || {}, lastCheck()); };
   const btn = $('#help-diag');
-  btn.onclick = () => downloadBundle({ btn }).catch((e) => $('#help-out').append(el('div', 'bad', String(e.message || e))));
+  const out = $('#help-out');
+  btn.onclick = () => downloadBundle({ btn, out }).catch((e) => out.append(el('div', 'bad', String(e.message || e))));
 }
 
 let wired = false;

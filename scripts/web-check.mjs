@@ -10171,9 +10171,12 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
     got = got || [url, button.disabled];
     return { ok: false, status: 501, json: async () => ({ error: 'no script' }) };
   };
+  doc.querySelector('#diag-out').textContent = '';
   button.onclick?.();
   await new Promise((r) => setTimeout(r, 20));
   ok(got && got[0] === '/api/diag' && got[1] === true && button.disabled === false, 'help: its button builds the diagnostics bundle');
+  ok(doc.querySelector('#help-out').textContent.includes('no script') && doc.querySelector('#diag-out').textContent === '',
+     'help: the answer stays on this view, not on Logs & tools');
   globalThis.fetch = keepFetch;
   S.FW = keepFw;
 
