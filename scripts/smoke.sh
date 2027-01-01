@@ -4350,6 +4350,13 @@ for _ in $(seq 40); do
 	sleep 0.25
 done
 pstatus() { curl -s -u "$AUTH" "http://127.0.0.1:$PPORT/api/status"; }
+up_s() { printf '%s.50 1.00\n' "$1" > "$PFX/proc/uptime"; }
+no_member() { # no last_drop in an answer that does have the driver members
+	local r
+	r=$(pstatus)
+	case $r in *last_drop*) r="yes: $r" ;; *'"o5_ms"'*) r=no ;; esac
+	echo "$r"
+}
 check "no exit from O5 is no drop, whatever the record says" yes "$(err "$(pstatus)" '"last_drop":"none"')"
 drop_status 3 3
 check "the last exit of the last record, with the time until O5 again" yes \
@@ -4359,32 +4366,62 @@ printf '%s\n' 'drops 4 kept 1 pre_ms 60000 post_ms 120000' \
 	'  +0.000 state O5 O6 cause los side line' > "$PFX/proc/odi_gpon/drops"
 check "the record is not read again while the totals stand" yes "$(err "$(pstatus)" '"at":"740"')"
 drop_status 4 3
-check "a new exit reads it again; not back has no back_ms" yes \
-	"$(err "$(pstatus)" '"last_drop":{"at":"990","cause":"los"}')"
+check "a new exit within 15 s is not read, and the older drop is not shown" no "$(no_member)"
+up_s 1014
+check "nor one second short of 15 s" no "$(no_member)"
+up_s 1015
+check "then it is read, with no further change; not back has no back_ms" yes \
+	"$(err "$(pstatus)" '"last_drop":{"at":"1005","cause":"los"}')"
 printf '%s\n' '  +3.000 state O6 O5 cause popup side olt' >> "$PFX/proc/odi_gpon/drops"
 drop_status 4 4
-check "the line back reads it again, with no new exit" yes \
-	"$(err "$(pstatus)" '"last_drop":{"at":"990","cause":"los","back_ms":"3000"}')"
+check "the line back too soon: the same drop is still the last one" yes \
+	"$(err "$(pstatus)" '"last_drop":{"at":"1005","cause":"los"}')"
+up_s 1030
+check "and later the record is read again for it, with no new exit" yes \
+	"$(err "$(pstatus)" '"last_drop":{"at":"1020","cause":"los","back_ms":"3000"}')"
 # A full record lost the lines of a later exit: the one read is not the last.
 printf '%s\n' 'drops 6 kept 1 pre_ms 60000 post_ms 120000' \
 	'drop 4 at_ms 990000 age_s 10 to O6 cause los side line events 384 lost 9 more 2 done' \
 	'  +0.000 state O5 O6 cause los side line' \
 	'  +1.000 state O6 O5 cause popup side olt' \
 	'  +2.000 state O5 O6 cause los side line' > "$PFX/proc/odi_gpon/drops"
+up_s 1045
 drop_status 6 6
 check "an exit the record lost gives again, and no back_ms" yes \
-	"$(err "$(pstatus)" '"last_drop":{"at":"992","cause":"los","again":"1"}')"
+	"$(err "$(pstatus)" '"last_drop":{"at":"1037","cause":"los","again":"1"}')"
 # What a stick with no drop yet has: these 43 bytes.
 printf 'drops 0 kept 0 pre_ms 60000 post_ms 120000\n\n' > "$PFX/proc/odi_gpon/drops"
+up_s 1060
 drop_status 7 6
-r=$(pstatus)
-case $r in *last_drop*) r="yes: $r" ;; *'"o5_ms"'*) r=no ;; esac
-check "an empty record with an exit counted gives no member" no "$r"
+check "an empty record with an exit counted gives no member" no "$(no_member)"
 rm "$PFX/proc/odi_gpon/drops"
+up_s 1075
 drop_status 8 7
-r=$(pstatus)
-case $r in *last_drop*) r="yes: $r" ;; *'"o5_ms"'*) r=no ;; esac
-check "a record that cannot be read gives no member, not an old one" no "$r"
+check "a record that cannot be read gives no member, not an old one" no "$(no_member)"
+# A return that cannot be read drops what was read before, also until 15 s pass.
+printf '%s\n' 'drops 8 kept 1 pre_ms 60000 post_ms 120000' \
+	'drop 8 at_ms 1080000 age_s 10 to O6 cause los side line events 1 lost 0 more 0 collecting' \
+	'  +0.000 state O5 O6 cause los side line' > "$PFX/proc/odi_gpon/drops"
+up_s 1090
+check "a readable record again" yes "$(err "$(pstatus)" '"last_drop":{"at":"1080","cause":"los"}')"
+rm "$PFX/proc/odi_gpon/drops"
+up_s 1105
+drop_status 8 8
+check "the read for a return fails: no member" no "$(no_member)"
+check "nor on the next poll, with nothing kept from before" no "$(no_member)"
+kill $PDAEMON; wait $PDAEMON 2>/dev/null || true
+# A confd just started reads at once, however short the uptime.
+printf '%s\n' 'drops 8 kept 1 pre_ms 60000 post_ms 120000' \
+	'drop 8 at_ms 3000 age_s 6 to O6 cause los side line events 1 lost 0 more 0 collecting' \
+	'  +0.000 state O5 O6 cause los side line' > "$PFX/proc/odi_gpon/drops"
+up_s 9
+qemu-mips-static -L "$PFX" "$BIN" "$PPORT" "$HWMON" &
+PDAEMON=$!
+for _ in $(seq 40); do
+	curl -fsS -u "$AUTH" -o /dev/null "http://127.0.0.1:$PPORT/api/schema" && break
+	sleep 0.25
+done
+check "the first read after a start does not wait" yes "$(err "$(pstatus)" '"last_drop":{"at":"3","cause":"los"}')"
 kill $PDAEMON; wait $PDAEMON 2>/dev/null || true
 rm "$PFX/proc/uptime"
 printf 'previous boot: %0300d reason=x\n' 0 > "$PFX/proc/odi_ramlog_prev"

@@ -359,7 +359,9 @@ Refused regardless of schema: `LAN_SDS_MODE`, `LAN_SPEED_MODE`, `FIBER_MODE`.
                                           and "again":"1" in its place when a full
                                           record lost the lines of a later exit;
                                           the record is read only when the O5
-                                          transition totals changed),
+                                          transition totals changed, and at most
+                                          once in 15 s of uptime; while a newer exit
+                                          waits for that, the member is absent),
                                           `pon_id` (/proc/odi_gpon/status "pon_id ", odi-oss:
                                           what the OLT says of itself, "odn_class N
                                           reach_extender N tol N id HEX ms N"; absent

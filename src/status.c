@@ -524,8 +524,14 @@ static void emit_prev_boot(int fd, char *buf, unsigned long cap)
  *
  * The record is /proc/odi_gpon/drops, which the kernel renders whole on every
  * open (up to some 150 KB). So it is read only when the transition totals of
- * the status file say the line left O5, or came back, since the last read.
+ * the status file say the line left O5, or came back, since the last read,
+ * and opened at most once in DROPS_MIN_S seconds of uptime: a flapping line
+ * moves the totals at every poll. A change that has to wait stays pending.
+ * Meanwhile a newer exit means the drop kept here is not the last one, so
+ * nothing is emitted; a return alone leaves it the last, so it still is.
  */
+#define DROPS_MIN_S 15UL
+
 struct drop_scan {
 	unsigned long age_s, exit_ms, back_ms;
 	/* Exits the record counts whose lines were not read yet. */
@@ -651,7 +657,8 @@ static void emit_last_drop(int fd)
 {
 	/* What was read last, and the totals it was read at. */
 	static struct drop_scan s;
-	static unsigned long at, exits_read, entries_read;
+	static unsigned long at, exits_read, entries_read, opened_up;
+	static int opened;
 	char buf[4096];
 	unsigned long exits = 0, entries = 0, len, up;
 	const char *p;
@@ -681,17 +688,25 @@ static void emit_last_drop(int fd)
 		return;
 	}
 	if (exits != exits_read || entries != entries_read) {
-		exits_read = 0;
 		if (read_file(UPTIME_FILE, buf, sizeof(buf)) <= 0)
 			return;
 		p = buf;
 		n = take_num(&p);
-		if (n < 0 || !read_drops(&s))
+		if (n < 0)
 			return;
-		up = (unsigned long)n + s.exit_ms / 1000;
-		at = up > s.age_s ? up - s.age_s : 0;
-		exits_read = exits;
-		entries_read = entries;
+		if (!opened || (unsigned long)n - opened_up >= DROPS_MIN_S) {
+			opened = 1;
+			opened_up = (unsigned long)n;
+			exits_read = 0;
+			if (!read_drops(&s))
+				return;
+			up = (unsigned long)n + s.exit_ms / 1000;
+			at = up > s.age_s ? up - s.age_s : 0;
+			exits_read = exits;
+			entries_read = entries;
+		} else if (exits != exits_read) {
+			return;
+		}
 	}
 	put_fd(fd, ",\"last_drop\":{\"at\":\"");
 	put_u32_fd(fd, at);
