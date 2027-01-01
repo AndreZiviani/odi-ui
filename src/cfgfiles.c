@@ -294,6 +294,11 @@ static void walk_dir(int conn, const char *dir, int first, struct walk *w)
 			at += reclen;
 			if (type != 8)		/* DT_REG */
 				continue;
+			/* The stock firmware marks a formatted partition with an
+			 * empty file named after its kernel version line, far too
+			 * long for a backup, and makes it again when it is gone. */
+			if (!dir[0] && spre(name, ".cfgfs_ok_"))
+				continue;
 			if (!plain_name(name)) {
 				if (!first)
 					skipped(conn, dir, "?", "name");

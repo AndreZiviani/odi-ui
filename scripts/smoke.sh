@@ -2054,6 +2054,11 @@ echo 'ssh-ed25519 AAAAsmoke me@smoke' > $CF/dropbear.d/authorized_keys
 head -c 3000 /dev/urandom > $CF/europa.data
 head -c 40000 /dev/urandom > $CF/big.bin
 printf 'x\n' > "$CF/two words"
+# The marker the stock firmware leaves, with the name a stick has, and the seed.
+MARK="$CF/.cfgfs_ok_Linux_version_2.6.30.9_(root@host)_(gcc_version_4.4.6_(Realtek_RSDK-1.5.5p4)_)_#1_Mon_Jan_6_12:00:00_CST_2020"
+echo > "$MARK"
+had_seed=$([ -d $CF/seedrng ] && echo yes || echo no)
+mkdir -p $CF/seedrng; head -c 32 /dev/urandom > $CF/seedrng/seed.credit
 printf 'NTP_SERVER=192.168.0.2\n' > $CF/odi.conf
 : > $CF/lastgood.xml; : > $CF/boot-count; : > $CF/europa.data.new; : > $CF/identity.orig.tmp.12
 ln -sf /etc/passwd $CF/link.data
@@ -2066,6 +2071,8 @@ check "the backup carries the files of the partition" "yes yes yes yes yes" \
 check "  not the stores, the boot counters, temporary copies or links" "no no no no no" \
 	"$(has lastgood.xml) $(has boot-count) $(has europa.data.new) $(has identity.orig.tmp.12) $(has link.data)"
 check "  says a file too large for it" 1 "$(grep -c '^<!-- odi-file-skipped name=big.bin reason=size -->' $BK)"
+check "  the stock partition marker is left out without a word, the random seed too" "0 0" \
+	"$(grep -c 'cfgfs_ok' $BK) $(grep -c 'name=[^ ]*seed' $BK)"
 check "  and one whose name it cannot carry" 1 "$(grep -c '^<!-- odi-file-skipped name=? reason=name -->' $BK)"
 check "  announces the files and ends with their count" "1 $(grep -c '^<!-- odi-file name=' $BK)" \
 	"$(grep -c '^<!-- odi-files format=1 -->' $BK) $(tail -n 1 $BK | sed -n 's/^<!-- odi-end files=\([0-9]*\) -->$/\1/p')"
@@ -2191,6 +2198,8 @@ unset CFU
 kill $SMALL $FULL 2>/dev/null || true
 trap 'kill $DAEMON 2>/dev/null || true' EXIT
 rm -f $CF/europa.data $CF/big.bin "$CF/two words" $CF/odi.conf $CF/lastgood.xml $CF/boot-count $CF/identity.orig.tmp.12 $CF/link.data
+rm -f "$MARK"
+[ $had_seed = yes ] || rm -rf $CF/seedrng
 rm -rf $CF/dropbear.d
 [ $had_dir = yes ] && cp -a $CT/dropbear.d.kept $CF/dropbear.d
 rm -rf $CT
