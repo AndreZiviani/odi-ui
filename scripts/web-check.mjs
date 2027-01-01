@@ -3440,6 +3440,16 @@ ok(oss2.children.length === 1 && oss2.children[0].classList.contains('warn'), 'a
      'log time: before NTP has set the clock, seconds since boot');
   const late = { synced: true, uptime_us: 86400e6 + 600e6, now_us: boot + 86400e6 + 600e6 };
   ok(logTime(5e6, late).text === '2026-11-15 07:00:05', 'log time: a record from another day carries its date');
+  /* No NTP: the page adds its own clock, read when the answer arrived. */
+  const here = { synced: false, uptime_us: 600e6, now_us: 600e6, here_us: boot + 600e6 };
+  ok(logTime(12345678, here).text === '07:00:12',
+     'log time: without NTP a record is dated by the clock of this computer');
+  ok(logTime(12345678, here).title === '2026-11-15 07:00:12 UTC by the clock of this computer, 12.346 s after boot',
+     'log time: and the tooltip says so');
+  ok(logTime(12345678, { ...clock, here_us: boot + 3600e6 }).text === '07:00:12',
+     'log time: a stick set by NTP keeps its own clock');
+  ok(logTime(12345678, { synced: false, here_us: boot + 600e6 }).text === '12.346',
+     'log time: without the stick uptime, seconds since boot');
   ok(logTime(null, clock) === null, 'log time: a continuation row has none');
   ok(logTime(5e6, { synced: true }).text === '5.000', 'log time: no clocks in the answer, seconds since boot');
 
@@ -3599,6 +3609,24 @@ ok(oss2.children.length === 1 && oss2.children[0].classList.contains('warn'), 'a
     type('eth');
     ok(count.hidden === true, 'log search: and typing does not count a log that is no longer shown');
     globalThis.fetch = stub;
+  }
+
+  /* The stick has no NTP: the drawn log, its note and the search use the
+     clock of this computer. */
+  {
+    const keepNow = Date.now;
+    Date.now = () => (boot + 600e6) / 1000;
+    answer = { raw: 'x', synced: false, uptime_us: 600e6, now_us: 600e6,
+      lines: [{ p: 6, us: 3000000, msg: 'eth0: link up' }] };
+    type('');
+    doc.querySelector('#log-reload').onclick();
+    await settle();
+    Date.now = keepNow;
+    ok(textOf(box().children[0].children[0]) === '07:00:03', 'log without NTP: rows show a clock time');
+    ok(pane.children.some((n) => /come from the clock of this computer/.test(textOf(n))
+       && /bundle and syslog are not changed/.test(textOf(n))), 'log without NTP: the page says whose clock it is');
+    type('07:00:03');
+    ok(visible().length === 1, 'log without NTP: the search finds the time shown');
   }
 
   type('');

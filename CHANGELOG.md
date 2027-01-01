@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- System > Logs & tools: on a stick whose clock NTP has not set, the kernel log now shows clock times instead of
+  seconds since boot. They are taken from the clock of the computer that shows the page, and the page says so. The
+  search finds the times shown, and a copy of the lines carries them. The diagnostics bundle and syslog do not change.
+
 ## v1.30.0 (2026-12-31)
 
 - System > Logs & tools: the text about the diagnostics bundle no longer says that the last four characters of the serial number,
