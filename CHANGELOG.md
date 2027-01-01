@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- On a phone the subtabs now wrap to a second row. Before, the last ones were cut off or off the screen, also the selected one, with no sign that the row scrolls.
 - OMCI > Topology: a pointer into a table that could not be read is no longer reported as naming an entity that does not exist.
 
 ## v1.30.0 (2026-12-31)
