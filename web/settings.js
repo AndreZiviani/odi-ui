@@ -358,12 +358,15 @@ const PANES = ['#se-line', '#se-vlan', '#se-stick'];
 function render() {
   const noteBox = $('#simple-note');
   $('#simple-line').hidden = !SAVED;
-  const note = S.FW.defaultauth ? el('p', 'callout warn', 'The settings are kept back until this stick has a password of its own. ')
+  /* A password saved on a safe-mode boot: confd keeps the default until the reboot. */
+  const note = S.FW.defaultauth ? el('p', 'callout warn', S.FW.authsaved
+    ? 'This is a safe-mode boot: the settings are shown again after a restart.'
+    : 'The settings are kept back until this stick has a password of its own. ')
     : !Object.keys(S.VALUES).length ? el('p', 'lede', 'Reading the settings.') : null;
   $('#simple-tabs').hidden = Boolean(note);
   paintPending();
   if (note) {
-    if (S.FW.defaultauth) note.append(link('#system/access', 'Set a password'));
+    if (S.FW.defaultauth && !S.FW.authsaved) note.append(link('#system/access', 'Set a password'));
     UI = null;
     $('#simple-bar').hidden = true;
     for (const p of PANES) $(p).textContent = '';

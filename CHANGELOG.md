@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- On a safe-mode boot with a password saved, *Settings* says the settings come back after a restart, not that a
+  password is to be set.
 - A save of the old router details that writes none of them turns sending them off again.
 - The button of *Settings* names the second step (the ISP login, the address) only while that is what it writes next.
 - A cancelled or refused save in *Settings* erased the VLAN ID typed for *The stick adds the VLAN*.

@@ -11949,7 +11949,7 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
   passwordAnswer = { ok: true };
 
   /* Without a password of its own the values are withheld: no form. */
-  await show({ ...HELD, GPON_SN: '', LOID: '' }, { defaultauth: true });
+  await show({ ...HELD, GPON_SN: '', LOID: '' }, { defaultauth: true, authsaved: false });
   ok(!byId('simple-sn') && barNode().hidden === true && q('#simple-tabs').hidden === true && walk(host(), (n) => n.tagName === 'a' && n.href === '#system/access').length === 1,
      'settings: no form under the default login, so a withheld value is never written back');
 
@@ -12019,6 +12019,10 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
   ok(sent.filter(([p]) => p === '/api/switch').map(([, b]) => b.on).join() === '1,0', 'settings model: a refused write turns the switch back off: ' + paths());
   globalThis.fetch = fetched;
   S.SETTINGS = keep.settings;
+
+  /* A safe-mode boot after a password was saved. */
+  await show(HELD, { defaultauth: true, authsaved: true });
+  ok(/after (a|the) restart/i.test(text()) && !/Set a password/.test(text()), 'settings: on a safe-mode boot, after the restart: ' + text());
 
   ok(!/Config\b/.test(textOf({ nodeType: 1, children: [], _text: readFileSync(join(root, 'web', 'wizard.js'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').match(/'[^'\n]*'/g).join(' ') })),
      'settings: the wizard no longer sends people to Config');
