@@ -16,7 +16,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   the load has stopped: the page script or a first read that is not asked again. A first status that fails is asked
   again by itself, and after 30 s of waiting the card says so and offers *Retry*. The red box does not repeat it.
 - The page opens sooner: in the release assets `app.js` now holds all the modules, so the browser asks the stick for one
-  script and not 34. The sources keep one file per module. On an image built this way, a single module copied to
+  script instead of one for each. The sources keep one file per module. On an image built this way, a single module copied to
   `/etc/config/confd/` has no effect: copy all of `web/*.js`, as `scripts/deploy.sh` does.
 - *Send them* in *Settings* asks first, naming the stored values and that anything else waiting is applied too.
 - With the stick kept off by an OLT disable (`GPON_KEEP_DISABLE`), the link of *Home* opens that setting, not
