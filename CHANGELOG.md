@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- Development: the buffer for the key help (`schema/meta.tsv`) grew from 40 KB to 45 KB, so that the help text of all the keys fits. Without it the daemon would cut the end of the file.
+
 - Config, Network, Host port: the link mode has a new choice, *Automatic
   (experimental)*, for the odi-oss `HOST_SERDES=auto`, and *Link mode now*
   says which mode the search runs. It needs an odi-oss image with that mode;
