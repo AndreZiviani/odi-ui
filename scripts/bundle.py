@@ -57,7 +57,7 @@ def module(directory, name):
 
 
 def bundle(directory, entry="app"):
-    done, path, out = [], [], []
+    done, path, out, given = [], [], [], {}
 
     def visit(name):
         if name in done:
@@ -66,8 +66,13 @@ def bundle(directory, entry="app"):
             sys.exit(f"bundle.py: import cycle: {' > '.join(path + [name])}")
         path.append(name)
         imports, exports, body = module(directory, name)
-        for _, dep in imports:
+        for pairs, dep in imports:
             visit(dep)
+            # Taken from an object, a name that is not there is only undefined.
+            for n, _ in pairs:
+                if n not in given[dep]:
+                    sys.exit(f"bundle.py: {name}.js: {dep}.js does not export {n}")
+        given[name] = {a for _, a in exports}
         path.pop()
         done.append(name)
         var = "$m_" + re.sub(r"\W", "_", name)

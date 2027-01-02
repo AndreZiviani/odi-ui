@@ -130,6 +130,9 @@ try:
          "import { a } from './app.js';\nexport const b = 1;\n", "import cycle"),
         ("an import of another form", "import * as b from './b.js';\n", "export const b = 1;\n", "cannot join"),
         ("an export of another form", "import { b } from './b.js';\n", "export default 1;\n", "cannot join"),
+        # Only the first name of a list is read as exported.
+        ("a name the module does not export", "import { c } from './b.js';\n", "export const b = 1, c = 2;\n",
+         "does not export"),
     ):
         put(bad, "app.js", app)
         put(bad, "b.js", b)
