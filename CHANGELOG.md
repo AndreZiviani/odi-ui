@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- The button of *Settings* names the second step (the ISP login, the address) only while that is what it writes next.
 - A cancelled or refused save in *Settings* erased the VLAN ID typed for *The stick adds the VLAN*.
 - A new user name typed alone in *Settings* was ignored without a word. It is now a change, and asks for the new password.
 - *Settings* shows the values again when the page reads them anew, as after a trial of the ISP login, not the ones

@@ -163,7 +163,8 @@ const ONE_MORE = { login: ['now the new ISP login', 'Save the ISP login'], net: 
 function paint() {
   if (!UI) return;
   const what = changed();
-  const more = NEXT && steps().some((x) => x.name === NEXT) ? ONE_MORE[NEXT] : null;
+  /* Only while that step is what the next Save writes. */
+  const more = NEXT && (steps()[0] || {}).name === NEXT ? ONE_MORE[NEXT] : null;
   UI.words.textContent = more ? 'Saved so far. One more step: ' + more[0] + '.'
     : what.length ? 'Changed: ' + what.join(', ') + '.' : '';
   UI.effects.textContent = effects();

@@ -11993,6 +11993,15 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
   globalThis.confirm = (t) => { questions.push(t); return true; };
   ok(configs().length === 0 && byId('simple-vid').value === '35', 'settings VLAN: a cancelled save keeps the VLAN ID: ' + byId('simple-vid').value);
 
+  /* The button of the next step names what the next Save writes. */
+  await show(HELD);
+  type('simple-loid', 'user2');
+  type('simple-mac', '00AABBCCDDEE');
+  await press();
+  ok(textOf(byId('simple-save')) === 'Save the ISP login', 'settings steps: the next step is named');
+  type('simple-mac', '00AABBCCDD11');
+  ok(textOf(byId('simple-save')) === 'Save' && !/One more step/.test(text()), 'settings steps: not while another change comes first: ' + textOf(barNode()));
+
   ok(!/Config\b/.test(textOf({ nodeType: 1, children: [], _text: readFileSync(join(root, 'web', 'wizard.js'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').match(/'[^'\n]*'/g).join(' ') })),
      'settings: the wizard no longer sends people to Config');
   const src = readFileSync(join(root, 'web', 'settings.js'), 'utf8');
