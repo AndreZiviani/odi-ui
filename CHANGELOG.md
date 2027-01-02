@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- *Settings* shows the values again when the page reads them anew, as after a trial of the ISP login, not the ones
+  from before until the page is left.
 - Closing the tab asks first when something typed in *Settings* is not saved, the ISP login that follows the rest among it.
 - In simple mode the save bar of Config no longer lies over the one of *Settings*, where pressing its *Save changes* saved
   what had been typed in Advanced. *Settings* says that changes wait there.

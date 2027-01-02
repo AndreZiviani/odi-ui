@@ -11971,6 +11971,12 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
   ok(T.settingsPending() === true, 'settings: a typed value is pending');
   ok(/settingsPending\(\)/.test(readFileSync(join(root, 'web', 'app.js'), 'utf8')), 'settings: closing the tab asks');
 
+  /* Values read again are shown. */
+  await show(HELD);
+  S.VALUES = { ...HELD, GPON_SN: 'ODIA55555555' };
+  doc.dispatchEvent(new Event('values-read'));
+  ok(byId('simple-sn').value === 'ODIA55555555', 'settings: values read again are shown');
+
   ok(!/Config\b/.test(textOf({ nodeType: 1, children: [], _text: readFileSync(join(root, 'web', 'wizard.js'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').match(/'[^'\n]*'/g).join(' ') })),
      'settings: the wizard no longer sends people to Config');
   const src = readFileSync(join(root, 'web', 'settings.js'), 'utf8');

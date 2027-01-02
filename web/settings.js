@@ -442,6 +442,12 @@ async function save() {
   NEXT = !edits.size && next && next.name !== 'rest' ? next.name : null;
 }
 
+/* Values read again after this page was drawn (a trial that ended, another
+   save) are shown, unless a field here has the focus. */
+document.addEventListener('values-read', () => {
+  const at = document.activeElement || {};
+  if (!BUSY && !/^simple-/.test(at.id || '') && at.name !== 'simple-vlan') render();
+});
 document.addEventListener('edits-changed', paintPending);
 
 export { wireSettings, resetSettings, render as renderSettings, settingsPending };
