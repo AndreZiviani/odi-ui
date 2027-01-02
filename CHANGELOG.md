@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- *Send them* in *Settings* asks first, naming the stored values and that anything else waiting is applied too.
+- With the stick kept off by an OLT disable (`GPON_KEEP_DISABLE`), the link of *Home* opens that setting, not
+  *Settings*, which does not have it.
+- *Advanced* says *ISP* where it said *provider*.
+- *System* went on saying that a new version was being installed after a write that another page was following had ended.
 - In simple mode the banner for a spare boot setting that names the other version spoke of partitions and U-Boot.
 - An install from *System* says to keep the page open, and closing the tab asks first: closed before the restart, the
   new version is not started.

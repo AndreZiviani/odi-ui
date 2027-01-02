@@ -324,7 +324,7 @@ const HELP_READ = [
   ['Updating and going back', 'How do I update, and how do I get the old release back?', guide('updating')],
   ['Reach the stick from your network', 'How do I open this page from my home network?', guide('router')],
   ['Monitoring without Prometheus', 'How do I keep an eye on the stick?', guide('monitoring')],
-  ['Provider notes from users', 'What worked for other people with my provider?', guide('providers')],
+  ['ISP notes from users', 'What worked for other people with my ISP?', guide('providers')],
   ['Glossary', 'What do OLT, O5 or OMCI mean?', guide('glossary')],
   ['The diagnostics bundle', 'What is in the file I attach to a report, and what is hidden?', BUNDLE_DOC],
 ];

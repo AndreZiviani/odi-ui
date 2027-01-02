@@ -482,9 +482,19 @@ function writeUnknownText(slot) {
 
 /* Poll a background write until it says ok or failed. One poll at a time:
    a re-render while writing would otherwise start another. */
-async function followWrite(part, view) {
-  if (followDeps.busy) return;
+/* Nothing while one follows already. */
+function followWrite(part, view) {
+  if (followDeps.busy) return Promise.resolve();
   followDeps.busy = true;
+  followDeps.current = follow(part, view);
+  return followDeps.current;
+}
+
+/* The end of the write for a view that draws only itself: the follow that
+   runs, or one of its own. */
+const whenFollowed = (part, view) => (followDeps.busy ? followDeps.current : followWrite(part, view));
+
+async function follow(part, view) {
   /* A write started from this page: the Reboot button was rendered before
      it and would stay on until the render that follows the end. */
   if (RB) holdReboot(RB, part);
@@ -1072,7 +1082,7 @@ async function commitRunning(also) {
 
 export {
   renderFirmware, wireFirmware, slotKind, renderTrial, devNotes,
-  writeRefusal, uploadImage, startWrite, followWrite, firmwarePost, commitRunning,
+  writeRefusal, uploadImage, startWrite, followWrite, whenFollowed, firmwarePost, commitRunning,
   followReboot, rebootView, rebootLoop, rebootDeps, REBOOT_EXPECTED_S,
   followLoop, followDeps, WRITE_LOST_POLLS, sendImage, writeImage, askInstall, odiKernel, writeLogText, chooseFlashFile,
 };

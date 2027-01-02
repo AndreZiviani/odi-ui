@@ -9,7 +9,7 @@ import { $, el, get, ask } from './dom.js';
 import { S, costBadge } from './state.js';
 import { lastCheck } from './status.js';
 import {
-  slotKind, writeRefusal, askInstall, odiKernel, uploadImage, startWrite, followWrite, firmwarePost, followReboot, commitRunning,
+  slotKind, writeRefusal, askInstall, odiKernel, uploadImage, startWrite, whenFollowed, firmwarePost, followReboot, commitRunning,
 } from './firmware.js';
 import { uploadSizeProblem, tarProblem } from './validate.js';
 import { tarKernel } from './slotfile.js';
@@ -67,7 +67,13 @@ async function renderSystem() {
   try { S.FW = await get('/api/firmware'); } catch (e) { return; }
   paintSystem();
   const w = S.FW.write;
-  if (w && w.state === 'running') followWrite(w.slot, view()).then(paintSystem);
+  /* The write may be followed by another view, which draws only itself. */
+  if (w && w.state === 'running') {
+    whenFollowed(w.slot, view()).then(async () => {
+      try { S.FW = await get('/api/firmware'); } catch (e) { return; }
+      paintSystem();
+    });
+  }
 }
 
 /* Why this file is not sent to the stick, or null. Anything but odi-oss is

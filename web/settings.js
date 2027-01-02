@@ -9,11 +9,12 @@
  * A save writes only what was changed here. An empty field keeps what is
  * stored, and a set-up this page cannot show is left alone.
  */
-import { $, el, reconcile } from './dom.js';
+import { $, el, reconcile, ask } from './dom.js';
 import { S, EDITS, imageAware, identityReported, settingOf } from './state.js';
 import { LOGIN_KEYS } from './identitytrial.js';
 import { valueProblem, passwordProblem, snFromHex } from './validate.js';
 import { saveValues, setIdentitySwitch, applyOmci, omciCost } from './save.js';
+import { waitingRisk } from './delivery.js';
 import {
   FIELDS, VLAN_CHOICES, initForm, planChanges, identityWrite, ploamParse, vidProblem, field, makeInput, secretHint,
 } from './wizard.js';
@@ -102,6 +103,19 @@ const switchOff = () => identityReported() === false;
 const passwordTyped = () => Boolean(T.pass || T.pass2 || (T.user !== undefined && T.user !== (S.FW.authuser || '')));
 const modelStored = () => MODEL.some(({ key }) => S.VALUES[key]);
 const writesModel = (pairs) => pairs.some(([k]) => MODEL.some((x) => x.key === k));
+
+/* Sending applies what the store holds, so the question names the values and
+   says that anything waiting goes along. */
+async function sendQuestion() {
+  const sent = [...MODEL.map((x) => [x.label, S.VALUES[x.key]]), ['OMCC version', S.VALUES.OMCC_VER]]
+    .filter(([, v]) => v).map(([label, v]) => `${label}: ${v}`).join(', ');
+  return [
+    'Send the stored details of the old router?',
+    `Your ISP is then told these, and the internet drops for a moment. ${sent}.`,
+    'The stick also applies anything else saved earlier and not applied yet.',
+    await waitingRisk([], ''),
+  ].filter(Boolean).join('\n\n');
+}
 
 /* What a Save does to the line, said before it is pressed. */
 function effects() {
@@ -261,6 +275,7 @@ function modelSection(f) {
     const b = el('button', null, 'Send them (the internet drops for a moment)');
     b.type = 'button';
     b.onclick = () => busy(async () => {
+      if (!(await ask(await sendQuestion(), { action: 'Send them', danger: true }))) return;
       UI.out.textContent = '';
       if (await setIdentitySwitch(true, UI.out)) await applyOmci(UI.out, true, false, { raw: false });
       SAVED = true;

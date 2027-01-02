@@ -274,8 +274,8 @@ function laneWords(l, all, values = {}) {
     w.does = [['drops it', l.hasUp ? 'from the router' : 'from the fibre']];
     w.router = l.hasUp ? (l.split ? 'The OLT asks the stick to drop some of what the router sends on ' + v + '.' : 'Do not use ' + v + ' on the router: the OLT asks the stick to drop it.')
       : 'Nothing to set on the router: ' + v + ' belongs to a service that is not for it, so the stick keeps it out.';
-    if (l.hasUp && !l.split) notes.push('The rule list does not say whether this is for one priority only: see VLAN translation, under The setup with your provider, below.');
-    if (l.split) notes.push('Another lane passes some frames of this VLAN. The rule list does not say which: see VLAN translation, under The setup with your provider, below.');
+    if (l.hasUp && !l.split) notes.push('The rule list does not say whether this is for one priority only: see VLAN translation, under The setup with your ISP, below.');
+    if (l.split) notes.push('Another lane passes some frames of this VLAN. The rule list does not say which: see VLAN translation, under The setup with your ISP, below.');
     return w;
   }
 
@@ -330,7 +330,7 @@ function laneWords(l, all, values = {}) {
   if (l.eapol) notes.push('802.1X sign-in frames keep no tag, because VLAN_EAPOL_UNTAGGED is on.');
   if (l.outerOnly) notes.push('Coming down, the stick compares only the outer tag, ' + vlan(l.pon[0]) + ': a frame with another VLAN inside it goes the same way.');
   if (!l.mcast && l.hasUp && !l.hasDown) notes.push('This rule works toward the operator only. Replies on the same VLAN come back by another lane, or not at all.');
-  if (l.split) notes.push('Another lane takes some of the same frames. The stick tells them apart by priority or frame type, which its rule list does not name: see VLAN translation, under The setup with your provider, below.');
+  if (l.split) notes.push('Another lane takes some of the same frames. The stick tells them apart by priority or frame type, which its rule list does not name: see VLAN translation, under The setup with your ISP, below.');
   if (l.up.size > 1) notes.push(l.byPri ? 'The priority of a frame picks its GEM port. Topology shows which.'
     : 'The rule list does not say how a frame picks one of the GEM ports.');
   if (l.noQueue.length) notes.push('omcid names no upload queue (T-CONT) for GEM port ' + l.noQueue.join(', ') + ', so what the router sends may not leave the stick. The OLT assigns the queue.');
@@ -565,7 +565,7 @@ function drawLanes(lanes, values, whole = true) {
 /*
  * The same in one line for the Status tab: what to set on the router, '' when
  * the rules do not settle it. omcid prints no name of a service, so with
- * several of them it names the VLANs and leaves the choice to the provider.
+ * several of them it names the VLANs and leaves the choice to the ISP.
  * Said only of tags the rules name on both ways, with every rule read, in
  * force and not replaced soon. s is parseServices().
  */
@@ -583,7 +583,7 @@ function routerSay(s, values) {
   const vlans = [...new Set(up.filter((l) => !bare(l.wan)).map((l) => words(l.wan)))];
   if (!vlans.length) return bare(none.pon) ? 'set no VLAN.' : 'set no VLAN, the stick adds the tag.';
   if (vlans.length === 1 && !none) return 'set ' + (list(up[0].wan).length > 1 ? 'two VLAN tags (QinQ), ' : '') + vlans[0] + '.';
-  /* The provider names the VLAN on the fibre. Where the stick changes the tags
+  /* The ISP names the VLAN on the fibre. Where the stick changes the tags
      the router needs another one, so those services are told one by one. */
   const as = (l) => same(l.wan, l.pon) && !bare(l.wan);
   const other = up.filter((l) => !as(l));

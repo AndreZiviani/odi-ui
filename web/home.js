@@ -69,6 +69,7 @@ const LINKS = {
   'settings/line': 'Line settings',
   'settings/vlan': 'VLAN setting',
   'config/identity': 'Old router details',
+  'config/line/GPON_KEEP_DISABLE': 'Setting that keeps it off (Advanced)',
   'system/logs': 'Diagnostics file',
 };
 
@@ -78,9 +79,10 @@ function homeLine(text, links = []) {
   if (p.textContent !== text) p.textContent = text;
   const box = $('#home-links');
   /* What the check finds in Config is on the Settings page, but for a setting
-     that the line itself says is in Advanced. */
+     that the line itself says is in Advanced, and for a link that names one key,
+     which Settings does not have. */
   const simple = (k) => (k === 'config/vlan' ? 'settings/vlan' : 'settings/line');
-  const to = [...new Set(links.map((k) => (k.startsWith('config/') && !text.includes('Advanced') ? simple(k) : k)))];
+  const to = [...new Set(links.map((k) => (k.startsWith('config/') && !/[A-Z]/.test(k) && !text.includes('Advanced') ? simple(k) : k)))];
   box.hidden = !to.length;
   reconcile(box, ...to.map((k) => {
     const a = el('a', null, LINKS[k]);

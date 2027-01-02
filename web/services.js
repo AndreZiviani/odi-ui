@@ -643,7 +643,7 @@ function servicesCard(dump, ctx = {}) {
         : s.cut ? 'The answer stopped before the first complete rule. Press Read again.'
           : 'omcid has no VLAN rule installed for any service'
           + (ctx.state === 'O5' ? ': the stick is registered, and the OLT has set up nothing it can carry to the router. '
-            + 'Just after registration this takes some seconds: press Read again. If it stays, compare the identity in Config with the ONU of your provider, or ask the provider whether the service is active.' : '.')));
+            + 'Just after registration this takes some seconds: press Read again. If it stays, compare the identity in Config with the ONU of your ISP, or ask the ISP whether the service is active.' : '.')));
   } else {
     if (off) body.append(note('The stick is not registered now (' + off + '). These rules are from before, and carry nothing until it is back in O5.', 'bad'));
     if (s.cut) body.append(note('The list was longer than the web server can hold, so the services at its end are missing.', 'bad'));
@@ -663,7 +663,7 @@ function servicesCard(dump, ctx = {}) {
   if (Number(sm.dry_run) > 0)
     body.append(note(sm.dry_run + ' dry-run: omcid did not send the rule to the switch.'));
   if (refusedRules(s) > 0)
-    body.append(note(sm.refused + (refusedRules(s) === 1 ? ' VLAN table' : ' VLAN tables') + ' of your provider could not be '
+    body.append(note(sm.refused + (refusedRules(s) === 1 ? ' VLAN table' : ' VLAN tables') + ' of your ISP could not be '
       + 'applied, so the frames pass unchanged. If the internet does not work, choose the VLAN by hand (Config, '
       + 'VLAN). The log says which rule and why.'));
   if (sm.rebuild_pending === '1')

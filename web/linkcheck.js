@@ -340,7 +340,7 @@ function linkCheck(f) {
     done('registered', 'fail', 'O7' + (f.o7Held ? ', disable kept across restarts' : ''));
     return verdict('registered', 'bad', 'Your ISP switched the connection off', 'The OLT disabled this ONU (O7, emergency stop): the laser is off '
       + 'until the OLT enables it again.' + (f.o7Held ? ' GPON_KEEP_DISABLE keeps it across restarts of the stick.' : ''),
-      'That is your ISP\'s decision, not a setting here: ask them why.', ...(f.o7Held ? ['config/line'] : []));
+      'That is your ISP\'s decision, not a setting here: ask them why.', ...(f.o7Held ? ['config/line/GPON_KEEP_DISABLE'] : []));
   }
   const drops = f.drops || null;
   /* Every advice to check the identity: with the switch off no value set
@@ -526,7 +526,7 @@ function linkCheck(f) {
   /* Said only when the router gets no answer: a table can be refused in a
      part that this line does not need, and an idle line is not a fault. */
   if (f.refused > 0 && f.way === 'unanswered') {
-    done('traffic', 'fail', 'VLAN rules of the provider not applied');
+    done('traffic', 'fail', 'VLAN rules of the ISP not applied');
     return plain(verdict('traffic', 'warn', `${up}, but your router gets almost no answers`, 'The stick could not apply the VLAN rules of your ISP, so the frames pass '
       + 'unchanged.', 'If the internet does not work, choose the VLAN by hand (Config, VLAN). The diagnostics '
       + 'bundle says which rule and why, in omcid.log.', 'config/vlan', 'system/logs'), 'If the internet does not work, choose the VLAN by hand.');

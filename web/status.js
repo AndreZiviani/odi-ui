@@ -1147,7 +1147,7 @@ function paintAnswer(finding) {
   if (todo) {
     const p = el('p', 'todo', todo + ' ');
     for (const k of links) {
-      const a = el('a', null, 'Open ' + PAGES[k]);
+      const a = el('a', null, 'Open ' + PAGES[k.replace(/\/[A-Z].*/, '')]);
       a.href = '#' + k;
       a.dataset.k = k;
       p.append(a, ' ');

@@ -1465,7 +1465,7 @@ ok(!/^<\d>/.test(logbox.children[0].textContent), 'the priority prefix is not sh
     const st = await import(join(root, 'web', 'status.js'));
     const faults = [
       [{ los: true, state: 'O1' }],
-      [{ state: 'O7' }], [{ state: 'O7', o7Held: true }, 'config/line'],
+      [{ state: 'O7' }], [{ state: 'O7', o7Held: true }, 'config/line/GPON_KEEP_DISABLE'],
       [{ noGrants: true }],
       [{ state: 'O3', drops: { n: 3, ms: 100, loop: true } }, 'config/line', 'config/identity'],
       [{ state: 'O3', drops: { n: 3, ms: 12000, loop: true } }, 'config/identity'],
@@ -2933,9 +2933,9 @@ Object.assign(OMCI, SAVED);
     const { refusedRules, servicesCard } = await import(join(root, 'web', 'services.js'));
     const w = (sum) => { const raw = SVC.replace('rebuild_pending=0', 'rebuild_pending=0' + sum); return [refusedRules(parseServices(raw)), textOf(servicesCard({ ok: true, raw }))]; };
     const [n2, t2] = w(' refused=2');
-    ok(n2 === 2 && /2 VLAN tables of your provider could not be applied, so the frames pass unchanged/.test(t2)
+    ok(n2 === 2 && /2 VLAN tables of your ISP could not be applied, so the frames pass unchanged/.test(t2)
        && /choose the VLAN by hand/.test(t2), 'services: refused tables are said on the card');
-    ok(['', ' refused=0', ' refused=x', ' later_key=5'].every((x) => { const [n, t] = w(x); return n === 0 && !/of your provider/.test(t); }),
+    ok(['', ' refused=0', ' refused=x', ' later_key=5'].every((x) => { const [n, t] = w(x); return n === 0 && !/of your ISP/.test(t); }),
        'services: nothing without the key, with 0, or with a key the page does not know');
     ok(refusedRules(null) === 0, 'services: nothing when the verb gave no answer');
   }
@@ -11576,6 +11576,9 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
      'home: no light');
   [head, line] = draw({ rx: -28.5 });
   ok(head === 'The line is up, but the light is weak' && /^Clean the connectors/.test(line), 'home: weak light');
+  draw({ state: 'O7', o7Held: true });
+  ok((q('#home-links').children || []).map((a) => a.attrs.href).join() === '#config/line/GPON_KEEP_DISABLE',
+     'home: a kept disable links to the setting that keeps it: ' + (q('#home-links').children || []).map((a) => a.attrs.href).join());
   [head, line] = draw({ state: 'O7' });
   ok(head === 'Your ISP switched the connection off' && /ask them why/.test(line), 'home: refused by the provider');
   [head, line] = draw({ state: 'O3', onuId: null, safe: true });
@@ -11912,6 +11915,17 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
   await press();
   ok(paths().indexOf('/api/switch') >= 0 && paths().indexOf('/api/switch') < paths().indexOf('/api/config')
      && sent.find(([p]) => p === '/api/switch')[1].on === '1', 'settings model: the switch goes on before the write: ' + paths());
+  {
+    await show(MODEL);
+    const keepC = globalThis.confirm;
+    const said = [];
+    globalThis.confirm = (t) => { said.push(t); return false; };
+    await button(/Send them/).onclick();
+    ok(said.length === 1 && paths().length === 0 && /internet drops/.test(said[0]) && /saved earlier and not applied/.test(said[0])
+       && /VLAN change waits/.test(said[0]) && Object.entries(S.VALUES).some(([k, v]) => k === 'GPON_ONU_MODEL' && v && said[0].includes(v)),
+       'settings model: Send them asks first and names what else is applied: ' + said[0]);
+    globalThis.confirm = keepC;
+  }
   await show(MODEL);
   await button(/Send them/).onclick();
   ok(paths().join().startsWith('/api/switch') && !paths().includes('/api/config'), 'settings model: Send them turns the switch on and writes no key');
@@ -12240,6 +12254,26 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
   renderTrial();
   ok(q('#trialbanner').hidden === false && !PLAIN.test(q('#trial-what').textContent), 'system: the spare copy in plain words: ' + q('#trial-what').textContent);
   document.documentElement.dataset.mode = 'advanced';
+
+  /* A write that another view already follows: this page still learns its end. */
+  {
+    const keepGet = followDeps.get;
+    let end;
+    followDeps.get = () => new Promise((r) => { end = r; });
+    const first = fwm.followWrite('1');
+    await show({ ...firmware('0', '0', 'odi'), write: { state: 'running', slot: '1', log: '' } });
+    ok(q('#sys-writing').hidden === false, 'system: a write that runs is said');
+    fw = firmware('0', '0', 'odi');
+    end({ write: { state: 'ok', slot: '1', rc: '0', log: '' } });
+    await first;
+    await new Promise((r) => setTimeout(r, 20));
+    ok(q('#sys-writing').hidden === true && seen() === '#sys-install', 'system: and no longer once it ended: ' + seen());
+    followDeps.get = keepGet;
+  }
+
+  ok(!/[Pp]rovider/.test(['delivery.js', 'lanes.js', 'linkcheck.js', 'services.js', 'tools.js', 'index.html']
+    .map((f) => readFileSync(join(root, 'web', f), 'utf8').replace(/\/\*[\s\S]*?\*\/|<!--[\s\S]*?-->/g, '').replace(/guide\('providers'\)/g, '')).join('')),
+    'words: ISP everywhere');
 
   /* The trial banner above every page, in the words of the mode. */
   document.documentElement.dataset.mode = 'simple';
