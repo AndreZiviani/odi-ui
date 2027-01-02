@@ -1203,7 +1203,7 @@ nothing is written. The reset's backup takes the same optional password.
 
 ### Restoring a backup
 
-**No daemon route, deliberately.** The browser reads the file, parses it, and
+**No daemon route for settings, deliberately.** The browser reads the file, parses it, and
 replays it through `/api/config` — the same path the Config tab writes through,
 which validates every value against the schema, refuses the SerDes keys, demands
 `_confirm=identity` for the nine the line authenticates on, and reads every
@@ -1241,8 +1241,38 @@ know `<Value/>` elements and skip it: an older page still parses a new file, and
 a new page reads a file without the line as "leave the switch alone". It counts as
 an identity item (it changes what the OLT is told), shown in the table when it
 differs from the stick and set through `/api/switch`, not `/api/config`, when
-ticked. The other switch files, the admin password, SSH keys and extra host names
-are not in the backup, and its header comment says so.
+ticked.
+
+### The files beside the stores
+
+The two stores are not all of the partition that cannot be made again: the SSH
+host key, the sign-in keys, the first captured identity and, on some boards, the
+laser calibration the stock firmware left there. `/api/backup` puts them before
+the stores, one comment each (API.md), and not as a second format such as a tar:
+the backup stays one text file that an older page restores as before, the daemon
+needs no archive writer and the browser no archive reader, and `awk` and `base64`
+take a file out. Each block has its size and SHA-256 and the file has an end line
+with the count, because CBC does not notice a cut or changed file.
+
+Writing back is the one restore route (`/api/restore-file`), one file a request.
+It does not take a path: a fixed table holds each name it writes, its mode, its
+size limit and a check of its content. A file the table does not have stays in
+the backup. The web password is left out of it (setting one on the page does the
+same, without the chance of a lock-out), as are the start-up switches and
+`lan-ip`, which can cut the stick off. Every write goes to a temporary name,
+is read back and renamed, with 32 KB of the partition left free.
+
+The page compares the files of the chosen backup with those of a backup it takes
+from the stick, and saves a backup of the stick before the first write, which is
+the way back. It ticks only files the stick lacks, and only when the serial
+number and MAC address of the backup are the ones the stick holds: calibration,
+keys and identity of another unit do not belong on this one. Calibration is
+always asked for in a dialog of its own, and a no there leaves out the
+calibration alone. A stick whose settings were erased has
+no serial number to compare, and its recreated store has a MAC address of its own,
+so nothing is ticked there; the owner ticks. The two values are settings that
+can be copied to another unit, so a match is not proof of the same hardware and
+the calibration question does not claim it.
 
 ### Writing
 

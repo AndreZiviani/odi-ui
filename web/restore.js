@@ -1,8 +1,8 @@
 /*
  * Restore a configuration backup.
  *
- * Deliberately no new daemon route. The browser reads the file, parses it, and
- * replays it through /api/config -- the same path the Config tab writes
+ * Settings have no daemon route of their own. The browser reads the file, parses
+ * it, and replays it through /api/config -- the same path the Config tab writes
  * through, which already validates every value against the schema, refuses the
  * SerDes keys, demands _confirm=identity for the nine that the line
  * authenticates on, and reads every write back. A dedicated restore endpoint
@@ -12,6 +12,9 @@
  *
  * It also means a restore is reviewable. The file is diffed against what the
  * device holds and nothing is written until the differences have been shown.
+ *
+ * The other files a backup carries (backupfiles.js) are written whole, one at a
+ * time, and only the ticked ones of the names confd knows.
  */
 
 import { $, el, ask, send } from './dom.js';
@@ -22,6 +25,7 @@ import { installedRules } from './services.js';
 import { valueProblem, restoreSizeProblem } from './validate.js';
 import { isNetKey, netaddrActive, startTrial } from './netaddr.js';
 import { isEncrypted, encryptBackup, decryptBackup } from './crypto.js';
+import { nameOf, parseFiles, whichStick, planFiles, renderFiles, writeFile, calibrationQuestion, foreignQuestion } from './backupfiles.js';
 
 /*
  * `flash all` prints the config store as <Value Name="X" Value="Y"/> nested in
@@ -141,14 +145,26 @@ const paint = () => new Promise((r) => setTimeout(r, 30));
  * given (see crypto.js for the format and how to open it elsewhere). The key
  * derivation runs here, in the page: the stick never sees the password.
  */
-async function saveBackup(password) {
+async function fetchBackup() {
   const r = await send('/api/backup', { cache: 'no-store' });
 
   /* A refusal says why in its body (the factory password, a failed dump). */
   if (!r.ok) throw new Error((await r.text()).trim() || 'backup failed: HTTP ' + r.status);
-  let bytes = new Uint8Array(await r.arrayBuffer());
+  const bytes = new Uint8Array(await r.arrayBuffer());
 
   if (!bytes.length) throw new Error('the backup came back empty');
+  const files = parseFiles(new TextDecoder().decode(bytes));
+
+  /* A download that stopped early looks like a backup until it is needed. */
+  if (files.error) throw new Error('the backup came back incomplete; try again');
+  return { bytes, files };
+}
+
+/* `tag` goes into the file name, for the copy a restore saves first. */
+async function saveBackup(password, tag = '') {
+  const got = await fetchBackup();
+  let { bytes } = got;
+
   if (password) {
     await paint();
     bytes = encryptBackup(bytes, password);
@@ -159,12 +175,12 @@ async function saveBackup(password) {
   const a = document.createElement('a');
 
   a.href = URL.createObjectURL(new Blob([bytes], { type: 'application/octet-stream' }));
-  a.download = `odi-config-${location.hostname}-${stamp}.xml${password ? '.enc' : ''}`;
+  a.download = `odi-config-${location.hostname}-${stamp}${tag}.xml${password ? '.enc' : ''}`;
   document.body.append(a);
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 30000);
-  return { size: bytes.length, encrypted: !!password };
+  return { size: bytes.length, encrypted: !!password, skipped: [...got.files.skipped.keys()] };
 }
 
 /*
@@ -176,7 +192,13 @@ function backupText(bytes, password, out) {
   const plain = isEncrypted(bytes) ? decryptBackup(bytes, password) : bytes;
   const text = plain ? new TextDecoder().decode(plain) : '';
 
-  if (parseBackup(text).size) return text;
+  const damaged = parseFiles(text).error;
+
+  if (parseBackup(text).size && !damaged) return text;
+  if (damaged && text) {
+    out.append(line('bad', damaged));
+    return null;
+  }
   out.append(line('bad', isEncrypted(bytes)
     ? 'Wrong password, or the file is damaged. Nothing was read.'
     : 'No settings found in that file. A backup looks like <Value Name="..." Value="..."/> — it is what the '
@@ -205,7 +227,7 @@ function ticked(list) {
  */
 function identityQuestion(keys, switches) {
   const names = [...keys, ...switches];
-  let t = 'Write ' + names.length + ' identity item(s) (' + names.join(', ') + ')?';
+  let t = 'Write ' + count(names.length, 'identity item') + ' (' + names.join(', ') + ')?';
 
   /* The serial warning is for the keys the line authenticates on; the switch
      alone only changes what the OLT is told about versions and model. */
@@ -233,28 +255,35 @@ function renderSkipped(plan, host) {
       + 'never writes it.' + (plan.refused.some((k) => k.startsWith('HOST_'))
       ? ' Config, Network, Host port tries one before it is stored.' : '')));
   if (plan.unknown.length)
-    host.append(line('warn', plan.unknown.length + ' key(s) in the file are not in '
-      + "this image's schema and will be skipped."));
+    host.append(line('warn', plan.unknown.length === 1
+      ? "1 key in the file is not in this image's schema and will be skipped."
+      : plan.unknown.length + " keys in the file are not in this image's schema and will be skipped."));
 }
 
-function renderPlan(plan, host) {
+function renderPlan(plan, host, withFiles) {
   host.textContent = '';
   PICK = new Map();
   const n = plan.change.length + plan.identity.length + plan.switches.length;
 
   if (!n) {
+    /* With files in the backup, what is said here is about the settings only:
+       the list below may still have something to write. */
+    const left = 'every difference is one a restore leaves out.';
+
     host.append(plan.invalid.length || plan.refused.length
-      ? line('bad', 'Nothing in this backup can be restored: every difference is one a restore leaves out.')
-      : line('good', 'This backup matches what the stick already holds. Nothing to restore.'));
+      ? (withFiles ? line('warn', 'No setting of this backup can be restored: ' + left)
+        : line('bad', 'Nothing in this backup can be restored: ' + left))
+      : line('good', withFiles ? 'The settings in this backup match what the stick already holds.'
+        : 'This backup matches what the stick already holds. Nothing to restore.'));
     renderSkipped(plan, host);
     return false;
   }
 
   const idn = plan.identity.length + plan.switches.length;
 
-  host.append(line(null, `${plan.change.length} setting${plan.change.length === 1 ? '' : 's'} differ`
-    + (idn ? `, plus ${idn} identity item${idn === 1 ? '' : 's'} you choose below` : '')
-    + `. ${plan.same.length} already match.`));
+  host.append(line(null, count(plan.change.length, 'setting differs', 'settings differ')
+    + (idn ? `, plus ${count(idn, 'identity item')} you choose below` : '')
+    + `. ${count(plan.same.length, 'already matches', 'already match')}.`));
 
   const list = el('table', 'data diff');
   const head = el('tr');
@@ -274,6 +303,7 @@ function renderPlan(plan, host) {
 
       box.type = 'checkbox';
       box.checked = false;
+      box.onchange = update;
       PICK.set(name, box);
       lab.append(box, el('span', null, shown), el('span', 'tag identity', 'Identity'));
       key.append(lab);
@@ -297,7 +327,7 @@ function renderPlan(plan, host) {
     const all = el('button', 'quiet', 'Tick all identity rows');
 
     all.type = 'button';
-    all.onclick = () => { for (const box of PICK.values()) box.checked = true; };
+    all.onclick = () => { for (const box of PICK.values()) if (!box.disabled) box.checked = true; update(); };
     host.append(el('p', 'help', 'Identity rows are what the OLT knows this stick by. Tick only the ones to '
       + 'copy: onto the stick the backup came from, all of them; onto another stick, only what that '
       + 'stick should answer for. Unticked rows are left as they are.'));
@@ -401,6 +431,45 @@ function whenText(names, before, after) {
 
 let PLAN = null;
 let BYTES = null;
+/* The files part of the plan and its tick boxes, and which review they are of:
+   another file chosen while the stick is still answering drops the answer. */
+let FILES = null;
+let BOXES = new Map();
+let REVIEW = 0;
+/* The password the chosen file was opened with, empty for a plain one. Kept
+   from then: a field edited later would encrypt the copy of the stick with a
+   password nobody tried. */
+let PASS = '';
+/* A write is under way. */
+let BUSY = false;
+
+/* The file rows that are ticked and still to write. */
+function chosenFiles() {
+  return FILES ? FILES.rows.filter((r) => BOXES.has(r.name) && BOXES.get(r.name).checked
+    && !BOXES.get(r.name).disabled) : [];
+}
+
+const count = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`;
+
+/* The button says what a press writes, and is off when that is nothing. */
+function update() {
+  const go = $('#restore-go');
+  const parts = [];
+
+  if (PLAN) {
+    const identity = ticked(PLAN.identity).length + ticked(PLAN.switches).length;
+    const files = chosenFiles().length;
+
+    if (PLAN.change.length) parts.push(count(PLAN.change.length, 'setting'));
+    if (identity) parts.push(count(identity, 'identity item'));
+    if (files) parts.push(count(files, 'file'));
+  }
+  const last = parts.pop();
+
+  go.textContent = last ? 'Write ' + (parts.length ? parts.join(', ') + ' and ' : '') + last
+    : PLAN ? 'Nothing to write' : 'Write to the stick';
+  go.disabled = BUSY || !last;
+}
 
 /* The Backup block: both fields must agree, and an empty one is not a password. */
 function wireBackup() {
@@ -420,6 +489,8 @@ function wireBackup() {
 
       out.textContent = '';
       out.append(line('good', `Encrypted backup saved (${done.size} bytes). Keep the password: it cannot be recovered.`));
+      if (done.skipped.length)
+        out.append(line('warn', 'Not in it: ' + done.skipped.map(nameOf).join(', ') + '. Copy over SSH what you need.'));
     } catch (e) {
       out.textContent = '';
       out.append(line('bad', String(e.message || e)));
@@ -523,16 +594,19 @@ function wireRestore() {
   const passRow = $('#restore-pass-row');
   const decrypt = $('#restore-decrypt');
 
-  go.disabled = true;
+  /* Nothing is chosen yet; a write that was under way is another page load. */
+  BUSY = false;
 
   /* A browser says nothing when the file chosen again is the one it holds. */
   file.onclick = () => { file.value = ''; };
+  const forget = () => { PLAN = null; FILES = null; BOXES = new Map(); REVIEW++; update(); };
+  forget();
+
   file.onchange = async () => {
-    PLAN = null;
+    forget();
     BYTES = null;
     passRow.hidden = true;
     $('#restore-pass').value = '';
-    go.disabled = true;
     out.textContent = '';
     const f = file.files && file.files[0];
 
@@ -546,17 +620,45 @@ function wireRestore() {
       $('#restore-pass').focus();
       return;
     }
-    review();
+    await review();
+  };
+
+  /* Compare the files of the backup with those of a backup taken now. */
+  const reviewFiles = async (saved, backup) => {
+    const mine = REVIEW;
+    const host = el('div');
+
+    out.append(host);
+    host.append(line(null, 'Reading the files on the stick…'));
+    let current;
+
+    try {
+      current = (await fetchBackup()).files;
+    } catch (e) {
+      if (mine !== REVIEW) return;
+      host.textContent = '';
+      host.append(line('warn', 'The files in this backup cannot be compared or restored now: ' + String(e.message || e)));
+      return;
+    }
+    if (mine !== REVIEW) return;
+    FILES = planFiles(saved, current, whichStick(backup, S.VALUES));
+    BOXES = renderFiles(FILES, host);
+    for (const box of BOXES.values()) box.onchange = update;
+    update();
   };
 
   /* Decrypt if need be, then the same parse, diff and review for both kinds. */
-  const review = () => {
+  const review = async () => {
     out.textContent = '';
     const text = backupText(BYTES, $('#restore-pass').value, out);
 
     if (text === null) return;
-    PLAN = classify(parseBackup(text), parseSwitches(text));
-    go.disabled = !renderPlan(PLAN, out);
+    PASS = isEncrypted(BYTES) ? $('#restore-pass').value : '';
+    const backup = parseBackup(text);
+    const saved = parseFiles(text);
+    PLAN = classify(backup, parseSwitches(text));
+    renderPlan(PLAN, out, saved.present);
+    update();
     /* What the file and the stick agree on was stored, not necessarily
        applied: an apply that failed, or a page that was closed first. The
        page cannot tell; omcid can, and what=omci-live only acts on what waits:
@@ -571,16 +673,16 @@ function wireRestore() {
       line('warn', waitingVlanRisk(S.VALUES)));
       offer(out, 'omci', 'live', 'Apply what is stored', () => applyOmci(out, false, true), note);
     }
+    if (saved.present) await reviewFiles(saved, backup);
   };
 
   decrypt.onclick = async () => {
     if (!BYTES) return;
-    PLAN = null;
-    go.disabled = true;
+    forget();
     out.textContent = '';
     out.append(line(null, 'Decrypting…'));
     await paint();
-    review();
+    await review();
   };
 
   go.onclick = async () => {
@@ -589,13 +691,10 @@ function wireRestore() {
     const ids = ticked(plan.identity);
     const sws = ticked(plan.switches);
     const pairs = [...plan.change, ...ids];
+    const boxes = BOXES;
+    let files = chosenFiles();
 
-    if (!pairs.length && !sws.length) {
-      /* Said once, however often the button is pressed. */
-      if (!out.querySelector('.nothing-ticked'))
-        out.append(line('warn nothing-ticked', 'Nothing to write: only identity rows differ, and none is ticked.'));
-      return;
-    }
+    if (!pairs.length && !sws.length && !files.length) return;
     /* Identity items are what the OLT authenticates this ONU by: written onto
        another stick they put two ONUs on the line with one serial. The tick
        boxes are the first guard, and this asks once more with the ticked
@@ -603,17 +702,60 @@ function wireRestore() {
     if ((ids.length || sws.length)
         && !(await ask(identityQuestion(ids.map(([k]) => k), sws.map(([k]) => k)),
           { action: 'Write identity items', danger: true }))) return;
+    const calib = files.filter((r) => r.kind === 'calibration');
+    const marks = files.filter((r) => ['hostkey', 'keys', 'identity'].includes(r.kind));
+    if (marks.length && FILES.which !== 'same'
+        && !(await ask(foreignQuestion(marks), { action: 'Write them', danger: true }))) return;
+    /* A no leaves out the calibration, and nothing else. */
+    if (calib.length && !(await ask(calibrationQuestion(calib, FILES.which),
+      { action: 'Write calibration', back: 'Skip calibration', danger: true }))) {
+      for (const r of calib) boxes.get(r.name).checked = false;
+      files = files.filter((r) => !calib.includes(r));
+      out.append(line('warn', 'The calibration is left out.'));
+      update();
+      if (!pairs.length && !sws.length && !files.length) return;
+    }
+    /* Another file may have been chosen while a dialog was open. */
+    if (PLAN !== plan) return;
+    BUSY = true;
+    update();
+    try {
+      await write(plan, { ids, sws, pairs, files, boxes });
+    } finally {
+      BUSY = false;
+      update();
+    }
+  };
+
+  const write = async (plan, { ids, sws, pairs, files, boxes }) => {
+    /* What is about to be overwritten, saved by the browser first, under the
+       password of the file being restored when it has one. */
+    try {
+      const copy = await saveBackup(PASS, '-before-restore');
+      const lost = files.map((r) => r.name).filter((n) => copy.skipped.includes(n));
+
+      out.append(line(PASS ? null : 'warn', 'What the stick held was saved to your downloads first, '
+        + (PASS ? 'with the password of this backup. ' : 'not encrypted: it holds passwords and keys. ')
+        + 'To undo, restore that file and tick what to put back; what the stick did not have stays.'));
+      if (lost.length && !(await ask('That copy does not hold ' + lost.join(', ') + ', which is on the stick and would '
+          + 'be overwritten. Write anyway?', { action: 'Write without a copy', danger: true }))) return;
+    } catch (e) {
+      if (!(await ask('No copy of what the stick holds now could be saved (' + String(e.message || e)
+          + '). Write anyway? This restore could not be undone.', { action: 'Write without a copy', danger: true }))) {
+        return;
+      }
+    }
     const before = { ...S.VALUES };
-    go.disabled = true;
-    out.append(line(null, `Writing ${pairs.length + sws.length} setting(s)…`));
+    if (pairs.length + sws.length) out.append(line(null, `Writing ${count(pairs.length + sws.length, 'setting')}…`));
 
     /* The management addresses go through the trial, not the store: the
        stick keeps the old ones beside the new, and stores them only when the
        new ones answer. */
     const net = netaddrActive() ? pairs.filter(([k]) => isNetKey(k)) : [];
-    let wrote;
+    let wrote = { results: [], fresh: true };
     try {
-      wrote = await applyAndRefresh(net.length ? pairs.filter(([k]) => !isNetKey(k)) : pairs, new Set(ids.map(([k]) => k)));
+      if (pairs.length + sws.length)
+        wrote = await applyAndRefresh(net.length ? pairs.filter(([k]) => !isNetKey(k)) : pairs, new Set(ids.map(([k]) => k)));
     } catch (e) {
       out.append(line('bad', String(e.message || e)), line('warn', 'The restore broke off, and some settings may be written '
         + 'already. Reload the page and choose the file again: it shows what still differs.'));
@@ -651,6 +793,16 @@ function wireRestore() {
       }
     }
 
+    for (const row of files) {
+      let why;
+      try { why = await writeFile(row); } catch (e) { why = String(e.message || e); }
+      if (why) out.append(line('bad', `${row.label}: ${why}`));
+      else {
+        boxes.get(row.name).disabled = true;
+        out.append(line('good', `${row.label}: written; ${row.when}`));
+      }
+    }
+
     /* What is still to write, for a second press: the rows not ticked and what
        the stick refused. The addresses are being tried, not refused. */
     const isWritten = ([k]) => written.some(([w]) => w === k);
@@ -664,15 +816,15 @@ function wireRestore() {
     if (PLAN === plan) {
       PLAN = next;
       for (const k of [...written.map(([w]) => w), ...set]) if (PICK.has(k)) PICK.get(k).disabled = true;
-      go.disabled = !(next.change.length || next.identity.length || next.switches.length);
+      update();
     }
     const left = [...plan.identity.filter(([k]) => !ids.some(([i]) => i === k)).map(([k]) => k),
       ...plan.switches.filter(([k]) => !sws.some(([i]) => i === k)).map(([k]) => k)];
 
     if (left.length)
-      out.append(line('warn', left.length + ' identity item(s) were left alone: ' + left.join(', ')
-        + '. Tick them in the table and write again to include them: only do that when '
-        + 'restoring onto the stick the backup came from.'));
+      out.append(line('warn', count(left.length, 'identity item was', 'identity items were') + ' left alone: '
+        + left.join(', ') + '. To include ' + (left.length === 1 ? 'it' : 'them') + ', tick in the table and write again: '
+        + 'only do that when restoring onto the stick the backup came from.'));
 
     /* With the trial the routes and addresses are not stored yet, and the
        daemon judges a server against the stored ones: a server that needs a

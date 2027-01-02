@@ -66,7 +66,8 @@ LDFLAGS := -nostdlib -nostartfiles -static -Wl,-e,_start -Wl,--build-id=none -fl
            -Wl,-z,noexecstack
 
 SRCS := src/start.S src/main.c src/routes.c src/http.c src/mib.c \
-        src/firmware.c src/status.c src/omci.c src/sha256.c src/buffers.c
+        src/firmware.c src/status.c src/omci.c src/sha256.c src/buffers.c \
+        src/cfgfiles.c
 HDRS := $(wildcard src/*.h)
 
 # One compiler invocation rather than per-object rules and a link step: there

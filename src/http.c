@@ -2261,6 +2261,7 @@ const struct web_asset web_assets[] = {
 	{ "/topology.js",   "topology.js", "application/javascript" },
 	{ "/phone.js",      "phone.js",     "application/javascript" },
 	{ "/restore.js",    "restore.js",  "application/javascript" },
+	{ "/backupfiles.js", "backupfiles.js", "application/javascript" },
 	{ "/crypto.js",     "crypto.js",   "application/javascript" },
 	{ "/l2.js",         "l2.js",       "application/javascript" },
 	{ "/tools.js",      "tools.js",    "application/javascript" },

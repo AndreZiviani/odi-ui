@@ -738,8 +738,9 @@
       <div class="block-row">
         <section class="block">
           <h2>Backup</h2>
-          <p class="help">Both config stores, identity included: the serial number, the line login and the keys.
-             Take one before anything you cannot undo, and protect it with a password.</p>
+          <p class="help">One file with the settings and the other files of the settings area: serial number, line login,
+             password, SSH keys, and the laser calibration where the stick has one. Take one before anything you
+             cannot undo, and protect it with a password.</p>
           <div class="grid2">
             <label>Password <input id="backup-pass" type="password" autocomplete="new-password"></label>
             <label>Again <input id="backup-pass2" type="password" autocomplete="new-password"></label>
@@ -750,8 +751,8 @@
             <button id="backup-plain" type="button">Download without encryption</button>
           </div>
           <p class="help">The password is not stored anywhere: without it the file cannot be read, here or
-             anywhere else.<span id="backup-plain-help"> The plain file keeps every secret readable by anyone
-             who gets it.</span></p>
+             anywhere else.<span id="backup-plain-help"> The plain file holds the SSH private key, the
+             password hash and every secret of the settings, for anyone who gets it.</span></p>
           <div id="backup-out"></div>
         </section>
 
@@ -764,7 +765,8 @@
             <label>Password <input id="restore-pass" type="password" autocomplete="off"></label>
             <button id="restore-decrypt" type="button">Decrypt</button>
           </div>
-          <p class="help">Nothing is written until you have seen what differs.</p>
+          <p class="help">Nothing is written until you have seen what differs. Before writing, your browser
+             saves what the stick holds now, encrypted only if the chosen file is.</p>
           <details class="more">
             <summary>What a restore is allowed to write</summary>
             <p>Every value goes through the same validation the Config fields use, so
@@ -774,9 +776,13 @@
                backup restored onto a <em>different</em> stick would otherwise
                overwrite the serial number and MAC key its line authenticates on. Tick
                only the rows to copy.</p>
+            <p>Files are written whole, and only the ticked ones: the laser calibration, the
+               SSH host key and sign-in keys, the first captured identity, the extra host names
+               and three page options. The password of this page and the start-up switches
+               are in the backup but are not written from here.</p>
           </details>
           <div id="restore-out"></div>
-          <p><button id="restore-go" type="button">Write the differences</button></p>
+          <p><button id="restore-go" type="button" disabled>Write to the stick</button></p>
         </section>
       </div>
 
