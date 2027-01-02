@@ -3031,15 +3031,15 @@ Object.assign(OMCI, SAVED);
     same([pass(12, 700), { ...pass(12, 701), dir: 1 }], 'set VLAN 12.', 'one VLAN on two GEM ports is one answer');
     same(both({ inner_action: 'rewrite', wan_inner: 35, pon_inner: 1001 }), 'set VLAN 35.', 'a VLAN the stick replaces');
     same([{ rule_gen: 7, us_gem: 700, ds_gem: 700, wan_outer: 20, wan_inner: 10, pon_outer: 20, pon_inner: 10 }], 'set two VLAN tags (QinQ), VLAN 20 outside VLAN 10.', 'two tags');
-    same([pass(12, 700), pass(13, 701)], 'set the VLAN your provider gave you for the internet. This line has services on VLAN 12 and VLAN 13.', 'two services');
-    same([add, pass(12, 701), pass(13, 702)], 'set the VLAN your provider gave you for the internet. This line has services on VLAN 12 and VLAN 13. If your provider gave you VLAN 1001 or none, set no VLAN: the stick adds the tag.',
+    same([pass(12, 700), pass(13, 701)], 'set the VLAN your ISP gave you for the internet. This line has services on VLAN 12 and VLAN 13.', 'two services');
+    same([add, pass(12, 701), pass(13, 702)], 'set the VLAN your ISP gave you for the internet. This line has services on VLAN 12 and VLAN 13. If your ISP gave you VLAN 1001 or none, set no VLAN: the stick adds the tag.',
       'never the VLAN of the fibre for a service whose tag the stick adds', manual);
     const turned = (wan, pon, gem) => both({ us_gem: gem, ds_gem: gem, inner_action: 'rewrite', wan_inner: wan, pon_inner: pon });
-    same([...turned(35, 1001, 700), pass(12, 701)], 'set the VLAN your provider gave you for the internet. This line has services on VLAN 12. If your provider gave you VLAN 1001, set VLAN 35.', 'nor for one whose VLAN it replaces');
-    same([...turned(35, 1001, 700), ...turned(36, 1002, 701)], 'it depends on the VLAN your provider gave you for the internet. If your provider gave you VLAN 1001, set VLAN 35. If your provider gave you VLAN 1002, set VLAN 36.', 'all of them replaced');
-    same([{ rule_gen: 7, us_gem: 700, ds_gem: 700 }, pass(12, 701)], 'set the VLAN your provider gave you for the internet. This line has services on VLAN 12. If your provider gave you none, set none.', 'one untagged on both sides');
+    same([...turned(35, 1001, 700), pass(12, 701)], 'set the VLAN your ISP gave you for the internet. This line has services on VLAN 12. If your ISP gave you VLAN 1001, set VLAN 35.', 'nor for one whose VLAN it replaces');
+    same([...turned(35, 1001, 700), ...turned(36, 1002, 701)], 'it depends on the VLAN your ISP gave you for the internet. If your ISP gave you VLAN 1001, set VLAN 35. If your ISP gave you VLAN 1002, set VLAN 36.', 'all of them replaced');
+    same([{ rule_gen: 7, us_gem: 700, ds_gem: 700 }, pass(12, 701)], 'set the VLAN your ISP gave you for the internet. This line has services on VLAN 12. If your ISP gave you none, set none.', 'one untagged on both sides');
     same([1, 2, 3, 4].flatMap((n) => turned(30 + n, 100 + n, 700 + n)), '', 'too many to tell one by one');
-    same([10, 11, 12, 13, 14].map((v) => pass(v, 700 + v)), 'set the VLAN your provider gave you for the internet. This line has services on 5 VLANs.', 'many are counted');
+    same([10, 11, 12, 13, 14].map((v) => pass(v, 700 + v)), 'set the VLAN your ISP gave you for the internet. This line has services on 5 VLANs.', 'many are counted');
     same([pass(12, 700), { dir: 2, ds_gem: 701, wan_inner: 14, pon_inner: 14 }], 'set VLAN 12.', 'multicast beside it asks for nothing');
     same([{ dir: 2, ds_gem: 701, wan_inner: 14, pon_inner: 14 }], '', 'multicast alone');
     same([], '', 'no service');
@@ -3082,12 +3082,12 @@ Object.assign(OMCI, SAVED);
   const around = [{ dir: 1, us_gem: 657, outer_action: 'push', wan_inner: 'tagged', pon_outer: 4000, pon_inner: 'tagged' },
                   { dir: 2, ds_gem: 657, outer_action: 'pop', wan_inner: 'tagged', pon_outer: 4000, pon_inner: 'tagged' }];
   is(say([...around, { rule_gen: 1, us_gem: 657, ds_gem: 657 }], { values: { VLAN_CFG_TYPE: '1' } }),
-     [/^VLAN 4000 outside any VLAN on the fibre \| adds VLAN 4000 toward the operator; removes VLAN 4000 toward the router \| Set on the router the VLAN your provider expects, which the rule does not name; the stick adds VLAN 4000 around it\. \| $/,
+     [/^VLAN 4000 outside any VLAN on the fibre \| adds VLAN 4000 toward the operator; removes VLAN 4000 toward the router \| Set on the router the VLAN your ISP expects, which the rule does not name; the stick adds VLAN 4000 around it\. \| $/,
       /^Untagged on the fibre \| passes as is both ways/], 'VLAN_MANU_OUTER_VID around the tag of the router: its VLAN matters, though the rule takes any');
   ok(!/does not reach/.test(restWords(lanes(around))) && /has to tag/.test(restWords(lanes(around))), 'lanes: and no VLAN of the router is said to be left out');
   is([restWords(lanes([{ dir: 1, us_gem: 700, inner_action: 'push', pon_inner: 2 }]))],
-     [/^Leave the router without a VLAN: what it sends on a VLAN does not reach your provider\.$/], 'every lane takes untagged frames: the router is told to set no VLAN');
-  is([restWords(lanes([pass(1001, 700)]))], [/has to tag what it sends\. Any other VLAN set on the router does not reach your provider\.$/], 'a lane with a VLAN of the router: any other one is lost');
+     [/^Leave the router without a VLAN: what it sends on a VLAN does not reach your ISP\.$/], 'every lane takes untagged frames: the router is told to set no VLAN');
+  is([restWords(lanes([pass(1001, 700)]))], [/has to tag what it sends\. Any other VLAN set on the router does not reach your ISP\.$/], 'a lane with a VLAN of the router: any other one is lost');
   is(say(both({ wan_outer: 1001, wan_inner: 100, pon_outer: 1001, pon_inner: 100 })), [/Set two tags on the router \(QinQ\), VLAN 1001 outside VLAN 100/], 'two tags the router has to send');
   is(say([{ dir: 1, us_gem: 700, inner_action: 'push', pon_inner: 1001 }, { dir: 1, us_gem: 700, inner_action: 'rewrite', wan_inner: 0, pon_inner: 1001 }]),
      [/^VLAN 1001 .*Frames tagged VLAN 0 .* go the same way.*toward the operator only/], 'untagged and priority-tagged frames with one result are one lane');

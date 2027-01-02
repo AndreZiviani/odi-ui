@@ -300,11 +300,11 @@ function laneWords(l, all, values = {}) {
     if (l.kind === 'tags' && all.some((o) => !o.mcast && o.hasDown)) notes.push('Multicast on the VLAN of another lane is handed over as that lane says.');
   } else if (l.kind === 'every') {
     w.title = others ? 'Everything else' : 'Everything, on any VLAN';
-    w.router = others ? 'Frames no other lane names pass with the tags they have. Set on the router the VLAN your provider expects.'
-      : 'Set on the router the VLAN your provider expects, or none if it expects none. The stick changes no tag, and its rules do not name the VLAN.';
+    w.router = others ? 'Frames no other lane names pass with the tags they have. Set on the router the VLAN your ISP expects.'
+      : 'Set on the router the VLAN your ISP expects, or none if it expects none. The stick changes no tag, and its rules do not name the VLAN.';
   } else if (l.kind === 'any') {
     w.title = others ? 'Any other VLAN' : 'Any VLAN';
-    w.router = 'Set on the router the VLAN your provider expects: tagged frames pass unchanged, and the rules do not name the VLAN.';
+    w.router = 'Set on the router the VLAN your ISP expects: tagged frames pass unchanged, and the rules do not name the VLAN.';
     /* rule_gen 3 is one rule a priority, eight of them for all. */
     const up = l.rows.filter((r) => r.dir !== '2');
     if (up.length && up.length < 8 && up.every((r) => r.rule_gen === '3')) notes.push('Only frames of some priorities (802.1p) take this lane, and the rule list does not name them: frames of another priority may not pass.');
@@ -315,7 +315,7 @@ function laneWords(l, all, values = {}) {
     } else {
       const start = !inner.length ? 'Set no VLAN on the router: it sends this untagged'
         : zero(l.wan) ? 'There is no VLAN to set: this is for frames the router sends with a tag of VLAN 0'
-        : l.wan[1] === '*' && l.pon[1] === '*' ? 'Set on the router ' + (l.wan[0] === null ? '' : 'two tags (QinQ), ' + vlan(l.wan[0]) + ' outside ') + 'the VLAN your provider expects, which the rule does not name'
+        : l.wan[1] === '*' && l.pon[1] === '*' ? 'Set on the router ' + (l.wan[0] === null ? '' : 'two tags (QinQ), ' + vlan(l.wan[0]) + ' outside ') + 'the VLAN your ISP expects, which the rule does not name'
         : inner.includes('*') ? 'The router may send ' + words(l.wan)
           : inner.length === 1 ? 'Set ' + words(l.wan) + ' on the router'
             : 'Set two tags on the router (QinQ), ' + words(l.wan);
@@ -348,8 +348,8 @@ function restWords(lanes) {
   const anyVid = up.some((l) => l.kind === 'any' || (l.kind === 'tags' && l.wan[0] === null && l.wan[1] === '*'));
   return (noTag ? '' : 'No rule takes untagged frames, so the router has to tag what it sends. ')
     + (anyVid ? '' : up.every((l) => l.kind === 'tags' && bare(l.wan))
-      ? 'Leave the router without a VLAN: what it sends on a VLAN does not reach your provider.'
-      : 'Any other VLAN set on the router does not reach your provider.');
+      ? 'Leave the router without a VLAN: what it sends on a VLAN does not reach your ISP.'
+      : 'Any other VLAN set on the router does not reach your ISP.');
 }
 
 /* --- the rates ---------------------------------------------------------------- */
@@ -545,7 +545,7 @@ function drawLanes(lanes, values, whole = true) {
   /* The lanes say different things to set, and only one is the internet. */
   if (lanes.filter((l) => l.hasUp && l.kind !== 'drop').length > 1)
     box.append(el('p', 'me-note', 'Each lane speaks for its own frames only, and the rules do not say which one carries the internet: '
-      + 'follow the lane that takes the VLAN your provider gave you, or untagged frames if it gave none.'));
+      + 'follow the lane that takes the VLAN your ISP gave you, or untagged frames if it gave none.'));
   box.append(head, ul);
   paintRates();
   if (SLOTS.length)
@@ -588,13 +588,13 @@ function routerSay(s, values) {
   const as = (l) => same(l.wan, l.pon) && !bare(l.wan);
   const other = up.filter((l) => !as(l));
   if (other.some((l) => !list(l.pon).every((v) => isVid(v) && v !== '0'))) return '';
-  const each = [...new Set(other.map((l) => ' If your provider gave you ' + (bare(l.pon) ? 'none, set none.'
+  const each = [...new Set(other.map((l) => ' If your ISP gave you ' + (bare(l.pon) ? 'none, set none.'
     : words(l.pon) + (bare(l.wan) ? ' or none, set no VLAN: the stick adds the tag.' : ', set ' + words(l.wan) + '.'))))];
   if (each.length > 3) return '';
   const kept = [...new Set(up.filter(as).map((l) => words(l.wan)))];
   const named = kept.length > 4 ? kept.length + ' VLANs' : kept.join(', ').replace(/, ([^,]*)$/, ' and $1');
-  return (kept.length ? 'set the VLAN your provider gave you for the internet. This line has services on ' + named + '.'
-    : 'it depends on the VLAN your provider gave you for the internet.') + each.join('');
+  return (kept.length ? 'set the VLAN your ISP gave you for the internet. This line has services on ' + named + '.'
+    : 'it depends on the VLAN your ISP gave you for the internet.') + each.join('');
 }
 
 export { routerSay, buildLanes, laneWords, restWords, drawLanes, tagBox, takeFlows, forgetRates, ratesShown };

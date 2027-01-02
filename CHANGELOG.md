@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- The line for the router says *your ISP*, as the rest of the page does.
 - *Home* showed a link with no name beside a refused connection while the old router details are not sent; it now
   leads to *Settings*, where they are.
 - *Send them* in *Settings* says when the stick does not answer, where it failed without a word.
