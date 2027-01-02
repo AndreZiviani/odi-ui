@@ -184,8 +184,9 @@ every session but the one that made it.
                                           `omci-identity.on`; `confd.setup`, the setup
                                           wizard marker below; and `update-check.off`
                                           (present means the page does not look for
-                                          new odi-oss releases, for every browser; the
-                                          look itself is made by the browser, the stick
+                                          new odi-oss releases, and does not compare an
+                                          upload with them, for every browser; the look
+                                          itself is made by the browser, the stick
                                           contacts nothing). `/api/firmware` reports
                                           all four under `switches`; `login-pon-state.on`
                                           enables the coarse public sign-in status, only

@@ -366,8 +366,8 @@ out and nothing outside reaches in; the page asks
 `https://api.github.com/repos/AndreZiviani/odi-oss/releases` itself
 (`web/updates.js`), without credentials and without a Referer, so GitHub sees
 the address of the browser and nothing else. confd's CSP has no `connect-src`,
-which is what allows it. At most once a day per browser: the list (tag, date,
-page link, capped notes) and the time of the attempt are kept in `localStorage`,
+which is what allows it. For the notice, at most once a day per browser: the list (tag, date,
+page link, capped notes, image checksum) and the time of the attempt are kept in `localStorage`,
 and a failed attempt (offline, rate limited, an answer that is not a list)
 counts as the day's attempt, silently. Storage that is absent or throws means
 once per page load and nothing remembered. Cached releases are judged against
@@ -375,7 +375,7 @@ whatever the stick runs now, so a flash does not cost another request.
 
 **What is offered.** The running version (`running` in `/api/firmware`) must be
 a release tag, `vMAJOR.MINOR.PATCH` with an optional `-prerelease`; a local build
-named anything else skips the check before any request. Releases compare by
+named anything else gets no notice and no request for one. Releases compare by
 semver precedence (`1.13.0-beta.1` is older than `1.13.0`). Drafts are ignored.
 A pre-release is offered only to a stick already running one; a stable stick
 sees stable releases only.
@@ -389,6 +389,15 @@ route as the identity switch, and reported under `switches` in `/api/firmware`,
 which the page already reads. No odi-oss key: the image reads nothing of it. The
 file survives reflashing; a factory reset erases it, like `confd.auth`, and the
 notice is on again.
+
+**Is an upload a published file.** After an upload, System > Firmware compares
+the SHA-256 confd answered with the `digest` GitHub gives for the `<tag>.tar` of
+each release in that list, pre-releases included. It is under the same switch:
+off, nothing is asked. A match in the cached list needs no request; otherwise the
+list is read again, once per upload, also on a local build. The list is one page
+of 30: when it is full the page says only that none of the 30 newest match. A
+release with an image but no usable digest stops the page from saying that none
+match. It is a note, never a refusal, and it does not say who made the file.
 
 **The notes are untrusted markdown.** They are parsed into a small model
 (headings, bullet lists, paragraphs, `code`, bold, links) and built with

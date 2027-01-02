@@ -11,6 +11,7 @@ import { uploadSizeProblem, tarProblem } from './validate.js';
 import { probeAddr } from './netaddr.js';
 import { sha256 } from './crypto.js';
 import { flashSizeProblem, readFlashFile, buildTar } from './slotfile.js';
+import { publishedFile } from './updates.js';
 
 /* How often the page asks how a background write is going. */
 const WRITE_POLL_MS = 3000;
@@ -79,7 +80,10 @@ function sendImage(f, out) {
        and SHA256SUMS give for the file. The updater checks the kernel and
        rootfs md5s from inside the tar before it erases anything, so this is
        about the transfer. */
-    if (j.sha256) out.append(el('div', 'mono', 'sha256 ' + j.sha256));
+    if (j.sha256) {
+      out.append(el('div', 'mono', 'sha256 ' + j.sha256));
+      sayPublished(j.sha256, out);
+    }
     renderFirmware();
   };
   xhr.onerror = xhr.ontimeout = () => {
@@ -87,6 +91,17 @@ function sendImage(f, out) {
     out.append(el('div', 'bad', 'The upload did not complete.'));
   };
   xhr.send(f);
+}
+
+/* Whether the file just uploaded is a published one (updates.js). A note:
+   nothing on the page waits for it or changes with it. */
+async function sayPublished(sha, out) {
+  const line = el('div');
+  out.append(line);
+  const said = await publishedFile(S.FW, sha, Date.now());
+  if (!said) return;
+  line.className = said.cls;
+  line.textContent = said.text;
 }
 
 /*

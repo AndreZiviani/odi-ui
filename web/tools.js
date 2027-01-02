@@ -28,12 +28,14 @@ const HEARTBEAT = /^(rcS|odi_wdt): alive\b/;
  * since boot (`us`), and the answer carries the stick's two clocks read
  * together, so a record is dated now - (uptime - us): right even for a line
  * logged before NTP stepped the clock off 1970. Until ntpd has set the clock
- * (`synced`) the wall time means nothing, and the column shows seconds since
- * boot instead, as dmesg does. The column is in this browser time zone, which
+ * (`synced`) the wall time of the stick means nothing, and `here_us`, the
+ * clock of this browser read when the answer arrived, stands in for it: the
+ * times are then only as right as that computer. With neither, the column shows
+ * seconds since boot, as dmesg does. The column is in this browser time zone, which
  * is what logread and date on the stick show when POSIX_TZ_STRING names the
  * same zone; the tooltip carries the UTC time and the time since boot. The
  * day shown or left out is the local day, so it follows the same zone as the
- * time. `clock` is the /api/log answer; returns { text, title } for one entry,
+ * time. `clock` is the /api/log answer plus here_us; returns { text, title } for one entry,
  * or null when there is no time.
  */
 const p2 = (n) => String(n).padStart(2, '0');
@@ -44,14 +46,15 @@ function logTime(us, clock) {
   if (us === null || us === undefined || !Number.isFinite(us)) return null;
   const boot = (us / 1e6).toFixed(3) + ' s after boot';
   const up = Number(clock && clock.uptime_us);
-  const now = Number(clock && clock.now_us);
-  if (!(clock && clock.synced) || !Number.isFinite(up) || !Number.isFinite(now) || up <= 0)
+  const synced = !!(clock && clock.synced);
+  const now = Number(clock && (synced ? clock.now_us : clock.here_us));
+  if (!Number.isFinite(up) || !Number.isFinite(now) || up <= 0)
     return { text: (us / 1e6).toFixed(3), title: boot };
   const at = new Date((now - (up - us)) / 1000);
   const day = localDay(at);
   const utc = at.toISOString().slice(0, 19).replace('T', ' ') + ' UTC';
   return { text: (day === localDay(new Date(now / 1000)) ? '' : day + ' ') + localHms(at),
-           title: utc + ', ' + boot };
+           title: utc + (synced ? '' : ' by the clock of this computer') + ', ' + boot };
 }
 
 /*
@@ -185,7 +188,7 @@ async function renderLog() {
   host.textContent = 'Reading…';
   forgetLog();
   let d;
-  try { d = await get('/api/log'); } catch (e) {
+  try { d = await get('/api/log'); d.here_us = Date.now() * 1000; } catch (e) {
     forgetLog();
     host.textContent = '';
     host.append(el('p', 'callout bad', 'Could not read the log: ' + String(e.message || e)));
@@ -210,7 +213,8 @@ async function renderLog() {
   if (Array.isArray(d.lines))
     host.append(el('p', 'hint', d.synced ? 'Times are in this browser time zone, which can differ from logread and date on the stick '
       + 'when its POSIX_TZ_STRING names another zone; hover one for UTC and the time since boot.'
-      : 'Times are seconds since boot; they turn into clock times once NTP has set the clock.'));
+      : 'The stick has not set its clock from NTP, so these times come from the clock of this computer, '
+      + 'in its time zone. Hover one for the time since boot. The diagnostics bundle and syslog are not changed.'));
   host.append(box);
   if (r.hidden) host.append(el('p', 'hint', r.hidden + ' heartbeat line' + (r.hidden === 1 ? '' : 's') + ' hidden.'));
   /* Newest last, like a terminal. Scroll there so a refresh lands on what just

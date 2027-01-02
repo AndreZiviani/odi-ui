@@ -3626,6 +3626,16 @@ ok(oss2.children.length === 1 && oss2.children[0].classList.contains('warn'), 'a
      'log time: before NTP has set the clock, seconds since boot');
   const late = { synced: true, uptime_us: 86400e6 + 600e6, now_us: boot + 86400e6 + 600e6 };
   ok(logTime(5e6, late).text === '2026-11-15 07:00:05', 'log time: a record from another day carries its date');
+  /* No NTP: the page adds its own clock, read when the answer arrived. */
+  const here = { synced: false, uptime_us: 600e6, now_us: 600e6, here_us: boot + 600e6 };
+  ok(logTime(12345678, here).text === '07:00:12',
+     'log time: without NTP a record is dated by the clock of this computer');
+  ok(logTime(12345678, here).title === '2026-11-15 07:00:12 UTC by the clock of this computer, 12.346 s after boot',
+     'log time: and the tooltip says so');
+  ok(logTime(12345678, { ...clock, here_us: boot + 3600e6 }).text === '07:00:12',
+     'log time: a stick set by NTP keeps its own clock');
+  ok(logTime(12345678, { synced: false, here_us: boot + 600e6 }).text === '12.346',
+     'log time: without the stick uptime, seconds since boot');
   ok(logTime(null, clock) === null, 'log time: a continuation row has none');
   ok(logTime(5e6, { synced: true }).text === '5.000', 'log time: no clocks in the answer, seconds since boot');
 
@@ -3785,6 +3795,24 @@ ok(oss2.children.length === 1 && oss2.children[0].classList.contains('warn'), 'a
     type('eth');
     ok(count.hidden === true, 'log search: and typing does not count a log that is no longer shown');
     globalThis.fetch = stub;
+  }
+
+  /* The stick has no NTP: the drawn log, its note and the search use the
+     clock of this computer. */
+  {
+    const keepNow = Date.now;
+    Date.now = () => (boot + 600e6) / 1000;
+    answer = { raw: 'x', synced: false, uptime_us: 600e6, now_us: 600e6,
+      lines: [{ p: 6, us: 3000000, msg: 'eth0: link up' }] };
+    type('');
+    doc.querySelector('#log-reload').onclick();
+    await settle();
+    Date.now = keepNow;
+    ok(textOf(box().children[0].children[0]) === '07:00:03', 'log without NTP: rows show a clock time');
+    ok(pane.children.some((n) => /come from the clock of this computer/.test(textOf(n))
+       && /bundle and syslog are not changed/.test(textOf(n))), 'log without NTP: the page says whose clock it is');
+    type('07:00:03');
+    ok(visible().length === 1, 'log without NTP: the search finds the time shown');
   }
 
   type('');
@@ -8124,6 +8152,101 @@ ok(inputsOf('#sections') > 100,
   const h = U.parseNotes('# T\ntext one\ntext two\n* a\n* b\n1. c\n\nlast');
   ok(h.blocks.map((b) => b.t).join() === 'h,p,ul,p' && h.blocks[2].items.length === 3,
      'updates: headings, paragraphs and bullet lists');
+}
+
+/* --- is the uploaded file a published one -------------------------------- */
+{
+  const U = await import(join(root, 'web', 'updates.js'));
+  const fwm = await import(join(root, 'web', 'firmware.js'));
+  const { S: St } = await import(join(root, 'web', 'state.js'));
+  const A = 'a1'.repeat(32), B = 'b2'.repeat(32), OTHER = 'c3'.repeat(32);
+  const rel = (tag, sha, extra) => ({ tag_name: tag, prerelease: tag.includes('-'), assets: [
+    { name: tag + '-sources.tar', digest: 'sha256:' + OTHER },
+    { name: tag + '.tar', ...(sha === undefined ? {} : { digest: sha }) }], ...extra });
+  const mem = new Map();
+  globalThis.localStorage = { getItem: (k) => (mem.has(k) ? mem.get(k) : null), setItem: (k, x) => { mem.set(k, String(x)); } };
+  let list = [rel('v1.24.0', 'sha256:' + A), rel('v1.25.0-beta.1', 'sha256:' + B.toUpperCase())];
+  let calls = 0, mode = 'ok';
+  const fake = async () => {
+    calls++;
+    if (mode === 'throw') throw new Error('offline');
+    if (mode === '403') return { ok: false, status: 403, json: async () => ({}) };
+    return { ok: true, status: 200, json: async () => list };
+  };
+  const on = { running: 'own-build', switches: { 'update-check.off': false } };
+  const T0 = 1760000000000;
+  const ask = (sha, fw = on, at = T0) => U.publishedFile(fw, sha, at, fake);
+  const says = async (re, sha, what, fw, at) => { const r = await ask(sha, fw, at); ok(!!r && re.test(r.text), what + ': ' + (r && r.text)); return r; };
+
+  ok((await ask(A, { switches: { 'update-check.off': true } })).text
+     === 'Not compared with the published releases, as looking for new releases is off.' && calls === 0,
+     'published: switched off, GitHub is not asked and the page says why');
+  ok(await ask(A, null) === null && await ask('', on) === null && calls === 0,
+     'published: without the stick answer or a hash, nothing is said and nothing asked');
+  await says(/^This is the published v1\.24\.0 file\.$/, A, 'published: a match names the release');
+  await says(/^This is the published v1\.25\.0-beta\.1 file, a pre-release\.$/, B, 'published: a pre-release is named as one');
+  ok(calls === 1, 'published: a match in the cached list asks nothing again');
+  await says(/matches none of the published releases: it may be your own build, or a changed or damaged download\.$/, OTHER,
+    'published: no match, whole list (the sources tarball does not count)');
+  ok(calls === 2, 'published: a file not in the cached list makes the list be read again');
+  list = [rel('v1.26.0', 'sha256:' + OTHER), ...list];
+  await says(/^This is the published v1\.26\.0 file\.$/, OTHER, 'published: a release newer than the cache is found');
+
+  mem.clear(); mode = 'throw';
+  await says(/could not be read from GitHub, so the file was not compared\.$/, A, 'published: offline');
+  mode = '403';
+  await says(/could not be read from GitHub/, A, 'published: rate limited');
+  mode = 'ok';
+  mem.clear(); list = [];
+  await says(/could not be read from GitHub/, A, 'published: an empty list compares nothing');
+
+  mem.clear(); list = [rel('v1.24.0', 'sha256:' + A), rel('v1.23.0', undefined), rel('v1.22.0', 'md5:abc')];
+  await says(/^Not compared with every release: GitHub gave no usable checksum for some\.$/, OTHER,
+    'published: a missing or malformed digest claims nothing');
+  await says(/^This is the published v1\.24\.0 file\.$/, A, 'published: and a match still counts');
+  mem.clear(); list = [rel('v1.24.0', 'sha256:' + A), { tag_name: 'v1.0.3', assets: [] }];
+  await says(/matches none of the published releases/, OTHER, 'published: a release with no image file is not a gap');
+
+  mem.clear(); list = Array.from({ length: 30 }, (_, i) => rel('v1.' + (30 - i) + '.0', 'sha256:' + A));
+  const full = await says(/^This file matches none of the 30 newest releases\. Older ones were not compared: it may be one of them, your own build, or a changed or damaged download\.$/, OTHER,
+    'published: a full page does not claim that nothing matches');
+  ok(full.cls === 'warn', 'published: a file that matches nothing is marked as a warning');
+
+  /* A list cached before the checksums were kept has none: it is read again. */
+  mem.clear(); calls = 0; list = [rel('v1.24.0', 'sha256:' + A)];
+  mem.set(U.CACHE_KEY, JSON.stringify({ t: T0, rel: [{ tag: 'v1.24.0', url: '', body: '' }], full: false }));
+  await says(/^This is the published v1\.24\.0 file\.$/, A, 'published: an old cache is not trusted to say no');
+  ok(calls === 1, 'published: by reading the list once');
+
+  /* Through the upload itself. */
+  mem.clear();
+  const keepX = globalThis.XMLHttpRequest, keepF = globalThis.fetch, keepFW = St.FW;
+  globalThis.XMLHttpRequest = class { constructor() { this.upload = {}; } open() {}
+    send() { this.status = 200; this.responseText = JSON.stringify({ ok: true, bytes: 10, sha256: A }); this.onload(); } };
+  globalThis.fetch = async (url, o) => (String(url).includes('api.github.com') ? fake(url, o) : keepF(url, o));
+  St.FW = { ...API['/api/firmware'], switches: {} };
+  const out = doc.createElement('div');
+  fwm.sendImage({ name: 'img.tar', size: 10 }, out);
+  await new Promise((r) => setTimeout(r, 20));
+  ok(textOf(out).includes('This is the published v1.24.0 file.'), 'upload: the page says whether the file is a published one');
+  St.FW = { ...API['/api/firmware'], switches: { 'update-check.off': true } };
+  const before = calls;
+  const off = doc.createElement('div');
+  fwm.sendImage({ name: 'img.tar', size: 10 }, off);
+  await new Promise((r) => setTimeout(r, 20));
+  ok(calls === before && /looking for new releases is off/.test(textOf(off)), 'upload: and with the check off it asks nothing');
+  globalThis.XMLHttpRequest = keepX; globalThis.fetch = keepF; St.FW = keepFW;
+  delete globalThis.localStorage;
+
+}
+
+/* --- the link to the project --------------------------------------------- */
+{
+  for (const page of ['index.html', 'login.html']) {
+    const html = readFileSync(join(root, 'web', page), 'utf8');
+    ok(/<footer class="pagefoot">\s*<a href="https:\/\/github\.com\/AndreZiviani\/odi-oss" target="_blank" rel="noopener noreferrer">odi-oss on GitHub<\/a>/.test(html),
+       page + ' footer: a link to the project, in a new tab, with no opener');
+  }
 }
 
 const githubCalls = [];
