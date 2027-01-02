@@ -66,7 +66,11 @@ module. On an image with the joined file, a single module copied to
 `deploy.sh` does. The joined `app.js` and `style.css` are in the tarball only
 as `app.js.gz` and `style.css.gz`. confd sends them as stored, with
 `Content-Encoding: gzip`; nothing is compressed or unpacked on the stick. A
-plain `app.js` or `style.css` in `/etc/config/confd/` still comes first. `BUILD_ID` is `git
+plain `app.js` or `style.css` in `/etc/config/confd/` still comes first.
+Before compressing them, `bundle.py` drops the comments that fill whole lines,
+the indentation and the empty lines, which takes about a third off the
+compressed size. Line numbers in the browser console are those of the shipped
+file. `BUILD_ID` is `git
 describe --tags --always --dirty`, computed on the host (the toolchain
 container has no git history) and compiled in, reported by `confd` itself
 and shown in the Firmware tab -- this is how you tell an on-device override

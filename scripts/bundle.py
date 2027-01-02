@@ -6,7 +6,8 @@ confd closes the connection after each answer, so each module is a request of
 its own, and the page cannot run before the last one has arrived.
 
     scripts/bundle.py <dir>    join into <dir>/app.js, remove the modules joined,
-                               and keep app.js and style.css as NAME.gz only
+                               and keep app.js and style.css as NAME.gz only,
+                               without their comment lines and indentation
 
 confd sends such a file as it is stored. Nothing is compressed on the stick.
 
@@ -81,14 +82,138 @@ def bundle(directory, entry="app"):
     return "".join(out), done
 
 
+# A keyword after which a "/" starts a regular expression, not a division.
+BEFORE_REGEX = {"return", "typeof", "instanceof", "in", "of", "new", "delete", "void",
+                "throw", "case", "do", "else", "yield", "await"}
+WORD = re.compile(r"[\w$]+")
+
+
+def skip_to(src, i, end, what):
+    """From just after an opening quote or "/", past the closing `end`."""
+    in_class = False
+    while i < len(src):
+        c = src[i]
+        if c == "\\":
+            i += 2
+            continue
+        if c == "\n":
+            break
+        if end == "/" and c in "[]":
+            in_class = c == "["
+        elif c == end and not in_class:
+            return i + 1
+        i += 1
+    sys.exit(f"bundle.py: line {src.count(chr(10), 0, i) + 1}: {what} does not end")
+
+
+def skim(src, css):
+    """The comments of src, and the positions no line may be trimmed at: the
+    ones inside a string or a template string. It knows strings, comments, and for
+    JavaScript regular expressions and templates. A "/" after "}" is taken for
+    a regular expression. Where it guesses wrong, a string or a regular
+    expression runs to the end of its line, and that stops the build."""
+    comments, kept = [], []
+    braces = []         # open "{": True for the "${" of a template
+    regex_next = True   # what a "/" would start here
+    template = None     # where the template string being read began
+    i = 0
+    while i < len(src):
+        c = src[i]
+        if template is not None:
+            if c == "\\":
+                i += 2
+                continue
+            if c == "`" or src.startswith("${", i):
+                kept.append((template, i))
+                template = None
+                regex_next = c != "`"
+                if c != "`":
+                    braces.append(True)
+                    i += 1
+            i += 1
+        elif src.startswith("/*", i):
+            end = src.find("*/", i + 2)
+            if end < 0:
+                sys.exit("bundle.py: a comment does not end")
+            comments.append((i, end + 2))
+            i = end + 2
+        elif src.startswith("//", i) and not css:
+            end = src.find("\n", i)
+            end = len(src) if end < 0 else end
+            comments.append((i, end))
+            i = end
+        elif c in "'\"":
+            end = skip_to(src, i + 1, c, "a string")
+            kept.append((i, end))   # a "\" may carry it over a line break
+            i = end
+            regex_next = False
+        elif css:
+            i += 1
+        elif c == "`":
+            template = i
+            i += 1
+        elif c == "/" and regex_next:
+            i = skip_to(src, i + 1, "/", "a regular expression")
+            regex_next = False
+        elif WORD.match(src, i):
+            m = WORD.match(src, i)
+            regex_next = m.group(0) in BEFORE_REGEX and src[i - 1:i] != "."
+            i = m.end()
+        elif src.startswith("++", i) or src.startswith("--", i):
+            i += 2
+        elif c == "{":
+            braces.append(False)
+            regex_next = True
+            i += 1
+        elif c == "}":
+            if braces and braces.pop():
+                template = i
+            regex_next = True
+            i += 1
+        else:
+            if not c.isspace():
+                regex_next = c not in ")]"
+            i += 1
+    if template is not None or braces and not css:
+        sys.exit("bundle.py: a template string or a brace does not end")
+    return comments, kept
+
+
+def strip(src, css=False):
+    """Without the comments that fill whole lines, without the indentation, and
+    without empty lines. Every line break between two pieces of code stays, so
+    no statement is joined to another."""
+    comments, kept = skim(src, css)
+    drop = []
+    for start, end in comments:
+        first = src.rfind("\n", 0, start) + 1
+        last = src.find("\n", end)
+        last = len(src) if last < 0 else last + 1
+        if not src[first:start].strip() and not src[end:last].strip():
+            drop.append((first, last))
+    for m in re.finditer(r"^[ \t]+|^\n", src, re.M):
+        drop.append(m.span())
+    out, at = [], 0
+    for first, last in sorted(drop):
+        if any(a < first <= b for a, b in kept):
+            continue
+        if last > at:
+            out.append(src[at:max(first, at)])
+            at = last
+    out.append(src[at:])
+    return "".join(out)
+
+
 def pack(directory, name):
-    """Replace a file with NAME.gz. No time stamp: the same input, the same bytes."""
+    """Replace a file with NAME.gz, stripped. No time stamp: the same input, the
+    same bytes."""
     plain = os.path.join(directory, name)
     # zlib, as the python of the toolchain image has no gzip module. wbits 31
     # asks for a gzip header, which zlib writes with no time in it.
     z = zlib.compressobj(9, zlib.DEFLATED, 31)
-    with open(plain, "rb") as f:
-        data = z.compress(f.read()) + z.flush()
+    with open(plain, encoding="utf-8") as f:
+        text = strip(f.read(), css=name.endswith(".css"))
+    data = z.compress(text.encode()) + z.flush()
     with open(plain + ".gz", "wb") as f:
         f.write(data)
     os.remove(plain)

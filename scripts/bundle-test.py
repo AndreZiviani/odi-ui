@@ -19,11 +19,76 @@ HERE = os.path.relpath(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 BUNDLE = os.path.join(HERE, "scripts", "bundle.py")
 failed = []
 
+sys.dont_write_bytecode = True
+sys.path.insert(0, os.path.join(HERE, "scripts"))
+import bundle  # noqa: E402
+
 
 def ok(cond, what):
     print(f"  {'ok  ' if cond else 'FAIL'}  {what}")
     if not cond:
         failed.append(what)
+
+
+# Where a comment remover goes wrong: comment marks inside strings, templates and
+# regular expressions, indentation that is part of a string, and line breaks that
+# end a statement. node runs it before and after; the output must not change.
+TRICKY = r"""
+/* a whole comment line */
+const a = 'http://x'; // trailing
+    const b = "/* not a comment */";
+const t = `one
+    two ${ { k: `
+   inner ${1 + 1}
+` }.k }
+
+  // three
+  end`;
+const re = /[/*"'`]+/g;
+function f() {
+  return /* why
+     */ 1;
+}
+function g() {
+  return
+  // nothing
+  2;
+}
+let n = 8, m = n / 2 /* half */ / 2; n++ / 1;
+const s = 'a\
+   b';
+  if (typeof /'/ === 'object') n /= 1;
+  /*
+   * gone
+   */
+console.log(JSON.stringify([a, b, t, '"/*`x'.match(re), f(), g() === undefined, m, n, s]));
+"""
+
+
+def run_js(name, text):
+    put(work, name, text)
+    return subprocess.run(["node", os.path.relpath(os.path.join(work, name))], capture_output=True, text=True, timeout=60)
+
+
+def stripping():
+    small = bundle.strip(TRICKY)
+    before, after = run_js("a.js", TRICKY), run_js("b.js", small)
+    ok(before.returncode == 0 and (before.returncode, before.stdout) == (after.returncode, after.stdout),
+       "strip: the script does the same " + after.stderr)
+    ok("whole comment" not in small and "gone" not in small and "// nothing" not in small,
+       "strip: comments on lines of their own are gone")
+    ok("\nconst b" in small and "\nif (typeof" in small and "\n\nfunction" not in small,
+       "strip: and the indentation and empty lines")
+    ok("\n    two ${" in small and "\n\n  // three\n  end`" in small, "strip: a template string keeps its lines")
+    css = 'a::after {\n  content: "/* x */"; /* y */\n}\n\n/* z\n */\n  b { c: url(//d) }\n'
+    ok(bundle.strip(css, css=True) == 'a::after {\ncontent: "/* x */"; /* y */\n}\nb { c: url(//d) }\n',
+       "strip: a stylesheet: " + repr(bundle.strip(css, css=True)))
+    for what, text in (("a string", "const a = 'x\n';\n"), ("a template", "const a = `x\n"), ("a comment", "/* x\n")):
+        try:
+            bundle.strip(text)
+            ok(False, f"strip: {what} that does not end stops the build")
+        except SystemExit:
+            ok(True, f"strip: {what} that does not end stops the build")
 
 
 def join(directory):
@@ -47,14 +112,16 @@ try:
        "bundle: the joined app.js and the stylesheet are left compressed only: " + left)
     # odi-oss takes an asset folder without this one for an empty one.
     ok(os.path.isfile(os.path.join(web, "index.html")), "bundle: index.html stays as it is")
-    with gzip.open(os.path.join(web, "style.css.gz")) as f, open(os.path.join(HERE, "web", "style.css"), "rb") as g:
-        ok(f.read() == g.read(), "bundle: the stylesheet unpacks to web/style.css")
+    with gzip.open(os.path.join(web, "style.css.gz"), "rt") as f, open(os.path.join(HERE, "web", "style.css")) as g:
+        ok(f.read() == bundle.strip(g.read(), css=True), "bundle: the stylesheet unpacks to web/style.css, stripped")
     joined = os.path.join(work, "app.mjs")
     with gzip.open(os.path.join(web, "app.js.gz")) as f, open(joined, "wb") as g:
         g.write(f.read())
     # The same input gives the same bytes: no time stamp in the gzip header.
     with open(os.path.join(web, "app.js.gz"), "rb") as f:
         ok(f.read()[4:8] == b"\0\0\0\0", "bundle: the compressed file carries no time")
+
+    stripping()
 
     bad = os.path.join(work, "bad")
     os.mkdir(bad)

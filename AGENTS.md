@@ -57,7 +57,8 @@ here.
     make schema HOST=admin@<stick>   # schema-vs-device drift check; needs a stick
     make test      # verify + check + smoke -- the full non-device gate
     make all       # confd + verify + check + smoke
-    make assets    # the release tarball: web/ with app.js joined, + schema/*.tsv
+    make assets    # the release tarball: web/ with app.js joined, app.js and style.css
+                    # stripped and kept as .gz only, + schema/*.tsv
     make sums      # SHA256SUMS over confd + confd-assets.tar.gz
     make release   # confd + stamp + verify + check + smoke + assets + sums --
                     # exactly what CI runs on a tag

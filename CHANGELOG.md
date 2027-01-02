@@ -10,6 +10,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `Content-Encoding: gzip`. `curl` needs `--compressed` for `/app.js` and `/style.css`; a request that names encodings
   without `gzip` gets `406`.
 
+- The page script and stylesheet of a release image no longer carry their comment lines and indentation: about a third
+  less to store and send. The code is not otherwise changed.
+
 - When the page is still not ready after 700 ms, a card says *Connecting to the stick* over the dimmed page, which takes
   no click until then; a faster load shows nothing. If the page cannot be loaded from the stick, or after 30 s of
   waiting, it says so and offers *Retry*; the red box does not repeat it.
