@@ -62,6 +62,8 @@
 #define SYSLOG_READ_ALL 3
 #define __NR_rt_sigaction 4194
 #define __NR_kill       4037
+#define __NR_alarm       4027
+#define __NR_setpriority 4097
 #define __NR_setpgid    4057
 /* flock(2), o32 number 4000 + 143; operation bits are the generic ones. */
 #define __NR_flock      4143

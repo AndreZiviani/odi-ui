@@ -85,6 +85,7 @@ class El {
   getAttribute(k) { return this.attrs[k] ?? null; }
   removeAttribute(k) { delete this.attrs[k]; }
   addEventListener() {}
+  click() {}
   focus() {}
   querySelector() { return null; }
   querySelectorAll() { return []; }
@@ -223,6 +224,11 @@ globalThis.fetch = async (path) => {
     return { ok: true, status: 200, json: async () => ({
       values: API['/api/values'], firmware: API['/api/firmware'], hostlink: API['/api/hostlink'] }) };
   }
+  /* The backup a restore saves before it writes: one with no file in it. */
+  if (key === '/api/backup') {
+    const bytes = new TextEncoder().encode('<!-- odi-files format=1 -->\n<Value Name="GPON_SN" Value="1"/>\n<!-- odi-end files=0 -->\n');
+    return { ok: true, status: 200, arrayBuffer: async () => bytes.buffer, text: async () => '' };
+  }
   if (!(key in API)) throw new Error('unexpected fetch: ' + key);
   return { ok: true, status: 200, json: async () => API[key] };
 };
@@ -240,7 +246,7 @@ const ok = (cond, what) => {
 };
 
 const mods = ['dom', 'state', 'status', 'flow', 'overview', 'validate', 'expert', 'config', 'save', 'firmware',
-              'omci', 'services', 'lanes', 'topology', 'mebrowser', 'phone', 'restore', 'crypto', 'l2', 'tools', 'hostlink', 'netaddr', 'identitytrial', 'updates', 'wizard'];
+              'omci', 'services', 'lanes', 'topology', 'mebrowser', 'phone', 'restore', 'backupfiles', 'crypto', 'l2', 'tools', 'hostlink', 'netaddr', 'identitytrial', 'updates', 'wizard', 'slotfile'];
 for (const m of mods) {
   const mod = await import(join(root, 'web', `${m}.js`));
   ok(Object.keys(mod).length > 0, `${m}.js loads and exports something`);
@@ -445,7 +451,7 @@ ok(true, 'renderStatus runs against a diag capture');
 
 /* --- why the previous boot ended (odi-oss /proc/odi_ramlog_prev) --------- */
 {
-  const { renderStatus, prevBoot } = await import(join(root, 'web', 'status.js'));
+  const { renderStatus, prevBoot, lastDrop } = await import(join(root, 'web', 'status.js'));
   const pb = (r) => `boot=30 slot=1 build=v1.19.0 crumb=TICK/15028 reason=${r}`;
   ok(prevBoot(undefined) === null && prevBoot('') === null && prevBoot('boot=3 slot=1') === null,
      'prev boot: no member, or a line without reason=, is no row');
@@ -498,6 +504,44 @@ ok(true, 'renderStatus runs against a diag capture');
   ok(lineup().hidden === true && textOf(lineup()) === '', 'line up: no member, no row');
   renderStatus('', null, { in_state_s: '600' });
   ok(lineup().hidden === true, 'line up: no state from diag, no row');
+
+  /* The last drop: one row, from seconds of uptime and the browser clock. */
+  const now = new Date(2026, 9, 14, 15, 0, 0).getTime();
+  const at = (h, m, day = 14) => new Date(2026, 9, day, h, m).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  const drop = (d, state = 'O5', more = {}) =>
+    lastDrop(state, { uptime: '100000', in_state_s: '100', last_drop: d, ...more }, now);
+  const los = { at: '96520', cause: 'los', back_ms: '12040' };
+  ok(drop(los) === at(14, 2) + ' today, light lost, back after 12 s', 'last drop: time, cause, how long');
+  ok(drop({ ...los, at: '10000' }) === new Date(now - 90000000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+     + ' yesterday, light lost, back after 12 s', 'last drop: the day before');
+  ok(drop({ ...los, at: '96520', back_ms: '200' }).endsWith('back after under a second'), 'last drop: a blink');
+  ok(drop({ ...los, back_ms: '125000' }).endsWith('back after 2 min 5 s'), 'last drop: minutes');
+  ok(drop({ at: '96520', cause: 'los', o5_s: '3000' }).endsWith('light lost, back after 8 min'),
+     'last drop: back after the record closed, from the time in O5');
+  /* The state from diag is older than the drop record here: in_state_s is the time in O6. */
+  ok(drop({ at: '99999', cause: 'los' }, 'O5', { in_state_s: '0' }) === at(14, 59) + ' today, light lost',
+     'last drop: a line that dropped while the answer was built is not said to be back');
+  ok(drop({ at: '96520', cause: 'deactivate_onu_id', then: 'los', back_ms: '18772' }).endsWith('the OLT deactivated the stick, then the light was lost, back after 19 s'),
+    'a fibre pulled slowly names the light too');
+  ok(drop({ at: '96520', cause: 'deactivate_onu_id' }, 'O2').endsWith('the OLT deactivated the stick, not back yet'),
+     'last drop: still out of O5');
+  ok(drop({ at: '96520', cause: 'brand_new' }, null) === at(14, 2) + ' today, cause not known',
+     'last drop: an unknown cause, and no state says nothing about the return');
+  ok(drop({ at: '96520', cause: 'gponact' }, null) === at(14, 2) + ' today, restarted on the stick'
+     && drop({ at: '96520', cause: 'gponhold' }, null) === at(14, 2) + ' today, stopped on the stick',
+     'last drop: the other verbs that leave O5 are named');
+  ok(drop({ at: '96520', cause: 'no_grants' }, null) === at(14, 2) + ' today, the OLT gave no upload time',
+     'last drop: no grants does not claim there ever were any');
+  ok(drop({ at: '96520', cause: 'los', again: '1' }) === at(14, 2) + ' today, light lost, and it dropped again after that',
+     'last drop: later drops not in the record give no duration');
+  ok(drop('none') === 'None since the stick restarted', 'last drop: none');
+  ok(drop(undefined) === null && drop(los, 'O5', { uptime: undefined }) === null, 'last drop: no member, no row');
+  renderStatus(o5, null, { in_state_s: '100', uptime: '100000', last_drop: los });
+  ok(textOf(lineup()).startsWith('Line up1 minLast drop') && textOf(lineup()).endsWith('light lost, back after 12 s')
+     && !lineup().querySelector('.bad, .warn'), 'last drop: under Line up, in no alarm colour');
+  renderStatus('', null, { last_drop: 'none' });
+  ok(textOf(lineup()) === 'Last dropNone since the stick restarted' && lineup().hidden === false,
+     'last drop: shown without the line up row');
 }
 
 /* --- the stick diagram of the Status tab (overview.js) ------------ */
@@ -1946,6 +1990,61 @@ ok(members('0x1') === 'host (port 0)', 'a member mask names the host side');
 ok(members('0x5') === 'host (port 0), fibre (port 2)', 'and each member, in port order');
 ok(members('0x0') === 'no ports', 'an empty mask says so');
 
+/* The whole-flash download of System > Backup: a file is saved only when the
+   whole answer arrived, and a refusal shows what the stick said. */
+{
+  const { wireRestore } = await import(join(root, 'web', 'restore.js'));
+  const html = readFileSync(join(root, 'web', 'index.html'), 'utf8');
+  const keep = [globalThis.fetch, doc.createElement, globalThis.Blob];
+  const saved = [];
+  let chunks, length, status, fail;
+
+  doc.createElement = (t) => {
+    const e = new El(t);
+    if (t === 'a') e.click = () => saved.push(e.download);
+    return e;
+  };
+  globalThis.Blob = class { constructor(p) { this.size = p.reduce((n, x) => n + x.length, 0); } };
+  const asked = [];
+  globalThis.fetch = async (path) => {
+    asked.push(path);
+    let i = 0;
+    return {
+      ok: status === 200, status,
+      text: async () => 'no backup: /proc/mtd has no partition named env2\n',
+      headers: { get: (k) => (k === 'Content-Length' ? String(length) : null) },
+      body: { getReader: () => ({ read: async () => {
+        if (i < chunks.length) return { done: false, value: chunks[i++] };
+        if (fail) throw new TypeError('network error');
+        return { done: true };
+      } }) },
+    };
+  };
+  wireRestore();
+  const go = doc.querySelector('#flash-go');
+  const run = async (s, len, parts, cut) => {
+    [status, length, chunks, fail] = [s, len, parts, !!cut];
+    saved.length = 0;
+    await go.onclick();
+    return textOf(doc.querySelector('#flash-out'));
+  };
+  let said = await run(200, 8, [new Uint8Array(5), new Uint8Array(3)]);
+  ok(saved.length === 1 && /^odi-flash-stick\.example-\d{4}-\d\d-\d\d\.bin$/.test(saved[0]) && /Saved, 8 bytes/.test(said)
+     && asked[0] === '/api/flash-backup' && go.disabled === false && go.dataset.busy === undefined,
+  'flash backup: a whole answer is saved under a name with the stick and the day');
+  said = await run(200, 8, [new Uint8Array(5)]);
+  ok(saved.length === 0 && /nothing was saved/.test(said), 'flash backup: an answer short of its length saves nothing');
+  said = await run(200, 8, [new Uint8Array(5)], true);
+  ok(saved.length === 0 && /nothing was saved/.test(said), 'flash backup: a connection that breaks saves nothing');
+  said = await run(500, 0, []);
+  ok(saved.length === 0 && /no partition named env2/.test(said) && go.disabled === false,
+     'flash backup: a refusal shows what the stick said and saves nothing');
+  ok(/<p id="flash-locked"[^>]*hidden>/.test(html) && /<button id="flash-go" type="button">/.test(html)
+     && /href="#system\/backup">whole flash<\/a>/.test(html),
+     'flash backup: the button, its locked note and the link on the Firmware tab');
+  [globalThis.fetch, doc.createElement, globalThis.Blob] = keep;
+}
+
 /* The two downloads of System > Backup share a two-column grid (.grid2) with
    the two password fields, so each button stands under a field, and the grid
    is one column on a phone. Both are plain buttons: the plain download is a
@@ -2464,13 +2563,17 @@ ok(wide.invalid.length === 0, 'an address is judged under the mask the backup ca
       await pick({ ...VID, ...SN, MAC_KEY: 'b'.repeat(32) });
       const box = (name) => all(out, 'label').find((l) => textOf(l).startsWith(name)).children[0];
       await go.onclick();
-      ok(go.disabled === false && /write again to include them/.test(out.textContent), 'restore: with identity rows left, the button that writes them stays on');
+      ok(go.disabled === true && textOf(go) === 'Nothing to write' && /1 identity item was left alone|identity items were left alone/.test(out.textContent),
+         'restore: with only unticked identity rows left, the button is off and says so');
       box('GPON_SN').checked = true;
+      box('GPON_SN').onchange();
+      ok(go.disabled === false && textOf(go) === 'Write 1 identity item', 'restore: ticking a row turns it on and it says what it writes: ' + textOf(go));
       await go.onclick();
       ok(bodies.join(' | ') === 'VLAN_MANU_TAG_VID | GPON_SN,_confirm' && store.GPON_SN === SN.GPON_SN, 'restore: and a second press writes the row ticked since: ' + bodies.join(' | '));
       ok(all(out, 'button').filter((b) => APPLY.test(textOf(b))).length === 1 && box('GPON_SN').disabled === true && !box('MAC_KEY').disabled,
          'restore: with one Apply now for both, and the written row closed');
       box('MAC_KEY').checked = true;
+      box('MAC_KEY').onchange();
       await go.onclick();
       ok(go.disabled === true && bodies.length === 3, 'restore: once nothing is left, the button is off');
       globalThis.fetch = stub;
@@ -8017,10 +8120,33 @@ const githubCalls = [];
     return base(path, ...rest);
   };
 }
+const routed = [];
+globalThis.window.addEventListener = (t, f) => { if (t === 'hashchange') routed.push(f); };
 await import(join(root, 'web', 'app.js'));
 await new Promise((r) => setTimeout(r, 50));
 ok(true, 'app.js bootstraps without throwing');
 ok(githubCalls.length === 0, 'updates: a stick running a non-release image never contacts GitHub');
+
+{
+  /* The whole-flash button follows the same rule as the backup, and a redraw
+     of the page does not give it back while a download runs. */
+  const keep = S.FW;
+  const go = doc.querySelector('#flash-go');
+  const note = doc.querySelector('#flash-locked');
+  const draw = (defaultauth) => { S.FW = { defaultauth, authsaved: true }; for (const f of routed) f(); };
+
+  draw(true);
+  ok(routed.length > 0 && go.disabled === true && note.hidden === false,
+     'flash backup: off, and the page says why, under the built-in password');
+  draw(false);
+  ok(go.disabled === false && note.hidden === true, 'flash backup: on with a password of the owner');
+  go.dataset.busy = '1';
+  draw(false);
+  ok(go.disabled === true, 'flash backup: stays off through a redraw while a download runs');
+  delete go.dataset.busy;
+  draw(false);
+  S.FW = keep;
+}
 
 {
   /* Removing an SSH key sends the line as it was listed beside its number, so
@@ -10308,6 +10434,535 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
   ok(stores.length === 0 && !/Storage|indexedDB|cookie|method:/.test(src), 'live: nothing is stored, here or on the stick');
   for (const [k, d] of had) { if (d) Object.defineProperty(globalThis, k, d); else delete globalThis[k]; }
   [globalThis.fetch, globalThis.setTimeout, globalThis.clearTimeout, performance.now, S.REBOOTING, S.BUNDLING] = keep;
+}
+
+
+/* --- the files of a backup ------------------------------------------------ */
+{
+  const { parseFiles, whichStick, planFiles } = await import(join(root, 'web', 'backupfiles.js'));
+  const { wireRestore, parseBackup } = await import(join(root, 'web', 'restore.js'));
+  const { createHash } = await import('crypto');
+  const hash = (b) => createHash('sha256').update(b).digest('hex');
+  const block = (name, data) => {
+    const b = Buffer.from(data);
+    return `<!-- odi-file name=${name} mode=600 size=${b.length} sha256=${hash(b)}\n`
+      + (b.toString('base64').match(/.{1,76}/g) || []).map((l) => l + '\n').join('') + '-->\n';
+  };
+  const file = (values, files, more = '') => '<!-- odi-files format=1 -->\n' + values + '\n'
+    + files.map(([n, d]) => block(n, d)).join('') + more + `<!-- odi-end files=${files.length} -->\n`;
+  const ID = '<Value Name="GPON_SN" Value="ODIX00000001"/><Value Name="ELAN_MAC_ADDR" Value="00e04c000001"/>';
+  const CAL = Buffer.from([0, 1, 2, 255, 45, 45, 62, ...Array(200).keys()]);
+  const SAVED = [['europa.data', CAL], ['dropbear.d/ed25519', 'HOSTKEY'], ['dropbear.d/authorized_keys', 'ssh-ed25519 AAAA me\n'],
+    ['confd.auth', 'admin:secret'], ['odi.conf', 'NTP_SERVER=x\n'], ['pon-steps', 'x'], ['mystery.bin', 'm'], ['../../etc/passwd', 'p'],
+    ['constructor', 'c'], ['confd.hosts', 'a.example.net\n']];
+
+  const good = parseFiles(file(ID, SAVED, '<!-- odi-file-skipped name=big.bin reason=size -->\n'));
+  ok(good.present && !good.error && good.files.size === SAVED.length && Buffer.from(good.files.get('europa.data').bytes).equals(CAL)
+     && good.skipped.get('big.bin') === 'size', 'files: a backup round-trips its files byte for byte, and names what it skipped');
+  ok(parseFiles(file(ID, SAVED).replace(/\n/g, '\r\n')).error === '', 'files: CRLF line ends change nothing');
+  const whole = file(ID, SAVED);
+  ok(!parseFiles(ID).present && parseFiles(ID).files.size === 0, 'files: a backup from before files has none and no error');
+  for (const [what, text] of [
+    ['cut before the end line', whole.slice(0, whole.indexOf('<!-- odi-end'))],
+    ['cut inside a file', whole.slice(0, whole.indexOf('name=dropbear.d/ed25519') + 130)],
+    ['a changed byte', whole.replace('sha256=' + hash(Buffer.from('HOSTKEY')), 'sha256=' + hash(Buffer.from('HOSTKEZ')))],
+    ['a file block lost', whole.replace(block('europa.data', CAL), '')],
+    ['a damaged block header', whole.replace('name=europa.data mode=600', 'name=europa.data mode=6x0')],
+    ['the same file twice', whole.replace('<!-- odi-end', block('europa.data', CAL) + '<!-- odi-end').replace('files=10', 'files=11')],
+  ]) ok(/damaged or cut/.test(parseFiles(text).error), 'files: refused when there is ' + what);
+  const STORE = '<Config Name="ROOT">\n' + ID + '\n</Config>\n';
+  const both = '<!-- odi-files format=1 -->\n<!-- odi-end files=0 -->\n' + STORE + STORE;
+  ok(!parseFiles(both).error && [both.slice(0, -5), both.slice(0, -STORE.length), both.slice(0, -STORE.length - 12)]
+    .every((x) => /damaged or cut/.test(parseFiles(x).error)), 'files: a backup cut inside the stores is refused');
+  ok(/newer version/.test(parseFiles(whole.replace('format=1', 'format=2')).error), 'files: a newer format is refused and says so');
+  ok([...parseBackup(whole).keys()].join() === 'GPON_SN,ELAN_MAC_ADDR', 'files: a file block is no key to the settings parser');
+
+  const here = { GPON_SN: 'ODIX00000001', ELAN_MAC_ADDR: '00e04c000001' };
+  ok(whichStick(parseBackup(ID), here) === 'same' && whichStick(parseBackup(ID), { ...here, GPON_SN: 'ODIX00000002' }) === 'other'
+     && whichStick(parseBackup(ID), { ...here, ELAN_MAC_ADDR: '00e04c000002' }) === 'other'
+     && whichStick(parseBackup(ID), { ...here, GPON_SN: '' }) === 'unknown' && whichStick(parseBackup(''), here) === 'unknown',
+  'files: same stick only when serial and MAC both match');
+
+  const none = parseFiles(file(ID, []));
+  const plan = planFiles(good, none, 'same');
+  const ticks = plan.rows.filter((r) => r.ticked).map((r) => r.name).join();
+  ok(ticks === 'europa.data,dropbear.d/ed25519,confd.hosts', 'files: on its own stick, the missing ones are ticked, the sign-in keys not: ' + ticks);
+  ok(planFiles(good, none, 'other').rows.every((r) => !r.ticked) && planFiles(good, none, 'unknown').rows.every((r) => !r.ticked),
+     'files: nothing is ticked for another stick, or one that cannot be told');
+  const held = parseFiles(file(ID, [['europa.data', 'other calibration'], ['dropbear.d/ed25519', 'HOSTKEY']]));
+  const diff = planFiles(good, held, 'same');
+  ok(diff.rows.find((r) => r.name === 'europa.data').state === 'different' && !diff.rows.find((r) => r.name === 'europa.data').ticked
+     && diff.rows.find((r) => r.name === 'dropbear.d/ed25519').state === 'same', 'files: same and different are told apart, a different one is not ticked');
+  const unread = parseFiles(file(ID, [], '<!-- odi-file-skipped name=europa.data reason=unreadable -->\n'));
+  ok(planFiles(good, unread, 'same').rows.find((r) => r.name === 'europa.data').state === 'different',
+     'files: one the stick could not put in its backup is not called missing');
+  ok(plan.kept.map(([n]) => n).join() === 'confd.auth,odi.conf,pon-steps,mystery.bin,../../etc/passwd,constructor',
+     'files: the password, the switches and unknown names are never restorable: ' + plan.kept.map(([n]) => n));
+
+  /* The real buttons. `stick` is what the stick holds; answers to the writes
+     and to the questions are the test's. */
+  const keep = [globalThis.fetch, globalThis.confirm, doc.createElement, globalThis.Blob, S.VALUES, S.FW];
+  const log = [];
+  let stick;
+  let answers;
+  let yes;
+  let noBackup;
+  doc.createElement = (t) => {
+    const e = new El(t);
+    if (t === 'a') e.click = () => log.push(['download', e.download]);
+    return e;
+  };
+  globalThis.Blob = class { constructor(p) { this.parts = p; } };
+  globalThis.confirm = (t) => { log.push(['ask', t]); return yes(t); };
+  globalThis.fetch = async (path, opts) => {
+    if (path === '/api/backup') {
+      if (noBackup) return { ok: false, status: 403, text: async () => 'refused: the built-in admin:admin is in force\n' };
+      const bytes = new TextEncoder().encode(stick);
+      return { ok: true, status: 200, arrayBuffer: async () => bytes.buffer };
+    }
+    if (String(path).startsWith('/api/restore-file')) {
+      const q = new URLSearchParams(path.split('?')[1]);
+      log.push(['write', q.get('name'), q.get('confirm'), q.get('sha256') === hash(Buffer.from(opts.body))]);
+      const a = answers[q.get('name')] || { ok: true, changed: true };
+      return { ok: a.ok, status: a.ok ? 200 : 507, json: async () => a };
+    }
+    return keep[0](path, opts);
+  };
+  S.FW = { switches: {} };
+  const out = doc.querySelector('#restore-out');
+  const all = (n, f) => [...(f(n) ? [n] : []), ...(n.children || []).flatMap((c) => all(c, f))];
+  const boxFor = (label) => all(out, (n) => n.tagName === 'label' && n.children[1] && n.children[1].textContent === label)
+    .map((l) => l.children[0])[0];
+  const load = async (text, values = here) => {
+    log.length = 0;
+    answers = {};
+    noBackup = false;
+    yes = () => true;
+    stick = file(ID, []);
+    S.VALUES = { ...keep[4], ...values };
+    wireRestore();
+    const bytes = new TextEncoder().encode(text);
+    const fileEl = doc.querySelector('#restore-file');
+    fileEl.files = [{ size: bytes.length, arrayBuffer: async () => bytes.buffer }];
+    await fileEl.onchange();
+    log.length = 0;
+  };
+  const go = () => doc.querySelector('#restore-go').onclick();
+  const writes = () => log.filter(([k]) => k === 'write').map(([, n]) => n).join();
+  const BACK = file(ID, SAVED);
+
+  await load(BACK);
+  ok(textOf(doc.querySelector('#restore-go')) === 'Write 3 files', 'files: the button counts the ticked files: ' + textOf(doc.querySelector('#restore-go')));
+  ok(doc.querySelector('#restore-go').disabled === false && /Files/.test(textOf(out)) && /Laser calibration/.test(textOf(out))
+     && !/is not the one of this stick/.test(textOf(out)), 'files: the plan lists them and the button is live');
+  await go();
+  const order = log.map(([k]) => k).join();
+  ok(order === 'ask,download,write,write,write' && /-before-restore\.xml$/.test(log[1][1]) && /calibration/.test(log[0][1])
+     && writes() === 'europa.data,dropbear.d/ed25519,confd.hosts' && log.filter(([k]) => k === 'write').every((w) => w[3])
+     && log[2][2] === 'calibration' && log[3][2] === null,
+  'files: asked about calibration, the copy of the stick saved before the first write, then the ticked files with their hashes: ' + order);
+  ok(/written; SSH uses it after the next reboot/.test(textOf(out)), 'files: and says when each takes effect');
+  ok(/given them from another one looks the same/.test(log[0][1]) && !/The backup is from this stick/.test(log[0][1]),
+     'files: the calibration question does not claim the backup is of this unit');
+
+  await load(BACK);
+  for (const label of ['Laser calibration (europa.data)', 'SSH host key', 'Extra host names of this page']) {
+    boxFor(label).checked = false;
+    boxFor(label).onchange();
+  }
+  ok(doc.querySelector('#restore-go').disabled === true && textOf(doc.querySelector('#restore-go')) === 'Nothing to write',
+     'files: with nothing ticked the button is off');
+
+  await load(BACK);
+  yes = (t) => !/calibration/.test(t);
+  await go();
+  ok(writes() === 'dropbear.d/ed25519,confd.hosts' && boxFor('Laser calibration (europa.data)').checked === false
+     && /calibration is left out/.test(textOf(out)), 'files: a no to the calibration question skips only the calibration: ' + writes());
+  await load(BACK, here);
+  for (const label of ['SSH host key', 'Extra host names of this page']) boxFor(label).checked = false;
+  yes = (t) => !/calibration/.test(t);
+  await go();
+  ok(writes() === '' && !log.some(([k]) => k === 'download'), 'files: with nothing else ticked, a no writes nothing and saves nothing');
+
+  await load(BACK, { ...here, GPON_SN: 'ODIX00000009' });
+  ok(/is not the one of this stick/.test(textOf(out)) && /gets a new MAC address/.test(textOf(out)),
+     'files: another stick is said, and that an erased one looks like one');
+  await go();
+  ok(writes() === '', 'files: and nothing is written unless ticked');
+  boxFor('Laser calibration (europa.data)').checked = true;
+  boxFor('SSH host key').checked = true;
+  log.length = 0;
+  await go();
+  const asks = log.filter(([k]) => k === 'ask').map(([, t]) => t);
+  ok(asks.length === 2 && /another stick/.test(asks[0]) && /SSH host key/.test(asks[0]) && /ANOTHER STICK/.test(asks[1])
+     && writes() === 'europa.data,dropbear.d/ed25519', 'files: a foreign key and a foreign calibration are each asked about');
+
+  await load(file(ID, [['dropbear.d/authorized_keys', '# c\nssh-ed25519 AAAAC3NzaTAILTAIL you@laptop\n'], ['confd.hosts', 'a.example.net\n']]),
+    { ...here, GPON_SN: 'ODIX00000009' });
+  ok(/Keys in the backup: you@laptop \(…TAILTAIL\)/.test(textOf(out)) && /Names in the backup: a\.example\.net/.test(textOf(out)),
+     'files: the row shows which keys and names it would write');
+  boxFor('SSH keys that may sign in').checked = true;
+  log.length = 0;
+  await go();
+  ok(/sign in to this stick as root/.test(log[0][1]) && !/share what tells them apart/.test(log[0][1]),
+     'files: keys of another stick are asked about as what they are, a way in');
+
+  await load(BACK);
+  answers = { 'europa.data': { ok: false, error: 'not enough free space on the config partition; nothing was written' } };
+  await go();
+  ok(/Laser calibration \(europa.data\): not enough free space/.test(textOf(out)) && writes().split(',').length === 3
+     && doc.querySelector('#restore-go').disabled === false && boxFor('Laser calibration (europa.data)').disabled !== true
+     && boxFor('SSH host key').disabled === true, 'files: a refused write is shown, the others go on, and it can be tried again');
+
+  await load(BACK);
+  noBackup = true;
+  yes = (t) => !/No copy/.test(t);
+  await go();
+  ok(writes() === '' && log.some(([k, t]) => k === 'ask' && /No copy of what the stick holds/.test(t)),
+     'files: without a copy of the stick nothing is written unless the user says so');
+
+  stick = '';
+  log.length = 0;
+  S.VALUES = { ...keep[4], ...here };
+  wireRestore();
+  noBackup = true;
+  {
+    const bytes = new TextEncoder().encode(BACK);
+    doc.querySelector('#restore-file').files = [{ size: bytes.length, arrayBuffer: async () => bytes.buffer }];
+    await doc.querySelector('#restore-file').onchange();
+  }
+  ok(/cannot be compared or restored now: refused/.test(textOf(out)) && !boxFor('SSH host key'),
+     'files: with the backup refused, no file can be ticked');
+
+  await load(ID + '<Value Name="NOT_A_KEY" Value="1"/>');
+  ok(/1 key in the file is not in this image/.test(textOf(out)) && !/\(s\)/.test(textOf(out)), 'restore: one key is one key');
+
+  await load(file(ID + '<Value Name="GPON_SN" Value="!"/>', SAVED), { ...here, GPON_SN: 'ODIX00000009' });
+  ok(/No setting of this backup can be restored/.test(textOf(out)) && !/Nothing in this backup/.test(textOf(out)),
+     'files: with files listed, what cannot be restored is said of the settings only');
+
+  await load(BACK);
+  stick = file(ID, [], '<!-- odi-file-skipped name=europa.data reason=size -->\n');
+  yes = (t) => !/does not hold europa/.test(t);
+  await go();
+  ok(writes() === '' && log.some(([k, t]) => k === 'ask' && /does not hold europa\.data/.test(t)),
+     'files: a file the copy of the stick cannot hold is not overwritten unasked');
+  ok(/not encrypted: it holds passwords and keys/.test(textOf(out)), 'files: a plain copy of the stick is said to be plain');
+
+  {
+    const { encryptBackup, decryptBackup } = await import(join(root, 'web', 'crypto.js'));
+    const sealed = encryptBackup(new TextEncoder().encode(BACK), 'opened-with');
+    const blobs = [];
+    const stub = globalThis.Blob;
+    globalThis.Blob = class { constructor(p) { blobs.push(p[0]); } };
+    await load(ID);
+    stick = file(ID, []);
+    doc.querySelector('#restore-file').files = [{ size: sealed.length, arrayBuffer: async () => sealed.slice().buffer }];
+    await doc.querySelector('#restore-file').onchange();
+    doc.querySelector('#restore-pass').value = 'opened-with';
+    await doc.querySelector('#restore-decrypt').onclick();
+    doc.querySelector('#restore-pass').value = 'typed-later';
+    await go();
+    const plain = blobs.length && decryptBackup(blobs[0], 'opened-with');
+    ok(plain && new TextDecoder().decode(plain) === stick,
+       'files: the copy of the stick has the password that opened the backup, not what the field holds later');
+    globalThis.Blob = stub;
+  }
+
+  ok(/plain file holds the SSH private key/.test(readFileSync(join(root, 'web', 'index.html'), 'utf8').replace(/\s+/g, ' ')),
+     'files: the plain download names the private key it gives away');
+
+  await load(file(ID, [['omci_mib.cfg', 'm'], ['lastgood.xml_bak', 'b'], ['t540.log', 'l'], ['gpon-hold', '']],
+    '<!-- odi-file-skipped name=? reason=name -->\n'));
+  ok(/replaces it at each start unless you set DEBUG_MODE/.test(textOf(out))
+     && /copy over SSH if you need them: lastgood\.xml_bak, t540\.log\./i.test(textOf(out))
+     && /start-up switch/.test(textOf(out)) && /A file with an unusual name is not in this backup/.test(textOf(out)),
+  'files: what is not restored says why, the rest in one line');
+
+  await load(BACK.slice(0, -40));
+  ok(/damaged or cut/.test(textOf(out)) && doc.querySelector('#restore-go').disabled === true, 'files: a cut backup offers nothing');
+
+  await load(ID);
+  ok(!/Files/.test(textOf(out)), 'files: an old backup shows no file list');
+
+  S.VALUES = { ...keep[4], ...here };
+  log.length = 0;
+  wireRestore();
+  noBackup = false;
+  stick = BACK;
+  {
+    const bytes = new TextEncoder().encode(BACK);
+    doc.querySelector('#restore-file').files = [{ size: bytes.length, arrayBuffer: async () => bytes.buffer }];
+    await doc.querySelector('#restore-file').onchange();
+  }
+  ok(/4 files are already on the stick/.test(textOf(out)) && !boxFor('SSH host key') && !/Setup|Same/.test(textOf(out))
+     && doc.querySelector('#restore-go').disabled === true, 'files: what the stick already holds is one line, with no row');
+
+  [globalThis.fetch, globalThis.confirm, doc.createElement, globalThis.Blob, S.VALUES, S.FW] = keep;
+}
+
+/* --- one firmware partition out of a whole-flash file --------------------- */
+{
+  const SF = await import(join(root, 'web', 'slotfile.js'));
+  const fwm = await import(join(root, 'web', 'firmware.js'));
+  const { crc32 } = await import('node:zlib');
+  const { createHash } = await import('node:crypto');
+  const { execFileSync } = await import('node:child_process');
+  const { mkdtempSync, writeFileSync, rmSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+
+  /* A made-up kernel and root filesystem in the layouts U-Boot and squashfs
+     define, each ending in ff bytes that belong to it: cutting the erased
+     tail must not take them. */
+  const mkKernel = (name, { arch = 5, len = 3000 } = {}) => {
+    const u = new Uint8Array(64 + len);
+    const d = new DataView(u.buffer);
+    for (let i = 64; i < u.length; i++) u[i] = i & 0x7f;
+    u.fill(0xff, u.length - 7);
+    d.setUint32(0, 0x27051956); d.setUint32(8, 1600000000); d.setUint32(12, len);
+    d.setUint32(24, crc32(u.subarray(64)) >>> 0);
+    u[28] = 5; u[29] = arch; u[30] = 2; u[31] = 3;
+    for (let i = 0; i < name.length; i++) u[32 + i] = name.charCodeAt(i);
+    d.setUint32(4, crc32(u.subarray(0, 64)) >>> 0);
+    return u;
+  };
+  const mkRootfs = (used = 5000, { block = 262144 } = {}) => {
+    /* The erased partition after the filesystem is part of what is cut. */
+    const u = new Uint8Array(used + 300).fill(0xff);
+    const d = new DataView(u.buffer);
+    for (let i = 0; i < used; i++) u[i] = i & 0x3f;
+    u.set([0x68, 0x73, 0x71, 0x73]);
+    d.setUint32(12, block, true); d.setUint16(22, Math.log2(block), true);
+    d.setUint16(28, 4, true); d.setUint16(30, 0, true);
+    d.setUint32(40, used, true); d.setUint32(44, 0, true);
+    u.fill(0xff, used - 5, used);
+    return u;
+  };
+  const mkFlash = (slots) => {
+    const f = new Uint8Array(SF.FLASH_BYTES).fill(0xff);
+    f.fill(0x42, 0, 0x80000);
+    for (const p of ['0', '1']) {
+      if (!slots[p]) continue;
+      f.set(slots[p][0], SF.SLOT_AT[p].kernel);
+      f.set(slots[p][1], SF.SLOT_AT[p].rootfs);
+    }
+    return f;
+  };
+  const fileOf = (u, size = u.length) => ({ name: 'odi-flash-backup.bin', size,
+    slice: (a, b) => { const c = u.slice(a, b); return { arrayBuffer: async () => c.buffer }; } });
+
+  ok(SF.SLOT_AT[0].kernel === 0x80000 && SF.SLOT_AT[0].rootfs === 0x1cc000 && SF.SLOT_AT[1].kernel === 0x440000
+     && SF.SLOT_AT[1].rootfs === 0x58c000 && SF.KERNEL_LEN === 0x14c000 && SF.ROOTFS_LEN === 0x274000,
+     'slot file: the offsets and lengths of the flash map');
+  const K0 = mkKernel('Linux Kernel Image'), R0 = mkRootfs(6000);
+  const K1 = mkKernel('Linux-6.18.70', { len: 4000 }), R1 = mkRootfs(9000);
+  const good = mkFlash({ 0: [K0, R0], 1: [K1, R1] });
+  let s = await SF.readFlashFile(fileOf(good));
+  ok(s[0].state === 'ok' && s[0].kernel === 'Linux Kernel Image' && s[1].state === 'ok' && s[1].kernel === 'Linux-6.18.70',
+     'slot file: a good file, both partitions, each with its own kernel');
+  ok(s[0].uImage.length === K0.length && s[1].uImage.length === K1.length,
+     'slot file: the kernel member is as long as its header says, its last ff bytes kept');
+  ok(s[0].rootfs.length === 6000 && s[1].rootfs.length === 9000,
+     'slot file: the root filesystem keeps the ff bytes inside its size, and loses only the erased tail');
+  ok(SF.flashSizeProblem(SF.FLASH_BYTES) === null && /8388608 bytes, and this one is 8388607/.test(SF.flashSizeProblem(SF.FLASH_BYTES - 1))
+     && SF.flashSizeProblem(SF.FLASH_BYTES + 1) !== null, 'slot file: any other size is refused');
+  const slot0 = async (k, r) => (await SF.readFlashFile(fileOf(mkFlash({ 0: [k, r] })))) [0];
+  const flip = (u, at) => { const c = u.slice(); c[at] ^= 1; return c; };
+  const why = async (k, r) => { const x = await slot0(k, r); return x.state + ': ' + (x.why || ''); };
+  ok(/damaged: the kernel is damaged/.test(await why(flip(K0, 100), R0)), 'slot file: a changed byte in the kernel');
+  ok(/damaged: the kernel header is damaged/.test(await why(flip(K0, 40), R0)), 'slot file: a changed byte in the kernel header');
+  ok(/damaged: no kernel header/.test(await why(flip(K0, 0), R0)), 'slot file: no uImage magic');
+  ok(/damaged: the kernel is damaged/.test(await why(K0.subarray(0, 2000), R0)), 'slot file: a kernel cut short');
+  const long = K0.slice(); const ld = new DataView(long.buffer);
+  ld.setUint32(12, SF.KERNEL_LEN - 63); ld.setUint32(4, 0); ld.setUint32(4, crc32(long.subarray(0, 64)) >>> 0);
+  ok(/damaged: the kernel header gives a size that does not fit/.test(await why(long, R0)),
+     'slot file: a kernel header giving a size past the partition');
+  ok(/another board/.test(await why(mkKernel('Linux Kernel Image', { arch: 2 }), R0)), 'slot file: a kernel for another processor');
+  ok(/damaged: no root filesystem/.test(await why(K0, new Uint8Array(0))), 'slot file: a kernel and an erased root filesystem');
+  ok(/damaged: no root filesystem/.test(await why(K0, flip(R0, 1))), 'slot file: no squashfs magic');
+  ok(/damaged: the root filesystem header is damaged/.test(await why(K0, flip(R0, 28))), 'slot file: a squashfs of another version');
+  ok(/damaged: the root filesystem header is damaged/.test(await why(K0, flip(R0, 13))), 'slot file: a block size that does not match');
+  const big = R0.slice(); new DataView(big.buffer).setUint32(40, SF.ROOTFS_LEN + 1, true);
+  ok(/damaged: the root filesystem is larger than the partition/.test(await why(K0, big)), 'slot file: bytes_used past the partition');
+  s = await SF.readFlashFile(fileOf(mkFlash({ 1: [K1, R1] })));
+  ok(s[0].state === 'empty' && s[1].state === 'ok', 'slot file: an erased partition is empty, the other one still offered');
+
+  /* The archive is one the tar of a system reads. */
+  s = await SF.readFlashFile(fileOf(good));
+  const tar = SF.buildTar([{ name: 'uImage', data: s[0].uImage }, { name: 'rootfs', data: s[0].rootfs }]);
+  const dir = mkdtempSync(join(tmpdir(), 'slot-'));
+  try {
+    writeFileSync(join(dir, 't.tar'), tar);
+    const list = execFileSync('tar', ['-tf', join(dir, 't.tar')]).toString().trim().split('\n').join();
+    const member = (n) => execFileSync('tar', ['-xOf', join(dir, 't.tar'), n]);
+    ok(list === 'uImage,rootfs' && member('uImage').equals(Buffer.from(s[0].uImage))
+       && member('rootfs').equals(Buffer.from(s[0].rootfs)), 'slot file: tar lists and extracts the two members as they are');
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+
+  /* The page. */
+  const keepFw = API['/api/firmware'], keepFetch = globalThis.fetch, keepConfirm = globalThis.confirm;
+  const keepX = globalThis.XMLHttpRequest, keepGet = fwm.followDeps.get;
+  const FW = { exe: '/bin/confd', slot_restore: true, fallback: { sw_commit: '0' }, build: {},
+    env: { sw_active: '0', sw_commit: '0', sw_tryactive: '2', sw_version1: 'OLD-ONE' },
+    slots: { 1: { kernel: 'Linux-6.18.70', built: 1600000000 } } };
+  const page = async (fw, file = fileOf(good)) => {
+    API['/api/firmware'] = fw;
+    await fwm.renderFirmware();
+    doc.querySelector('#fr-file').files = [file];
+    await fwm.chooseFlashFile();
+    return textOf(doc.querySelector('#fr-out'));
+  };
+  const buttons = () => {
+    const found = [];
+    const visit = (n) => { if (n.tagName === 'button') found.push(n); (n.children || []).forEach(visit); };
+    visit(doc.querySelector('#fr-out'));
+    return found;
+  };
+  let t = await page({ ...FW, slot_restore: false });
+  ok(doc.querySelector('#slot-restore').hidden === true && !buttons().length, 'restore: not offered by an image without the flasher');
+  t = await page(FW);
+  ok(doc.querySelector('#slot-restore').hidden === false, 'restore: offered by an image with it');
+  ok(/It goes to partition 1, the one this stick is not running\. Partition 1 holds odi-oss \(.*OLD-ONE\) now, and it will be lost/.test(t),
+     'restore: it says which partition is written and what is lost there');
+  ok(/Partition 0 in the fileHolds the stock firmware: kernel .Linux Kernel Image., built 2020-09-13/.test(t)
+     && /Partition 1 in the fileHolds odi-oss: kernel .Linux-6\.18\.70./.test(t), 'restore: and what each partition of the file holds');
+  ok(buttons().length === 2 && buttons().every((b) => /Write it to partition 1/.test(textOf(b))),
+     'restore: both file partitions go to the one not running, none to the running one');
+  t = await page({ ...FW, env: { ...FW.env, sw_active: '1', sw_commit: '1' }, fallback: {} });
+  ok(buttons().length === 2 && buttons().every((b) => /Write it to partition 0/.test(textOf(b))),
+     'restore: running partition 1, both go to partition 0');
+  for (const [env, fallback, re, what] of [
+    [{ sw_active: '0', sw_commit: '1', sw_tryactive: '2' }, {}, /committed partition/, 'the committed target'],
+    [{ sw_active: '0', sw_commit: '0', sw_tryactive: '1' }, {}, /trial of this partition is pending/, 'an armed target'],
+    [{ sw_active: '0', sw_commit: '0', sw_tryactive: '2' }, { sw_commit: '1' }, /fallback copy/, 'a target the fallback copy names'],
+    [{ sw_commit: '0', sw_tryactive: '2' }, {}, /cannot tell which partition it is running/, 'an unknown running partition'],
+  ]) {
+    t = await page({ ...FW, env, fallback });
+    ok(re.test(t) && !buttons().length, `restore: no button for ${what}`);
+  }
+  t = await page({ ...FW, write: { state: 'running', slot: '1', rc: '', log: '' } });
+  ok(/being written/.test(t) && !buttons().length, 'restore: no button while a write runs');
+  /* A slow read of an earlier choice does not replace a later one. */
+  await page(FW);
+  let release;
+  const held = new Promise((r) => { release = r; });
+  const slow = fileOf(good);
+  const quick = slow.slice;
+  slow.slice = (a, b) => ({ arrayBuffer: async () => { await held; return quick(a, b).arrayBuffer(); } });
+  doc.querySelector('#fr-file').files = [slow];
+  const first = fwm.chooseFlashFile();
+  doc.querySelector('#fr-file').files = [fileOf(good, 10)];
+  await fwm.chooseFlashFile();
+  release();
+  await first;
+  ok(/this one is 10/.test(textOf(doc.querySelector('#fr-out'))) && !buttons().length,
+     'restore: a file chosen before another finished reading is dropped');
+  t = await page(FW, fileOf(good, SF.FLASH_BYTES - 5));
+  ok(/this one is 8388603/.test(t) && !buttons().length, 'restore: a file of the wrong size offers nothing');
+  t = await page(FW, fileOf(mkFlash({ 0: [flip(K0, 100), R0] })));
+  ok(/Damaged: the kernel is damaged/.test(t) && /Empty \(erased\)/.test(t) && !buttons().length,
+     'restore: a damaged and an empty partition offer no write');
+
+  /* A write from the page. */
+  let sent = null, posted = '', asked = [], cut = false, bad = false;
+  globalThis.XMLHttpRequest = class { constructor() { this.upload = {}; } open(m, u) { this.url = u; }
+    send(body) {
+      sent = body;
+      if (cut) { this.onerror(); return; }
+      const sha = bad ? '00'.repeat(32) : createHash('sha256').update(body).digest('hex');
+      this.status = 200; this.responseText = JSON.stringify({ ok: true, bytes: body.length, sha256: sha }); this.onload();
+    } };
+  globalThis.fetch = async (path, opts) => {
+    if (!(opts && opts.method === 'POST')) return keepFetch(path, opts);
+    posted = String(opts.body || '');
+    return { ok: true, status: 200, json: async () => ({ ok: true }) };
+  };
+  fwm.followDeps.get = async () => ({ write: { state: 'ok', slot: '1', rc: '', log: '' } });
+  const click = async (answer) => {
+    sent = null; posted = ''; asked = [];
+    globalThis.confirm = (q) => { asked.push(q); return answer; };
+    await buttons()[0].onclick();
+    for (let i = 0; i < 20; i++) await new Promise((r) => setTimeout(r, 0));
+  };
+  await page(FW);
+  await click(false);
+  ok(asked.length === 1 && sent === null && posted === '', 'restore: nothing is sent before the question is answered yes');
+  ok(/Write partition 0 of the file .* to partition 1\?/.test(asked[0]) && /Partition 1 holds odi-oss .* it will be lost/.test(asked[0])
+     && /stay on the stock firmware/.test(asked[0]), 'restore: the question says what is lost and what a stock trial does');
+  ok(/of the file odi-flash-backup\.bin to partition 1/.test(asked[0]) && /root filesystem have no checksum/.test(asked[0])
+     && !/only copy of the stock/.test(asked[0]),
+     'restore: it names the file and what is not checked, and claims no stock copy over odi-oss');
+  /* Partition 1 changed since the page was drawn: the question says what is
+     there now. */
+  await page(FW);
+  API['/api/firmware'] = { ...FW, slots: { 1: { kernel: 'Linux Kernel Image', built: 1600000000 } } };
+  await click(false);
+  ok(/Partition 1 holds the stock firmware/.test(asked[0]) && /only copy of the stock firmware/.test(asked[0]),
+     'restore: over a stock partition it says the only copy may be lost, from a fresh read');
+  await page(FW);
+  API['/api/firmware'] = { ...FW, env: { ...FW.env, sw_commit: '1' } };
+  await click(true);
+  ok(!asked.length && sent === null && /committed partition/.test(textOf(doc.querySelector('#fr-out'))),
+     'restore: a target refused since the page was drawn is not asked about');
+  await page(FW);
+  await click(true);
+  const q = new URLSearchParams(posted);
+  ok(q.get('action') === 'write' && q.get('partition') === '1' && q.get('image') === 'slot'
+     && q.get('sha256') === createHash('sha256').update(sent).digest('hex') && ![...q.keys()].includes('source'),
+     'restore: the write names the inactive partition and the hash of what was sent');
+  ok(sent.length === tar.length && Buffer.from(sent).equals(Buffer.from(tar)), 'restore: only that partition of the file is sent');
+  await page(FW);
+  cut = true;
+  await click(true);
+  ok(posted === '' && /The upload did not complete/.test(textOf(doc.querySelector('#fwout'))),
+     'restore: a cut upload writes nothing');
+  ok(buttons().length === 2 && buttons().every((b) => !b.disabled), 'restore: and the buttons are given back');
+  let during = null;
+  const Cut = globalThis.XMLHttpRequest;
+  globalThis.XMLHttpRequest = class extends Cut { send(b) { during = buttons().map((x) => x.disabled); super.send(b); } };
+  await page(FW);
+  await click(true);
+  globalThis.XMLHttpRequest = Cut;
+  ok(during && during.length === 2 && during.every(Boolean), 'restore: no second write can be started during the upload');
+  cut = false; bad = true;
+  await page(FW);
+  await click(true);
+  ok(posted === '' && /not what this page sent/.test(textOf(doc.querySelector('#fwout'))),
+     'restore: an upload that arrived changed is not written');
+  globalThis.XMLHttpRequest = keepX; globalThis.fetch = keepFetch; globalThis.confirm = keepConfirm;
+  fwm.followDeps.get = keepGet;
+
+  /* A restore upload replaces the file of an earlier upload on the stick. */
+  globalThis.XMLHttpRequest = class { constructor() { this.upload = {}; } open() {}
+    send(body) { this.status = 200; this.responseText = JSON.stringify({ ok: true, bytes: body.length,
+      sha256: createHash('sha256').update(body).digest('hex') }); this.onload(); } };
+  globalThis.fetch = async (path, opts) => (opts && opts.method === 'POST'
+    ? { ok: true, status: 200, json: async () => ({ ok: false, error: 'refused' }) } : keepFetch(path, opts));
+  const offered = () => /Write the uploaded image here/.test(textOf(doc.querySelector('#parts')));
+  await page(FW);
+  fwm.sendImage(Object.assign(new Uint8Array(1024), { name: 'i.tar' }), doc.querySelector('#fw-upload-out'));
+  await fwm.renderFirmware();
+  const before = offered();
+  await page(FW);
+  globalThis.confirm = () => true;
+  await buttons()[0].onclick();
+  await fwm.renderFirmware();
+  ok(before && !offered(), 'restore: the card no longer offers to write the replaced upload');
+  globalThis.XMLHttpRequest = keepX; globalThis.fetch = keepFetch; globalThis.confirm = keepConfirm;
+
+  /* The Try question of a partition holding the stock firmware. */
+  const stockFW = { ...FW, env: { sw_active: '0', sw_commit: '0', sw_tryactive: '2' },
+    slots: { 1: { kernel: 'Linux Kernel Image', built: 1600000000 } } };
+  API['/api/firmware'] = stockFW;
+  await fwm.renderFirmware();
+  const find = (n, pred) => (pred(n) ? n : (n.children || []).reduce((a, c) => a || find(c, pred), null));
+  let tq = '';
+  globalThis.confirm = (x) => { tq = x; return false; };
+  await find(doc.querySelector('#parts'), (n) => n.tagName === 'button' && /Try partition 1/.test(textOf(n))).onclick();
+  globalThis.confirm = keepConfirm;
+  ok(/returns to partition 0/.test(tq) && /stay on the stock firmware/.test(tq),
+     'try: a stock partition says that a good stock boot stays');
+  API['/api/firmware'] = keepFw;
 }
 
 console.log(failed ? `\n${failed} failed` : '\nweb modules ok');
