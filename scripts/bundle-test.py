@@ -8,6 +8,7 @@ runs web-check need not have python3.
 """
 import gzip
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -91,6 +92,29 @@ def stripping():
             ok(True, f"strip: {what} that does not end stops the build")
 
 
+# The parser that node carries. It is not a public module, so a node that moves it
+# fails this check loudly rather than leaving the sources unchecked.
+SAME_PROGRAM = r"""
+const { parse } = require('internal/deps/acorn/acorn/dist/acorn');
+const tree = (f) => JSON.stringify(parse(require('fs').readFileSync(f, 'utf8'), { ecmaVersion: 'latest', sourceType: 'module' }),
+  (k, v) => (k === 'start' || k === 'end' ? undefined : typeof v === 'bigint' ? String(v) : v));
+process.exit(tree(process.argv[1]) === tree(process.argv[2]) ? 0 : 1);
+"""
+
+
+def same_sources(joined):
+    """The stripped files of the release against the sources they come from."""
+    plain = os.path.join(work, "plain.mjs")
+    put(work, "plain.mjs", bundle.bundle(os.path.join(HERE, "web"))[0])
+    ran = subprocess.run(["node", "--expose-internals", "-e", SAME_PROGRAM, os.path.relpath(plain),
+                          os.path.relpath(joined)], capture_output=True, text=True, timeout=60)
+    ok(ran.returncode == 0, "bundle: the stripped app.js parses to the same program " + ran.stderr)
+    with open(os.path.join(HERE, "web", "style.css"), encoding="utf-8") as f:
+        css = f.read()
+    rules = lambda s: " ".join(re.sub(r"/\*.*?\*/", " ", s, flags=re.S).split())
+    ok(rules(css) == rules(bundle.strip(css, css=True)), "bundle: and the stylesheet keeps every rule")
+
+
 def join(directory):
     return subprocess.run([sys.executable, "-I", BUNDLE, directory], capture_output=True, text=True, timeout=60)
 
@@ -121,6 +145,7 @@ try:
     with open(os.path.join(web, "app.js.gz"), "rb") as f:
         ok(f.read()[4:8] == b"\0\0\0\0", "bundle: the compressed file carries no time")
 
+    same_sources(joined)
     stripping()
 
     bad = os.path.join(work, "bad")
