@@ -390,7 +390,11 @@ async function busy(run) {
   if (BUSY) return;
   BUSY = true;
   if (UI) { UI.save.disabled = UI.discard.disabled = true; paint(); }
-  try { await run(); } finally { BUSY = false; render(); }
+  try {
+    await run();
+  } catch (e) {
+    UI?.out.append(el('div', 'bad', String(e.message || e)));
+  } finally { BUSY = false; render(); }
   /* A refused field must not stay under the save bar. */
   const [refused] = Object.keys(WHY);
   if (refused) $('#simple-' + refused).scrollIntoView?.({ block: 'center' });

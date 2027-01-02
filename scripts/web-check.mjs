@@ -12024,6 +12024,14 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
   await show(HELD, { defaultauth: true, authsaved: true });
   ok(/after (a|the) restart/i.test(text()) && !/Set a password/.test(text()), 'settings: on a safe-mode boot, after the restart: ' + text());
 
+  /* A request of a button that fails is said. */
+  await show(MODEL);
+  const answering = globalThis.fetch;
+  globalThis.fetch = async () => { throw new Error('no answer'); };
+  await button(/Send them/).onclick();
+  globalThis.fetch = answering;
+  ok(/no answer/.test(text()), 'settings model: a failed Send them is said: ' + textOf(barNode()));
+
   ok(!/Config\b/.test(textOf({ nodeType: 1, children: [], _text: readFileSync(join(root, 'web', 'wizard.js'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').match(/'[^'\n]*'/g).join(' ') })),
      'settings: the wizard no longer sends people to Config');
   const src = readFileSync(join(root, 'web', 'settings.js'), 'utf8');
