@@ -138,14 +138,14 @@ function applyOf(row) {
  * Judged on the values a Save would leave, pending edits included, so
  * choosing VLAN config mode 1 unlocks the VLAN ID before anything is saved.
  */
-function dependsUnmet(row) {
+function dependsUnmet(row, edits = EDITS) {
   const m = S.META[row.name];
   if (!m || !m.depends) return null;
   /* The priority goes in the outer tag too, whichever side adds the inner one. */
   if (row.name === 'VLAN_MANU_TAG_PRI' && twoTags(vlanPicked())) return null;
   const unmet = m.depends.split('&').filter((c) => {
     const [k, v] = c.split('=');
-    const now = EDITS.has(k) ? EDITS.get(k) : S.VALUES[k];
+    const now = edits.has(k) ? edits.get(k) : S.VALUES[k];
     return now !== v && !(/^\d+$/.test(now || '') && Number(now) === Number(v));
   });
   return unmet.length ? unmet : null;

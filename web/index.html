@@ -8,12 +8,58 @@
 <!-- Set the theme before first paint, or a chosen theme flashes the other one.
      Storage may be blocked; then the page follows the browser. -->
 <script>try{var t=localStorage.getItem("odi-theme");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t;if(localStorage.getItem("odi-fullhelp")==="1")document.documentElement.dataset.help="full"}catch(e){}</script>
+<!-- Simple or Advanced, also before first paint: the choice, unless the address
+     names a view of one of them (home.js). -->
+<script>var m="simple",h=location.hash.slice(1);try{if(localStorage.getItem("odi-mode")==="advanced")m="advanced"}catch(e){}if(/^(home|settings|maintenance)(\/|$)/.test(h))m="simple";else if(/^(status|config|omci|system|advanced|services|mib|tools|admin|firmware)(\/|$)/.test(h))m="advanced";document.documentElement.dataset.mode=m</script>
 <link rel="stylesheet" href="/style.css">
 <!-- Suppress the browser's automatic /favicon.ico request: the daemon serves
      only what web_assets[] lists, so it answers 404 on every page load. -->
 <link rel="icon" href="data:,">
 </head>
 <body>
+<!-- Seen only when the page is still not ready after a moment, or cannot be
+     loaded: the script below sets data-on. app.js hides it after the first
+     status, or when another view or the password step is ready. Out of the
+     flow, so nothing moves. style.css dims the page under it and the script
+     after </main> makes that page inert. -->
+<div id="loading" role="status">
+  <div class="load-card">
+    <span class="load-spin" aria-hidden="true"></span>
+    <p id="loading-text">Connecting to the stick…</p>
+    <button id="loading-retry" class="primary" type="button" hidden>Retry</button>
+  </div>
+</div>
+<!-- Apart from app.js: a module that fails to load means app.js never runs. -->
+<script id="loading-watch">
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var timer;
+  function show() { $("loading").dataset.on = "1"; }
+  function say(words) {
+    $("loading-text").textContent = words;
+    $("loading-retry").hidden = false;
+    $("loading").dataset.still = "1";
+    show();
+  }
+  function failed() {
+    clearTimeout(timer);
+    say("The page could not be loaded from the stick.");
+  }
+  $("loading-retry").onclick = function () { location.reload(); };
+  /* Not for a fast load: nothing to see before this. */
+  setTimeout(show, 700);
+  timer = setTimeout(function () { say("Still waiting for the stick. It may be busy."); }, 30000);
+  /* Captured: the events of a script element do not bubble. A module that cannot
+     be fetched fires error. One that arrives and does not run fires load, and
+     app.js has not marked that it started. Only the script of the page: one that
+     an extension of the browser adds can load or fail while app.js is still on
+     its way. Other script errors say nothing. */
+  function module(e) { return e.target.id === "app-script"; }
+  document.addEventListener("error", function (e) { if (module(e)) failed(); }, true);
+  document.addEventListener("load", function (e) { if (module(e) && !$("loading").dataset.app) failed(); }, true);
+  document.addEventListener("odi-loadfail", failed);
+})();
+</script>
 <!--
   Four sections, each with its own subtabs, all in the document from the
   start. The location hash names the pair (#config/vlan) so a view can be
@@ -37,6 +83,11 @@
     <button role="tab" id="tab-omci" aria-controls="p-omci" data-tab="omci">OMCI</button>
     <button role="tab" id="tab-system" aria-controls="p-system" data-tab="system">System</button>
   </nav>
+  <nav class="tabs simple" role="tablist" aria-label="Pages">
+    <button role="tab" id="tab-home" aria-controls="p-home" data-tab="home">Home</button>
+    <button role="tab" id="tab-settings" aria-controls="p-settings" data-tab="settings">Settings</button>
+    <button role="tab" id="tab-maintenance" aria-controls="p-maintenance" data-tab="maintenance">System</button>
+  </nav>
   <div class="top-end">
     <a id="help-open" class="button quiet" href="#system/help">Help</a>
     <button id="setup-open" class="quiet" type="button" hidden>Setup</button>
@@ -44,6 +95,7 @@
       <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></svg>
       <span>Full help</span>
     </button>
+    <button id="modetoggle" class="quiet" type="button"><span class="to-adv" title="Every setting and detail">Advanced</span><span class="to-simple" title="The short pages: Home, Settings, System">Simple</span></button>
     <button id="themetoggle" class="quiet themetoggle" type="button" aria-label="Switch to light mode" title="Switch to light mode">
       <svg id="ico-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg>
       <svg id="ico-moon" viewBox="0 0 24 24" aria-hidden="true" hidden><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
@@ -120,6 +172,124 @@
   <button id="netaddr-result-ok" type="button">Dismiss</button>
 </div>
 <main>
+  <!-- ====================================== Simple mode: Home (home.js) -->
+  <section id="p-home" class="panel" role="tabpanel" aria-labelledby="tab-home">
+    <div class="answer" id="home-answer">
+      <h2 id="home-head" aria-live="polite">Reading the line</h2>
+      <p id="home-do"></p>
+      <p id="home-links" class="home-links" hidden></p>
+      <p class="help" id="home-help" hidden>Asking for help? Send the <a href="#system/logs">diagnostics file</a> with your question.</p>
+    </div>
+    <p class="callout bad" id="home-los" hidden></p>
+    <p class="callout warn" id="home-alarms" hidden></p>
+    <div class="home-grid">
+      <section class="block">
+        <div class="meter" id="home-rx"></div>
+        <dl class="env home-tx"><dt>Signal sent by the stick</dt><dd id="home-tx">&mdash;</dd></dl>
+      </section>
+      <div>
+        <section class="block">
+          <h2>On your router</h2>
+          <p id="home-router">Shown once the connection is set up.</p>
+          <details class="more" id="home-router-more" hidden>
+            <summary>More</summary>
+            <p id="home-router-rest"></p>
+          </details>
+        </section>
+        <section class="block">
+          <h2>This stick</h2>
+          <dl class="env">
+            <dt>Chip temperature</dt><dd id="home-temp">&mdash;</dd>
+            <dt>Running for</dt><dd id="home-up">&mdash;</dd>
+            <dt>Firmware</dt><dd id="home-fw">&mdash;</dd>
+            <dt>Newer version</dt><dd id="home-new">&mdash;</dd>
+          </dl>
+        </section>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================================ Simple mode: Settings (settings.js) -->
+  <section id="p-settings" class="panel" role="tabpanel" aria-labelledby="tab-settings" hidden>
+    <div id="simple-settings">
+      <div id="simple-note"></div>
+      <p id="simple-pending" class="callout warn" hidden>Some changes are not saved yet. They are in
+        <a href="#config">Advanced</a>, where you can save or discard them.</p>
+      <nav class="subtabs" id="simple-tabs" role="tablist" aria-label="Settings">
+        <button role="tab" id="st-settings-line" aria-controls="se-line" data-sub="line">Line</button>
+        <button role="tab" id="st-settings-vlan" aria-controls="se-vlan" data-sub="vlan">VLAN</button>
+        <button role="tab" id="st-settings-stick" aria-controls="se-stick" data-sub="stick">This stick</button>
+      </nav>
+      <div class="sub" id="se-line" role="tabpanel" aria-labelledby="st-settings-line"></div>
+      <div class="sub" id="se-vlan" role="tabpanel" aria-labelledby="st-settings-vlan" hidden></div>
+      <div class="sub" id="se-stick" role="tabpanel" aria-labelledby="st-settings-stick" hidden></div>
+    </div>
+    <p id="simple-line" class="callout" role="status" hidden></p>
+    <div id="simple-bar" class="savebar" hidden></div>
+  </section>
+  <!-- System of simple mode: its page is to come. Until then it leads to the
+       views of Advanced that hold it. -->
+  <section id="p-maintenance" class="panel" role="tabpanel" aria-labelledby="tab-maintenance" hidden>
+    <div id="simple-system">
+      <nav class="subtabs" id="system-tabs" role="tablist" aria-label="System">
+        <button role="tab" id="st-maintenance-firmware" aria-controls="sy-firmware" data-sub="firmware">Firmware</button>
+        <button role="tab" id="st-maintenance-backup" aria-controls="sy-backup" data-sub="backup">Backup</button>
+        <button role="tab" id="st-maintenance-help" aria-controls="sy-help" data-sub="help">Help</button>
+      </nav>
+
+      <div class="sub" id="sy-firmware" role="tabpanel" aria-labelledby="st-maintenance-firmware">
+      <section class="block">
+        <h2>Firmware</h2>
+        <dl class="kv">
+          <dt>Version running</dt><dd id="sys-version" class="mono"></dd>
+          <dt>Newer release</dt><dd id="system-new"></dd>
+        </dl>
+        <div id="sys-trial" class="callout warn" hidden>
+          <p>You are trying a new version. Keep it, or go back: a restart also goes back.</p>
+          <p><button id="sys-keep" class="primary" type="button">Keep this version</button>
+            <button id="sys-back" type="button">Go back</button></p>
+        </div>
+        <div id="sys-install" hidden>
+          <p class="help">Download the new version (the <code>.tar</code> file) from
+            <a href="https://github.com/AndreZiviani/odi-oss/releases" target="_blank" rel="noopener noreferrer">the releases page</a>,
+            then install it here.</p>
+          <div class="formrow">
+            <label>File <input id="sys-file" type="file" accept=".tar,application/x-tar"></label>
+            <button id="sys-install-go" class="primary" type="button">Install</button>
+          </div>
+        </div>
+        <p id="sys-noinstall" class="help" hidden><span id="sys-why"></span> <a href="#system/firmware">Install in Advanced</a></p>
+        <p id="sys-writing" class="callout warn" hidden>A new version is being installed. Do not cut the power.</p>
+        <div id="sys-out" role="status"></div>
+      </section>
+
+      <section class="block">
+        <h2>Restart</h2>
+        <p><button id="sys-restart" type="button">Restart the stick</button></p>
+      </section>
+      </div>
+
+      <div class="sub" id="sy-backup" role="tabpanel" aria-labelledby="st-maintenance-backup" hidden>
+      <div id="sys-backup"></div>
+      </div>
+
+      <div class="sub" id="sy-help" role="tabpanel" aria-labelledby="st-maintenance-help" hidden>
+      <section class="block">
+        <h2>Get help</h2>
+        <p><button id="sys-diag" type="button">Download diagnostics</button></p>
+        <div id="sys-diag-out"></div>
+        <ul class="helplinks">
+          <li><a id="sys-docs" target="_blank" rel="noopener noreferrer">Documentation</a></li>
+          <li><a id="sys-report" target="_blank" rel="noreferrer noopener">Report a problem</a> (attach the diagnostics file)</li>
+        </ul>
+      </section>
+
+      <p class="help"><a href="#system/firmware">Advanced</a> has the logs, SSH keys, host names, ping, the whole flash,
+        resetting the service settings and writing a version by hand.</p>
+      </div>
+    </div>
+  </section>
+
   <!-- ============================================================ Status -->
   <section id="p-status" class="panel" role="tabpanel" aria-labelledby="tab-status">
     <!-- The answer first: what the link check found, and what to set on the router (status.js). -->
@@ -426,7 +596,7 @@
       </div>
       <div id="services-cards" class="cards"></div>
       <details id="services-tables" class="me-tables">
-        <summary>The setup with your provider, table by table</summary>
+        <summary>The setup with your ISP, table by table</summary>
         <div id="services-table-cards" class="cards"></div>
       </details>
     </div>
@@ -752,55 +922,57 @@
 
     <!-- Backup & reset -->
     <div class="sub" id="s-backup" role="tabpanel" aria-labelledby="st-system-backup" data-sub="backup" hidden>
-      <div class="block-row">
-        <section class="block">
-          <h2>Backup</h2>
-          <p class="help">One file with the settings and the other files of the settings area: serial number, line login,
-             password, SSH keys, and the laser calibration where the stick has one. Take one before anything you
-             cannot undo, and protect it with a password.</p>
-          <div class="grid2">
-            <label>Password <input id="backup-pass" type="password" autocomplete="new-password"></label>
-            <label>Again <input id="backup-pass2" type="password" autocomplete="new-password"></label>
-            <p id="backup-locked" class="callout warn" hidden>No backup while this page answers to the built-in
-               <code>admin</code> / <code>admin</code>. On a safe-mode boot that is the whole boot: take the
-               backup after the reboot.</p>
-            <button id="backup-go" type="button" class="primary">Download encrypted backup</button>
-            <button id="backup-plain" type="button">Download without encryption</button>
-          </div>
-          <p class="help">The password is not stored anywhere: without it the file cannot be read, here or
-             anywhere else.<span id="backup-plain-help"> The plain file holds the SSH private key, the
-             password hash and every secret of the settings, for anyone who gets it.</span></p>
-          <div id="backup-out"></div>
-        </section>
+      <div id="backup-home">
+        <div class="block-row" id="backup-pair">
+          <section class="block">
+            <h2>Backup</h2>
+            <p class="help">One file with the settings and the other files of the settings area: serial number, line login,
+               password, SSH keys, and the laser calibration where the stick has one. Take one before anything you
+               cannot undo, and protect it with a password.</p>
+            <div class="grid2">
+              <label>Password <input id="backup-pass" type="password" autocomplete="new-password"></label>
+              <label>Again <input id="backup-pass2" type="password" autocomplete="new-password"></label>
+              <p id="backup-locked" class="callout warn" hidden>No backup while this page answers to the built-in
+                 <code>admin</code> / <code>admin</code>. On a safe-mode boot that is the whole boot: take the
+                 backup after the reboot.</p>
+              <button id="backup-go" type="button" class="primary">Download encrypted backup</button>
+              <button id="backup-plain" type="button">Download without encryption</button>
+            </div>
+            <p class="help">The password is not stored anywhere: without it the file cannot be read, here or
+               anywhere else.<span id="backup-plain-help"> The plain file holds the SSH private key, the
+               password hash and every secret of the settings, for anyone who gets it.</span></p>
+            <div id="backup-out"></div>
+          </section>
 
-        <section class="block">
-          <h2>Restore</h2>
-          <div class="formrow">
-            <label class="grow">Backup file <input id="restore-file" type="file" accept=".xml,.enc,text/xml,text/plain"></label>
-          </div>
-          <div class="formrow" id="restore-pass-row" hidden>
-            <label>Password <input id="restore-pass" type="password" autocomplete="off"></label>
-            <button id="restore-decrypt" type="button">Decrypt</button>
-          </div>
-          <p class="help">Nothing is written until you have seen what differs. Before writing, your browser
-             saves what the stick holds now, encrypted only if the chosen file is.</p>
-          <details class="more">
-            <summary>What a restore is allowed to write</summary>
-            <p>Every value goes through the same validation the Config fields use, so
-               the SerDes keys stay refused. Each identity row (the serial number, PLOAM
-               password, MAC addresses and key, model, PON type and vendor id, and the
-               identity switch the backup records) has its own tick box, unticked: a
-               backup restored onto a <em>different</em> stick would otherwise
-               overwrite the serial number and MAC key its line authenticates on. Tick
-               only the rows to copy.</p>
-            <p>Files are written whole, and only the ticked ones: the laser calibration, the
-               SSH host key and sign-in keys, the first captured identity, the extra host names
-               and three page options. The password of this page and the start-up switches
-               are in the backup but are not written from here.</p>
-          </details>
-          <div id="restore-out"></div>
-          <p><button id="restore-go" type="button" disabled>Write to the stick</button></p>
-        </section>
+          <section class="block">
+            <h2>Restore</h2>
+            <div class="formrow">
+              <label class="grow">Backup file <input id="restore-file" type="file" accept=".xml,.enc,text/xml,text/plain"></label>
+            </div>
+            <div class="formrow" id="restore-pass-row" hidden>
+              <label>Password <input id="restore-pass" type="password" autocomplete="off"></label>
+              <button id="restore-decrypt" type="button">Decrypt</button>
+            </div>
+            <p class="help">Nothing is written until you have seen what differs. Before writing, your browser
+               saves what the stick holds now, encrypted only if the chosen file is.</p>
+            <details class="more">
+              <summary>What a restore is allowed to write</summary>
+              <p>Every value goes through the same validation the Config fields use, so
+                 the SerDes keys stay refused. Each identity row (the serial number, PLOAM
+                 password, MAC addresses and key, model, PON type and vendor id, and the
+                 identity switch the backup records) has its own tick box, unticked: a
+                 backup restored onto a <em>different</em> stick would otherwise
+                 overwrite the serial number and MAC key its line authenticates on. Tick
+                 only the rows to copy.</p>
+              <p>Files are written whole, and only the ticked ones: the laser calibration, the
+                 SSH host key and sign-in keys, the first captured identity, the extra host names
+                 and three page options. The password of this page and the start-up switches
+                 are in the backup but are not written from here.</p>
+            </details>
+            <div id="restore-out"></div>
+            <p><button id="restore-go" type="button" disabled>Write to the stick</button></p>
+          </section>
+        </div>
       </div>
 
       <section class="block">
@@ -819,21 +991,23 @@
 
       <section class="block">
         <h2>Reset the service config</h2>
+        <p class="help">This is not a factory reset: it puts back a few settings of the line and keeps the rest.</p>
         <div class="pairs">
           <div>
-            <h3>Keeps</h3>
+            <h3>Kept:</h3>
             <ul>
-              <li>the management IP and the second address</li>
+              <li>the management addresses of the stick</li>
               <li>the VLAN and the PLOAM password</li>
-              <li><code>GPON_SN</code>, <code>MAC_KEY</code>, <code>ELAN_MAC_ADDR</code></li>
+              <li>the serial number and the MAC address</li>
+              <li>the keys <code>GPON_SN</code>, <code>MAC_KEY</code>, <code>ELAN_MAC_ADDR</code></li>
               <li>every key the defaults file does not name</li>
               <li>this page&rsquo;s sign-in and the SSH keys</li>
             </ul>
           </div>
           <div>
-            <h3>Resets</h3>
+            <h3>Lost:</h3>
             <ul>
-              <li>the four LOID keys, emptied</li>
+              <li>the LOID and its password: they are emptied</li>
               <li><code>DEVICE_TYPE</code>, <code>DUAL_MGMT_MODE</code> and the three
                   <code>OMCI_CUSTOM</code> masks, which the stock firmware reads
                   (this image reads bits 64 and 256 of <code>OMCI_CUSTOM_ME</code>, the CTC capability entity and the VEIP slot, which reset clears, and bit 1 of <code>OMCI_CUSTOM_MCAST</code>, which reset leaves as it is)</li>
@@ -954,6 +1128,9 @@ Does the stock firmware work on the same line:</pre>
     <a class="help-link" href="#system/help">Help</a>
   </footer>
 </main>
+<!-- Nothing under the loading card takes a click or the focus. A modal dialog
+     of the page still does. app.js lifts it. -->
+<script id="loading-inert">document.querySelector("main").inert = true;</script>
 
 <div id="savebar" class="savebar" hidden>
   <div class="savebar-in" id="savebar-in">
@@ -1004,7 +1181,7 @@ Does the stock firmware work on the same line:</pre>
   <div class="wiz-foot">
     <button id="wizard-back" type="button">Back</button>
     <button id="wizard-next" class="primary" type="button">Next</button>
-    <button id="wizard-skip" class="quiet" type="button">Skip, I'll use Config</button>
+    <button id="wizard-skip" class="quiet" type="button">Skip, I'll do it later</button>
   </div>
 </dialog>
 
@@ -1058,6 +1235,6 @@ Does the stock firmware work on the same line:</pre>
   </div>
 </dialog>
 
-<script type="module" src="/app.js"></script>
+<script type="module" src="/app.js" id="app-script"></script>
 </body>
 </html>

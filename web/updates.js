@@ -35,6 +35,7 @@
  */
 
 import { $, el, createHelpToggle, send } from './dom.js';
+import { homeNews } from './home.js';
 import { S } from './state.js';
 
 const API_URL = 'https://api.github.com/repos/AndreZiviani/odi-oss/releases';
@@ -376,6 +377,7 @@ const dismissed = () => store.get(DISMISS_KEY) || dismissedNow;
 const barShown = (offer, gone) => offer.length > 0 && offer[0].tag !== gone;
 
 function renderBar() {
+  homeNews({ on: checkOn(S.FW), release: !!parseVersion(S.FW && S.FW.running), tag: OFFER.length ? OFFER[0].tag : '' });
   const bar = $('#updatebanner');
   bar.hidden = !barShown(OFFER, dismissed());
   if (bar.hidden) return;

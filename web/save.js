@@ -187,15 +187,29 @@ async function save() {
   });
 }
 
-async function writeEdits(out) {
-  const edited = [...EDITS.entries()];
+/* A save of edits other than those of Config, the Settings page of simple mode:
+   the same checks and writes. `opts.confirmed` stands for the identity tick,
+   `opts.before` runs after every question and before the write (false stops
+   it), `opts.applyNow` runs an apply that drops the line instead of offering it,
+   as the page said so before the Save. `opts.terse` says "Saved." once instead
+   of a line per key. */
+async function saveValues(out, edits, opts) {
+  if (SAVING) return;
+  clearAnswers(out);
+  await intoSaveout(async () => {
+    try { await writeEdits(out, edits, opts); } finally { holdSave(false); }
+  });
+}
+
+async function writeEdits(out, edits = EDITS, opts = {}) {
+  const edited = [...edits.entries()];
   if (!edited.length) return;
   let pairs = withPairs(edited);
   /* What was typed over a value while the save ran is still to be saved. */
   const typed = new Map(edited);
-  const saved = (k) => { if (EDITS.get(k) === typed.get(k)) EDITS.delete(k); };
+  const saved = (k) => { if (edits.get(k) === typed.get(k)) edits.delete(k); };
 
-  if (!$('#confirmwrap').hidden && !$('#confirm').checked) {
+  if (opts.confirmed === undefined && !$('#confirmwrap').hidden && !$('#confirm').checked) {
     out.append(el('div', 'bad', 'Identity keys need the confirmation ticked.'));
     return;
   }
@@ -204,7 +218,7 @@ async function writeEdits(out) {
      value: save() never consulted it and POSTed anyway. The daemon rejects
      these too, but saying so here means the whole batch is not sent to find
      out. */
-  const bad = invalidEdits();
+  const bad = invalidEdits(edits);
   if (bad.length) {
     for (const [name, why] of bad) {
       out.append(failedLine(name, why));
@@ -226,7 +240,7 @@ async function writeEdits(out) {
   holdSave(true);
   pairs = await trySaved(pairs, out, saved);
   if (!pairs.length) return;
-  if ($('#confirm').checked) pairs.push(['_confirm', 'identity']);
+  if (opts.confirmed === undefined ? $('#confirm').checked : opts.confirmed) pairs.push(['_confirm', 'identity']);
 
   let live = false;
   /* The VLAN keys apply the moment they are saved, so this is the last
@@ -302,6 +316,7 @@ async function writeEdits(out) {
 
   holdSave(true);
   try {
+    if (opts.before && !(await opts.before(out))) return;
     let res = { results: [], needs: [], apply: 'none' };
     if (rest.some(([k]) => k !== '_confirm')) {
       res = await postConfig(rest);
@@ -313,24 +328,26 @@ async function writeEdits(out) {
     const undone = [];
 
     for (const item of res.results || []) {
-      out.append(item.ok ? el('div', 'good', `${item.name} = ${item.value}`) : failedLine(item.name, item.error));
+      if (!item.ok) out.append(failedLine(item.name, item.error));
+      else if (!opts.terse) out.append(el('div', 'good', `${item.name} = ${item.value}`));
       if (!item.ok) continue;
-      if (typed.has(item.name) && !EDITS.has(item.name)) {
+      if (typed.has(item.name) && !edits.has(item.name)) {
         undone.push([item.name, S.VALUES[item.name] || (settingOf(item.name) || {}).unset || '']);
       }
       saved(item.name);
       written.push(item.name);
     }
+    if (opts.terse && written.length) out.append(el('div', 'good', 'Saved.'));
 
     await readBack(res, out);
     if (undone.length) {
-      for (const [k, v] of undone) if (!EDITS.has(k)) EDITS.set(k, v);
+      for (const [k, v] of undone) if (!edits.has(k)) edits.set(k, v);
       dropIgnoredEdits();
       renderAll();
     }
 
     if (imageAware()) {
-      await followUp(res, written, out, live);
+      await followUp(res, written, out, live, opts.applyNow);
       await startNet();
       return;
     }
@@ -381,7 +398,9 @@ async function readBack(res, out) {
  * action, offer the other two. `written` is what actually stuck. `asked` false:
  * the save was not to apply OMCI at once, so a waiting VLAN change was not asked about.
  */
-async function followUp(res, written, out, asked = true) {
+async function followUp(res, written, out, asked = true, applyNow = false) {
+  /* The Settings page shows no script output. */
+  const quiet = applyNow ? { raw: false } : undefined;
   const needs = res.needs || [];
 
   if (res.stock) {
@@ -437,6 +456,8 @@ async function followUp(res, written, out, asked = true) {
     } else if (cost === 'unreported') {
       out.append(el('div', 'hint', 'Saved. Not reported to the OLT while the identity switch '
         + 'is off, so this save changes nothing on the line and offers no apply.'));
+    } else if (cost === 'internet' && applyNow) {
+      await applyOmci(out, true, false, quiet);
     } else if (cost === 'internet') {
       out.append(el('div', 'warn', 'Saved. These keys take effect when omcid '
         + 're-registers the ONU and the OLT provisions it again.'));
@@ -448,7 +469,7 @@ async function followUp(res, written, out, asked = true) {
       /* Only VLAN keys: omcid rebuilds the connections in place, nothing
          drops. Sent as live, so an identity change saved earlier and not
          applied is not taken along: omcid then applies nothing. */
-      await applyOmci(out, false, true);
+      await applyOmci(out, false, true, quiet);
     }
   }
   if (needs.includes('reboot')) {
@@ -542,8 +563,7 @@ function offerLater(full) {
 
 /* Empties #saveout for the next save, or on Discard. What was offered there
    and not used still waits, so its button stays, with a line saying so. */
-function clearAnswers() {
-  const out = $('#saveout');
+function clearAnswers(out = $('#saveout')) {
   const kept = [...OFFERS].filter(([b]) => b.parentNode === out);
   out.textContent = '';
   for (const [b, o] of kept) {
@@ -711,8 +731,9 @@ async function applyOmci(out, interrupts, live, opts = {}) {
   };
   /* Not "in place" while waiting: a live apply may also be held for an
      identity change, or re-register the ONU (reregistered). */
-  out.append(el('div', 'warn', interrupts ? 'Re-registering the ONU…'
-    : 'Applying OMCI changes…'));
+  const simple = document.documentElement.dataset.mode === 'simple';
+  out.append(el('div', 'warn', interrupts ? (simple ? 'Reconnecting to your ISP…' : 'Re-registering the ONU…')
+    : (simple ? 'Applying the change…' : 'Applying OMCI changes…')));
   try {
     const r = await send('/api/apply', form({ what: live ? 'omci-live' : 'omci' }));
     const res = await r.json();
@@ -727,8 +748,8 @@ async function applyOmci(out, interrupts, live, opts = {}) {
       again(true);
       return res.deferred ? 'deferred' : 'unsupported';
     }
-    const done = 'The Status tab shows O5 and the Services tab the '
-      + 'provisioned services once the OLT is done.';
+    const done = simple ? 'The connection line below says when it is back.'
+      : 'The Status tab shows O5 and the Services tab the provisioned services once the OLT is done.';
     /* What apply.sh prints when omcid found no difference: ok, yet nothing
        ran. Also the answer of an omcid that does not read the key. */
     const none = /^apply: nothing changed in the store/m.test(String(res.output || ''));
@@ -805,6 +826,17 @@ async function legacyApply(ev, what) {
   if (applied) { dropOffers('omci'); b.remove(); }
 }
 
+/* Writes the identity switch. False, with the reason in `out`, when it did not take. */
+async function setIdentitySwitch(on, out) {
+  const r = await send('/api/switch', form({ name: IDENTITY_SWITCH, on: on ? '1' : '0' }));
+  const res = await r.json();
+  if (!res.ok) { out.append(el('div', 'bad', res.error || 'refused')); return false; }
+  S.FW.switches = { ...(S.FW.switches || {}), [IDENTITY_SWITCH]: res.on };
+  renderIdentitySwitch();
+  renderAll();
+  return true;
+}
+
 /*
  * The ONU identity switch. omcid reports OMCI_SW_VER1/2, GPON_ONU_MODEL,
  * OMCC_VER, OMCI_VENDOR_PRODUCT_CODE, ONU_HW_VERSION and ONU_VENDOR_ID only while
@@ -840,12 +872,7 @@ function renderIdentitySwitch() {
     const out = $('#identity-out');
     out.textContent = '';
     try {
-      const r = await send('/api/switch', form({ name: IDENTITY_SWITCH, on: on ? '0' : '1' }));
-      const res = await r.json();
-      if (!res.ok) { out.append(el('div', 'bad', res.error || 'refused')); return; }
-      S.FW.switches = { ...(S.FW.switches || {}), [IDENTITY_SWITCH]: res.on };
-      renderIdentitySwitch();
-      renderAll();
+      if (!(await setIdentitySwitch(!on, out))) return;
       out.append(el('div', 'warn', 'Switched. It takes effect when OMCI is applied.'));
       offer(out, 'omci', 'internet', 'Apply now', () => applyOmci(out, true));
     } catch (e) {
@@ -857,4 +884,4 @@ function renderIdentitySwitch() {
   host.append(text, acts);
 }
 
-export { refreshSaveBar, saveoutIdle, save, doApply, withPairs, encode, applyOmci, renderIdentitySwitch, offer, clearAnswers, offerLater, readBack, UNREAD, rebootWarning, followUp, omciCost, ALL_WAITING, dnsRestarted };
+export { refreshSaveBar, saveoutIdle, save, doApply, withPairs, encode, applyOmci, renderIdentitySwitch, offer, clearAnswers, offerLater, readBack, UNREAD, rebootWarning, followUp, omciCost, ALL_WAITING, dnsRestarted, saveValues, setIdentitySwitch };

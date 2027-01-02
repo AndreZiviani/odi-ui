@@ -57,7 +57,20 @@ above for the optional token.
 Every push and PR builds and gates the daemon (`make confd verify check
 smoke`) so a tag can never fail on something an ordinary commit would have
 caught. Only a `v*` tag publishes a GitHub release, with `confd`,
-`confd-assets.tar.gz`, and `SHA256SUMS` as assets. `BUILD_ID` is `git
+`confd-assets.tar.gz`, and `SHA256SUMS` as assets. In the tarball, `app.js`
+is every module it imports, joined by `scripts/bundle.py`: confd closes the
+connection after each answer, so each module was a request of its own. The
+sources, `scripts/preview.sh` and `scripts/deploy.sh` keep one file per
+module. On an image with the joined file, a single module copied to
+`/etc/config/confd/` is not asked for; copy all of `web/*.js`, as
+`deploy.sh` does. The joined `app.js` and `style.css` are in the tarball only
+as `app.js.gz` and `style.css.gz`. confd sends them as stored, with
+`Content-Encoding: gzip`; nothing is compressed or unpacked on the stick. A
+plain `app.js` or `style.css` in `/etc/config/confd/` still comes first.
+Before compressing them, `bundle.py` drops the comments that fill whole lines,
+the indentation and the empty lines, which takes about a third off the
+compressed size. Line numbers in the browser console are those of the shipped
+file. `BUILD_ID` is `git
 describe --tags --always --dirty`, computed on the host (the toolchain
 container has no git history) and compiled in, reported by `confd` itself
 and shown in the Firmware tab -- this is how you tell an on-device override
@@ -178,7 +191,7 @@ Eight checks (the `check` target of the Makefile), none of which needs a device:
 | `parser-check.sh` | the `flash all` parsers in `scripts/` against the daemon's, on a captured odi-oss dump |
 | `uimage-test.sh`, `sha256-test.sh` | the uImage header check and the SHA-256, HMAC and PBKDF2 code, built for the host |
 | `crypto-check.mjs` | the backup encryption against known vectors and `openssl` |
-| `web-check.mjs` | loads the whole module graph against fixture data and renders |
+| `bundle-test.py` | joins the modules as `make assets` does, then runs `web-check.mjs`, which loads the module graph, and the joined file, against fixture data |
 
 The last two exist because splitting the UI into modules moved a class of
 mistake from obvious to silent. A missing export, an import that resolves to

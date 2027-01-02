@@ -106,6 +106,9 @@ const char *host_name_refusal(const char *name);
 /* Whether a password was saved on this safe-mode boot: it opens the page
  * again, while the default stays in force until the reboot. */
 int auth_saved(void);
+/* The user name of the saved credential into `out`, for a caller signed in
+ * with it: 0 when there is none, or it does not fit. */
+int auth_user(char *out, unsigned long cap);
 /* Whether `pass` is the password of the credential in force (constant time). */
 int password_matches(const char *pass);
 /* Write /etc/config/confd.auth, the password as a salted PBKDF2 hash.

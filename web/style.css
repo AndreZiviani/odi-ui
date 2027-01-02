@@ -116,6 +116,26 @@ h3 { font-size: 14px; font-weight: 600; margin: 0 0 6px; }
 p { margin: 0 0 10px; }
 .num { font-variant-numeric: tabular-nums; }
 
+/* --- loading --- */
+/* Over the page, never in it. Clicks beside the card go through. */
+#loading { position: fixed; inset: 0; z-index: 15; display: flex; align-items: center; justify-content: center; padding: 16px; pointer-events: none; }
+.load-card { display: flex; flex-direction: column; align-items: center; gap: 12px; max-width: 320px; padding: 20px 28px; text-align: center;
+  background: var(--surface); border: 1px solid var(--line-2); border-radius: var(--r); box-shadow: 0 8px 24px rgb(0 0 0 / 0.25); pointer-events: auto; }
+.load-card p { margin: 0; }
+.load-spin { width: 24px; height: 24px; border: 3px solid var(--line-2); border-top-color: var(--blue-ink); border-radius: 50%; animation: load-spin 0.9s linear infinite; }
+@keyframes load-spin { to { transform: rotate(1turn); } }
+/* Said it is stuck or failed: the ring goes. */
+#loading[data-still] .load-spin { display: none; }
+/* Nothing until the script in index.html says it is time (data-on), so a fast
+   load shows no card and no dimming. Then the page under the card is toned
+   down, not the header, with a short fade. A dialog of the page is in the top
+   layer and is not dimmed. */
+#loading:not([data-on]) { visibility: hidden; }
+main { transition: opacity 0.15s; }
+#loading[data-on]:not([hidden]) ~ main { opacity: 0.35; }
+#loading[data-on] .load-card { animation: load-card 0.15s ease-in; }
+@keyframes load-card { from { opacity: 0; } }
+
 /* --- header --- */
 .top {
   display: flex; align-items: center; gap: 24px; flex-wrap: wrap;
@@ -154,7 +174,7 @@ p { margin: 0 0 10px; }
    System, Access and nothing else, so no tab, no setup and no save bar. */
 body.pwgate .tabs, body.pwgate .subtabs, body.pwgate #s-access > .block:not(#pw-block),
 body.pwgate #help-open, body.pwgate .help-link,
-body.pwgate #setup-open, body.pwgate #safe-details, body.pwgate #safe-password,
+body.pwgate #setup-open, body.pwgate #modetoggle, body.pwgate #safe-details, body.pwgate #safe-password,
 body.pwgate .savebar { display: none !important; }
 .top-end form { margin: 0; }
 /* The theme toggle: an icon button the size of a tap target. It shows the
@@ -198,13 +218,39 @@ main { padding: 24px 24px 120px; }
 .helpsteps button { margin-top: 6px; }
 .block-row, #errblock[hidden] + .traffic { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 0 48px; align-items: start; }
 /* First in a subtab, the subtab bar already rules the row off. */
-.sub > .block-row:first-child > .block { border-top: 0; }
+.sub > .block-row:first-child > .block, #backup-home > .block-row > .block { border-top: 0; }
 /* What follows a row is ruled off from it, as one block is from the next. */
 .block-row + details.more { margin-top: 0; padding-top: 20px; border-top: 1px solid var(--line); }
 #restore-out { overflow-x: auto; }
 .banner { margin: 16px 24px 0; display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
 .banner p { margin: 0; flex: 1 1 320px; }
 #err { margin: 16px 24px 0; }
+/* Simple and Advanced (home.js): each mode shows its own row of pages. Home
+   and Status are hidden here as well, before the script has run. */
+/* The pill names the ONU state, which simple mode leaves to Advanced. */
+:root[data-mode="simple"] .tabs:not(.simple), :root[data-mode="simple"] #p-status, :root[data-mode="simple"] .to-simple,
+:root[data-mode="simple"] .linepill,
+:root[data-mode="advanced"] .tabs.simple, :root[data-mode="advanced"] #p-home, :root[data-mode="advanced"] .to-adv { display: none; }
+#p-home, #p-settings, #p-maintenance { max-width: 960px; margin: 0 auto; }
+#p-home .answer { max-width: none; min-height: 0; }
+#home-head { position: relative; margin: 0; padding-left: 38px; font-size: 28px; line-height: 1.3; }
+/* The mark of Status, with a sign in it: the state is not told by colour alone.
+   The second content line hides the sign from screen readers where that is
+   known; the headline says the same in words. */
+#home-head::before { content: "\2026"; content: "\2026" / ""; position: absolute; left: 0; top: 5px; width: 26px; height: 26px; border-radius: 50%; background: var(--dot); color: var(--bg); font-size: 16px; font-weight: 700; line-height: 26px; text-align: center; }
+.good #home-head::before { content: "\2713"; content: "\2713" / ""; color: #fff; }
+.warn #home-head::before { content: "!"; content: "!" / ""; color: #151C24; }
+.bad #home-head::before { content: "\2715"; content: "\2715" / ""; color: #fff; }
+.home-links a { margin-right: 16px; }
+.home-grid { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 0 48px; align-items: start; }
+.home-grid .block:first-child { border-top: 0; padding-top: 0; }
+.home-grid .home-tx { margin-top: 20px; }
+#home-router { margin: 0; font-size: 17px; }
+@media (max-width: 720px) {
+  .home-grid { grid-template-columns: minmax(0, 1fr); }
+  .home-grid > div > .block:first-child { border-top: 1px solid var(--line); padding-top: 20px; }
+}
+
 /* Figures that stopped arriving (status.js): a red bar in the sticky header,
    the pill reads "No answer", and the Status view loses its verdict colours
    and dims, so a stick that stopped answering does not keep reading green.
@@ -224,6 +270,8 @@ main { padding: 24px 24px 120px; }
 [data-stale] #p-status .num, [data-stale] #p-status .ov-val { color: var(--ink-3); }
 [data-stale] .ladder li.here { color: var(--bg); }
 [data-stale] .ov-glass.flowing { animation: none; }
+[data-stale] .home-grid, [data-stale] #home-alarms { opacity: .6; }
+[data-stale] #p-home .num { color: var(--ink-3); }
 
 /* The update notice: the same band, in the accent colour, not the warning one. */
 .trial.update {
@@ -326,6 +374,41 @@ main { padding: 24px 24px 120px; }
 .wiz-choice { display: grid; grid-template-columns: auto 1fr; gap: 2px 8px; padding: 10px 0; border-top: 1px solid var(--line); }
 .wiz-choice .help { grid-column: 2; }
 .wiz-stick { margin: 0 0 12px 22px; }
+/* The Settings page of simple mode uses the fields of the wizard, in a column. */
+#simple-settings, #simple-line { max-width: 40rem; }
+#simple-system { max-width: 40rem; }
+/* The backup and restore blocks of Advanced, here in one column and without the long technical notes. */
+#sys-backup .block-row { display: block; }
+#simple-system .sub > .block:first-child, #sys-backup .block:first-child { border-top: 0; padding-top: 4px; }
+#sys-noinstall, #sys-trial { margin-top: 12px; }
+#sys-backup details.more { display: none; }
+#ask-body .copy-first { margin-bottom: 14px; }
+#ask-body .copy-first > .help { margin: 6px 0 0; }
+/* On a trial the Firmware subtab has Keep: the banner would say it twice. */
+body:has(#p-maintenance:not([hidden]) #sy-firmware:not([hidden]) #sys-trial:not([hidden])) #trialbanner { display: none; }
+/* The save bar is fixed to the bottom: room to scroll the last field out from under it. */
+#p-settings { padding-bottom: 14rem; }
+#simple-settings .sub > .block:first-child { border-top: 0; padding-top: 4px; }
+/* An unsaved change or a refused field on a subtab, said also to a screen reader. */
+#simple-tabs [data-mark="dirty"]::after { content: " \2022"; content: " \2022" / ", not saved"; color: var(--warn, var(--ink-2)); }
+#simple-tabs [data-mark="bad"]::after { content: " !"; content: " !" / ", has an error"; color: var(--bad); }
+#simple-settings .w-s input { max-width: 7rem; }
+#simple-settings .w-m input { max-width: 18rem; }
+.simple-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 20px; align-items: start; }
+@media (max-width: 640px) { .simple-pair { grid-template-columns: minmax(0, 1fr); } }
+.reveal { display: block; position: relative; max-width: 18rem; }
+.reveal input { width: 100%; padding-right: 4.5rem; }
+.reveal button { position: absolute; right: 3px; top: 50%; transform: translateY(-50%); min-height: 0; padding: 4px 8px; }
+#simple-model-block > summary h2 { display: inline; color: var(--ink); }
+#simple-pwfold > summary { font-size: 15px; font-weight: 600; color: var(--ink); }
+/* The edits of Config are saved or discarded in Advanced: their bar would lie
+   over the one of Settings and save something else. What a save or the setup
+   answered, an Apply now among it, still shows, but not over that bar. */
+:root[data-mode="simple"] #savebar-in { display: none; }
+:root[data-mode="simple"] #savebar .saveout-wrap { padding-top: 12px; }
+:root[data-mode="simple"] #savebar:has(#saveout-wrap[hidden]) { display: none; }
+body:has(#p-settings:not([hidden]) #simple-bar:not([hidden])) #savebar { display: none; }
+.simple-answers { padding: 0 24px 12px; max-height: 40vh; overflow: auto; }
 .wiz-draw { grid-column: 2; max-width: 340px; margin-top: 6px; }
 .wiz-loid { margin: 14px 0 4px; }
 .wiz-loid summary { cursor: pointer; }
@@ -1189,7 +1272,7 @@ button.mib-row:focus-visible { outline-offset: -2px; }
   .status-grid { grid-template-columns: minmax(0, 1fr); }
   .status-side { grid-row: auto; grid-column: auto; }
   .block-row, #errblock[hidden] + .traffic { grid-auto-flow: row; grid-template-columns: minmax(0, 1fr); }
-  .sub > .block-row:first-child > .block + .block { border-top: 1px solid var(--line); }
+  .sub > .block-row:first-child > .block + .block, #backup-home > .block-row > .block + .block { border-top: 1px solid var(--line); }
 }
 @media (max-width: 720px) {
   .top { padding: 0 16px; gap: 0 12px; }
@@ -1273,6 +1356,9 @@ button.mib-row:focus-visible { outline-offset: -2px; }
 }
 @media (max-width: 480px) {
   .device { display: none; }
+  /* The mode button must not add a row on the narrowest phones. */
+  .top-end { gap: 0; }
+  .top-end .quiet { padding-inline: 4px; }
 }
 input[type=file]::file-selector-button {
   font: inherit; font-size: 13px; color: var(--ink); background: var(--surface);

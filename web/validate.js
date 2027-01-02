@@ -962,18 +962,19 @@ function validateInput(row, input) {
 }
 
 /* Every queued edit that the daemon would refuse, as [name, why] pairs. */
-function invalidEdits() {
+function invalidEdits(edits = EDITS) {
   const out = [];
-  for (const [name, v] of EDITS) {
+  const ctx = { get: (k) => (edits.has(k) ? edits.get(k) : S.VALUES[k]) };
+  for (const [name, v] of edits) {
     const row = S.SCHEMA.find((r) => r.name === name);
     /* The page does not offer a key the firmware ignores; an edit to one can
        only be left over, and is refused rather than saved for nothing. */
-    const unmet = row && dependsUnmet(row);
+    const unmet = row && dependsUnmet(row, edits);
     const why = unmet ? 'ignored by the firmware unless ' + unmet.join(' and ')
-      : row && valueProblem(row, v);
+      : row && valueProblem(row, v, ctx);
     if (why) out.push([name, why]);
   }
-  return [...out, ...vlanPickProblems()];
+  return edits === EDITS ? [...out, ...vlanPickProblems()] : out;
 }
 
 /* What a choice on Config > VLAN with edits still lacks. The daemon takes the

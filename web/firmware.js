@@ -30,27 +30,29 @@ let COMMIT_WHY = null;
  * device drives at its own pace is long enough that a button which simply
  * greys out looks broken.
  */
-function uploadImage() {
-  const out = $('#fw-upload-out');
-  const f = $('#fw-file').files && $('#fw-file').files[0];
+function uploadImage(ui = {}) {
+  const out = ui.out || $('#fw-upload-out');
+  const input = ui.file || $('#fw-file');
+  const f = input.files && input.files[0];
 
   out.textContent = '';
   if (!f) { out.append(el('div', 'bad', 'Pick the tarball first.')); return; }
+  const refuse = (text) => { out.append(el('div', 'bad', text)); if (ui.failed) ui.failed(); };
 
   /* The daemon refuses the same two things, but only after the bytes have
      travelled: an oversize file would be sent in full to be told so, and a
      file that is not a tar would sit in /tmp until Write failed a click later. */
   const big = uploadSizeProblem(f.size);
-  if (big) { out.append(el('div', 'bad', big)); return; }
+  if (big) { refuse(big); return; }
   f.slice(0, 512).arrayBuffer().then((head) => {
     const bad = tarProblem(head);
-    if (bad) out.append(el('div', 'bad', bad));
-    else sendImage(f, out);
-  }, () => out.append(el('div', 'bad', 'That file could not be read.')));
+    if (bad) refuse(bad);
+    else sendImage(f, out, ui);
+  }, () => refuse('That file could not be read.'));
 }
 
-function sendImage(f, out) {
-  const btn = $('#fw-upload');
+function sendImage(f, out, ui = {}) {
+  const btn = ui.btn || $('#fw-upload');
   const bar = el('div', 'progress');
   const fill = el('div', 'fill');
 
@@ -72,6 +74,7 @@ function sendImage(f, out) {
     try { j = JSON.parse(xhr.responseText); } catch (e) { /* reported below */ }
     if (!j.ok) {
       out.append(el('div', 'bad', j.error || `upload failed: HTTP ${xhr.status}`));
+      if (ui.failed) ui.failed();
       return;
     }
     UPLOADED = { name: f.name, bytes: j.bytes, sha256: j.sha256 };
@@ -84,11 +87,13 @@ function sendImage(f, out) {
       out.append(el('div', 'mono', 'sha256 ' + j.sha256));
       sayPublished(j.sha256, out);
     }
-    renderFirmware();
+    if (ui.done) ui.done(j, f.name);
+    else renderFirmware();
   };
   xhr.onerror = xhr.ontimeout = () => {
     btn.disabled = false;
     out.append(el('div', 'bad', 'The upload did not complete.'));
+    if (ui.failed) ui.failed();
   };
   xhr.send(f);
 }
@@ -111,12 +116,13 @@ async function sayPublished(sha, out) {
  * holding the stock firmware. The stock V1.0-220923 base names its kernel
  * "Linux Kernel Image"; odi-oss adds the kernel line, "... 6.18".
  */
+const odiKernel = (name) => /\b([6-9]|\d{2})\.\d+\b/.test(name);
 function slotKind(fw, p) {
   const k = ((fw.slots || {})[p] || {}).kernel;
   if (!k) return { kind: 'unknown' };
   const built = ((fw.slots || {})[p] || {}).built;
   const when = built ? new Date(built * 1000).toISOString().slice(0, 10) : '';
-  if (/\b([6-9]|\d{2})\.\d+\b/.test(k)) return { kind: 'odi', kernel: k, when };
+  if (odiKernel(k)) return { kind: 'odi', kernel: k, when };
   return { kind: k.trim() === 'Linux Kernel Image' ? 'stock' : 'other', kernel: k, when };
 }
 
@@ -146,33 +152,115 @@ const STOCK_STAYS = 'Trying the stock firmware is not undone by a reboot: once i
   + 'its own partition the committed one, so later reboots stay on the stock firmware, and this page is '
   + 'gone until odi-oss is started again from the stock firmware.';
 
+/* What a write of partition p would replace, to see after the question that it
+   is still what the question named: another tab can have written there. */
+const slotHolds = (fw, p) => JSON.stringify([(fw.env || {}).sw_active, (fw.slots || {})[p] || {}, writeRefusal(fw, p)]);
+
 async function writeImage(part, fw) {
   const out = $('#fwout');
-  const k = slotKind(fw || {}, part);
 
-  if (!(await ask(`Write the uploaded image to partition ${part}?\n\n`
-      + 'This takes about eighty seconds and the stick must not lose power '
-      + 'meanwhile. The partition you are running now is not touched, and '
-      + 'nothing boots the new one until you try it.', { action: `Write partition ${part}` }))) return;
-  /* A second question, only when there is something to lose: the other slot
-     is where the stock firmware is kept as the fallback on most sticks, and
-     writing it is a choice that cannot be taken back from this page. */
-  if (k.kind !== 'odi' && !(await ask(`Partition ${part} holds `
-      + (k.kind === 'stock' ? 'the stock firmware' : k.kind === 'other' ? 'an image that is not odi-oss'
-        : 'an image this page cannot identify')
-      + ` (${describeSlot(fw || {}, part) || 'no details'}).\n\n`
-      + 'Writing replaces it, and you lose it as a fallback. Overwrite it?', { action: `Overwrite partition ${part}`, danger: true }))) return;
+  if (!(await askInstall(fw || {}, part, {
+    keep: 'Commit to this image',
+    after: 'Writing takes about eighty seconds and the stick must not lose power meanwhile. Nothing starts the '
+      + 'new version until you try it. The original firmware is the exception to going back: once it has '
+      + 'started well, it keeps itself.',
+  }))) return;
 
   out.textContent = '';
+  let now;
+  try { now = await get('/api/firmware'); } catch (e) {
+    out.append(el('div', 'bad', 'The stick did not answer, so nothing was written.'));
+    return;
+  }
+  if (slotHolds(now, part) !== slotHolds(fw || {}, part)) {
+    out.append(el('div', 'bad', `Partition ${part} changed since you were asked, so nothing was written. Ask for the write again.`));
+    await renderFirmware();
+    return;
+  }
   /* The hash the upload answered names the image this page showed:
      the daemon refuses the write if the file has changed since. */
   await startWrite(part, { sha256: (UPLOADED && UPLOADED.sha256) || '' });
 }
 
+/* What the partition an install replaces holds. The stick reads the kernel
+   name and date of it, not the odi-oss version. */
+function otherHolds(fw, p) {
+  const k = slotKind(fw, p);
+  if (k.kind === 'stock') return 'the original firmware (OEM)';
+  if (k.kind !== 'odi') return 'unknown';
+  return `odi-oss (kernel ${/\d+\.\d+(\.\d+)?/.exec(k.kernel)[0]}${k.when ? ', built ' + k.when : ''})`;
+}
+
+/* The download of the whole flash, put here by restore.js: it imports this
+   file by way of save.js, and the build takes no import cycle. */
+const copyDeps = { saveFlash: null };
+
+/* A copy of what is about to be replaced: the download of the whole flash,
+   which holds it. The install button waits for it. */
+function copyFirst(fw) {
+  const box = el('div', 'copy-first');
+  const btn = el('button', null, 'Download a copy first');
+  const said = el('div');
+  btn.type = 'button';
+  btn.onclick = async () => {
+    const mb = (n) => (n / 1048576).toFixed(1);
+    btn.disabled = $('#ask-ok').disabled = true;
+    said.className = '';
+    said.textContent = 'Reading the flash…';
+    try {
+      await copyDeps.saveFlash((got, want) => { said.textContent = `Reading the flash… ${mb(got)} of ${mb(want)} MB`; });
+      said.className = 'good';
+      said.textContent = 'Saved. Keep the file private.';
+    } catch (e) {
+      said.className = 'bad';
+      said.textContent = String(e.message || e);
+    }
+    btn.disabled = $('#ask-ok').disabled = false;
+  };
+  box.append(btn, said, el('p', 'help', 'The copy is the whole flash, 8 MB, which holds that partition. It also holds '
+    + 'your line identity.' + (fw.slot_restore ? ' The Firmware page of Advanced can write the partition back from it.' : '')));
+  return box;
+}
+
+/* The one question of an install, for both pages, before the stick is sent or
+   writes anything. `p` is the partition that gets replaced, `keep` the name of
+   the button that keeps the new version, `after` what happens on this page. */
+function askInstall(fw, p, { keep, after }) {
+  const kind = slotKind(fw, p).kind;
+  const lost = {
+    stock: 'Without a copy of it, you will not be able to go back to the original firmware from here.',
+    odi: null,
+  };
+  const warn = kind in lost ? lost[kind]
+    : 'It may be the original firmware. Without a copy, what it holds now cannot be brought back from here.';
+  const paras = [
+    'The stick has two partitions. An update is always written to the one that is not running, so the version you '
+      + 'use now is not touched.',
+    `The other partition now holds: ${otherHolds(fw, p)}. It will be replaced.`,
+    warn,
+    'Your settings are not touched: they are stored apart from both partitions, including the ones you made in the '
+      + 'original firmware.',
+    `If the new version does not start, the stick goes back to this one by itself. If it starts but you do not press ${keep}, `
+      + 'the next restart goes back.',
+    after,
+    'Are you sure you want to proceed?',
+  ];
+  const nodes = [];
+  for (const text of paras) {
+    if (!text) continue;
+    nodes.push(el('p', text === warn ? 'callout warn' : null, text));
+    if (text === warn) nodes.push(copyFirst(fw));
+  }
+  return ask(['Install this firmware?', ...paras.filter(Boolean)].join('\n\n'), {
+    action: kind === 'stock' ? 'Replace the original firmware' : 'Install',
+    danger: kind !== 'odi', backFocus: true, nodes,
+  });
+}
+
 /* Ask for the write of what is uploaded, and follow it. */
-async function startWrite(part, fields) {
-  const out = $('#fwout');
-  out.append(el('div', 'warn', `Writing partition ${part}.`));
+async function startWrite(part, fields, view = {}) {
+  const out = view.out || $('#fwout');
+  out.append(el('div', 'warn', (view.words || {}).starting || `Writing partition ${part}.`));
   /* Held before the request: with a starter that blocks, or a slow answer,
      the button would be on for the whole of it. */
   if (RB) holdReboot(RB, part);
@@ -191,7 +279,7 @@ async function startWrite(part, fields) {
       body: new URLSearchParams({ action: 'write', partition: part, ...fields }).toString(),
     });
     const j = await r.json();
-    if (j.output) out.append(el('pre', null, String(j.output).trim()));
+    if (j.output && view.log !== false) out.append(el('pre', null, String(j.output).trim()));
     if (!j.ok) {
       out.append(el('div', 'bad', j.error || 'the updater refused'));
       giveBack();
@@ -200,7 +288,7 @@ async function startWrite(part, fields) {
     /* An image whose starter writes in the background leaves a state in
        /api/firmware to follow; one whose starter blocks has already
        finished, and its answer above is the whole story. */
-    await followWrite(part);
+    return await followWrite(part, view);
   } catch (e) {
     out.append(el('div', 'bad', String(e.message || e)));
     giveBack();
@@ -397,7 +485,7 @@ function holdReboot(btn, slot) {
 }
 
 function releaseReboot() {
-  if (!RB || FOLLOWING) return;
+  if (!RB || followDeps.busy) return;
   RB.disabled = false;
   RB.title = '';
 }
@@ -411,14 +499,26 @@ function writeUnknownText(slot) {
 
 /* Poll a background write until it says ok or failed. One poll at a time:
    a re-render while writing would otherwise start another. */
-async function followWrite(part) {
-  if (FOLLOWING) return;
-  FOLLOWING = true;
+/* Nothing while one follows already. */
+function followWrite(part, view) {
+  if (followDeps.busy) return Promise.resolve();
+  followDeps.busy = true;
+  followDeps.current = follow(part, view);
+  return followDeps.current;
+}
+
+/* The end of the write for a view that draws only itself: the follow that
+   runs, or one of its own. */
+const whenFollowed = (part, view) => (followDeps.busy ? followDeps.current : followWrite(part, view));
+
+async function follow(part, view) {
   /* A write started from this page: the Reboot button was rendered before
      it and would stay on until the render that follows the end. */
   if (RB) holdReboot(RB, part);
-  try { await followLoop(part); } finally { FOLLOWING = false; }
+  let end;
+  try { end = await followLoop(part, followDeps, view); } finally { followDeps.busy = false; }
   renderFirmware();
+  return end;
 }
 
 /* The write log as a terminal would show it. flash_eraseall redraws its
@@ -438,15 +538,33 @@ function writeLogText(log) {
 const WRITE_LOST_POLLS = 40;
 
 const followDeps = {
+  /* Set while a write is being followed, so a re-render does not start a
+     second poll loop. */
+  busy: false,
   get: (path) => get(path, { timeout: 10000 }),
   sleep: (ms) => new Promise((res) => setTimeout(res, ms)),
 };
 
-async function followLoop(part, deps = followDeps) {
-  const out = $('#fwout');
+/* What is said at each end, on the Firmware subtab. */
+const WRITE_WORDS = {
+  written: (p) => `Partition ${p} written and read back. Press Try on it — a trial boots once, and reverts by `
+    + 'itself if the image does not come up.',
+  failed: (w) => `The write of partition ${w.slot} failed` + (w.rc ? ` (exit ${w.rc})` : '')
+    + '. The log above says whether it got as far as erasing; the running partition was not touched.',
+  unknown: (w) => writeUnknownText(w.slot),
+  lost: (p) => `Lost contact with the stick, so the write of partition ${p} is unknown. Reload the page once `
+    + 'it answers, and read the status before trying or rebooting.',
+};
+
+/* `view` can give its own place and words, and leave the log out. Returns how
+   the write ended: 'ok', 'failed', 'unknown' or 'lost'. */
+async function followLoop(part, deps = followDeps, view = {}) {
+  const out = view.out || $('#fwout');
+  const words = view.words || WRITE_WORDS;
+  const text = (x, arg) => (typeof x === 'function' ? x(arg) : x);
   const log = el('pre', null, '');
   let lost = 0;
-  out.append(log);
+  if (view.log !== false) out.append(log);
   for (;;) {
     let fw;
     /* A poll that fails says nothing about the write: it is unknown, never
@@ -454,10 +572,8 @@ async function followLoop(part, deps = followDeps) {
     try { fw = await deps.get('/api/firmware'); } catch (e) { fw = null; }
     if (!fw || typeof fw !== 'object') {
       if (++lost >= WRITE_LOST_POLLS) {
-        out.append(el('div', 'bad', `Lost contact with the stick, so the write of partition ${part} `
-          + 'is unknown. Reload the page once it answers, and read the status before '
-          + 'trying or rebooting.'));
-        break;
+        out.append(el('div', 'bad', text(words.lost, part)));
+        return 'lost';
       }
       await deps.sleep(WRITE_POLL_MS);
       continue;
@@ -466,29 +582,16 @@ async function followLoop(part, deps = followDeps) {
     const w = fw.write;
     /* No write state on a poll that was answered: the starter blocked and
        had finished when the write request returned ok. */
-    if (!w) {
+    if (!w || w.state === 'ok') {
+      if (w) log.textContent = writeLogText(w.log);
       if (UPLOADED) UPLOADED.sent = true;
-      out.append(el('div', 'good', `Partition ${part} written. Press Try on it — a `
-        + 'trial boots once, and reverts by itself if the image does not come up.'));
-      break;
+      out.append(el('div', 'good', text(words.written, w ? w.slot : part)));
+      return 'ok';
     }
     log.textContent = writeLogText(w.log);
-    if (w.state === 'ok') {
-      if (UPLOADED) UPLOADED.sent = true;
-      out.append(el('div', 'good', `Partition ${w.slot} written and read back. Press Try `
-        + 'on it — a trial boots once, and reverts by itself if the image does not '
-        + 'come up.'));
-      break;
-    }
-    if (w.state === 'failed') {
-      out.append(el('div', 'bad', `The write of partition ${w.slot} failed`
-        + (w.rc ? ` (exit ${w.rc})` : '') + '. The log above says whether it got as '
-        + 'far as erasing; the running partition was not touched.'));
-      break;
-    }
-    if (w.state === 'unknown') {
-      out.append(el('div', 'bad', writeUnknownText(w.slot)));
-      break;
+    if (w.state === 'failed' || w.state === 'unknown') {
+      out.append(el('div', 'bad', text(words[w.state], w)));
+      return w.state;
     }
     await deps.sleep(WRITE_POLL_MS);
   }
@@ -722,9 +825,16 @@ async function renderFirmware() {
   }
 }
 
-/* Set while a write is being followed, so a re-render does not start a
-   second poll loop. */
-let FOLLOWING = false;
+
+/* One action of /api/firmware, and its answer. */
+async function firmwarePost(action, partition) {
+  const r = await send('/api/firmware', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: 'action=' + action + '&partition=' + encodeURIComponent(partition),
+  });
+  return r.json();
+}
 
 async function fwAction(action, partition, warning) {
   const out = $('#fwout');
@@ -738,12 +848,7 @@ async function fwAction(action, partition, warning) {
     badgeText: reboot ? '\u25AE'.repeat(CLASS_RANK.reboot) + ' ' + CLASS_LABEL.reboot : '',
   }))) return;
   try {
-    const r = await send('/api/firmware', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: 'action=' + action + '&partition=' + encodeURIComponent(partition),
-    });
-    const res = await r.json();
+    const res = await firmwarePost(action, partition);
     if (!res.ok) { out.append(el('div', 'bad', res.error || 'failed')); return; }
 
     if (action === 'try') {
@@ -865,7 +970,7 @@ async function followReboot() {
 }
 
 function wireFirmware() {
-  $('#fw-upload').onclick = uploadImage;
+  $('#fw-upload').onclick = () => uploadImage();
   $('#fr-file').onchange = chooseFlashFile;
 }
 
@@ -935,6 +1040,13 @@ function renderTrial() {
   dev.textContent = '';
   if (!commit.hidden) dev.append(...devNotes(fw));
   commit.onclick = () => commitRunning();
+  const plain = document.documentElement.dataset.mode === 'simple';
+  commit.textContent = plain ? 'Keep this version' : 'Commit to this image';
+  if (plain) {
+    $('#trial-what').textContent = main !== run
+      ? 'This version is on trial: the next restart goes back to the previous one.'
+      : 'This version is kept, but a spare setting of the stick still points at the other one. Press Keep this version.';
+  }
 }
 
 /*
@@ -942,16 +1054,21 @@ function renderTrial() {
  * the trial banner and by the running slot on the Firmware subtab, so the
  * two cannot drift into saying or doing different things.
  */
-async function commitRunning() {
+/* `also` is a second place for a refusal, where the button was pressed. */
+async function commitRunning(also) {
+  const plain = document.documentElement.dataset.mode === 'simple';
   const env = (S.FW || {}).env || {};
   const run = env.sw_active;
   const back = env.sw_commit;
   const out = $('#trial-out');
   out.textContent = '';
   if (run === undefined) return;
-  if (!(await ask(`Commit to partition ${run}?\n\nIt becomes the one the stick boots by default`
+  const question = plain
+    ? 'Keep this version?\n\nThe stick starts it from now on. If it later fails to start, there is no way back by itself.'
+    : `Commit to partition ${run}?\n\nIt becomes the one the stick boots by default`
       + (back !== undefined && back !== run ? `, instead of partition ${back}.` : '.')
-    + ' If it later fails to come up, the stick keeps booting it: there is no trial to fall back from.', { action: `Commit partition ${run}` }))) return;
+      + ' If it later fails to come up, the stick keeps booting it: there is no trial to fall back from.';
+  if (!(await ask(question, { action: plain ? 'Keep this version' : `Commit partition ${run}` }))) return;
   const btn = $('#trial-commit');
   btn.disabled = true;
   try {
@@ -961,7 +1078,10 @@ async function commitRunning() {
       body: 'action=commit&partition=' + encodeURIComponent(run),
     });
     const res = await r.json();
-    if (!res.ok) { out.append(el('div', 'bad', res.error || 'not committed')); return; }
+    if (!res.ok) {
+      for (const o of [out, also]) if (o) o.append(el('div', 'bad', res.error || 'not committed'));
+      return;
+    }
     S.FW = await get('/api/firmware');
     renderTrial();
     if (!$('#trialbanner').hidden) {
@@ -979,6 +1099,7 @@ async function commitRunning() {
 
 export {
   renderFirmware, wireFirmware, slotKind, renderTrial, devNotes,
+  writeRefusal, uploadImage, startWrite, followWrite, whenFollowed, firmwarePost, commitRunning,
   followReboot, rebootView, rebootLoop, rebootDeps, REBOOT_EXPECTED_S,
-  followLoop, followDeps, WRITE_LOST_POLLS, sendImage, writeImage, writeLogText, chooseFlashFile,
+  followLoop, followDeps, WRITE_LOST_POLLS, sendImage, writeImage, askInstall, slotHolds, copyDeps, odiKernel, writeLogText, chooseFlashFile,
 };

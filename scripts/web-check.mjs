@@ -572,7 +572,7 @@ ok(true, 'renderStatus runs against a diag capture');
     ok(pill('-18.42') === 'linepill ok|answer good' && pill('-28.10') === 'linepill warn|answer warn',
        'pill: green in O5, yellow in O5 with light outside the window, as the headline');
     ok(pill('-25.00') === 'linepill warn|answer good'
-       && /^Connected to your provider, receive level near the edge of the window\. See Status\.$/.test(doc.querySelector('#linepill').title),
+       && /^Connected to your ISP, receive level near the edge of the window\. See Status\.$/.test(doc.querySelector('#linepill').title),
        'pill: yellow with a level near the edge, which the headline does not mention');
     ok(pill('-18.42', 'O3') === 'linepill warn|answer warn', 'pill: yellow during a normal registration, as the headline');
     ok(pill('-40.00', 'O1', 'raise') === 'linepill bad|answer bad', 'pill: red without light, as the headline');
@@ -1294,7 +1294,7 @@ ok(!/^<\d>/.test(logbox.children[0].textContent), 'the priority prefix is not sh
   ok(at(r, 'traffic') === 'wait' && /Measuring/.test(r.finding.text), 'link check: traffic needs two samples');
   ok(LC.linkCheck(null).finding.text === 'No answer from the stick yet.', 'link check: no answer');
   {
-    const said = /could not apply the VLAN rules of your provider/;
+    const said = /could not apply the VLAN rules of your ISP/;
     const none = { in: 0, out: 0 };
     ok(said.test(run({ way: 'unanswered', refused: 1 }).finding.text), 'refused rules: said while the router gets no answer');
     ok(['both', 'measuring', 'in', 'quiet'].every((way) => !said.test(run({ way, refused: 1 }).finding.text)
@@ -1319,17 +1319,17 @@ ok(!/^<\d>/.test(logbox.children[0].textContent), 'the priority prefix is not sh
       [{ dead: { why: 'priority', pri: 5 } }, 'The line is up, but nothing can go out'],
       [{ rx: -28 }, 'The line is up, but the light is weak'], [{ rx: -28, way: null, traffic: null }, 'The line is up, but the light is weak'],
       /* Not read: registered is all that is known. */
-      [{ omci: null, gem: undefined, traffic: null, way: null }, 'Connected to your provider'],
+      [{ omci: null, gem: undefined, traffic: null, way: null }, 'Connected to your ISP'],
       [{ omci: null, gem: undefined }, 'The line is up'],
       [{ ...none, stalled: false }, 'Connected, the set-up is not done yet'], [{ gem: 0, stalled: false }, 'Connected, the set-up is not done yet'],
-      [none, 'Connected, but your provider set nothing up'], [{ gem: 0 }, 'Connected, but no service is set up'],
+      [none, 'Connected, but your ISP set nothing up'], [{ gem: 0 }, 'Connected, but no service is set up'],
       [{ omci: { ...base.omci, mibSync: 0, resets: { ...base.omci.resets, recent: 9, loop: true } } }, 'Connected, but the set-up keeps starting over'],
       [{ noGrants: true }, 'Connected, but not allowed to send'],
-      [{ state: 'O7', o7Held: true }, 'Your provider switched the connection off'],
+      [{ state: 'O7', o7Held: true }, 'Your ISP switched the connection off'],
       [{ los: true, state: 'O1', rx: null }, 'No usable light on the fibre'], [{ los: true, state: 'O1', rx: -29 }, 'The light is too weak'],
-      [{ state: 'O3', stalled: false }, 'Connecting to your provider'], [{ state: 'O3', ranged: false }, 'Your provider does not answer this stick'],
+      [{ state: 'O3', stalled: false }, 'Connecting to your ISP'], [{ state: 'O3', ranged: false }, 'Your ISP does not answer this stick'],
       [{ state: 'O4' }, 'The connection does not complete'],
-      [{ state: 'O3', drops: { n: 5, ms: 9000, loop: true } }, 'Your provider starts the connection, then drops it'],
+      [{ state: 'O3', drops: { n: 5, ms: 9000, loop: true } }, 'Your ISP starts the connection, then drops it'],
       [{ safe: true, los: true, state: 'O1' }, 'Safe mode, the fibre is off'], [{ safe: true }, 'The line is up'],
       [{ trial: 'applying', state: 'O3' }, 'Trying the new login'], [{ trial: 'reverting', state: 'O3' }, 'Going back to the login before'],
       [{ trial: 'applying', los: true, state: 'O1', rx: null }, 'No usable light on the fibre'],
@@ -1465,7 +1465,7 @@ ok(!/^<\d>/.test(logbox.children[0].textContent), 'the priority prefix is not sh
     const st = await import(join(root, 'web', 'status.js'));
     const faults = [
       [{ los: true, state: 'O1' }],
-      [{ state: 'O7' }], [{ state: 'O7', o7Held: true }, 'config/line'],
+      [{ state: 'O7' }], [{ state: 'O7', o7Held: true }, 'config/line/GPON_KEEP_DISABLE'],
       [{ noGrants: true }],
       [{ state: 'O3', drops: { n: 3, ms: 100, loop: true } }, 'config/line', 'config/identity'],
       [{ state: 'O3', drops: { n: 3, ms: 12000, loop: true } }, 'config/identity'],
@@ -2933,9 +2933,9 @@ Object.assign(OMCI, SAVED);
     const { refusedRules, servicesCard } = await import(join(root, 'web', 'services.js'));
     const w = (sum) => { const raw = SVC.replace('rebuild_pending=0', 'rebuild_pending=0' + sum); return [refusedRules(parseServices(raw)), textOf(servicesCard({ ok: true, raw }))]; };
     const [n2, t2] = w(' refused=2');
-    ok(n2 === 2 && /2 VLAN tables of your provider could not be applied, so the frames pass unchanged/.test(t2)
+    ok(n2 === 2 && /2 VLAN tables of your ISP could not be applied, so the frames pass unchanged/.test(t2)
        && /choose the VLAN by hand/.test(t2), 'services: refused tables are said on the card');
-    ok(['', ' refused=0', ' refused=x', ' later_key=5'].every((x) => { const [n, t] = w(x); return n === 0 && !/of your provider/.test(t); }),
+    ok(['', ' refused=0', ' refused=x', ' later_key=5'].every((x) => { const [n, t] = w(x); return n === 0 && !/of your ISP/.test(t); }),
        'services: nothing without the key, with 0, or with a key the page does not know');
     ok(refusedRules(null) === 0, 'services: nothing when the verb gave no answer');
   }
@@ -3031,15 +3031,15 @@ Object.assign(OMCI, SAVED);
     same([pass(12, 700), { ...pass(12, 701), dir: 1 }], 'set VLAN 12.', 'one VLAN on two GEM ports is one answer');
     same(both({ inner_action: 'rewrite', wan_inner: 35, pon_inner: 1001 }), 'set VLAN 35.', 'a VLAN the stick replaces');
     same([{ rule_gen: 7, us_gem: 700, ds_gem: 700, wan_outer: 20, wan_inner: 10, pon_outer: 20, pon_inner: 10 }], 'set two VLAN tags (QinQ), VLAN 20 outside VLAN 10.', 'two tags');
-    same([pass(12, 700), pass(13, 701)], 'set the VLAN your provider gave you for the internet. This line has services on VLAN 12 and VLAN 13.', 'two services');
-    same([add, pass(12, 701), pass(13, 702)], 'set the VLAN your provider gave you for the internet. This line has services on VLAN 12 and VLAN 13. If your provider gave you VLAN 1001 or none, set no VLAN: the stick adds the tag.',
+    same([pass(12, 700), pass(13, 701)], 'set the VLAN your ISP gave you for the internet. This line has services on VLAN 12 and VLAN 13.', 'two services');
+    same([add, pass(12, 701), pass(13, 702)], 'set the VLAN your ISP gave you for the internet. This line has services on VLAN 12 and VLAN 13. If your ISP gave you VLAN 1001 or none, set no VLAN: the stick adds the tag.',
       'never the VLAN of the fibre for a service whose tag the stick adds', manual);
     const turned = (wan, pon, gem) => both({ us_gem: gem, ds_gem: gem, inner_action: 'rewrite', wan_inner: wan, pon_inner: pon });
-    same([...turned(35, 1001, 700), pass(12, 701)], 'set the VLAN your provider gave you for the internet. This line has services on VLAN 12. If your provider gave you VLAN 1001, set VLAN 35.', 'nor for one whose VLAN it replaces');
-    same([...turned(35, 1001, 700), ...turned(36, 1002, 701)], 'it depends on the VLAN your provider gave you for the internet. If your provider gave you VLAN 1001, set VLAN 35. If your provider gave you VLAN 1002, set VLAN 36.', 'all of them replaced');
-    same([{ rule_gen: 7, us_gem: 700, ds_gem: 700 }, pass(12, 701)], 'set the VLAN your provider gave you for the internet. This line has services on VLAN 12. If your provider gave you none, set none.', 'one untagged on both sides');
+    same([...turned(35, 1001, 700), pass(12, 701)], 'set the VLAN your ISP gave you for the internet. This line has services on VLAN 12. If your ISP gave you VLAN 1001, set VLAN 35.', 'nor for one whose VLAN it replaces');
+    same([...turned(35, 1001, 700), ...turned(36, 1002, 701)], 'it depends on the VLAN your ISP gave you for the internet. If your ISP gave you VLAN 1001, set VLAN 35. If your ISP gave you VLAN 1002, set VLAN 36.', 'all of them replaced');
+    same([{ rule_gen: 7, us_gem: 700, ds_gem: 700 }, pass(12, 701)], 'set the VLAN your ISP gave you for the internet. This line has services on VLAN 12. If your ISP gave you none, set none.', 'one untagged on both sides');
     same([1, 2, 3, 4].flatMap((n) => turned(30 + n, 100 + n, 700 + n)), '', 'too many to tell one by one');
-    same([10, 11, 12, 13, 14].map((v) => pass(v, 700 + v)), 'set the VLAN your provider gave you for the internet. This line has services on 5 VLANs.', 'many are counted');
+    same([10, 11, 12, 13, 14].map((v) => pass(v, 700 + v)), 'set the VLAN your ISP gave you for the internet. This line has services on 5 VLANs.', 'many are counted');
     same([pass(12, 700), { dir: 2, ds_gem: 701, wan_inner: 14, pon_inner: 14 }], 'set VLAN 12.', 'multicast beside it asks for nothing');
     same([{ dir: 2, ds_gem: 701, wan_inner: 14, pon_inner: 14 }], '', 'multicast alone');
     same([], '', 'no service');
@@ -3082,12 +3082,12 @@ Object.assign(OMCI, SAVED);
   const around = [{ dir: 1, us_gem: 657, outer_action: 'push', wan_inner: 'tagged', pon_outer: 4000, pon_inner: 'tagged' },
                   { dir: 2, ds_gem: 657, outer_action: 'pop', wan_inner: 'tagged', pon_outer: 4000, pon_inner: 'tagged' }];
   is(say([...around, { rule_gen: 1, us_gem: 657, ds_gem: 657 }], { values: { VLAN_CFG_TYPE: '1' } }),
-     [/^VLAN 4000 outside any VLAN on the fibre \| adds VLAN 4000 toward the operator; removes VLAN 4000 toward the router \| Set on the router the VLAN your provider expects, which the rule does not name; the stick adds VLAN 4000 around it\. \| $/,
+     [/^VLAN 4000 outside any VLAN on the fibre \| adds VLAN 4000 toward the operator; removes VLAN 4000 toward the router \| Set on the router the VLAN your ISP expects, which the rule does not name; the stick adds VLAN 4000 around it\. \| $/,
       /^Untagged on the fibre \| passes as is both ways/], 'VLAN_MANU_OUTER_VID around the tag of the router: its VLAN matters, though the rule takes any');
   ok(!/does not reach/.test(restWords(lanes(around))) && /has to tag/.test(restWords(lanes(around))), 'lanes: and no VLAN of the router is said to be left out');
   is([restWords(lanes([{ dir: 1, us_gem: 700, inner_action: 'push', pon_inner: 2 }]))],
-     [/^Leave the router without a VLAN: what it sends on a VLAN does not reach your provider\.$/], 'every lane takes untagged frames: the router is told to set no VLAN');
-  is([restWords(lanes([pass(1001, 700)]))], [/has to tag what it sends\. Any other VLAN set on the router does not reach your provider\.$/], 'a lane with a VLAN of the router: any other one is lost');
+     [/^Leave the router without a VLAN: what it sends on a VLAN does not reach your ISP\.$/], 'every lane takes untagged frames: the router is told to set no VLAN');
+  is([restWords(lanes([pass(1001, 700)]))], [/has to tag what it sends\. Any other VLAN set on the router does not reach your ISP\.$/], 'a lane with a VLAN of the router: any other one is lost');
   is(say(both({ wan_outer: 1001, wan_inner: 100, pon_outer: 1001, pon_inner: 100 })), [/Set two tags on the router \(QinQ\), VLAN 1001 outside VLAN 100/], 'two tags the router has to send');
   is(say([{ dir: 1, us_gem: 700, inner_action: 'push', pon_inner: 1001 }, { dir: 1, us_gem: 700, inner_action: 'rewrite', wan_inner: 0, pon_inner: 1001 }]),
      [/^VLAN 1001 .*Frames tagged VLAN 0 .* go the same way.*toward the operator only/], 'untagged and priority-tagged frames with one result are one lane');
@@ -4033,7 +4033,10 @@ ok(slotKind({ slots: { 1: {} } }, '1').kind === 'unknown', 'an unreadable slot i
        && !/no password is saved/.test(textOf(doc.querySelector('#safe-text'))),
        'safe mode: once a password is saved the bar is drawn again and says the saved one applies');
     const app = readFileSync(join(root, 'web', 'app.js'), 'utf8');
-    const save = app.slice(app.indexOf('async function savePasswordOnce'));
+    const once = app.slice(app.indexOf('async function savePasswordOnce'), app.indexOf('async function changePassword'));
+    ok(/const done = await changePassword\([\s\S]*if \(!done\) return;[\s\S]*await afterPassword\(\);/.test(once),
+       'password: a saved one is followed by the reads, a refused one is not');
+    const save = app.slice(app.indexOf('async function afterPassword'));
     ok(/await checkAuth\(\);\s*renderBanner\(\);/.test(save.slice(0, save.indexOf('\n}\n'))),
        'password: a save reads /api/firmware again and then draws the safe-mode bar again');
     ok(/\n\s*try \{\s*await readValues\(\{ timeout: 10000 \}\);\s*renderAll\(\);\s*\} catch \(e\) \{(?:(?!\breturn\b|\bthrow\b)[^}])*\}\s*(\/\*[\s\S]*?\*\/\s*)?await checkAuth\(\);/.test(save.slice(0, save.indexOf('\n}\n'))),
@@ -7341,8 +7344,8 @@ ok(inputsOf('#sections') > 100,
     if (i < 3) await wz.next();
   }
   ok(seen.length === 4 && seen.every((x) => x === 'false')
-     && /<button id="wizard-skip"(?![^>]*hidden)[^>]*>Skip, I'll use Config<\/button>/.test(html),
-     "Skip, I'll use Config is there, and visible, on every step");
+     && /<button id="wizard-skip"(?![^>]*hidden)[^>]*>Skip, I'll do it later<\/button>/.test(html),
+     "Skip, I'll do it later is there, and visible, on every step");
   await wz.exitWizard();
   /* a page unload mid-wizard is the one exit that leaves the marker unset: nothing is written on open or on a step */
   reset();
@@ -7833,15 +7836,15 @@ ok(inputsOf('#sections') > 100,
     await wz.next(); await wz.next();
     const drawn = () => all(doc.querySelector('#wizard-body'), (n) => n.className === 'wiz-draw').map(textOf);
     const d = drawn();
-    ok(d.length === 3 && /On the fibre.*At the router/.test(d[0]) && /router tag/.test(d[0]) && /set by the OLT/.test(d[2]),
+    ok(d.length === 3 && /On the fibre.*At the router/.test(d[0]) && /set by the OLT/.test(d[0]) && /router tag/.test(d[1]),
        'wizard VLAN: one drawing for each answer');
-    ok(/On the fibreVLAN 110At the routeruntagged/.test(d[1]), 'wizard VLAN: the stick tags it, with the stored VLAN: ' + d[1]);
+    ok(/On the fibreVLAN 110At the routeruntagged/.test(d[2]), 'wizard VLAN: the stick tags it, with the stored VLAN: ' + d[2]);
     const group = all(doc.querySelector('#wizard-body'), (n) => n.className === 'wiz-choices')[0].children;
     const at = group.findIndex((n) => n.className === 'wiz-stick');
-    ok(at > 0 && /The stick tags it/.test(textOf(group[at - 1])) && /Let the OLT decide/.test(textOf(group[at + 1])),
+    ok(at === group.length - 1 && /The stick adds the VLAN/.test(textOf(group[at - 1])),
        'wizard VLAN: the VLAN ID field sits under its own choice');
     type('wiz-vid', '35');
-    ok(/On the fibreVLAN 35At the routeruntagged/.test(drawn()[1]) && drawn()[0] === d[0], 'wizard VLAN: the drawing follows the VLAN typed');
+    ok(/On the fibreVLAN 35At the routeruntagged/.test(drawn()[2]) && drawn()[0] === d[0], 'wizard VLAN: the drawing follows the VLAN typed');
     await wz.exitWizard();
     reset();
     S.VALUES = { ...HELD, VLAN_MANU_OUTER_VID: '20', SVLAN_TPID_8100: '1' };
@@ -8257,11 +8260,93 @@ const githubCalls = [];
     return base(path, ...rest);
   };
 }
+/* --- the loading card ---------------------------------------------------- */
+{
+  const html = readFileSync(join(root, 'web', 'index.html'), 'utf8');
+  const at = html.indexOf('<div id="loading" role="status">');
+  const code = /<script id="loading-watch">([\s\S]*?)<\/script>/.exec(html);
+  ok(at > 0 && at < html.indexOf('<header') && code && code.index > at,
+     'loading: the card and its watcher come first in the page, before app.js');
+  ok(/id="loading-text">Connecting to the stick\u2026</.test(html) && /<button id="loading-retry"[^>]*hidden>Retry</.test(html),
+     'loading: says it is connecting, with Retry out of the way at first');
+
+  /* The watcher alone, as when a module fails to load and app.js never runs. */
+  const start = () => {
+    const ids = {};
+    const node = () => ({ dataset: {}, hidden: false, textContent: '' });
+    const d = { on: {}, getElementById: (i) => (ids[i] ||= node()),
+      addEventListener(t, f, capture) { d.on[t] = { f, capture }; } };
+    const onWindow = []; const timers = []; let reloads = 0;
+    d.getElementById('loading-retry').hidden = true;
+    new Function('document', 'addEventListener', 'setTimeout', 'clearTimeout', 'location', code ? code[1] : '')(
+      d, (t) => onWindow.push(t), (f, n) => timers.push({ f, ms: n }), (id) => { if (id) timers[id - 1].f = () => {}; },
+      { reload: () => { reloads++; } });
+    const fire = (t, tagName, id = tagName === 'SCRIPT' ? 'app-script' : '') => d.on[t]?.f({ target: { tagName, id } });
+    const after = (ms) => timers.filter((t) => t.ms === ms).forEach((t) => t.f());
+    const on = () => d.getElementById('loading').dataset.on === '1';
+    return { ids, d, onWindow, fire, on, waits: timers.map((t) => t.ms).join(), soon: () => after(700),
+      slow: () => after(30000), reloads: () => reloads };
+  };
+  const quiet = (w) => w.ids['loading-retry'].hidden;
+  const failedNow = (w) => !quiet(w) && w.ids.loading.dataset.still === '1'
+    && /could not be loaded/.test(w.ids['loading-text'].textContent);
+  let w = start();
+  ok(!w.on() && quiet(w) && w.waits === '700,30000', 'loading: nothing to see at first: ' + w.waits);
+  w.soon();
+  ok(w.on() && quiet(w), 'loading: the card after 700 ms, with no Retry yet');
+  w = start();
+  w.slow();
+  ok(!quiet(w) && w.ids.loading.dataset.still === '1' && /Still waiting/.test(w.ids['loading-text'].textContent),
+     'loading: then says it is still waiting, stops the ring and offers Retry');
+  w.ids['loading-retry'].onclick?.();
+  ok(w.reloads() === 1, 'loading: Retry reloads the page');
+  w = start();
+  w.fire('error', 'LINK'); w.fire('load', 'LINK');
+  ok(quiet(w), 'loading: a stylesheet or icon is not a module');
+  ok(w.onWindow.length === 0 && w.d.on.error?.capture === true && w.d.on.load?.capture === true,
+     'loading: a script error on the window is not listened for');
+  w.fire('error', 'SCRIPT');
+  ok(failedNow(w) && w.on(), 'loading: a module that cannot be fetched says so at once, with Retry');
+  w.slow();
+  ok(failedNow(w), 'loading: and the slow text does not replace it');
+  w = start(); w.fire('load', 'SCRIPT');
+  ok(failedNow(w), 'loading: a module that arrives and does not run says so');
+  /* A script that is not ours, as an extension of the browser adds, says
+     nothing about the page: it can load or fail before app.js has arrived. */
+  w = start(); w.fire('load', 'SCRIPT', ''); w.fire('error', 'SCRIPT', '');
+  ok(quiet(w), 'loading: another script that loads or fails is not the page failing');
+  ok(/<script type="module" src="\/app\.js" id="app-script">/.test(html), 'loading: the watched script is the one of the page');
+  w = start(); w.d.getElementById('loading').dataset.app = '1'; w.fire('load', 'SCRIPT');
+  ok(quiet(w), 'loading: not one where app.js has started');
+  w = start(); w.d.on['odi-loadfail']?.f();
+  ok(failedNow(w), 'loading: and app.js reporting a failed read or start');
+
+  const css = readFileSync(join(root, 'web', 'style.css'), 'utf8');
+  ok(/#loading \{[^}]*position: fixed/.test(css), 'loading: out of the flow, so nothing moves when it goes');
+  ok(/#loading\[data-on\]:not\(\[hidden\]\) ~ main \{ opacity: 0\.35; \}/.test(css)
+     && /#loading:not\(\[data-on\]\) \{ visibility: hidden; \}/.test(css)
+     && html.indexOf('</main>') < html.indexOf('<script id="loading-inert">document.querySelector("main").inert = true;</script>'),
+     'loading: nothing is seen before data-on; then the page under the card is dimmed, and inert');
+}
+
+const card = doc.querySelector('#loading');
+const under = doc.querySelector('main');
+under.inert = true;
+let cardAtStatus = null;
+{
+  const base = globalThis.fetch;
+  globalThis.fetch = async (path, ...rest) => {
+    if (path === '/api/status' && cardAtStatus === null) cardAtStatus = card.hidden;
+    return base(path, ...rest);
+  };
+}
 const routed = [];
 globalThis.window.addEventListener = (t, f) => { if (t === 'hashchange') routed.push(f); };
 await import(join(root, 'web', 'app.js'));
 await new Promise((r) => setTimeout(r, 50));
 ok(true, 'app.js bootstraps without throwing');
+ok(cardAtStatus === false && card.hidden === true && under.inert === false,
+   'loading: up until the first status is drawn, then gone, and the page takes clicks');
 ok(githubCalls.length === 0, 'updates: a stick running a non-release image never contacts GitHub');
 
 {
@@ -9929,8 +10014,8 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
   {
     const src = readFileSync(join(root, 'web', 'app.js'), 'utf8');
     ok(/safe: safeModeNow\(\), trial: identityTrialPhase\(\) \}\)/.test(src), 'answer: the status poll passes safe mode and the login trial on');
-    ok(/LINK\.at !== LINK\.say\.at && VIEW === 'status' && !document\.hidden/.test(src), 'router line: the rules are read for the Status view only');
-    ok(/s\.key === 'services'\)\.status === 'ok' \? say : ''/.test(src), 'router line: only once the services are set up');
+    ok(/LINK\.at !== LINK\.say\.at && \(VIEW === 'status' \|\| VIEW === 'home'\) && !document\.hidden/.test(src), 'router line: the rules are read for the Status and Home views only');
+    ok(/up = stage\('services'\) === 'ok';[\s\S]{0,200}renderRouterSay\(up \? say : ''/.test(src), 'router line: only once the services are set up');
     const { trackLink } = await import(join(root, 'web', 'linkcheck.js'));
     const { f } = trackLink(null, { facts: { state: 'O1' }, st: {}, ports: null, at: 1, safe: true, trial: 'watching' });
     ok(f.safe === true && f.trial === 'watching', 'answer: and the link check gets them');
@@ -10279,7 +10364,7 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
 
   ok(/^\s*renderIdentityTrial\(\);/m.test(readFileSync(join(root, 'web', 'app.js'), 'utf8')) && /^wireIdentityTrial\(\);/m.test(readFileSync(join(root, 'web', 'app.js'), 'utf8')),
      'login trial: the page asks once when it opens');
-  ok(/identityTrialActive\(\) \? 'On a line that works, change the login in Config, Line/.test(readFileSync(join(root, 'web', 'wizard.js'), 'utf8')),
+  ok(/identityTrialActive\(\) \? 'On a line that works, change the login in Settings/.test(readFileSync(join(root, 'web', 'wizard.js'), 'utf8')),
      'login trial: the wizard says where it is');
   const html = readFileSync(join(root, 'web', 'index.html'), 'utf8');
   for (const id of ['idtrial', 'idtrial-text', 'idtrial-keep', 'idtrial-back', 'idtrial-dismiss', 'idtrial-out']) {
@@ -10461,13 +10546,16 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
   const untold = (n) => { let hit = null; for (const h of GROUP_HOSTS) walk(doc.querySelector(h), (x) => { if (x.classList && x.classList.contains('setting') && x.dataset.name === n) walk(x, (y) => { if (y.tagName === 'div' && /^The OLT will not see this value/.test(y.textContent) && !y.hidden) hit = y; }); }); return !!hit; };
   const type = (n, v) => { const f = field(n); f.value = v; f.oninput(); };
   const gated = SETT.filter((r) => /omci-identity\.on/.test(r.reader)).map((r) => r.name);
-  reset({ GPON_ONU_MODEL: 'IGD', HW_HWVER: 'HW-2.1' });
-  ok(gated.length === 7 && gated.every((n) => !untold(n)), 'not reported: no row says it before a change, the switch above does');
+  reset({ HW_HWVER: 'HW-2.1' });
+  ok(gated.length === 7 && gated.every((n) => !untold(n)), 'not reported: an empty row says nothing, the switch above does');
+  reset({ GPON_ONU_MODEL: 'IGD', OMCC_VER: '160' });
+  ok(untold('GPON_ONU_MODEL') && untold('OMCC_VER') && !untold('ONU_HW_VERSION'), 'not reported: a stored value says at its field that it is not sent');
+  reset({ HW_HWVER: 'HW-2.1' });
   for (const n of gated) type(n, '7');
   ok(gated.every(untold), 'not reported: every identity field that is changed says that the OLT will not see it');
   renderAll();
   ok(gated.every(untold), 'not reported: also when the rows are drawn again');
-  type('GPON_ONU_MODEL', 'IGD');
+  type('GPON_ONU_MODEL', '');
   ok(!untold('GPON_ONU_MODEL'), 'not reported: gone with the change');
   type('LOID', 'x');
   ok(!untold('LOID'), 'not reported: not on a key that the switch does not hold back');
@@ -11479,6 +11567,958 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
   ok(/body\.pwgate #help-open, body\.pwgate \.help-link/.test(read('style.css')), 'help: no entry while the password is to be set');
   ok(['index.html', 'login.html'].every((f) => read(f).includes(`<a href="${repo}" target="_blank" rel="noopener noreferrer">`)),
      'help: the foot link to the project sends no referrer either');
+}
+
+/* --- simple mode: the mode switch and Home -------------------------------- */
+{
+  const H = await import(join(root, 'web', 'home.js'));
+  const St = await import(join(root, 'web', 'status.js'));
+  const { linkCheck } = await import(join(root, 'web', 'linkcheck.js'));
+  const read = (f) => readFileSync(join(root, 'web', f), 'utf8');
+  const html = read('index.html');
+  const q = (sel) => doc.querySelector(sel);
+  const said = (sel) => textOf(q(sel));
+  const keep = { ls: globalThis.localStorage, hash: location.hash, fw: S.FW };
+  const store = new Map();
+  const working = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)) };
+  const blocked = { getItem: () => { throw new Error('blocked'); }, setItem: () => { throw new Error('blocked'); } };
+
+  /* The script of the head, run on its own: the mode before first paint. */
+  const script = /<script>(var m="simple"[^<]*)<\/script>/.exec(html.slice(0, html.indexOf('style.css')));
+  ok(!!script, 'mode: a script in the head sets it before the stylesheet');
+  const early = (hash, storage) => {
+    const document = { documentElement: { dataset: {} } };
+    new Function('localStorage', 'location', 'document', script[1])(storage, { hash }, document);
+    return document.documentElement.dataset.mode;
+  };
+  const adv = { getItem: () => 'advanced' };
+  ok(early('', working) === 'simple' && early('', adv) === 'advanced' && early('', blocked) === 'simple' && early('', undefined) === 'simple',
+     'mode: simple for everyone until chosen otherwise, also without storage');
+  ok(['#config/vlan', '#config/LOID', '#omci/mib', '#status', '#system', '#firmware', '#admin'].every((h) => early(h, working) === 'advanced'),
+     'mode: an address of Advanced paints Advanced');
+  ok(['#home', '#settings', '#maintenance'].every((h) => early(h, adv) === 'simple') && early('#nothing', adv) === 'advanced' && early('#nothing', working) === 'simple',
+     'mode: an address of simple mode paints it, an unknown one follows the choice');
+
+  /* The routes of the running page. */
+  globalThis.localStorage = working;
+  H.chooseMode('simple');
+  store.clear();
+  S.FW = { defaultauth: false, authsaved: true, running: 'v1.2.3', switches: {} };
+  const at = (hash) => { location.hash = hash; for (const f of routed) f(); return doc.documentElement.dataset.mode; };
+  ok(H.resolveHash('') === 'home' && at('') === 'simple', 'mode: a plain address is Home');
+  ok(['#config/vlan', '#config/line', '#omci/mib', '#tools', '#status', '#system/help'].every((h) => at(h) === 'advanced')
+     && !store.has(H.MODE_KEY) && H.chosenMode() === 'simple', 'mode: a link into Advanced opens it there and keeps the choice');
+  ok(at('') === 'simple' && at('#settings') === 'simple' && at('#maintenance') === 'simple', 'mode: Back to a plain address is simple again');
+  at('#home');
+  ok(q('#chip-open').getAttribute('href') === '#home' && said('#chip-open') === 'Show on Home', 'mode: the chip bar leads to Home');
+  ok(/:root\[data-mode="simple"\] \.linepill[ ,{]/.test(read('style.css')), 'mode: no pill with an ONU state in simple mode');
+  at('#config/line');
+  ok(q('#chip-open').getAttribute('href') === '#status' && said('#chip-open') === 'Show on Status', 'mode: and to Status in Advanced, as before');
+
+  const replaced = [];
+  globalThis.history = { replaceState: (a, b, url) => { replaced.push(url); } };
+  at('');
+  q('#modetoggle').onclick();
+  ok(location.hash === 'status' && store.get(H.MODE_KEY) === 'advanced' && replaced.join() === '#home',
+     'switch: to Advanced, remembered, and the plain address named first for Back');
+  ok(at('') === 'advanced' && H.resolveHash('') === 'status', 'switch: a plain address follows the choice');
+  at('#config/vlan');
+  q('#modetoggle').onclick();
+  ok(location.hash === 'settings' && store.get(H.MODE_KEY) === 'simple' && replaced.length === 1, 'switch: back to the simple page that answers to the view');
+  delete globalThis.history;
+  globalThis.localStorage = blocked;
+  at('#home');
+  let threw = false;
+  try { q('#modetoggle').onclick(); at(''); } catch (e) { threw = true; }
+  ok(!threw && doc.documentElement.dataset.mode === 'advanced', 'switch: works for the page with storage blocked');
+  delete globalThis.localStorage;
+  try { H.chooseMode('simple'); at('#home'); q('#modetoggle').onclick(); } catch (e) { threw = true; }
+  ok(!threw && H.chosenMode() === 'advanced', 'switch: and without storage at all');
+  H.chooseMode('simple');
+
+  /* The password gate holds in both modes, and the address is kept. */
+  S.FW = { defaultauth: true, authsaved: false };
+  ok(at('#home') === 'advanced' && doc.body.classList.contains('pwgate') && location.hash === '#home',
+     'gate: the password step, whatever the mode');
+  S.FW = { defaultauth: false, authsaved: true, running: 'v1.2.3', switches: {} };
+  ok(at('#home') === 'simple' && !doc.body.classList.contains('pwgate'), 'gate: and Home after it');
+
+  /* Home says what the link check found, and no internal words. */
+  const INTERNAL = /\b(OLT|OMCI|OMCC|MIB|GEM|ONU|ONU-ID|Alloc-IDs?|O[1-7]|LOS|LOF|VEIP|[Pp]rovider|ranging|omcid|syslog|GPON_\w+)\b/;
+  const base = { state: 'O5', los: false, rx: -18, onuId: 1, alloc: 1, stalled: false, omci: { mibSync: 5, resets: null, asks: { unknown: 0, refused: 0 } },
+    gem: 2, traffic: { in: 1, out: 1 }, idle: 0, way: 'both' };
+  const draw = (f) => { St.renderLinkCheck(linkCheck({ ...base, ...f })); return [said('#home-head'), said('#home-do')]; };
+  let [head, line] = draw({});
+  ok(head === 'The line is up' && line === 'Traffic passes both ways.' && q('#home-answer').classList.contains('good') && q('#home-help').hidden === true,
+     'home: connected');
+  [head, line] = draw({ state: 'O3', onuId: null });
+  ok(head === 'Connecting to your ISP' && line === 'Wait a moment.' && q('#home-answer').classList.contains('warn'), 'home: registering');
+  [head, line] = draw({ state: 'O1', los: true, rx: -40 });
+  ok(head === 'No usable light on the fibre' && /^Check that the fibre is in the right port/.test(line) && q('#home-help').hidden === false,
+     'home: no light');
+  [head, line] = draw({ rx: -28.5 });
+  ok(head === 'The line is up, but the light is weak' && /^Clean the connectors/.test(line), 'home: weak light');
+  draw({ state: 'O7', o7Held: true });
+  ok((q('#home-links').children || []).map((a) => a.attrs.href).join() === '#config/line/GPON_KEEP_DISABLE',
+     'home: a kept disable links to the setting that keeps it: ' + (q('#home-links').children || []).map((a) => a.attrs.href).join());
+  [head, line] = draw({ state: 'O7' });
+  ok(head === 'Your ISP switched the connection off' && /ask them why/.test(line), 'home: refused by the provider');
+  [head, line] = draw({ state: 'O3', onuId: null, safe: true });
+  ok(head === 'Safe mode, the fibre is off' && /bar at the top/.test(line), 'home: fibre off in safe mode');
+  [head, line] = draw({ state: 'O3', onuId: null, stalled: true, ranged: false });
+  ok(line === 'Check the serial number with your ISP.' && textOf(q('#home-links')) === 'Line settings'
+     && q('#home-links').children[0].getAttribute('href') === '#settings/line', 'home: a fault links to where it is set');
+  H.homeLine('x', ['config/line', 'config/identity']);
+  ok(q('#home-links').children.length === 1, 'home: one link for what is on one page');
+  H.homeLine('x', ['config/vlan']);
+  ok(q('#home-links').children[0].getAttribute('href') === '#settings/vlan', 'home: the VLAN link opens its subtab');
+  H.homeLine('x', ['system/logs']);
+  ok(q('#home-links').children[0].getAttribute('href') === '#system/logs', 'home: a changed link changes its address too');
+  H.homeLine('A setting in Advanced has to be turned on.', ['config/identity']);
+  ok(q('#home-links').children[0].getAttribute('href') === '#config/identity', 'home: a setting of Advanced is linked there');
+  [head, line] = draw({ traffic: { in: 0, out: 0 }, way: 'in', idle: 9 });
+  ok(/normal while the router is off/.test(line) && /If it is on, check/.test(line), 'home: a quiet line keeps both sentences');
+
+  /* Every finding the check can give, in plain words. */
+  const AXES = { state: ['O1', 'O2', 'O3', 'O4', 'O5', 'O6', 'O7'], los: [false, true], rx: [-18, -29, -5, null],
+    stalled: [false, true], ranged: [false, true, undefined], pw: [null, { asked: 0, sent: 0 }],
+    drops: [null, { n: 3, ms: 100, loop: true }, { n: 3, ms: 9000, loop: true }], noGrants: [false, true], settled: [false, true], identity: [false],
+    trial: ['', 'applying'], o7Held: [false, true] };
+  const OK_AXES = { omci: [null, base.omci, { mibSync: 0, resets: { olt: 0, local: 0, recent: 0 } }, { mibSync: 0, resets: { olt: 2, local: 0, recent: 0 } },
+    { mibSync: 3, resets: { olt: 5, recent: 5, loop: true, windowS: 600 } }], gem: [undefined, 0, 2], stalled: [false, true], identity: [false],
+    way: ['both', 'in', 'quiet', 'unanswered', 'measuring'], traffic: [undefined, null, { in: 0, out: 0 }], idle: [9], held: [false, true],
+    refused: [0, 1], dead: [null, { why: 'port', veip: true, to: [1], have: [] }, { why: 'port', veip: false, to: [1], have: [] }, { why: 'priority', pri: 2 }] };
+  const bad = new Set();
+  let cases = 0;
+  const walk = (axes, f) => {
+    const [k, ...more] = Object.keys(axes);
+    if (!k) {
+      cases++;
+      const v = draw(f).join(' | ');
+      if (INTERNAL.test(v) || !said('#home-do')) bad.add(v);
+      if ([...q('#home-links').children].some((a) => !textOf(a))) bad.add('a link with no name: ' + v);
+      return;
+    }
+    const { [k]: values, ...tail } = axes;
+    for (const x of values) walk(tail, { ...f, [k]: x });
+  };
+  walk(AXES, {});
+  walk(OK_AXES, {});
+  ok(cases > 1000 && bad.size === 0, 'home: every finding has a line, in plain words: ' + [...bad].slice(0, 5).join(' / '));
+
+  /* The figures of one status poll. */
+  const raw = (rx, tx) => `RTK.0> pon get transceiver rx-power\n  Rx Power : ${rx} dBm\nRTK.0> pon get transceiver tx-power\n  Tx Power : ${tx} dBm\nRTK.0> gpon get onu-state\n  Operation State(O5)\n`;
+  St.renderStatus(raw('-18.42', '2.15'), { celsius: 55.2 }, { uptime: '3660' });
+  ok(/Signal from your ISP/.test(said('#home-rx')) && /Good/.test(said('#home-rx')) && said('#home-rx').includes('−18.42') && !/Class|window|sensitivity/.test(said('#home-rx')),
+     'home: the receive bar, in plain words');
+  ok(said('#home-tx') === '2.15 dBm' && said('#home-temp') === '55.2 °C' && said('#home-up') === '1 h 1 min' && q('#home-los').hidden === true,
+     'home: sent power, temperature and time up');
+  ok(/Receive/.test(said('#rx')) && /In window/.test(said('#rx')), 'home: the meter of Status is as before');
+  St.renderStatus(raw('-18.42', '8.20') + 'RTK.0> gpon get alarm-status\n  LOS Alarm : raised\n', undefined, undefined);
+  ok(/out of range/.test(said('#home-tx')) && q('#home-tx').className === 'bad' && said('#home-temp') === 'Not reported by this firmware'
+     && said('#home-up') === 'Not reported by this firmware' && q('#home-los').hidden === false, 'home: an older image, and a lost signal said');
+
+  St.renderRouterSay('set VLAN 14.', true);
+  ok(said('#home-router') === 'Set VLAN 14.', 'home: what to set on the router');
+  St.renderRouterSay('', true);
+  const unknown = said('#home-router');
+  St.renderRouterSay('', false);
+  ok(/Your ISP can tell you/.test(unknown) && /once the connection is set up/.test(said('#home-router')), 'home: and what is said when that is not known');
+
+  St.markFresh(1000);
+  draw({});
+  St.markFailed(2000);
+  ok(said('#home-head') === 'No answer from the stick' && /has power/.test(said('#home-do')) && q('#home-head').getAttribute('aria-live') === 'off'
+     && /does not answer/.test(said('#home-router')), 'home: no answer from the stick');
+  St.markFresh(3000);
+  draw({});
+  ok(said('#home-head') === 'The line is up' && q('#home-head').getAttribute('aria-live') === 'polite', 'home: and back');
+
+  H.homeNews({ on: true, release: true, tag: 'v9.0.0' });
+  const news = [said('#home-new'), q('#home-new').children[0].getAttribute('href')].join(' ');
+  H.homeNews({ on: true, release: true, tag: '' });
+  const none = said('#home-new');
+  H.homeNews({ on: false, release: true, tag: 'v9.0.0' });
+  ok(news === 'v9.0.0 is available #system/firmware' && none === 'None known' && /turned|is off/.test(said('#home-new')), 'home: whether a newer release is known');
+  at('#home');
+  ok(said('#home-fw') === 'v1.2.3', 'home: the firmware version');
+
+  /* The mark beside the headline: a sign as well as a colour. */
+  const css = read('style.css');
+  const sign = (sel) => (new RegExp(sel + '::before \\{[^}]*content: "([^"]+)"').exec(css) || [])[1];
+  const signs = ['#home-head', '\\.good #home-head', '\\.warn #home-head', '\\.bad #home-head'].map(sign);
+  ok(signs.every(Boolean) && new Set(signs).size === 4, 'home: four states of the mark, each with its own sign: ' + signs.join(' '));
+
+  /* Several VLANs: one instruction, the rest behind More. */
+  const LONG = 'set the VLAN your ISP gave you for the internet. This line has services on VLAN 200 and VLAN 300. If your ISP gave you VLAN 110 or none, set no VLAN: the stick adds the tag.';
+  const more = () => q('#home-router-more').hidden === false;
+  St.renderRouterSay(LONG, true);
+  ok(said('#home-router') === 'Set the VLAN your ISP gave you for the internet. Some VLANs are an exception, listed under More.'
+     && more() && said('#home-router-rest') === LONG.slice(LONG.indexOf('This line')), 'home: a long router line is cut after its first instruction');
+  St.renderRouterSay('set VLAN 14.', true);
+  ok(said('#home-router') === 'Set VLAN 14.' && !more() && said('#home-router-rest') === '', 'home: a short one has no More');
+  St.renderRouterSay('set no VLAN, the stick adds the tag.', true);
+  ok(!more(), 'home: nor one sentence with a comma');
+  St.renderRouterSay('it depends on the VLAN your ISP gave you for the internet. If your ISP gave you VLAN 10, set VLAN 12.', true);
+  ok(said('#home-router') === 'It depends on the VLAN your ISP gave you for the internet.' && more(), 'home: it depends, and the cases under More');
+
+  /* Alarms of the module and of the signal, in plain words. */
+  const alarmed = (lines) => { St.renderStatus(raw('-18.42', '2.15') + 'RTK.0> gpon get alarm-status\n' + lines, undefined, undefined); return q('#home-alarms').hidden ? '' : said('#home-alarms'); };
+  ok(alarmed('Alarm LOS, status: clear\nAlarm SF, status: clear\n  TF Alarm          : clear\n') === '', 'home: no alarm, nothing said');
+  ok(/many errors/i.test(alarmed('Alarm SF, status: occur\n')), 'home: signal fail');
+  ok(/more errors than it should/i.test(alarmed('  SD Alarm          : raised\n')), 'home: signal degrade');
+  ok(/transmitter reports a fault/i.test(alarmed('  TF Alarm          : raised\n')), 'home: transmit fault');
+  ok(/raises an alarm \(LCDA\)/.test(alarmed('  LCDA Alarm        : raised\n')), 'home: an alarm with no words of its own is still said');
+  ok(alarmed('Alarm LOS, status: occur\nAlarm LOF, status: occur\n') === '' && q('#home-los').hidden === false, 'home: lost light keeps its own note, once');
+  const both = alarmed('Alarm SF, status: occur\nAlarm SD, status: occur\n');
+  ok(/many errors/i.test(both) && !/more errors than it should/i.test(both), 'home: signal fail covers degrade');
+  ok(!INTERNAL.test(both) && !/\b(SF|SD|TF)\b/.test(both + alarmed('  TF Alarm : raised\n')), 'home: no alarm codes in the plain ones');
+  alarmed('');
+
+  const page = html.slice(html.indexOf('id="p-home"'), html.indexOf('id="p-settings"'));
+  ok(!INTERNAL.test(page.replace(/<[^>]*>/g, ' ')), 'home: no internal words in the markup');
+  ok(!/\b(get|send|fetch)\(/.test(read('home.js')) && !/setInterval|setTimeout/.test(read('home.js')), 'home: no request and no poll of its own');
+  ok(/:root\[data-mode="simple"\] #p-status/.test(read('style.css')) && /:root\[data-mode="advanced"\] \.tabs\.simple/.test(read('style.css'))
+     && /body\.pwgate #modetoggle/.test(read('style.css')), 'mode: style.css shows one mode, and no switch at the password step');
+  globalThis.localStorage = keep.ls;
+  if (keep.ls === undefined) delete globalThis.localStorage;
+  location.hash = keep.hash;
+  S.FW = keep.fw;
+}
+
+/* --- simple mode: the Settings page ---------------------------------------- */
+{
+  const T = await import(join(root, 'web', 'settings.js'));
+  const { EDITS } = await import(join(root, 'web', 'state.js'));
+  const q = (sel) => doc.querySelector(sel);
+  const panes = ['#simple-note', '#se-line', '#se-vlan', '#se-stick'];
+  const host = () => ({ nodeType: 1, children: panes.map(q) });
+  const mark = (t) => q('#st-settings-' + t).dataset.mark;
+  const keep = { fw: S.FW, values: S.VALUES, settings: S.SETTINGS, fetch: globalThis.fetch };
+  const walk = (n, pred) => [...(pred(n) ? [n] : []), ...(n.children || []).flatMap((c) => walk(c, pred))];
+  const barNode = () => q('#simple-bar');
+  const byId = (id) => [...walk(host(), (n) => n.id === id), ...walk(barNode(), (n) => n.id === id)][0];
+  const radios = () => walk(host(), (n) => n.tagName === 'input' && n.type === 'radio');
+  const text = () => textOf(host()) + (barNode().hidden ? '' : textOf(barNode()));
+  const type = (id, v) => { const i = byId(id); i.value = v; i.oninput(); };
+  const pick = (v) => { const r = radios().find((x) => x.value === v); r.checked = true; r.onchange(); };
+  const press = () => byId('simple-save').onclick();
+  const button = (re) => [...walk(host(), (n) => n.tagName === 'button' && re.test(textOf(n))), ...walk(barNode(), (n) => n.tagName === 'button' && re.test(textOf(n)))][0];
+  const pwType = (pw) => { type('simple-pass', pw); type('simple-pass2', pw); };
+
+  /* A stick: what it stores, and what a save sends to it. */
+  let sent = [];
+  let store = {};
+  /* The VLAN question of Config is asked here too: answered yes, and kept. */
+  let questions = [];
+  const keepConfirm = globalThis.confirm;
+  globalThis.confirm = (t) => { questions.push(t); return true; };
+  let passwordAnswer = { ok: true };
+  globalThis.fetch = async (path, opts) => {
+    const ans = (j) => ({ ok: true, status: 200, json: async () => j, text: async () => '' });
+    const p = String(path).split('?')[0];
+    if (opts && opts.method === 'POST') {
+      const body = Object.fromEntries(new URLSearchParams(opts.body));
+      sent.push([p, body]);
+      if (p === '/api/config') {
+        const keys = Object.keys(body).filter((k) => k !== '_confirm');
+        for (const k of keys) store[k] = body[k];
+        return ans({ results: keys.map((name) => ({ name, value: body[name], ok: true })), needs: keys.some((k) => !/^(LAN_|ELAN_)/.test(k)) ? ['omci'] : [], apply: 'none' });
+      }
+      if (p === '/api/switch') return ans({ ok: true, on: body.on === '1' });
+      if (p === '/api/password') return ans(passwordAnswer);
+      return ans({ ok: true, exit: 0, output: '' });
+    }
+    if (p === '/api/values') return ans({ ...store });
+    return keep.fetch(path, opts);
+  };
+  const HELD = {
+    GPON_SN: 'ODIA00112233', GPON_PLOAM_PASSWD: '31323334350000000000', LOID: 'user1', LOID_PASSWD: 'pw1',
+    ELAN_MAC_ADDR: '001122334455', ONU_VENDOR_ID: '', GPON_ONU_MODEL: '', ONU_HW_VERSION: '', OMCI_SW_VER1: '', OMCI_SW_VER2: '',
+    OMCI_VENDOR_PRODUCT_CODE: '', OMCC_VER: '160', VLAN_CFG_TYPE: '0', VLAN_MANU_MODE: '0', VLAN_MANU_TAG_VID: '110',
+    VLAN_MANU_TAG_PRI: '255', VLAN_MANU_OUTER_VID: '', SVLAN_TPID_8100: '0', LAN_IP_ADDR: '192.168.1.1', LAN_SUBNET: '255.255.255.0',
+  };
+  const STALE = { ...HELD, VLAN_MANU_OUTER_VID: '20', SVLAN_TPID_8100: '1' };
+  const MODEL = { ...HELD, ONU_VENDOR_ID: 'HWTC', GPON_ONU_MODEL: 'HG8010H', ONU_HW_VERSION: 'V5', OMCI_SW_VER1: 'A1', OMCI_SW_VER2: 'A2', OMCI_VENDOR_PRODUCT_CODE: '7' };
+  const show = async (values, fw = {}) => {
+    store = { ...values };
+    S.VALUES = { ...values };
+    S.FW = { defaultauth: false, authsaved: true, authuser: 'operator', switches: {}, ...fw };
+    sent = [];
+    T.resetSettings();
+    T.renderSettings();
+    await new Promise((r) => setTimeout(r, 0));
+  };
+  const configs = () => sent.filter(([p]) => p === '/api/config').map(([, b]) => { const c = { ...b }; delete c._confirm; return c; });
+  const paths = () => sent.map(([p]) => p);
+  let asked = 0;
+  T.wireSettings({
+    changePassword: async (f) => { asked++; sent.push(['/api/password', f]); return passwordAnswer.ok; },
+    afterPassword: async () => {},
+  });
+
+  await show(HELD);
+  const IDS = ['simple-sn', 'simple-ploam', 'simple-loid', 'simple-loidpw', 'simple-mac', 'simple-vendor', 'simple-model', 'simple-hwver', 'simple-sw1', 'simple-sw2',
+    'simple-product', 'simple-ip', 'simple-mask', 'simple-user', 'simple-pass', 'simple-pass2', 'simple-cur'];
+  ok(IDS.every((id) => byId(id)), 'settings: every field is on the one page: ' + IDS.filter((id) => !byId(id)));
+  /* An id of this page that is also one of the page around it draws one into
+     the other: #set-line is the Line block of Config. */
+  const ids = walk(host(), (n) => Boolean(n.id)).map((n) => n.id);
+  const page = readFileSync(join(root, 'web', 'index.html'), 'utf8');
+  const taken = ids.filter((id) => page.includes(`id="${id}"`) || /^set-/.test(id));
+  ok(ids.length > 15 && !taken.length && !/getElementById|\$\('#set-line'\)/.test(readFileSync(join(root, 'web', 'home.js'), 'utf8')),
+     'settings: no id of Config is used again: ' + taken);
+  ok(radios().map((r) => r.value).join() === 'olt,router,stick' && radios()[0].checked, 'settings: three VLAN choices, Automatic first');
+  ok(byId('simple-model-block').open === false, 'settings: the old router model is closed when nothing is stored');
+  ok(byId('simple-ploam').value === '' && byId('simple-loidpw').value === '' && byId('simple-sn').value === 'ODIA00112233', 'settings: stored values filled in, secrets not');
+  ok(walk(barNode(), (n) => n.tagName === 'button' && /^Save/.test(textOf(n))).length === 1
+     && !walk(host(), (n) => n.tagName === 'button' && /^Save/.test(textOf(n))).length, 'settings: one Save, in the save bar');
+  ok(barNode().hidden === true, 'settings: no save bar while nothing is changed');
+  type('simple-sn', 'ODIA99887766');
+  pick('router');
+  ok(barNode().hidden === false && /Changed: serial number, internet VLAN\./.test(text()), 'settings: the bar says what changed: ' + textOf(barNode()));
+  button(/^Discard/).onclick();
+  ok(barNode().hidden === true && byId('simple-sn').value === 'ODIA00112233' && radios()[0].checked, 'settings: Discard puts it back');
+
+  ok(byId('simple-pwfold').tagName === 'details' && !byId('simple-pwfold').open
+     && walk(byId('simple-pwfold'), (n) => n.id === 'simple-user')[0].value === 'operator', 'settings: the password is folded, with the name in use');
+  ok(!walk(host(), (n) => n.type === 'checkbox').length, 'settings: no checkbox rows');
+  const show_ = walk(host(), (n) => n.tagName === 'button' && textOf(n) === 'Show')[0];
+  show_.onclick();
+  ok(byId('simple-ploam').type === 'text' && textOf(show_) === 'Hide', 'settings: Show reveals the field it sits in');
+  const pairOf = (a, b) => walk(host(), (n) => n.className === 'simple-pair').some((p) => walk(p, (x) => x.id === a).length && walk(p, (x) => x.id === b).length);
+  ok([['simple-loid', 'simple-loidpw'], ['simple-ip', 'simple-mask'], ['simple-sw1', 'simple-sw2'], ['simple-vendor', 'simple-model']].every(([a, b]) => pairOf(a, b)),
+     'settings: related fields share a row');
+  ok(/\.simple-pair \{[^}]*grid/.test(readFileSync(join(root, 'web', 'style.css'), 'utf8')), 'settings: laid out as a grid');
+  await show({ ...HELD, GPON_SN: '4F44494100112233' });
+  ok(byId('simple-sn').value === 'ODIA00112233', 'settings: a serial stored as hex shows as letters');
+  await press();
+  ok(sent.length === 0, 'settings: and showing it so writes nothing');
+  await show(HELD, { authuser: undefined });
+  ok(byId('simple-user').value === '', 'settings: an unknown user name is not guessed');
+
+  /* A save of what is shown changes nothing, whatever is stored. */
+  for (const [what, values] of [['defaults', HELD], ['leftovers', STALE], ['model stored, switch off', MODEL],
+    ['two VLANs', { ...HELD, VLAN_CFG_TYPE: '1', VLAN_MANU_MODE: '1', VLAN_MANU_OUTER_VID: '20' }],
+    ['router tags', { ...STALE, VLAN_CFG_TYPE: '1' }], ['stick tags', { ...STALE, VLAN_CFG_TYPE: '1', VLAN_MANU_MODE: '1' }]]) {
+    await show(values);
+    await press();
+    ok(sent.length === 0, `settings round trip, ${what}: nothing is written: ${JSON.stringify(sent)}`);
+  }
+
+  /* Only what was changed is written. */
+  await show(STALE);
+  type('simple-sn', 'ODIA99887766');
+  ok(/drops the internet/i.test(text()), 'settings: says before the save that the internet drops');
+  await press();
+  ok(configs().length === 1 && JSON.stringify(configs()[0]) === '{"GPON_SN":"ODIA99887766"}', 'settings: a new serial writes the serial alone: ' + JSON.stringify(sent));
+  ok(/Saved\./.test(text()) && !/GPON_SN/.test(text()), 'settings: the result of the save, without key names');
+  ok(!paths().includes('/api/switch') && paths().includes('/api/apply'), 'settings: no identity switch, and it is applied ' + paths());
+  await show(HELD);
+  type('simple-ploam', '0123456789');
+  type('simple-mac', '00AABBCCDDEE');
+  await press();
+  ok(JSON.stringify(configs()) === '[{"ELAN_MAC_ADDR":"00AABBCCDDEE"}]', 'settings steps: the rest first: ' + JSON.stringify(sent));
+  ok(barNode().hidden === false && /One more step: now the new ISP login/.test(text()) && textOf(byId('simple-save')) === 'Save the ISP login', 'settings steps: and it says the save is not over: ' + textOf(barNode()));
+  sent = [];
+  await press();
+  ok(JSON.stringify(configs()) === '[{"GPON_PLOAM_PASSWD":"30313233343536373839"}]', 'settings steps: then the login, in the stored form: ' + JSON.stringify(sent));
+  ok(!/One more step/.test(text()), 'settings steps: and it is over');
+
+  /* The VLAN. */
+  await show(HELD);
+  pick('router');
+  await press();
+  ok(JSON.stringify(configs()[0]) === '{"VLAN_CFG_TYPE":"1"}', 'settings VLAN: the router adds it: ' + JSON.stringify(sent));
+  await show(HELD);
+  pick('stick');
+  type('simple-vid', '35');
+  await press();
+  ok(configs()[0].VLAN_CFG_TYPE === '1' && configs()[0].VLAN_MANU_MODE === '1' && configs()[0].VLAN_MANU_TAG_VID === '35'
+     && !('VLAN_MANU_TAG_PRI' in configs()[0]), 'settings VLAN: the stick adds it: ' + JSON.stringify(sent));
+  await show({ ...HELD, VLAN_CFG_TYPE: '1', VLAN_MANU_MODE: '1', VLAN_MANU_OUTER_VID: '20' });
+  ok(!radios().length && /Set in Advanced/.test(text()) && walk(host(), (n) => n.tagName === 'a' && n.href === '#config/vlan').length === 1,
+     'settings VLAN: another set-up reads Set in Advanced, with a link');
+  type('simple-sn', 'ODIA99887766');
+  await press();
+  ok(JSON.stringify(configs()[0]) === '{"GPON_SN":"ODIA99887766"}', 'settings VLAN: and a save leaves it alone');
+
+  await show(STALE);
+  pick('router');
+  await press();
+  ok(configs()[0] && configs()[0].VLAN_CFG_TYPE === '1' && configs()[0].VLAN_MANU_OUTER_VID === '' && configs()[0].SVLAN_TPID_8100 === '0',
+     'settings VLAN: what an old set-up left behind goes with the choice: ' + JSON.stringify(sent));
+
+  /* Three subtabs, one bar. */
+  const markup = readFileSync(join(root, 'web', 'index.html'), 'utf8');
+  ok([...markup.matchAll(/<button role="tab" id="st-settings-(\w+)" aria-controls="se-\1" data-sub="\1">/g)].map((m) => m[1]).join() === 'line,vlan,stick',
+     'settings tabs: Line, VLAN and This stick, each with its address, by the subtab component');
+  const within = (pane, id) => walk(q(pane), (n) => n.id === id).length === 1;
+  ok(within('#se-line', 'simple-sn') && within('#se-line', 'simple-model-block') && within('#se-stick', 'simple-ip')
+     && within('#se-stick', 'simple-pwfold') && walk(q('#se-vlan'), (n) => n.type === 'radio').length === 3, 'settings tabs: each field on its subtab');
+  await show(HELD);
+  ok(!mark('line') && !mark('vlan') && !mark('stick'), 'settings tabs: nothing marked at first');
+  type('simple-sn', 'ODIA99887766');
+  pick('router');
+  ok(mark('line') === 'dirty' && mark('vlan') === 'dirty' && !mark('stick'), 'settings tabs: an unsaved change is marked on its subtab');
+  location.hash = 'settings/vlan';
+  T.renderSettings();
+  ok(byId('simple-sn').value === 'ODIA99887766' && /Changed: serial number, internet VLAN\./.test(text()), 'settings tabs: an edit is kept on another subtab, and the bar names all');
+  ok(/#simple-tabs \[data-mark="bad"\]::after/.test(readFileSync(join(root, 'web', 'style.css'), 'utf8')), 'settings tabs: the mark is drawn');
+  await show(HELD);
+  location.hash = 'settings';
+  pwType('abc');
+  await press();
+  ok(mark('stick') === 'bad' && location.hash.replace('#', '') === 'settings/stick' && sent.length === 0, 'settings tabs: a failed check opens the subtab it is on: ' + location.hash);
+
+  /* Problems: nothing is written. */
+  await show(HELD);
+  type('simple-sn', 'nonsense');
+  pick('stick');
+  type('simple-vid', '5000');
+  type('simple-pass', 'abcdef');
+  type('simple-pass2', 'abcdeg');
+  await press();
+  ok(sent.length === 0 && /Nothing was saved/.test(text()), 'settings: one bad field and nothing is written');
+  ok(textOf(byId('simple-sn-msg')) !== '' && textOf(byId('simple-vid-msg')) !== '' && textOf(byId('simple-pass2-msg')) !== '', 'settings: each bad field says why');
+
+  /* The identity switch. */
+  await show(MODEL);
+  ok(byId('simple-model-block').open === true && /NOT being sent/.test(text()), 'settings model: stored and not sent is said plainly');
+  await show(MODEL, { switches: { 'omci-identity.on': true } });
+  ok(!/NOT being sent/.test(text()), 'settings model: no warning while they are sent');
+  await show(HELD);
+  ok(!/NOT being sent/.test(text()), 'settings model: nor with nothing stored');
+  S.SETTINGS = keep.settings && Object.keys(keep.settings).length ? keep.settings
+    : { GPON_ONU_MODEL: { name: 'GPON_ONU_MODEL', action: 'omci', apply: 'internet', reader: 'omcid /etc/config/omci-identity.on' } };
+  await show(HELD);
+  type('simple-model', 'HG8010H');
+  ok(/turns on/i.test(text()), 'settings model: says that saving turns the switch on');
+  await press();
+  ok(paths().indexOf('/api/switch') >= 0 && paths().indexOf('/api/switch') < paths().indexOf('/api/config')
+     && sent.find(([p]) => p === '/api/switch')[1].on === '1', 'settings model: the switch goes on before the write: ' + paths());
+  {
+    await show(MODEL);
+    const keepC = globalThis.confirm;
+    const said = [];
+    globalThis.confirm = (t) => { said.push(t); return false; };
+    await button(/Send them/).onclick();
+    ok(said.length === 1 && paths().length === 0 && /internet drops/.test(said[0]) && /saved earlier and not applied/.test(said[0])
+       && /VLAN change waits/.test(said[0]) && Object.entries(S.VALUES).some(([k, v]) => k === 'GPON_ONU_MODEL' && v && said[0].includes(v)),
+       'settings model: Send them asks first and names what else is applied: ' + said[0]);
+    globalThis.confirm = keepC;
+  }
+  await show(MODEL);
+  await button(/Send them/).onclick();
+  ok(paths().join().startsWith('/api/switch') && !paths().includes('/api/config'), 'settings model: Send them turns the switch on and writes no key');
+  S.SETTINGS = keep.settings;
+
+  /* The address is tried on its own. */
+  await show(HELD);
+  type('simple-ip', '192.168.5.1');
+  type('simple-loid', 'user2');
+  await press();
+  ok(configs().length === 1 && !('LAN_IP_ADDR' in configs()[0]) && /One more step: now the new address/.test(text())
+     && textOf(byId('simple-save')) === 'Change the address', 'settings address: the rest is saved first: ' + JSON.stringify(sent));
+  ok(byId('simple-ip').value === '192.168.5.1', 'settings address: and the new one stays in the field');
+  sent = [];
+  await press();
+  ok(JSON.stringify(configs()[0]) === '{"LAN_IP_ADDR":"192.168.5.1"}', 'settings address: the next Save changes it: ' + JSON.stringify(sent));
+
+  /* The password, through the one credential write. */
+  await show(HELD);
+  asked = 0;
+  type('simple-pass', 'newpass1');
+  type('simple-pass2', 'newpass1');
+  type('simple-cur', 'old');
+  type('simple-sn', 'ODIA99887766');
+  await press();
+  ok(asked === 1 && paths()[0] === '/api/password' && sent[0][1].pass === 'newpass1' && sent[0][1].current === 'old' && configs().length === 1,
+     'settings password: changed first, then the rest: ' + paths());
+  ok(byId('simple-pass').value === '', 'settings password: and the fields are cleared');
+  await show(HELD);
+  passwordAnswer = { ok: false };
+  type('simple-pass', 'newpass1');
+  type('simple-pass2', 'newpass1');
+  type('simple-sn', 'ODIA99887766');
+  await press();
+  ok(configs().length === 0, 'settings password: refused, and nothing else is written');
+  passwordAnswer = { ok: true };
+
+  /* Without a password of its own the values are withheld: no form. */
+  await show({ ...HELD, GPON_SN: '', LOID: '' }, { defaultauth: true, authsaved: false });
+  ok(!byId('simple-sn') && barNode().hidden === true && q('#simple-tabs').hidden === true && walk(host(), (n) => n.tagName === 'a' && n.href === '#system/access').length === 1,
+     'settings: no form under the default login, so a withheld value is never written back');
+
+  /* What waits in Advanced is said here, and its Save never lies over this one. */
+  await show(HELD);
+  EDITS.set('LOID', 'other');
+  doc.dispatchEvent(new Event('edits-changed'));
+  ok(q('#simple-pending').hidden === false, 'settings: a change waiting in Advanced is said');
+  EDITS.delete('LOID');
+  doc.dispatchEvent(new Event('edits-changed'));
+  ok(q('#simple-pending').hidden === true, 'settings: and not once it is gone');
+  const css = readFileSync(join(root, 'web', 'style.css'), 'utf8');
+  ok(/:root\[data-mode="simple"\] #savebar-in \{ display: none; \}/.test(css), 'settings: the Save of Config never lies over the one of Settings');
+
+  /* Leaving the page asks while something is typed. */
+  await show(HELD);
+  ok(T.settingsPending() === false, 'settings: nothing pending at first');
+  type('simple-sn', 'ODIA99887766');
+  ok(T.settingsPending() === true, 'settings: a typed value is pending');
+  ok(/settingsPending\(\)/.test(readFileSync(join(root, 'web', 'app.js'), 'utf8')), 'settings: closing the tab asks');
+
+  /* Values read again are shown. */
+  await show(HELD);
+  S.VALUES = { ...HELD, GPON_SN: 'ODIA55555555' };
+  doc.dispatchEvent(new Event('values-read'));
+  ok(byId('simple-sn').value === 'ODIA55555555', 'settings: values read again are shown');
+
+  /* A changed user name alone is a change, and needs a new password. */
+  await show(HELD);
+  type('simple-user', 'someone');
+  ok(barNode().hidden === false && /Changed: password\./.test(text()), 'settings password: a new user name alone is a change: ' + textOf(barNode()));
+  await press();
+  ok(sent.length === 0 && textOf(byId('simple-pass2-msg')) !== '', 'settings password: and asks for the new password');
+
+  /* A save that is not made keeps what was typed. */
+  await show(HELD);
+  pick('stick');
+  type('simple-vid', '35');
+  globalThis.confirm = () => false;
+  await press();
+  globalThis.confirm = (t) => { questions.push(t); return true; };
+  ok(configs().length === 0 && byId('simple-vid').value === '35', 'settings VLAN: a cancelled save keeps the VLAN ID: ' + byId('simple-vid').value);
+
+  /* The button of the next step names what the next Save writes. */
+  await show(HELD);
+  type('simple-loid', 'user2');
+  type('simple-mac', '00AABBCCDDEE');
+  await press();
+  ok(textOf(byId('simple-save')) === 'Save the ISP login', 'settings steps: the next step is named');
+  type('simple-mac', '00AABBCCDD11');
+  ok(textOf(byId('simple-save')) === 'Save' && !/One more step/.test(text()), 'settings steps: not while another change comes first: ' + textOf(barNode()));
+
+  /* The switch goes back off where no detail of the old router was written. */
+  const fetched = globalThis.fetch;
+  globalThis.fetch = async (path, opts) => {
+    if (String(path) === '/api/config' && opts && opts.method === 'POST') {
+      sent.push(['/api/config', Object.fromEntries(new URLSearchParams(opts.body))]);
+      return { ok: true, status: 200, json: async () => ({ results: [{ name: 'GPON_ONU_MODEL', ok: false, error: 'no' }], needs: [] }), text: async () => '' };
+    }
+    return fetched(path, opts);
+  };
+  S.SETTINGS = Object.keys(keep.settings).length ? keep.settings
+    : { GPON_ONU_MODEL: { name: 'GPON_ONU_MODEL', action: 'omci', apply: 'internet', reader: 'omcid /etc/config/omci-identity.on' } };
+  await show(HELD);
+  type('simple-model', 'HG8010H');
+  await press();
+  ok(sent.filter(([p]) => p === '/api/switch').map(([, b]) => b.on).join() === '1,0', 'settings model: a refused write turns the switch back off: ' + paths());
+  globalThis.fetch = fetched;
+  S.SETTINGS = keep.settings;
+
+  /* A safe-mode boot after a password was saved. */
+  await show(HELD, { defaultauth: true, authsaved: true });
+  ok(/after (a|the) restart/i.test(text()) && !/Set a password/.test(text()), 'settings: on a safe-mode boot, after the restart: ' + text());
+
+  /* A request of a button that fails is said. */
+  await show(MODEL);
+  const answering = globalThis.fetch;
+  globalThis.fetch = async () => { throw new Error('no answer'); };
+  await button(/Send them/).onclick();
+  globalThis.fetch = answering;
+  ok(/no answer/.test(text()), 'settings model: a failed Send them is said: ' + textOf(barNode()));
+
+  ok(!/Config\b/.test(textOf({ nodeType: 1, children: [], _text: readFileSync(join(root, 'web', 'wizard.js'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').match(/'[^'\n]*'/g).join(' ') })),
+     'settings: the wizard no longer sends people to Config');
+  const src = readFileSync(join(root, 'web', 'settings.js'), 'utf8');
+  ok(!/\/api\/config/.test(src) && !/'VLAN_CFG_TYPE'|'VLAN_MANU_MODE'/.test(src), 'settings: no write and no VLAN rule of its own');
+
+  globalThis.fetch = keep.fetch;
+  globalThis.confirm = keepConfirm;
+  S.FW = keep.fw; S.VALUES = keep.values; S.SETTINGS = keep.settings;
+}
+
+/* --- simple mode: the System page --------------------------------------- */
+{
+  const Sy = await import(join(root, 'web', 'system.js'));
+  const fwm = await import(join(root, 'web', 'firmware.js'));
+  const { buildTar, crc32 } = await import(join(root, 'web', 'slotfile.js'));
+  const { renderTrial } = await import(join(root, 'web', 'firmware.js'));
+  const q = (id) => doc.querySelector(id);
+  const realFetch = globalThis.fetch;
+  const realConfirm = globalThis.confirm;
+  const realFW = S.FW;
+  let fw;
+  let sent = [];
+  let asked = [];
+  let answer = true;
+  let wrote = null;
+  const kern = { odi: 'Linux Kernel Image 6.18', stock: 'Linux Kernel Image' };
+  const firmware = (booted, committed, otherKind) => ({
+    running: 'v1.2.3', defaultauth: false, env: { sw_active: booted, sw_commit: committed, sw_tryactive: '2' },
+    slots: { [booted]: { kernel: kern.odi }, [booted === '0' ? '1' : '0']: otherKind ? { kernel: kern[otherKind] } : {} },
+  });
+  globalThis.fetch = async (path, opts = {}) => {
+    if (opts.method === 'POST') sent.push(String(opts.body));
+    const body = opts.method === 'POST' ? { ok: true } : fw;
+    /* What the other place holds once it is written. */
+    if (wrote && String(opts.body).startsWith('action=write')) fw = wrote;
+    return { ok: true, status: 200, json: async () => structuredClone(body), text: async () => JSON.stringify(body) };
+  };
+  globalThis.confirm = (text) => { asked.push(text); return answer; };
+  /* An earlier block can leave a write being followed. */
+  const { followDeps } = await import(join(root, 'web', 'firmware.js'));
+  followDeps.busy = false;
+  const show = async (f) => { fw = f; S.FW = structuredClone(f); sent = []; asked = []; Sy.resetSystem(); await Sy.renderSystem(); };
+  const seen = () => ['#sys-trial', '#sys-install', '#sys-noinstall', '#sys-writing'].filter((id) => !q(id).hidden).join();
+
+  const markup = readFileSync(join(root, 'web', 'index.html'), 'utf8');
+  const page = markup.slice(markup.indexOf('<section id="p-maintenance"'), markup.indexOf('<section id="p-status"'));
+  const words = page.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ');
+  const PLAIN = /\b(partition|slot|U-Boot|sw_\w+|OMCI|ONU|MIB|GEM|reboot)\b/i;
+  ok(['Firmware', 'Restart', 'Get help'].every((h) => page.includes('<h2>' + h + '</h2>')) && page.includes('id="sys-backup"'), 'system: the sections');
+  ok(['firmware', 'backup', 'help'].every((n) => page.includes('data-sub="' + n + '"') && page.includes('id="st-maintenance-' + n + '"')), 'system: three subtabs');
+  const subOf = (id) => page.slice(page.lastIndexOf('<div class="sub"', page.indexOf(id)), page.indexOf(id)).match(/id="(sy-\w+)"/)?.[1];
+  ok(['id="sys-version"', 'id="sys-install"', 'id="sys-keep"', 'id="sys-restart"'].every((id) => subOf(id) === 'sy-firmware')
+     && subOf('id="sys-backup"') === 'sy-backup' && ['id="sys-diag"', 'id="sys-docs"', 'id="sys-report"', 'href="#system/firmware">Advanced'].every((id) => subOf(id) === 'sy-help'),
+     'system: each thing on its subtab');
+  ok(!/Reset settings|sys-reset/.test(page), 'system: simple mode offers no reset');
+  ok(!PLAIN.test(words), 'system: no technical words: ' + (PLAIN.exec(words) || [''])[0]);
+  const reset = markup.slice(markup.indexOf('<h2>Reset the service config</h2>'), markup.indexOf('id="reset-go"')).replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ');
+  ok(/Kept:/.test(reset) && /Lost:/.test(reset) && /not a factory reset/.test(reset), 'system: the reset of Advanced says what is kept and lost');
+  ok(/#sys-trial:not\(\[hidden\]\)\)\s*#trialbanner\s*\{\s*display: none/.test(readFileSync(join(root, 'web', 'style.css'), 'utf8')),
+     'system: Keep is offered once on a trial');
+
+  await show(firmware('0', '0', 'odi'));
+  ok(q('#sys-version').textContent === 'v1.2.3' && seen() === '#sys-install', 'system: a version can be installed: ' + seen());
+  await show(firmware('0', '0', 'stock'));
+  ok(seen() === '#sys-install', 'system: a version can be installed over the original firmware: ' + seen());
+  await show(firmware('0', '0', ''));
+  ok(seen() === '#sys-install', 'system: and over what cannot be told: ' + seen());
+  const noRun = firmware('0', '0', 'odi');
+  delete noRun.env.sw_active;
+  ok(Sy.installState(noRun) === 'unsure', 'system: not where the running place is unknown');
+  await show(firmware('1', '0', 'stock'));
+  ok(seen() === '#sys-trial' && Sy.installState(fw) === 'trial', 'system: on a trial, keep or go back and no install: ' + seen());
+  q('#sys-keep').onclick = null;
+  Sy.wireSystem();
+
+  await q('#sys-keep').onclick();
+  ok(/^Keep this version\?/.test(asked[0] || '') || /Commit/.test(asked[0] || ''), 'system: Keep asks');
+  sent = []; asked = []; answer = false;
+  await q('#sys-back').onclick();
+  await q('#sys-restart').onclick();
+  ok(sent.length === 0 && asked.length === 2 && /on trial is not kept/.test(asked[1]) && !PLAIN.test(asked.join(' ')), 'system: nothing restarts without a yes');
+
+  /* What a restart brings up is said: the original firmware, or a trial. */
+  await show(firmware('1', '0', 'stock'));
+  answer = false;
+  await q('#sys-back').onclick();
+  await q('#sys-restart').onclick();
+  ok(asked.length === 2 && asked.every((t) => /original firmware/.test(t)), 'system: going back to the original firmware is said: ' + asked[1]);
+  const armed = firmware('0', '0', 'stock');
+  armed.env.sw_tryactive = '1';
+  await show(armed);
+  await q('#sys-restart').onclick();
+  ok(/trial of the original firmware is waiting/.test(asked[0]), 'system: a waiting trial is said: ' + asked[0]);
+  answer = true;
+
+  await show(firmware('0', '0', 'odi'));
+  ok(Sy.installing() === false && /installing\(\)/.test(readFileSync(join(root, 'web', 'app.js'), 'utf8')), 'system: closing the tab asks during an install');
+
+  /* Install: one question, then upload, write, try and restart, in that order. */
+  answer = true;
+  let uploads = 0;
+  class Xhr {
+    constructor() { this.upload = {}; }
+    open() {}
+    send() { uploads++; this.status = 200; this.responseText = '{"ok":true,"bytes":10,"sha256":"ab"}'; this.onload(); }
+  }
+  const realXhr = globalThis.XMLHttpRequest;
+  globalThis.XMLHttpRequest = Xhr;
+  /* A release file, whose kernel names itself. */
+  const image = (name) => {
+    const data = new Uint8Array(100).fill(7);
+    const k = new Uint8Array(64 + data.length);
+    const v = new DataView(k.buffer);
+    v.setUint32(0, 0x27051956);
+    v.setUint32(12, data.length);
+    v.setUint32(24, crc32(data));
+    k[28] = 5;
+    k[29] = 5;
+    for (let i = 0; i < name.length; i++) k[32 + i] = name.charCodeAt(i);
+    k.set(data, 64);
+    v.setUint32(4, crc32(k.subarray(0, 64)));
+    return buildTar(['fwu.sh', 'md5.txt', 'uImage', 'rootfs'].map((n) => ({ name: n, data: n === 'uImage' ? k : new Uint8Array(10) })));
+  };
+  const pick = (bytes) => {
+    const blob = new Blob([bytes]);
+    q('#sys-file').files = [{ name: 'new.tar', size: blob.size, slice: (x, y) => blob.slice(x, y), arrayBuffer: () => blob.arrayBuffer() }];
+  };
+  const press = async () => { uploads = 0; await q('#sys-install-go').onclick(); await new Promise((r) => setTimeout(r, 20)); };
+
+  await show(firmware('0', '0', 'odi'));
+  q('#sys-file').files = [];
+  await press();
+  ok(asked.length === 0 && uploads === 0 && /Pick the file/.test(textOf(q('#sys-out'))), 'install: a file is needed');
+  pick(image(kern.stock));
+  await press();
+  ok(asked.length === 0 && uploads === 0 && sent.length === 0 && /not an odi-oss version/.test(textOf(q('#sys-out'))),
+     'install: a file that is not odi-oss is refused before anything is sent: ' + textOf(q('#sys-out')));
+  pick(image(kern.odi));
+  answer = false;
+  await press();
+  ok(asked.length === 1 && uploads === 0 && sent.length === 0, 'install: asked before the upload, and Cancel sends nothing');
+  ok(/^Install this firmware\?/.test(asked[0]) && /two partitions/.test(asked[0]) && /not running/.test(asked[0])
+     && /now holds: odi-oss \(kernel 6\.18\)\. It will be replaced/.test(asked[0]) && /settings are not touched/.test(asked[0])
+     && /goes back to this one by itself/.test(asked[0]) && /Keep this version/.test(asked[0]) && /Are you sure you want to proceed\?$/.test(asked[0])
+     && !/original firmware from here/.test(asked[0]), 'install: what the question says: ' + asked[0]);
+  await show(firmware('0', '0', 'stock'));
+  await press();
+  ok(/now holds: the original firmware \(OEM\)/.test(asked[0]) && /not be able to go back to the original firmware from here/.test(asked[0]),
+     'install: over the original firmware it says what is lost: ' + asked[0]);
+  await show(firmware('0', '0', ''));
+  await press();
+  ok(/now holds: unknown/.test(asked[0]) && /may be the original firmware/.test(asked[0]), 'install: unknown is said: ' + asked[0]);
+
+  answer = true;
+  await show(firmware('0', '0', 'stock'));
+  wrote = firmware('0', '0', 'odi');
+  await press();
+  ok(uploads === 1 && /^action=write&partition=1&sha256=ab$/.test(sent[0] || '') && sent[1] === 'action=try&partition=1' && sent[2] === 'action=reboot&partition=',
+     'install: upload, write, try and restart: ' + uploads + ' ' + sent.join(' '));
+  wrote = null;
+
+  /* The file that was read and accepted is the one sent, whatever the picker
+     holds by the time the question is answered. */
+  const plainConfirm = globalThis.confirm;
+  let during = () => {};
+  globalThis.confirm = (text) => { const yes = plainConfirm(text); during(); return yes; };
+  const xhrSend = Xhr.prototype.send;
+  let bodies = [];
+  Xhr.prototype.send = function send(body) { bodies.push(body); xhrSend.call(this); };
+  followDeps.busy = false;
+  await show(firmware('0', '0', 'odi'));
+  pick(image(kern.odi));
+  const accepted = q('#sys-file').files[0];
+  during = () => pick(image(kern.stock));
+  wrote = firmware('0', '0', 'odi');
+  await press();
+  ok(bodies.length === 1 && bodies[0] === accepted, 'install: the file that was checked is the one sent');
+  wrote = null;
+  for (const [what, change] of [['emptied', () => { q('#sys-file').files = []; }]]) {
+    followDeps.busy = false;
+    await show(firmware('0', '0', 'odi'));
+    pick(image(kern.odi));
+    during = change;
+    wrote = firmware('0', '0', 'odi');
+    await Promise.race([press(), new Promise((r) => setTimeout(r, 200))]);
+    ok(!q('#sys-install-go').disabled && sent.length === 3, `install: a picker ${what} during the question changes nothing: ` + sent.join(' '));
+    wrote = null;
+  }
+
+  /* What the question named is what gets replaced: another tab can write there
+     while it is open, or while the file travels. */
+  followDeps.busy = false;
+  await show(firmware('0', '0', 'odi'));
+  pick(image(kern.odi));
+  during = () => { fw = firmware('0', '0', 'stock'); };
+  await press();
+  ok(sent.length === 0 && /nothing was written/.test(textOf(q('#sys-out'))),
+     'install: the other place changed during the question, so nothing is written: ' + sent.join(' '));
+
+  /* Advanced, the same. */
+  followDeps.busy = false;
+  const was = { ...firmware('0', '0', 'odi'), exe: '/bin/confd' };
+  fw = was;
+  sent = [];
+  during = () => { fw = firmware('0', '0', 'stock'); };
+  await fwm.writeImage('1', was);
+  await new Promise((r) => setTimeout(r, 20));
+  ok(sent.length === 0 && /nothing was written/.test(textOf(q('#fwout'))),
+     'write: the partition changed during the question, so nothing is written: ' + sent.join(' '));
+  globalThis.confirm = plainConfirm;
+  Xhr.prototype.send = xhrSend;
+
+  /* The guard after the write stays. */
+  followDeps.busy = false;
+  await show(firmware('0', '0', 'odi'));
+  wrote = firmware('0', '0', 'stock');
+  await press();
+  ok(sent.length === 1 && /^action=write&/.test(sent[0]) && /not started/.test(textOf(q('#sys-out'))),
+     'install: what does not read back as odi-oss is not started: ' + sent.join(' '));
+  wrote = null;
+  globalThis.XMLHttpRequest = realXhr;
+
+  /* The dialog itself: Cancel holds the focus, the button names what it does,
+     and a copy can be saved first. Advanced asks the same. */
+  const dlg = q('#ask-dialog');
+  let focused = '';
+  dlg.showModal = () => {};
+  q('#ask-cancel').focus = () => { focused = 'cancel'; };
+  q('#ask-ok').focus = () => { focused = 'ok'; };
+  const find = (n, pred) => (pred(n) ? n : (n.children || []).reduce((a, c) => a || find(c, pred), null));
+  const copyBtn = () => find(q('#ask-body'), (n) => n.tagName === 'button' && /Download a copy first/.test(textOf(n)));
+  const ADV = { exe: '/bin/confd', slot_restore: true };
+  for (const [held, label, copy] of [['stock', 'Replace the original firmware', true], ['odi', 'Install', false], ['', 'Install', true]]) {
+    focused = '';
+    const p = fwm.writeImage('1', { ...ADV, ...firmware('0', '0', held) });
+    await new Promise((r) => setTimeout(r, 0));
+    ok(/Install this firmware\?/.test(textOf(q('#ask-head'))) && /now holds:/.test(textOf(q('#ask-body'))), 'dialog: Advanced asks the same question');
+    ok(focused === 'cancel' && q('#ask-ok').textContent === label, 'dialog: ' + (held || 'unknown') + ': Cancel focused, button ' + q('#ask-ok').textContent);
+    ok(!!copyBtn() === copy, 'dialog: ' + (held || 'unknown') + ': the copy is offered: ' + !!copyBtn());
+    if (held === 'stock') {
+      const got = [];
+      const keepF = globalThis.fetch;
+      globalThis.fetch = async (path) => { got.push(path); return { ok: false, status: 403, text: async () => 'refused here' }; };
+      await copyBtn().onclick();
+      globalThis.fetch = keepF;
+      ok(got[0] === '/api/flash-backup' && /refused here/.test(textOf(q('#ask-body'))) && q('#ask-ok').disabled === false,
+         'dialog: the copy is the whole flash download, and a refusal is shown: ' + got.join());
+    }
+    q('#ask-cancel').onclick();
+    await p;
+  }
+  delete dlg.showModal;
+
+  document.documentElement.dataset.mode = 'simple';
+  S.FW = { ...firmware('0', '0', 'odi'), fallback: { sw_commit: '1' } };
+  renderTrial();
+  ok(q('#trialbanner').hidden === false && !PLAIN.test(q('#trial-what').textContent), 'system: the spare copy in plain words: ' + q('#trial-what').textContent);
+  document.documentElement.dataset.mode = 'advanced';
+
+  /* A write that another view already follows: this page still learns its end. */
+  {
+    const keepGet = followDeps.get;
+    let end;
+    followDeps.get = () => new Promise((r) => { end = r; });
+    const first = fwm.followWrite('1');
+    await show({ ...firmware('0', '0', 'odi'), write: { state: 'running', slot: '1', log: '' } });
+    ok(q('#sys-writing').hidden === false, 'system: a write that runs is said');
+    fw = firmware('0', '0', 'odi');
+    end({ write: { state: 'ok', slot: '1', rc: '0', log: '' } });
+    await first;
+    await new Promise((r) => setTimeout(r, 20));
+    ok(q('#sys-writing').hidden === true && seen() === '#sys-install', 'system: and no longer once it ended: ' + seen());
+    followDeps.get = keepGet;
+  }
+
+  ok(!/[Pp]rovider/.test(['delivery.js', 'lanes.js', 'linkcheck.js', 'services.js', 'tools.js', 'index.html']
+    .map((f) => readFileSync(join(root, 'web', f), 'utf8').replace(/\/\*[\s\S]*?\*\/|<!--[\s\S]*?-->/g, '').replace(/guide\('providers'\)/g, '')).join('')),
+    'words: ISP everywhere');
+
+  /* The trial banner above every page, in the words of the mode. */
+  document.documentElement.dataset.mode = 'simple';
+  S.FW = firmware('1', '0', 'odi');
+  renderTrial();
+  ok(q('#trial-commit').textContent === 'Keep this version' && !PLAIN.test(q('#trial-what').textContent), 'system: the banner is plain in simple mode');
+  document.documentElement.dataset.mode = 'advanced';
+  renderTrial();
+  ok(q('#trial-commit').textContent === 'Commit to this image' && /partition 1/.test(q('#trial-what').textContent), 'system: and says partitions in Advanced');
+
+  /* One backup and one restore, moved to the page that is up. */
+  Sy.placeBackup(true);
+  ok(q('#backup-pair').parentNode === q('#sys-backup'), 'system: the backup blocks are on the page');
+  Sy.placeBackup(false);
+  ok(q('#backup-pair').parentNode === q('#backup-home'), 'system: and back in Advanced');
+  ok((markup.match(/id="backup-go"/g) || []).length === 1 && (markup.match(/id="restore-file"/g) || []).length === 1, 'system: there is no second copy of them');
+
+  globalThis.fetch = realFetch;
+  globalThis.confirm = realConfirm;
+  S.FW = realFW;
+}
+
+
+{
+  /* app.js started again, each time with another first read. */
+  const keep = { fetch: globalThis.fetch, hash: location.hash, fw: S.FW };
+  /* Earlier checks leave a reboot pending, which stops the poll. */
+  const rebooting = S.REBOOTING;
+  S.REBOOTING = false;
+  const loadFails = [];
+  doc.addEventListener('odi-loadfail', () => loadFails.push(1));
+  const start = async (tag, hash, over) => {
+    card.hidden = false;
+    under.inert = true;
+    loadFails.length = 0;
+    location.hash = hash;
+    globalThis.fetch = (path, ...rest) => over(String(path)) || keep.fetch(path, ...rest);
+    await import(join(root, 'web', 'app.js') + '?' + tag);
+    await new Promise((r) => setTimeout(r, 50));
+  };
+  /* A status read that never answers: only what else is ready can take the card down. */
+  const silent = (path) => (path === '/api/status' ? new Promise(() => {}) : null);
+  const refused = async () => { throw new Error('no answer'); };
+  const errBox = doc.querySelector('#err');
+  await start('wait', '', silent);
+  ok(card.hidden === false && under.inert === true && !loadFails.length, 'loading: stays while the first status is awaited');
+  await start('homewait', '#home', silent);
+  ok(card.hidden === false && under.inert === true, 'loading: Home waits for the first status too');
+  doc.querySelector('#home-head').textContent = '';
+  await start('home', '#home', () => null);
+  ok(card.hidden === true && under.inert === false && doc.querySelector('#home-head').textContent !== '',
+     'loading: gone once Home has its answer: ' + doc.querySelector('#home-head').textContent);
+  await start('settings', '#settings/line', silent);
+  ok(card.hidden === true, 'loading: Settings goes without waiting for the status');
+  await start('system', '#maintenance/backup', silent);
+  ok(card.hidden === true, 'loading: and so does System');
+  await start('view', '#config/vlan', silent);
+  ok(card.hidden === true, 'loading: another view goes without waiting for the status');
+  await start('gate', '', (path) => (path === '/api/init'
+    ? Promise.resolve({ ok: true, status: 200, json: async () => ({ values: VALUES, firmware: { defaultauth: true } }) })
+    : silent(path)));
+  ok(card.hidden === true, 'loading: nor does the password step');
+  S.FW = keep.fw;
+  const clearBox = () => { errBox.textContent = ''; errBox.hidden = true; };
+  clearBox();
+  /* The status is asked again by itself, so a first one that fails is not the
+     page failing: right after a restart it did, and the next one answered. */
+  let statusReads = 0;
+  await start('nostatus', '', (path) => (path === '/api/status' && !statusReads++ ? refused() : null));
+  ok(card.hidden === false && !loadFails.length && errBox.hidden,
+     'loading: a first status that fails is not said as a failed load, nor in a red box: ' + loadFails.length);
+  await (await import(join(root, 'web', 'app.js') + '?nostatus')).refresh();
+  ok(card.hidden === true && !loadFails.length, 'loading: and the next one takes the card down');
+  /* A start request answered 401: the page is on its way to the sign-in page. */
+  const signedOut = globalThis.location.href;
+  delete globalThis.fetch.watched;
+  await start('signedout', '', (path) => (path === '/api/static'
+    ? Promise.resolve({ ok: false, status: 401, url: '/api/static', json: async () => ({}) }) : null));
+  ok(/^\/login/.test(location.href) && !loadFails.length,
+     'loading: on the way to the sign-in page no failed load is said: ' + location.href + ' ' + loadFails.length);
+  location.href = signedOut;
+  clearBox();
+  await start('nostatic', '', (path) => (path === '/api/static' ? refused() : null));
+  ok(card.hidden === false && loadFails.length > 0 && errBox.hidden,
+     'loading: a failed first read keeps the card, status or not, with no red box');
+  await start('nostaticview', '#config/vlan', (path) => (path === '/api/static' ? refused() : null));
+  ok(card.hidden === false, 'loading: and on another view too');
+  /* A start that breaks part way through. */
+  const find = doc.querySelector;
+  delete card.dataset.app;
+  doc.querySelector = (sel) => {
+    if (sel === '#setup-open' && card.dataset.app) throw new Error('broken');
+    return find(sel);
+  };
+  await start('broken', '', () => null);
+  doc.querySelector = find;
+  ok(card.hidden === false && loadFails.length > 0, 'loading: a start that does not finish is said on the card');
+  ok(card.dataset.app === '1', 'loading: app.js marks that it has started');
+  globalThis.fetch = keep.fetch; location.hash = keep.hash; S.FW = keep.fw; S.REBOOTING = rebooting;
+}
+
+/* --- the joined app.js of the release assets ------------------------------ */
+/* Last: it starts a second app on the same stub page. scripts/bundle-test.py,
+   which make check runs, joins the modules and names the file here. */
+if (process.argv[2]) {
+  const keep = globalThis.fetch;
+  const asked = [];
+  globalThis.fetch = (path, ...rest) => { asked.push(String(path)); return keep(path, ...rest); };
+  await import(join(process.cwd(), process.argv[2]));
+  await new Promise((r) => setTimeout(r, 50));
+  globalThis.fetch = keep;
+  ok(asked.includes('/api/init') && asked.includes('/api/status'), 'bundle: the joined file starts and reads the status');
 }
 
 console.log(failed ? `\n${failed} failed` : '\nweb modules ok');

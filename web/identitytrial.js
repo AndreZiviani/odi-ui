@@ -51,6 +51,8 @@ const WHY = {
   no_answer: ' The OMCI daemon did not finish the change.',
   store_changed: ' Another login was saved during the trial, and that one counts.',
 };
+/* Where the ISP login is set, as the mode of the page names it. */
+const where = () => (document.documentElement.dataset.mode === 'simple' ? 'Settings' : 'Config, Line');
 const why = (st) => (st.reason in WHY ? WHY[st.reason] : st.reason ? ` The change failed (${st.reason}).` : '');
 
 /*
@@ -81,7 +83,7 @@ function trialView(st, want = null) {
       + 'If the line does not hold, it goes back by itself. A reboot goes back too.', { keep: true, back: true });
   }
   if (st.phase === 'storing') {
-    return dead ? v('The new ISP login may be stored in part.', 'Press Go back now. If that does not help, set the login in Config, Line and reboot.', { bad: true, back: true })
+    return dead ? v('The new ISP login may be stored in part.', `Press Go back now. If that does not help, set the login in ${where()} and reboot.`, { bad: true, back: true })
       : v('Storing the new ISP login.', '');
   }
   if (st.phase === 'reverting') {
@@ -104,10 +106,10 @@ function trialView(st, want = null) {
     return v('The new ISP login was not tried.', 'The OLT refused the last changes, so the stick holds the next one back. Save it again to try it anyway.', end);
   }
   if (st.outcome === 'store_failed') {
-    return v('The new ISP login works but could not be stored.', 'It runs until the next reboot. Save it again in Config, Line.', { ...end, bad: true });
+    return v('The new ISP login works but could not be stored.', `It runs until the next reboot. Save it again in ${where()}.`, { ...end, bad: true });
   }
   if (st.outcome === 'store_mixed') {
-    return v('Only a part of the new ISP login was stored.', 'Check it in Config, Line and save it again before a reboot.', { ...end, bad: true });
+    return v('Only a part of the new ISP login was stored.', `Check it in ${where()} and save it again before a reboot.`, { ...end, bad: true });
   }
   return null;
 }
@@ -317,4 +319,4 @@ function wireIdentityTrial() {
   document.addEventListener('visibilitychange', () => { if (!document.hidden && T && running(T)) refresh(); });
 }
 
-export { identityTrialActive, identityTrialPhase, trialView, trySaved, wireIdentityTrial, refresh as renderIdentityTrial };
+export { KEYS as LOGIN_KEYS, identityTrialActive, identityTrialPhase, trialView, trySaved, wireIdentityTrial, refresh as renderIdentityTrial };

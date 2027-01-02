@@ -6,6 +6,45 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- Less to send: release images hold the page script and stylesheet compressed, and confd sends them that way, with
+  `Content-Encoding: gzip`. `curl` needs `--compressed` for `/app.js` and `/style.css`; a request that names encodings
+  without `gzip` gets `406`.
+- The page script and stylesheet of a release image no longer carry their comment lines and indentation: about a third
+  less to store and send. The code is not otherwise changed.
+- When the page is still not ready after 700 ms, a card says *Connecting to the stick* over the dimmed page, which takes
+  no click until then; a faster load shows nothing. It says that the page could not be loaded, with *Retry*, only where
+  the load has stopped: the page script or a first read that is not asked again. A first status that fails is asked
+  again by itself, and after 30 s of waiting the card says so and offers *Retry*. The red box does not repeat it.
+- The page opens sooner: in the release assets `app.js` now holds all the modules, so the browser asks the stick for one
+  script instead of one for each. The sources keep one file per module. On an image built this way, a single module copied to
+  `/etc/config/confd/` has no effect: copy all of `web/*.js`, as `scripts/deploy.sh` does.
+- Both install pages read the stick again after the install question and write nothing if what it named has changed, as
+  when another tab wrote the other partition or started a trial meanwhile.
+- *Advanced* and the line for the router say *ISP* where they said *provider*.
+- *Config, ONU identity* says beside each field that a value stored there is not being sent while the stick reports
+  the image defaults, not only beside a value being typed.
+- The *System* page of simple mode, with the subtabs *Firmware* (the version running and whether a newer one is known,
+  install in one step, keep or go back during a trial, restart), *Backup* (backup and restore) and *Help* (diagnostics,
+  documentation, bug report). It installs also over the original firmware, after saying so, and refuses a file that is
+  not odi-oss before sending it. The trial banner says it in plain words in simple mode.
+- Installing a firmware asks one question, the same in *System* and in System &gt; Firmware of Advanced: which partition
+  is replaced and what it holds, what is kept, and how to get back. Over the original firmware it offers to download a
+  copy first, and the button says what it replaces. It takes the place of the two questions of Advanced.
+- System &gt; Backup &amp; reset says as *Kept* and *Lost* what the reset of the service settings does, and that it is not
+  a factory reset.
+- The *Settings* page of simple mode has three subtabs: *Line* (serial number, passwords, LOID, MAC and the model of the
+  old router), *VLAN* and *This stick* (management address and the password of the page). One save bar appears once
+  something changed, names it and writes only that. It says before the Save when the internet drops, turns on sending
+  the old router details when one is saved, and says when stored details are not being sent. A new ISP login or address
+  follows the rest as a step of its own. `/api/firmware` tells the user name in use, so a password change keeps it. Home
+  links to the subtab where a thing is set, and says ISP as Advanced does.
+- A simple mode, and it is now the start for everyone: *Home*, *Settings* and *System*. *Home* says in plain words
+  whether the line works and what to do, the signal received and sent, what to set on the router, the chip temperature,
+  the time up, the version and whether a newer one is known. One button switches to *Advanced*, which is the page as before, and the browser remembers it. A link to a
+  view of Advanced opens it there. Home makes no request of its own. It marks its headline
+  green, yellow, red or grey with a sign for each, shows the first instruction of a long router line with the rest under
+  *More*, and says in plain words when a signal or transmitter alarm is raised.
+
 - System > Help, new, reached from *Help* in the header and at the foot of the page: links to the guides of odi-oss, each
   with the question it answers, and how to report a problem, with a button for the diagnostics bundle and links to the bug
   form, filled in as from the bundle window, and to the questions and ideas on GitHub. Help only links: opening it asks
@@ -136,7 +175,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - The header stays on one row from 721 to 900 px: the device name and the words of *Full help* are left out there.
 
 - Status starts with the answer: a headline in plain words (*The line is up*, *No usable light on the fibre*, *Connecting to
-  your provider*), what it means, what to do, and what to set on the router (*set VLAN 12*), taken from the VLAN rules in
+  your ISP*), what it means, what to do, and what to set on the router (*set VLAN 12*), taken from the VLAN rules in
   force and left out when they do not settle it. A line with several services says what to set for each VLAN the provider
   may have named, as the stick may add or replace it. For that line the page runs `omcicli services` once more for each change
   of the MIB, each new O5 and each apply, only while Status is open. The meters and the registration follow, the transceiver and the
@@ -162,7 +201,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `empty` for what the image does while a setting without options has no value.
 
 - OMCI, Services: each service starts with the sentence that says what to set on the router, and the drawing follows.
-  The seven tables of the setup are in one fold, *The setup with your provider, table by table*. They are read when it
+  The seven tables of the setup are in one fold, *The setup with your ISP, table by table*. They are read when it
   is opened: opening the page no longer runs `omcicli` for them, and *Read again* leaves the fold as it is. Test:
   `scripts/web-check.mjs`.
 

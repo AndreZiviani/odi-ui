@@ -839,6 +839,17 @@ void emit_firmware_body(int fd)
 	 * (auth_saved() in http.c). */
 	put_fd(fd, ",\"authsaved\":");
 	put_fd(fd, auth_saved() ? "true" : "false");
+	/* So a password change keeps the name in use. Not under the default
+	 * login: a safe-mode boot would tell the saved name to anybody. */
+	if (!auth_is_default()) {
+		char user[65];
+
+		if (auth_user(user, sizeof(user))) {
+			put_fd(fd, ",\"authuser\":\"");
+			put_json_cstr(fd, user);
+			put_fd(fd, "\"");
+		}
+	}
 
 	/* The build manifest, as an object. Emitted from the file rather than
 	 * parsed into known fields: the build writes key=value lines, and a new

@@ -10,6 +10,8 @@ import { $, el, fail, clearFail, get, oneAtATime, ask, once, wireTheme, wireHelp
 import { S, EDITS, readValues, pwGate, identityReported, imageAware, vlanTag, waitingVlanRisk } from './state.js';
 import { liveFibreRates } from './overview.js';
 import { markFresh, markFailed, checkStale, renderStatus, renderLinkCheck, renderRouterSay, renderPon, renderErrors, sections, lineFacts } from './status.js';
+import { COUNTERPART, chooseMode, resolveHash, modeOf, showMode, homeFirmware } from './home.js';
+import { wireSettings, renderSettings, settingsPending } from './settings.js';
 import { wireLight, stopLight } from './light.js';
 import { parsePorts } from './flow.js';
 import { routerSay } from './lanes.js';
@@ -20,6 +22,7 @@ import { snapshotTaken, snapshotRows, snapshotState, snapshotOpen, writeFold } f
 import { showVlan, vlanPoll } from './delivery.js';
 import { save, refreshSaveBar, saveoutIdle, renderIdentitySwitch, offer, clearAnswers, applyOmci, omciCost, UNREAD } from './save.js';
 import { renderFirmware, wireFirmware, renderTrial } from './firmware.js';
+import { renderSystem, wireSystem, placeBackup, installing } from './system.js';
 import { renderServices, laneTick, LANE_MS, parseServices, refusedRules } from './services.js';
 import { renderMeBrowser } from './mebrowser.js';
 import { renderTopology } from './topology.js';
@@ -36,14 +39,16 @@ import { passwordProblem, sshKeyProblem } from './validate.js';
 import { wireWizard, wizardSeen, renderSetupEntry } from './wizard.js';
 
 /*
- * Four sections, each with subtabs, and the location hash naming the pair:
+ * Advanced has four sections, each with subtabs, and the location hash naming the pair:
  * #config/vlan, #system/logs. A bare #config lands on the first subtab.
  *
  * Both levels are ARIA tablists: arrow keys move between tabs and activate
  * them, Home and End jump to the ends, and only the selected tab is in the
  * tab order, so Tab goes from the tab row straight into its panel.
+ *
+ * Simple mode has three pages of its own: #home, #settings (with subtabs of
+ * its own) and #maintenance (home.js).
  */
-const TABS = ['status', 'config', 'omci', 'system'];
 /* Old tab names, so a bookmark from before the regrouping still lands. */
 const OLD = {
   advanced: 'config/stock', services: 'omci/services', mib: 'omci/mib',
@@ -109,11 +114,11 @@ function route() {
   GATED = pwGate();
   if (GATED) h = 'system/access';
   if (Object.hasOwn(OLD, h)) h = OLD[h];
+  h = resolveHash(h);
   let [tab, sub] = h.split('/');
   /* On the subtab this firmware has it on. */
   const key = keyIn(h);
   if (key && viewOf(key)) [tab, sub] = viewOf(key).split('/');
-  if (!TABS.includes(tab)) tab = 'status';
   const top = [...document.querySelectorAll('.tabs [role=tab]')];
   select(top, top.find((b) => b.dataset.tab === tab));
 
@@ -126,6 +131,15 @@ function route() {
     showSub(on);
   }
   VIEW = view;
+  showMode(tab);
+  if (tab === 'settings') renderSettings();
+  placeBackup(tab === 'maintenance');
+  /* The banner says it in the words of the mode. */
+  if (S.FW) renderTrial();
+  if (tab === 'maintenance') renderSystem();
+  /* The password step is ready as it is, and its field cannot take the focus
+     while the page is inert. */
+  if (GATED || (SETTLED && !POLLED.includes(view))) loaded();
   if (view !== 'status') stopLight('Stopped when you left this view.');
   showAuth();
   /* Asked for by toPassword(): the field can take the focus once its view shows. */
@@ -139,10 +153,30 @@ function route() {
 }
 
 let VIEW = 'status';
+/* The views that the first status poll fills: the loading card waits for it. */
+const POLLED = ['status', 'home'];
+/* The loading card (index.html), with the page under it dimmed and inert. SETTLED:
+   init() has drawn what it read at start, so a view other than Status is ready.
+   LOAD_BROKEN: that read or init() failed, and the card stays with its Retry. */
+let SETTLED = false;
+let LOAD_BROKEN = false;
+function loaded() {
+  if (LOAD_BROKEN) return;
+  $('#loading').hidden = true;
+  $('main').inert = false;
+}
+/* The words and the Retry button are the business of the script in index.html.
+   Said only where nothing tries again by itself. LEAVING: a request was answered
+   401 and the sign-in page is on its way, which is not a failed load either. */
+let LEAVING = false;
+function loadFailed() {
+  if (!LEAVING) document.dispatchEvent(new Event('odi-loadfail'));
+}
 let FOCUS_PASSWORD = false;
 let GATED = false;
 function showAuth() {
   const gate = pwGate();
+  homeFirmware(S.FW && S.FW.running);
   document.body.classList.toggle('pwgate', gate);
   $('#pw-gate').hidden = !gate;
   /* What confd refuses while the default is in force (refuse_unless_set in
@@ -174,6 +208,16 @@ function showAuth() {
   }
 }
 
+/* The button between the two modes: the choice, and the page that answers to
+   this one. An address without a name follows the choice, so it is named
+   first, or Back would not return to what was here. */
+function switchMode() {
+  const [tab] = VIEW.split('/');
+  chooseMode(modeOf(tab) === 'simple' ? 'advanced' : 'simple');
+  if (!location.hash) globalThis.history?.replaceState(null, '', '#' + VIEW);
+  go(COUNTERPART[tab]);
+}
+
 function go(view) {
   if (location.hash === '#' + view) route(); else location.hash = view;
 }
@@ -198,7 +242,8 @@ function wireTablist(list, key) {
   });
 }
 
-wireTablist($('.tabs'), (b) => go(b.dataset.tab));
+for (const list of document.querySelectorAll('.tabs')) wireTablist(list, (b) => go(b.dataset.tab));
+$('#modetoggle').onclick = switchMode;
 for (const list of document.querySelectorAll('.subtabs')) {
   const tab = list.closest('.panel').id.slice(2);
   wireTablist(list, (b) => go(tab + '/' + b.dataset.sub));
@@ -220,8 +265,9 @@ $('#login-pon-toggle').onclick = toggleLoginPonSwitch;
 $('#sshkey-add').onclick = addSshKey;
 wireHosts();
 wireLight(() => refresh());
-$('#reset-go').onclick = resetConfig;
+$('#reset-go').onclick = () => resetConfig();
 wireRestore();
+wireSystem();
 wirePhone();
 wireTheme();
 wireHelp();
@@ -249,7 +295,7 @@ for (const a of [$('#help-open'), $('.help-link')]) {
 /* Closing or reloading the tab with edits not saved asks first: they live in
    this page only. Not during a reboot, which reloads the page on purpose. */
 window.addEventListener('beforeunload', (e) => {
-  if (EDITS.size && !S.REBOOTING) { e.preventDefault(); e.returnValue = ''; }
+  if ((EDITS.size || settingsPending() || installing()) && !S.REBOOTING) { e.preventDefault(); e.returnValue = ''; }
 });
 /* Discard takes back the edits; the answer of a request still running stays,
    and so does an apply that was offered and not used. */
@@ -287,17 +333,24 @@ function savePassword() { return once('#pw-save', savePasswordOnce); }
 
 async function savePasswordOnce() {
   const out = $('#pw-out');
-  const user = $('#pw-user').value.trim();
-  const pass = $('#pw-pass').value;
-  const again = $('#pw-pass2').value;
-  const current = $('#pw-cur').value;
-
   out.textContent = '';
+  const done = await changePassword({ user: $('#pw-user').value.trim(), pass: $('#pw-pass').value,
+    again: $('#pw-pass2').value, current: $('#pw-cur').value }, out);
+  if (!done) return;
+  $('#pw-cur').value = '';
+  $('#pw-pass').value = '';
+  $('#pw-pass2').value = '';
+  await afterPassword();
+}
+
+/* One credential write, for this form and the one of Settings. True once saved;
+   afterPassword() reads again what the default login kept back. */
+async function changePassword({ user, pass, again, current }, out) {
   /* The daemon checks the same rules, but a typo in a password with no repeat
      field is the one mistake it cannot catch: the credential is saved as typed
      and the next request answers 401. */
   const bad = passwordProblem(user, pass, again);
-  if (bad) { out.append(el('div', 'bad', bad)); return; }
+  if (bad) { out.append(el('div', 'bad', bad)); return false; }
   try {
     const r = await send('/api/password', {
       method: 'POST',
@@ -305,13 +358,16 @@ async function savePasswordOnce() {
       body: new URLSearchParams({ user, password: pass, current }).toString(),
     });
     const j = await r.json();
-    if (!j.ok) { out.append(el('div', 'bad', j.error || 'refused')); return; }
+    if (!j.ok) { out.append(el('div', 'bad', j.error || 'refused')); return false; }
     /* This browser stays signed in; confd has signed out every other one. */
     const [said, others] = passwordSavedText(user, hostlinkNow());
     out.append(el('div', 'good', said), el('div', null, others));
-    $('#pw-cur').value = '';
-    $('#pw-pass').value = '';
-    $('#pw-pass2').value = '';
+    return true;
+  } catch (e) { out.append(el('div', 'bad', String(e.message || e))); return false; }
+}
+
+async function afterPassword() {
+  try {
     /* confd leaves the identity and secret keys empty until a password is
        set (emit_values_for_caller in routes.c): read them before the gate lifts. */
     try {
@@ -328,7 +384,7 @@ async function savePasswordOnce() {
        it is drawn again from the answer checkAuth just read. */
     await checkAuth();
     renderBanner();
-  } catch (e) { out.append(el('div', 'bad', String(e.message || e))); }
+  } catch (e) { fail(e); }
 }
 
 /*
@@ -657,7 +713,7 @@ export async function linkOmci(st, facts) {
 /*
  * The router line of the answer: what the VLAN rules in force ask of the router.
  * They change with the MIB, a restart and an apply, so one `services` run for each,
- * or none where linkOmci() has just made it. Only for a Status view somebody
+ * or none where linkOmci() has just made it. Only for a Status or Home view somebody
  * sees, and not while a view reads. A failed run is not repeated; rules that
  * are being rebuilt are read again with the next linkOmci(), a minute later.
  */
@@ -672,7 +728,7 @@ export async function linkRouter(st = {}) {
   const inO5 = /^\s*\d+\s*$/.test(String(st.in_state_s ?? '')) ? Number(st.in_state_s) * 1000 : Infinity;
   if (LINK.say.read < Date.now() - inO5) LINK.say.key = '';
   const key = sayKey();
-  if (key && key !== LINK.say.key && LINK.at !== LINK.say.at && VIEW === 'status' && !document.hidden && !omciBusy()) {
+  if (key && key !== LINK.say.key && LINK.at !== LINK.say.at && (VIEW === 'status' || VIEW === 'home') && !document.hidden && !omciBusy()) {
     let s = null;
     try { s = parseServices((await get('/api/omci?cmd=services', { timeout: POLL_READ_MS })).raw); } catch (e) { /* no line */ }
     keepSay(s, key);
@@ -707,7 +763,10 @@ async function linkStatus(st) {
   vlanPoll({ facts, st, ports, at: Date.now() });
   const r = f ? linkCheck(f) : null;
   renderLinkCheck(r);
-  renderRouterSay(r && r.stages.find((s) => s.key === 'services').status === 'ok' ? say : '');
+  const stage = (k) => (r ? r.stages.find((s) => s.key === k).status : '');
+  const up = stage('services') === 'ok';
+  /* Services not read on a registered line: not known, which is not "not yet". */
+  renderRouterSay(up ? say : '', up || (stage('registered') === 'ok' && stage('services') === 'unknown'));
 }
 
 /*
@@ -734,18 +793,25 @@ export const refresh = oneAtATime(async () => {
       throw e;
     }
     renderStatus(st.raw, st.chip_temp, st);
+    /* Home says nothing before the link check below. */
+    if (VIEW !== 'home') loaded();
     /* After an outage it may be another boot: into safe mode, or out of it by itself. */
     const out = document.documentElement.dataset.stale;
     markFresh(performance.now());
     if (out) await renderHostlink();
     await linkStatus(st);
+    loaded();
     clearFail('poll');
     /* The setup wizard decides from the same read: open, mark, or leave alone. */
     wizardSeen(lineFacts(st.raw)).then(() => clearFail('wizard'), (e) => fail(e, 'wizard'));
   } catch (e) {
     /* A poll that failed while the diagnostics bundle was being built is the
        stick being busy, not an error to put in the red box (tools.js). */
-    if (!S.BUNDLING) fail(e, 'poll');
+    /* While the loading card is up the red box says nothing, and the card does
+       not say the load failed: the status is asked again by itself, in 3 s the
+       first time and then every 15 s, and the card has its own words for a
+       stick that stays silent. */
+    if (!S.BUNDLING) { if ($('#loading').hidden) fail(e, 'poll'); else console.warn(e); }
   }
 });
 
@@ -801,6 +867,7 @@ export function watchSession(g = globalThis) {
     const loc = g.location;
     if (r && r.status === 401 && loc && typeof r.url === 'string'
         && (r.url.startsWith(loc.origin + '/') || r.url.startsWith('/'))) {
+      LEAVING = true;
       loc.href = '/login' + (loc.hash || '');
     }
     return r;
@@ -813,6 +880,8 @@ export function watchSession(g = globalThis) {
 let INIT_HOSTLINK = null;
 
 (async function init() {
+  /* Every module is here and runs: for the watcher in index.html. */
+  $('#loading').dataset.app = '1';
   watchSession();
   try {
     /* Two requests, not nine: /api/static is the image files (tagged, so
@@ -832,12 +901,18 @@ let INIT_HOSTLINK = null;
     for (const f of st.features) (S.FEATURES[f.mask] ||= []).push(f);
     renderAll();
     renderIdentitySwitch();
-  } catch (e) { metaLoaded(); renderDeviceNameFallback(); fail(e); }
+  } catch (e) { metaLoaded(); LOAD_BROKEN = true; loadFailed(); renderDeviceNameFallback(); console.warn(e); }
   await checkAuth(S.FW);
   renderSetupEntry();
   /* The host-link banner, from what /api/init already brought. */
   await renderHostlink(INIT_HOSTLINK);
   showAuth();
+  wireSettings({ changePassword, afterPassword });
+  renderSettings();
+  /* Any view but Status can be drawn from here. The card goes before it is
+     drawn, as an address that names a setting gives it the focus. */
+  SETTLED = true;
+  if (!POLLED.includes(VIEW)) loaded();
   /* The view opened before there was anything to draw in it. */
   if (keyIn(location.hash.slice(1))) route(); else if (VIEW.startsWith('config')) showConfig();
   /* Signed in on a safe-mode boot with the default login, most likely to
@@ -868,4 +943,4 @@ let INIT_HOSTLINK = null;
   document.addEventListener('visibilitychange', () => { if (!document.hidden) stale(); });
   setInterval(ponTick, PON_MS);
   setInterval(laneTick, LANE_MS);
-})();
+})().catch((e) => { LOAD_BROKEN = true; loadFailed(); console.warn(e); });

@@ -90,9 +90,76 @@ are chosen by what reads the key, not by the stock value it holds:
 `scripts/gen-schema.py` carries them in `TYPE_OVERRIDE`, so regenerating the
 schema keeps them.
 
+## Simple and Advanced
+
+The page has two modes. Simple is the start for everyone: three pages, *Home*,
+*Settings* and *System*, for a person with one line and one router. Advanced is
+the four sections below, unchanged. One button in the header switches, and the
+browser remembers it (`localStorage`, `odi-mode`); where storage is missing the
+choice lasts for the page. A script in the head sets `data-mode` before first
+paint, and `style.css` shows the row of pages of that mode.
+
+The address decides first: `#home`, `#settings` and `#maintenance` are simple
+pages, and every address of Advanced (the old names too) opens Advanced,
+without changing the remembered choice. Only an empty or unknown address follows
+the choice. So a link into Advanced from a banner or a finding works in both
+modes, and Back returns. `#system` stays the System section of Advanced, which
+is why the simple System page has its own name. The password step, every banner
+and the setup wizard are the same in both.
+
+*Home* (`web/home.js`) asks the stick for nothing of its own and judges
+nothing. It is drawn from the status poll: the headline and finding of the link
+check, the router line, the receive meter, the sent power, the chip temperature,
+the time up, the version and the result of the release check. Where a finding
+names parts of the protocol, `linkcheck.js` gives a second, plain line for it
+(`plain`), beside the words of Status, so there is one diagnosis. Home has no
+ONU state names, and the header pill, which has one, is hidden in simple mode.
+The headline has the mark of Status with a sign in it, so its state is not told
+by colour alone. A router line of several sentences shows its instruction and
+keeps the rest under *More*. A raised alarm (`gpon get alarm-status`) is said
+in plain words; lost light keeps its own note. The temperature, supply and bias
+of the module have no limits on this page, so nothing is said about them.
+*Settings* (`web/settings.js`) has three subtabs, each with its address:
+*Line* (`#settings/line`, also a bare `#settings`: what the ISP or an old router
+hands over, and the model of the old router, closed unless one is stored),
+*VLAN* (`#settings/vlan`) and *This stick* (`#settings/stick`: address and
+password). One save bar serves the three. It appears once something changed,
+names everything that will be saved, and has Discard. A subtab with an unsaved
+change or a refused field is marked, and a failed check opens it. The page holds
+no rule and no write of its own. The fields and what they write are the ones of
+the setup wizard, the save is the save bar of Config (so a new ISP login or
+address is tried first), and the password change is the one of System, Access.
+Only what was changed is written: an empty field keeps what is stored, and a
+VLAN set-up with two tags reads *Set in Advanced* and is left alone. Saving a
+model detail turns the ONU identity switch on; stored details with the switch
+off are said not to be sent, here and beside the fields in Advanced. The
+password is changed first, so a refused one writes nothing else. A new ISP
+login, which is tried, and then a new address, which moves the page, are each a
+step of their own: after the rest is saved the bar says what is left, with one
+button. Edits typed in Config are saved or discarded there: in simple mode its save bar shows only
+what a save or the setup answered, and Settings says that changes wait in Advanced.
+Where no model detail was written, the switch goes back off. Home links to the
+subtab where a thing is set. *System* (`web/system.js`) has three subtabs with no partition or bootloader words:
+*Firmware* (version, install, keep or go back on a trial, restart), *Backup* and *Help* (diagnostics,
+documentation, bug report, the link to Advanced). It writes nothing of its own: the calls are those of Advanced, and
+the backup and restore blocks are the same elements, moved to the page that is up. It offers no settings reset: that
+one resets little, and stays in Advanced, which says what is kept and lost. On a trial the *Firmware* subtab has Keep,
+so the trial banner is hidden there.
+
+**Installing.** Both pages ask the same question (`askInstall` in `web/firmware.js`), simple mode before the file is
+sent and Advanced before a partition is written: what the other partition holds, that it is replaced, that the
+settings are stored apart, and what happens when the new version does not start or is not kept. Cancel has the focus.
+After the yes, and in simple mode after the upload, the page reads the stick again and writes nothing if the other
+partition, or the one running, is not what the question named.
+Over the original firmware, or a partition the page cannot tell, it offers a copy first, which is the download of the
+whole flash: the daemon has none of one partition. The daemon asks for no flag to write over the original firmware
+(it refuses only the running, the committed, the fallback and the armed partition), so this question is the guard.
+Simple mode reads the kernel header of `uImage` in the file and sends nothing that is not odi-oss, and starts nothing
+that does not read back as odi-oss.
+
 ## Tabs
 
-Four sections, each with subtabs. The location hash names the pair
+Advanced has four sections, each with subtabs. The location hash names the pair
 (`#config/vlan`, `#system/logs`), so a view can be linked, reloaded and
 navigated back to; the names the page used before the regrouping
 (`#firmware`, `#admin`, ...) still land on their new place. Both levels are
@@ -2065,7 +2132,7 @@ it what it means and what to do. Rules for its words:
 
 - It never says more than was read. *The line is up* needs services set up in the
   MIB, or traffic both ways; an image that does not report them gets *Connected to
-  your provider*. Traffic that is quiet or not measured yet is said in the line
+  your ISP*. Traffic that is quiet or not measured yet is said in the line
   below, not in the headline.
 - It changes with the state, not with the poll. It is a live region, and is written
   only when its text changes, so a screen reader says it once. Without an answer the
@@ -2092,7 +2159,7 @@ there only when every rule of `omcicli services` is readable and in force, none 
 pending, refused or about to be replaced, and each upstream rule names the VLAN the
 router sends and has a way back. With several services it names their VLANs and leaves
 the choice to the provider, since omcid prints no name of a service; one whose tags
-the stick changes is told by the VLAN on the fibre, the one a provider names, and
+the stick changes is told by the VLAN on the fibre, the one an ISP names, and
 what the router needs for it. It costs one
 `services` run for each change of the MIB data sync, of the MIB resets, each new O5 (the
 stick may have restarted with other settings), or an apply on this page

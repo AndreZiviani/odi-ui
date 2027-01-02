@@ -114,6 +114,19 @@ async function readFlashFile(file) {
   return out;
 }
 
+/* The kernel of the image tarball u: what its uImage member says of itself,
+   or why it cannot be read. */
+function tarKernel(u) {
+  for (let at = 0; at + 512 <= u.length && u[at];) {
+    const text = (off, len) => String.fromCharCode(...u.subarray(at + off, at + off + len)).split('\0')[0];
+    const size = parseInt(text(124, 12), 8);
+    if (!(size >= 0)) break;
+    if (text(0, 100) === 'uImage') return readKernel(u.subarray(at + 512, at + 512 + size));
+    at += 512 + Math.ceil(size / 512) * 512;
+  }
+  return { why: 'no kernel' };
+}
+
 /* A ustar archive of regular files, which the tar of the stick reads. */
 function buildTar(members) {
   const blocks = (n) => Math.ceil(n / 512) * 512;
@@ -142,4 +155,4 @@ function buildTar(members) {
   return out;
 }
 
-export { FLASH_BYTES, KERNEL_LEN, ROOTFS_LEN, SLOT_AT, crc32, inspectSlot, flashSizeProblem, readFlashFile, buildTar };
+export { FLASH_BYTES, KERNEL_LEN, ROOTFS_LEN, SLOT_AT, crc32, inspectSlot, flashSizeProblem, readFlashFile, buildTar, tarKernel };
