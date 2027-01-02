@@ -59,6 +59,9 @@
 /* Rewrites /var/run/odi-slot (what the exporter and the trial banner read)
  * from the environment; odi-oss only, absent on a stock-based image. */
 #define SLOT_STATE_SCRIPT "/etc/scripts/slot-state.sh"
+/* The flasher an odi-oss image carries, which fwu_starter.sh --slot-image
+ * runs for a partition cut out of a whole-flash file. */
+#define FWU_SCRIPT "/etc/scripts/fwu.sh"
 /* What it writes, KEY=value lines; `uncommitted=0` on a committed image.
  * http.c reads it before turning a typed password file into a hash. */
 #define SLOT_STATE_FILE "/var/run/odi-slot"
@@ -141,6 +144,9 @@
 #endif
 #ifndef GPON_COUNTERS
 #define GPON_COUNTERS     "/proc/odi_gpon/counters"
+#endif
+#ifndef GPON_DROPS
+#define GPON_DROPS        "/proc/odi_gpon/drops"
 #endif
 #ifndef GPON_FLOWS
 #define GPON_FLOWS        "/proc/odi_gpon/flows"
@@ -262,6 +268,19 @@
 #define DIAG_BUNDLE_SCRIPT "/etc/scripts/diag-bundle.sh"
 #define DIAG_BUNDLE_OUT    "/tmp/odi-diag.tar.gz"
 #define DIAG_BUNDLE_MAX    (2u * 1024u * 1024u)
+
+/*
+ * GET /api/flash-backup: the whole flash as one download, streamed by a child
+ * of its own (firmware.c). FLASH_BACKUP_MAX_S is the longest that child may
+ * live, headers to last byte: 8 MiB in 15 minutes is about 9 KB/s, under what
+ * a slow VPN gives, and a client that takes a few bytes at a time cannot keep
+ * the child for longer. The send timeout of the socket (main.c) drops one that
+ * takes nothing at all. FLASH_BACKUP_CHUNK is one read of an mtd node, the
+ * block size of the ssh recipe in odi-oss.
+ */
+#define FLASH_BACKUP_MAX_S  900
+#define FLASH_BACKUP_CHUNK  4096
+#define FLASH_BACKUP_NICE   19
 
 /*
  * Every child confd forks goes through syscall.h's drain_bounded(), which
@@ -453,6 +472,7 @@
  * Host header is cut at 127 characters, so a name is at most HOST_NAME_MAX. */
 #define HOSTS_PATH   "/etc/config/confd.hosts"
 #define HOSTS_MAX_NAMES 16
+#define HOSTS_MAX_LINES 64
 #define HOSTS_MAX_BYTES 1000
 #define HOST_NAME_MAX   120
 /* dropbear -D names this directory; the image starts it that way. */

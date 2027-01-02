@@ -325,17 +325,77 @@ function ladder(state) {
  * that one state, not since the line went down, so it is named by state.
  * Hidden without the member (an older image or the stock firmware).
  */
-function lineUp(state, sec) {
+function lineUp(state, st) {
   const host = $('#lineup');
   host.textContent = '';
-  const t = state ? upFor(sec) : null;
-  host.hidden = t === null;
-  if (t === null) return;
-  const dt = el('dt', null, state === 'O5' ? 'Line up' : 'In ' + state);
-  dt.title = state === 'O5'
-    ? 'Since the ONU last reached O5. Any drop, a pulled fibre included, starts it over; a reboot of the stick does too.'
-    : 'Time in this state alone, not since the line went down.';
-  host.append(dt, el('dd', 'num', t));
+  const t = state ? upFor(st && st.in_state_s) : null;
+  if (t !== null) {
+    const dt = el('dt', null, state === 'O5' ? 'Line up' : 'In ' + state);
+    dt.title = state === 'O5'
+      ? 'Since the ONU last reached O5. Any drop, a pulled fibre included, starts it over; a reboot of the stick does too.'
+      : 'Time in this state alone, not since the line went down.';
+    host.append(dt, el('dd', 'num', t));
+  }
+  const drop = lastDrop(state, st);
+  if (drop !== null) {
+    const dt = el('dt', null, 'Last drop');
+    dt.title = 'The last time the line left O5 since the stick restarted. Only that one is shown.';
+    host.append(dt, el('dd', null, drop));
+  }
+  host.hidden = t === null && drop === null;
+}
+
+/*
+ * The last drop out of O5 in words, from /api/status last_drop (confd reads it
+ * from the drop record of the odi-oss driver), or null without the member.
+ * The stick gives the drop as seconds of its uptime, so the time of day is
+ * worked out from the clock of this browser and does not need NTP on the
+ * stick. It is a plain row, never an alarm: what is wrong now is said above.
+ */
+const DROP_CAUSES = {
+  los: 'light lost',
+  lof: 'signal lost',
+  deactivate_onu_id: 'the OLT deactivated the stick',
+  disable_serial_number: 'the OLT disabled the serial number',
+  no_grants: 'the OLT gave no upload time',
+  deactivate: 'stopped on the stick',
+  gpondeact: 'stopped on the stick',
+  gponact: 'restarted on the stick',
+  gponhold: 'stopped on the stick',
+};
+
+function took(ms) {
+  const s = Math.round(ms / 1000);
+  if (s < 1) return 'under a second';
+  if (s < 60) return s + ' s';
+  if (s < 3600) return Math.floor(s / 60) + ' min' + (s % 60 ? ' ' + (s % 60) + ' s' : '');
+  return upFor(String(s));
+}
+
+function lastDrop(state, st, now = Date.now()) {
+  const d = st && st.last_drop;
+  if (d === 'none') return 'None since the stick restarted';
+  const whole = (v) => (/^\d+$/.test(v ?? '') ? Number(v) : null);
+  const up = whole(st && st.uptime);
+  const at = d ? whole(d.at) : null;
+  if (up === null || at === null) return null;
+  const when = new Date(now - Math.max(0, up - at) * 1000);
+  const days = Math.round((new Date(now).setHours(0, 0, 0, 0) - new Date(when).setHours(0, 0, 0, 0)) / 86400000);
+  const day = days === 0 ? 'today' : days === 1 ? 'yesterday'
+    : 'on ' + when.toLocaleDateString([], { day: 'numeric', month: 'short' });
+  const parts = [when.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) + ' ' + day,
+    Object.prototype.hasOwnProperty.call(DROP_CAUSES, d.cause) ? DROP_CAUSES[d.cause] : 'cause not known'];
+  /* A fibre pulled slowly: the OLT gave up a moment before the light went. */
+  if (d.then === 'los') parts.push('then the light was lost');
+  /* The record lost the later drops: how long this one lasted is not known. */
+  if (d.again === '1') return parts.join(', ') + ', and it dropped again after that';
+  let back = whole(d.back_ms);
+  /* Back after the record closed: the O5 under way began then. */
+  const inO5 = whole(d.o5_s);
+  if (back === null && inO5 !== null && up - inO5 >= at) back = (up - inO5 - at) * 1000;
+  if (back !== null) parts.push('back after ' + took(back));
+  else if (state && state !== 'O5') parts.push('not back yet');
+  return parts.join(', ');
 }
 
 /*
@@ -716,7 +776,7 @@ function renderStatus(raw, chip, st) {
 
   const state = num(s['gpon get onu-state'], /State\((O\d)\)/);
   ladder(state);
-  lineUp(state, st && st.in_state_s);
+  lineUp(state, st);
 
   const alarms = (s['gpon get alarm-status'] || '').split('\n').filter((l) => /Alarm /.test(l));
   const asserted = alarms.filter((l) => !/clear/i.test(l));
@@ -1060,4 +1120,4 @@ function renderRouterSay(text) {
   reconcile(p, el('b', null, 'On your router: '), document.createTextNode(text + ' '), a);
 }
 
-export { renderRouterSay, PAGES, lastCheck, markFresh, markFailed, checkStale, holdLive, setTitle, STALE_MS, renderStatus, renderLinkCheck, renderPon, sections, upFor, prevBoot, lineFacts, ponLoad, pathLoss, eqd, renderErrors, errForget, errCountFromNow, errShowRate, errShowAll, OPTICS, STATES, drawLadder, tight, signed, liveRx };
+export { lastDrop, renderRouterSay, PAGES, lastCheck, markFresh, markFailed, checkStale, holdLive, setTitle, STALE_MS, renderStatus, renderLinkCheck, renderPon, sections, upFor, prevBoot, lineFacts, ponLoad, pathLoss, eqd, renderErrors, errForget, errCountFromNow, errShowRate, errShowAll, OPTICS, STATES, drawLadder, tight, signed, liveRx };

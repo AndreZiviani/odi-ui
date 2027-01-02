@@ -186,7 +186,8 @@ link from a warning, a guide or another view.
   `omcicli voip`, masked until *Show secrets* asks for the password again
   (`POST /api/voip/secrets`).
 - **System** &mdash; *Firmware* (both partitions, what each one holds, image
-  upload and write, the one-shot trial boot); *Access* (the device name, this page's
+  upload and write, the one-shot trial boot, and putting one partition back from
+  a whole-flash file); *Access* (the device name, this page's
   credential, *Locked out? The safe mode*, a closed-by-default
   help block with what the odi-oss recovery boot is, how to leave it and how to
   enter it, the fibre status on the sign-in page, the stock SSH login on a
@@ -259,6 +260,20 @@ running one and writes both environment copies, read back, followed by
 for a reboot. The stock `nv` has no `commit` verb, and there confd falls back
 to a plain `nv setenv sw_commit`, one copy. It cannot be dismissed. When only
 the fallback copy disagrees the band says so.
+
+**A partition back from a whole-flash file.** The file is 8 MiB, and neither
+`/tmp` nor the upload limit holds that, so the browser cuts the kernel and root
+filesystem of one partition out of it (`web/slotfile.js`), drops only the erased
+`ff` tail of each, and sends them as a tar of `uImage` and `rootfs`. The stick
+then runs an ordinary write: the same route, `fwu_starter.sh` and `fwu.sh`, so the
+refusals (running, committed, fallback and armed partitions), the board check,
+the read-back and the write order are the ones of any update. The archive
+carries no flasher and no checksums: `fwu.sh` is the copy in the image, and it
+checks the kernel and root filesystem headers with `nv imgcheck` before it
+erases. The page checks the same for what it shows, and offers only the
+partition not running as the target. Bootloader, environment and config
+partition of the file are never read by the page beyond choosing those two
+parts, and never sent.
 
 A **reboot** (System > Firmware *Reboot*, or *Reboot now* in the save bar)
 is followed in a modal dialog with a progress bar, since nothing on the page
@@ -1165,6 +1180,17 @@ remember to copy out of is not a backup, and it carries the identity keys in
 clear — which is the point of it, and why it needs the same credential as
 everything else.
 
+### The whole flash
+
+`GET /api/flash-backup` is the last resort copy: the eight partitions in flash
+order, byte for byte what `dd` over ssh reads (odi-oss docs/FLASHING.md). It is
+not a settings backup and there is no restore from the page. It is the one
+answer a child sends: it lasts as long as the client takes, and a serial server
+would either hold every other request for that long or cut off a slow link. The
+child runs at nice 19, one at a time, with `alarm()` as its bound. The page
+reads the whole answer before it saves anything, so a refusal or a cut download
+never leaves a file that looks like a backup.
+
 ### Encrypted backups
 
 The backup holds the serial number, the line login and every credential in the
@@ -1194,7 +1220,7 @@ nothing is written. The reset's backup takes the same optional password.
 
 ### Restoring a backup
 
-**No daemon route, deliberately.** The browser reads the file, parses it, and
+**No daemon route for settings, deliberately.** The browser reads the file, parses it, and
 replays it through `/api/config` — the same path the Config tab writes through,
 which validates every value against the schema, refuses the SerDes keys, demands
 `_confirm=identity` for the nine the line authenticates on, and reads every
@@ -1232,8 +1258,38 @@ know `<Value/>` elements and skip it: an older page still parses a new file, and
 a new page reads a file without the line as "leave the switch alone". It counts as
 an identity item (it changes what the OLT is told), shown in the table when it
 differs from the stick and set through `/api/switch`, not `/api/config`, when
-ticked. The other switch files, the admin password, SSH keys and extra host names
-are not in the backup, and its header comment says so.
+ticked.
+
+### The files beside the stores
+
+The two stores are not all of the partition that cannot be made again: the SSH
+host key, the sign-in keys, the first captured identity and, on some boards, the
+laser calibration the stock firmware left there. `/api/backup` puts them before
+the stores, one comment each (API.md), and not as a second format such as a tar:
+the backup stays one text file that an older page restores as before, the daemon
+needs no archive writer and the browser no archive reader, and `awk` and `base64`
+take a file out. Each block has its size and SHA-256 and the file has an end line
+with the count, because CBC does not notice a cut or changed file.
+
+Writing back is the one restore route (`/api/restore-file`), one file a request.
+It does not take a path: a fixed table holds each name it writes, its mode, its
+size limit and a check of its content. A file the table does not have stays in
+the backup. The web password is left out of it (setting one on the page does the
+same, without the chance of a lock-out), as are the start-up switches and
+`lan-ip`, which can cut the stick off. Every write goes to a temporary name,
+is read back and renamed, with 32 KB of the partition left free.
+
+The page compares the files of the chosen backup with those of a backup it takes
+from the stick, and saves a backup of the stick before the first write, which is
+the way back. It ticks only files the stick lacks, and only when the serial
+number and MAC address of the backup are the ones the stick holds: calibration,
+keys and identity of another unit do not belong on this one. Calibration is
+always asked for in a dialog of its own, and a no there leaves out the
+calibration alone. A stick whose settings were erased has
+no serial number to compare, and its recreated store has a MAC address of its own,
+so nothing is ticked there; the owner ticks. The two values are settings that
+can be copied to another unit, so a match is not proof of the same hardware and
+the calibration question does not claim it.
 
 ### Writing
 
@@ -1978,6 +2034,21 @@ stick may have restarted with other settings), or an apply on this page
 (`linkRouter()` in `web/app.js`); none while another view reads or the page is
 hidden, and a run made for a router without an answer is used for it. A rule changed
 from a shell or another browser with no change of the MIB shows after a reload.
+
+*Last drop*, under *Line up*, is one quiet row about the last exit from O5 since
+the stick restarted: time of day, cause in plain words and how long until O5
+again, or that there was none. It is never coloured: what is wrong now is the
+headline's to say. There is no list, and nothing is stored: confd picks the last
+drop out of `/proc/odi_gpon/drops` (RAM of the kernel). The kernel renders that
+whole file on each open, up to some 150 KB, so confd opens it only when the O5
+transition totals of the status file changed, and keeps the result in its
+own memory. It opens the file at most once in 15 s, as a flapping line moves
+the totals at every poll; while a newer drop waits for that, the row is absent
+rather than showing an older one as the last. A record that filled up in a
+burst of drops may miss the lines of the later ones; the row then says it
+dropped again and gives no duration. The stick gives the drop in seconds of uptime; the page turns it
+into a time of day with the clock of the browser, so a stick without NTP shows
+no wrong time. The first registration after a boot is not a drop.
 
 ## The look
 
