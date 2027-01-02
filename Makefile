@@ -187,7 +187,8 @@ test: verify check smoke
 # The release assets, in the layout the odi-oss image builder unpacks
 # (src/fetch-releases.sh): the web files and the schema tables flat in
 # one tarball, the daemon beside it, and one SHA256SUMS over both. app.js in
-# the tarball is every module it imports, joined (scripts/bundle.py). What the
+# the tarball is every module it imports, joined, and it and style.css are kept
+# compressed only (scripts/bundle.py). What the
 # workflow publishes on a v* tag is exactly this, so a tag cannot fail on
 # something `make release` would have caught locally.
 # Inside the container, like sums: build/ is created by the container as root,

@@ -6,6 +6,7 @@ it makes, so that the file the release ships is started too.
 Apart from web-check, as the build has python3 and no node, and the node that
 runs web-check need not have python3.
 """
+import gzip
 import os
 import shutil
 import subprocess
@@ -41,10 +42,19 @@ try:
     shutil.copytree(os.path.join(HERE, "web"), web)
     ran = join(web)
     ok(ran.returncode == 0, "bundle: web/ joins " + ran.stderr)
-    left = " ".join(sorted(f for f in os.listdir(web) if f.endswith(".js")))
-    ok(left == "app.js login.js", "bundle: app.js and the sign-in script are all that is left: " + left)
+    left = " ".join(sorted(f for f in os.listdir(web) if ".js" in f or ".css" in f))
+    ok(left == "app.js.gz login.js style.css.gz",
+       "bundle: the joined app.js and the stylesheet are left compressed only: " + left)
+    # odi-oss takes an asset folder without this one for an empty one.
+    ok(os.path.isfile(os.path.join(web, "index.html")), "bundle: index.html stays as it is")
+    with gzip.open(os.path.join(web, "style.css.gz")) as f, open(os.path.join(HERE, "web", "style.css"), "rb") as g:
+        ok(f.read() == g.read(), "bundle: the stylesheet unpacks to web/style.css")
     joined = os.path.join(work, "app.mjs")
-    shutil.copy(os.path.join(web, "app.js"), joined)
+    with gzip.open(os.path.join(web, "app.js.gz")) as f, open(joined, "wb") as g:
+        g.write(f.read())
+    # The same input gives the same bytes: no time stamp in the gzip header.
+    with open(os.path.join(web, "app.js.gz"), "rb") as f:
+        ok(f.read()[4:8] == b"\0\0\0\0", "bundle: the compressed file carries no time")
 
     bad = os.path.join(work, "bad")
     os.mkdir(bad)

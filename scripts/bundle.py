@@ -5,7 +5,10 @@ Join app.js and every module it imports into one file, for the release assets.
 confd closes the connection after each answer, so each module is a request of
 its own, and the page cannot run before the last one has arrived.
 
-    scripts/bundle.py <dir>    rewrite <dir>/app.js, remove the modules joined
+    scripts/bundle.py <dir>    join into <dir>/app.js, remove the modules joined,
+                               and keep app.js and style.css as NAME.gz only
+
+confd sends such a file as it is stored. Nothing is compressed on the stick.
 
 Each module becomes a function that returns its exports, in the order a browser
 evaluates them. It reads only the forms web/ uses: `import { a, b as c } from
@@ -15,6 +18,7 @@ evaluates them. It reads only the forms web/ uses: `import { a, b as c } from
 import os
 import re
 import sys
+import zlib
 
 IMPORT = re.compile(r"^import\s*\{([^}]*)\}\s*from\s*'\./([\w.-]+)\.js';[ \t]*\n", re.M)
 DECL = re.compile(r"^export\s+(?=(?:async\s+)?function\s+([\w$]+)|const\s+([\w$]+))", re.M)
@@ -77,6 +81,20 @@ def bundle(directory, entry="app"):
     return "".join(out), done
 
 
+def pack(directory, name):
+    """Replace a file with NAME.gz. No time stamp: the same input, the same bytes."""
+    plain = os.path.join(directory, name)
+    # zlib, as the python of the toolchain image has no gzip module. wbits 31
+    # asks for a gzip header, which zlib writes with no time in it.
+    z = zlib.compressobj(9, zlib.DEFLATED, 31)
+    with open(plain, "rb") as f:
+        data = z.compress(f.read()) + z.flush()
+    with open(plain + ".gz", "wb") as f:
+        f.write(data)
+    os.remove(plain)
+    print(f"bundle.py: {name}.gz is {len(data)} bytes")
+
+
 def main():
     if len(sys.argv) != 2:
         sys.exit(__doc__)
@@ -87,6 +105,8 @@ def main():
     with open(os.path.join(directory, "app.js"), "w", encoding="utf-8") as f:
         f.write(text)
     print(f"bundle.py: app.js holds {len(done)} modules, {len(text.encode())} bytes")
+    for name in ("app.js", "style.css"):
+        pack(directory, name)
 
 
 if __name__ == "__main__":

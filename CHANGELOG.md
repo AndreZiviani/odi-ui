@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- Less to send: release images hold the page script and stylesheet compressed, and confd sends them that way, with
+  `Content-Encoding: gzip`. `curl` needs `--compressed` for `/app.js` and `/style.css`; a request that names encodings
+  without `gzip` gets `406`.
+
 - When the page is still not ready after 700 ms, a card says *Connecting to the stick* over the dimmed page, which takes
   no click until then; a faster load shows nothing. If the page cannot be loaded from the stick, or after 30 s of
   waiting, it says so and offers *Retry*; the red box does not repeat it.

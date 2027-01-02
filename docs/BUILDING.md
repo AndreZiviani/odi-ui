@@ -63,7 +63,10 @@ connection after each answer, so each module was a request of its own. The
 sources, `scripts/preview.sh` and `scripts/deploy.sh` keep one file per
 module. On an image with the joined file, a single module copied to
 `/etc/config/confd/` is not asked for; copy all of `web/*.js`, as
-`deploy.sh` does. `BUILD_ID` is `git
+`deploy.sh` does. The joined `app.js` and `style.css` are in the tarball only
+as `app.js.gz` and `style.css.gz`. confd sends them as stored, with
+`Content-Encoding: gzip`; nothing is compressed or unpacked on the stick. A
+plain `app.js` or `style.css` in `/etc/config/confd/` still comes first. `BUILD_ID` is `git
 describe --tags --always --dirty`, computed on the host (the toolchain
 container has no git history) and compiled in, reported by `confd` itself
 and shown in the Firmware tab -- this is how you tell an on-device override

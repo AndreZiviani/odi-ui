@@ -70,10 +70,13 @@ void respond(int fd, const char *status_line, const char *ctype,
  * request_path has cut the headers short.
  */
 static char inm[24];
+/* What the client takes, for a file that is stored compressed. */
+static char accepts[64];
 
 void note_cache_request(const char *r)
 {
 	header_copy(r, "if-none-match", inm, sizeof(inm));
+	header_copy(r, "accept-encoding", accepts, sizeof(accepts));
 }
 
 unsigned long etag_add(unsigned long h, const char *b, unsigned long len)
@@ -92,14 +95,23 @@ unsigned long etag_start(void)
 	return etag_add(2166136261UL, build, sizeof(build) - 1);
 }
 
+static unsigned long hdr_put(char *hdr, unsigned long n, const char *s)
+{
+	while (*s)
+		hdr[n++] = *s++;
+	hdr[n] = 0;
+	return n;
+}
+
 /* The tag header, and with `clen` set a Content-Length after it. A 304 has
- * no body and is sent without one. */
+ * no body and is sent without one. `gz` is for a body that is stored
+ * compressed and sent as it is. */
 static int respond_tagged_len(int fd, const char *ctype, unsigned long h,
-			      int clen, unsigned long len)
+			      int clen, unsigned long len, int gz)
 {
 	static const char hexd[] = "0123456789abcdef";
-	char tag[11], hdr[80], dec[12];
-	unsigned long i, n = 0, d = 0;
+	char tag[11], hdr[128], dec[12];
+	unsigned long i, n, d = 0;
 
 	tag[0] = '"';
 	for (i = 0; i < 8; i++)
@@ -107,31 +119,28 @@ static int respond_tagged_len(int fd, const char *ctype, unsigned long h,
 	tag[9] = '"';
 	tag[10] = 0;
 
-	for (i = 0; "ETag: "[i]; i++)
-		hdr[n++] = "ETag: "[i];
-	for (i = 0; tag[i]; i++)
-		hdr[n++] = tag[i];
-	hdr[n++] = '\r';
-	hdr[n++] = '\n';
-	hdr[n] = 0;
+	n = hdr_put(hdr, 0, "ETag: ");
+	n = hdr_put(hdr, n, tag);
+	n = hdr_put(hdr, n, "\r\n");
+	if (gz)
+		n = hdr_put(hdr, n, "Vary: Accept-Encoding\r\n");
 
 	if (seq(inm, tag)) {
 		respond_head(fd, "304 Not Modified", ctype, "private, no-cache", hdr);
 		return 1;
 	}
+	if (gz)
+		n = hdr_put(hdr, n, "Content-Encoding: gzip\r\n");
 	if (clen) {
 		/* A length below 2^32 is at most 10 digits. */
 		do {
 			dec[d++] = (char)('0' + len % 10);
 			len /= 10;
 		} while (len && d < sizeof(dec));
-		for (i = 0; "Content-Length: "[i]; i++)
-			hdr[n++] = "Content-Length: "[i];
+		n = hdr_put(hdr, n, "Content-Length: ");
 		while (d)
 			hdr[n++] = dec[--d];
-		hdr[n++] = '\r';
-		hdr[n++] = '\n';
-		hdr[n] = 0;
+		n = hdr_put(hdr, n, "\r\n");
 	}
 	respond_head(fd, "200 OK", ctype, "private, no-cache", hdr);
 	return 0;
@@ -139,7 +148,7 @@ static int respond_tagged_len(int fd, const char *ctype, unsigned long h,
 
 int respond_tagged(int fd, const char *ctype, unsigned long h)
 {
-	return respond_tagged_len(fd, ctype, h, 0, 0);
+	return respond_tagged_len(fd, ctype, h, 0, 0, 0);
 }
 
 int respond_cached(int fd, const char *ctype, const char *body, unsigned long len)
@@ -2153,7 +2162,24 @@ static long static_scan(const char *path, unsigned long *len, unsigned long *h)
 	return fd;
 }
 
-/* Serve a static file, preferring the /etc/config override. The file is read
+/* A client that names no encoding takes any (RFC 9110, 12.5.3). Only the
+ * word is looked for: no browser refuses gzip. */
+static int takes_gzip(void)
+{
+	const char *p;
+
+	if (!accepts[0])
+		return 1;
+	for (p = accepts; *p; p++)
+		if (spre(p, "gzip"))
+			return 1;
+	return 0;
+}
+
+/*
+ * Serve a static file, preferring the /etc/config override. In each place the
+ * plain file comes first, then NAME.gz, which is sent as it is: the release
+ * assets hold the large files only that way. The file is read
  * in chunks through filebuf, twice: static_scan for the tag and length, then
  * the body. confd is single-threaded and nothing else holds filebuf across a
  * request (the write path loads its tables inside its own handler, the
@@ -2161,22 +2187,20 @@ static long static_scan(const char *path, unsigned long *len, unsigned long *h)
 void serve_static(int fd, const char *name, const char *ctype)
 {
 	char path[128];
-	unsigned long n = 0, k, len = 0, h = 0, sent = 0, t0;
-	long in;
+	unsigned long n, k, len = 0, h = 0, sent = 0, t0;
+	long in = -1;
+	int where, gz = 0;
 
-	for (k = 0; WEB_DIR_OVR[k] && n + 1 < sizeof(path); k++)
-		path[n++] = WEB_DIR_OVR[k];
-	for (k = 0; name[k] && n + 1 < sizeof(path); k++)
-		path[n++] = name[k];
-	path[n] = 0;
+	for (where = 0; where < 4 && in == -1; where++) {
+		const char *dir = where < 2 ? WEB_DIR_OVR : WEB_DIR;
 
-	in = static_scan(path, &len, &h);
-	if (in == -1) {
-		n = 0;
-		for (k = 0; WEB_DIR[k] && n + 1 < sizeof(path); k++)
-			path[n++] = WEB_DIR[k];
+		gz = where & 1;
+		for (n = 0; dir[n] && n + 1 < sizeof(path); n++)
+			path[n] = dir[n];
 		for (k = 0; name[k] && n + 1 < sizeof(path); k++)
 			path[n++] = name[k];
+		for (k = 0; gz && ".gz"[k] && n + 1 < sizeof(path); k++)
+			path[n++] = ".gz"[k];
 		path[n] = 0;
 		in = static_scan(path, &len, &h);
 	}
@@ -2190,7 +2214,13 @@ void serve_static(int fd, const char *name, const char *ctype)
 		put_fd(fd, "asset not served: confd serves files of at most 4,194,304 bytes\n");
 		return;
 	}
-	if (respond_tagged_len(fd, ctype, h, 1, len)) {
+	if (gz && !takes_gzip()) {
+		syscall3(__NR_close, in, 0, 0);
+		respond(fd, "406 Not Acceptable", "text/plain", 0);
+		put_fd(fd, "this file is stored compressed: accept gzip (curl --compressed)\n");
+		return;
+	}
+	if (respond_tagged_len(fd, ctype, h, 1, len, gz)) {
 		syscall3(__NR_close, in, 0, 0);
 		return;
 	}
