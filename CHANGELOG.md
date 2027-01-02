@@ -18,35 +18,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - The page opens sooner: in the release assets `app.js` now holds all the modules, so the browser asks the stick for one
   script instead of one for each. The sources keep one file per module. On an image built this way, a single module copied to
   `/etc/config/confd/` has no effect: copy all of `web/*.js`, as `scripts/deploy.sh` does.
-- *Send them* in *Settings* asks first, naming the stored values and that anything else waiting is applied too.
-- With the stick kept off by an OLT disable (`GPON_KEEP_DISABLE`), the link of *Home* opens that setting, not
-  *Settings*, which does not have it.
-- *Advanced* says *ISP* where it said *provider*.
-- *System* went on saying that a new version was being installed after a write that another page was following had ended.
-- In simple mode the banner for a spare boot setting that names the other version spoke of partitions and U-Boot.
 - Both install pages read the stick again after the install question and write nothing if what it named has changed, as
   when another tab wrote the other partition or started a trial meanwhile.
-- *System* sends the file it read and accepted. Another file picked before the install question came up was uploaded
-  and written unread, and an emptied picker left the *Install* button off.
-- An install from *System* says to keep the page open, and closing the tab asks first: closed before the restart, the
-  new version is not started.
-- The restart questions of *System* say that a stick on a first trial comes back with the original firmware, and that a
-  trial waiting to start is started by the restart.
-- The line for the router says *your ISP*, as the rest of the page does.
-- *Home* showed a link with no name beside a refused connection while the old router details are not sent; it now
-  leads to *Settings*, where they are.
-- *Send them* in *Settings* says when the stick does not answer, where it failed without a word.
-- On a safe-mode boot with a password saved, *Settings* says the settings come back after a restart, not that a
-  password is to be set.
-- A save of the old router details that writes none of them turns sending them off again.
-- The button of *Settings* names the second step (the ISP login, the address) only while that is what it writes next.
-- A cancelled or refused save in *Settings* erased the VLAN ID typed for *The stick adds the VLAN*.
-- A new user name typed alone in *Settings* was ignored without a word. It is now a change, and asks for the new password.
-- *Settings* shows the values again when the page reads them anew, as after a trial of the ISP login, not the ones
-  from before until the page is left.
-- Closing the tab asks first when something typed in *Settings* is not saved, the ISP login that follows the rest among it.
-- In simple mode the save bar of Config no longer lies over the one of *Settings*, where pressing its *Save changes* saved
-  what had been typed in Advanced. *Settings* says that changes wait there.
+- *Advanced* and the line for the router say *ISP* where they said *provider*.
 - *Config, ONU identity* says beside each field that a value stored there is not being sent while the stick reports
   the image defaults, not only beside a value being typed.
 - The *System* page of simple mode, with the subtabs *Firmware* (the version running and whether a newer one is known,
