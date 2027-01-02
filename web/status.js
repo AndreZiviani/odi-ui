@@ -357,7 +357,7 @@ const DROP_CAUSES = {
   lof: 'signal lost',
   deactivate_onu_id: 'the OLT deactivated the stick',
   disable_serial_number: 'the OLT disabled the serial number',
-  no_grants: 'the OLT stopped giving upload time',
+  no_grants: 'the OLT gave no upload time',
   deactivate: 'stopped on the stick',
   gpondeact: 'stopped on the stick',
   gponact: 'restarted on the stick',

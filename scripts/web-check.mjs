@@ -521,6 +521,8 @@ ok(true, 'renderStatus runs against a diag capture');
   ok(drop({ at: '96520', cause: 'gponact' }, null) === at(14, 2) + ' today, restarted on the stick'
      && drop({ at: '96520', cause: 'gponhold' }, null) === at(14, 2) + ' today, stopped on the stick',
      'last drop: the other verbs that leave O5 are named');
+  ok(drop({ at: '96520', cause: 'no_grants' }, null) === at(14, 2) + ' today, the OLT gave no upload time',
+     'last drop: no grants does not claim there ever were any');
   ok(drop({ at: '96520', cause: 'los', again: '1' }) === at(14, 2) + ' today, light lost, and it dropped again after that',
      'last drop: later drops not in the record give no duration');
   ok(drop('none') === 'None since the stick restarted', 'last drop: none');
