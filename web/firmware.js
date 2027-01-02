@@ -30,9 +30,10 @@ let COMMIT_WHY = null;
  * device drives at its own pace is long enough that a button which simply
  * greys out looks broken.
  */
-function uploadImage() {
-  const out = $('#fw-upload-out');
-  const f = $('#fw-file').files && $('#fw-file').files[0];
+function uploadImage(ui = {}) {
+  const out = ui.out || $('#fw-upload-out');
+  const input = ui.file || $('#fw-file');
+  const f = input.files && input.files[0];
 
   out.textContent = '';
   if (!f) { out.append(el('div', 'bad', 'Pick the tarball first.')); return; }
@@ -45,12 +46,12 @@ function uploadImage() {
   f.slice(0, 512).arrayBuffer().then((head) => {
     const bad = tarProblem(head);
     if (bad) out.append(el('div', 'bad', bad));
-    else sendImage(f, out);
+    else sendImage(f, out, ui);
   }, () => out.append(el('div', 'bad', 'That file could not be read.')));
 }
 
-function sendImage(f, out) {
-  const btn = $('#fw-upload');
+function sendImage(f, out, ui = {}) {
+  const btn = ui.btn || $('#fw-upload');
   const bar = el('div', 'progress');
   const fill = el('div', 'fill');
 
@@ -84,7 +85,8 @@ function sendImage(f, out) {
       out.append(el('div', 'mono', 'sha256 ' + j.sha256));
       sayPublished(j.sha256, out);
     }
-    renderFirmware();
+    if (ui.done) ui.done(j, f.name);
+    else renderFirmware();
   };
   xhr.onerror = xhr.ontimeout = () => {
     btn.disabled = false;
@@ -170,9 +172,9 @@ async function writeImage(part, fw) {
 }
 
 /* Ask for the write of what is uploaded, and follow it. */
-async function startWrite(part, fields) {
-  const out = $('#fwout');
-  out.append(el('div', 'warn', `Writing partition ${part}.`));
+async function startWrite(part, fields, view = {}) {
+  const out = view.out || $('#fwout');
+  out.append(el('div', 'warn', (view.words || {}).starting || `Writing partition ${part}.`));
   /* Held before the request: with a starter that blocks, or a slow answer,
      the button would be on for the whole of it. */
   if (RB) holdReboot(RB, part);
@@ -191,7 +193,7 @@ async function startWrite(part, fields) {
       body: new URLSearchParams({ action: 'write', partition: part, ...fields }).toString(),
     });
     const j = await r.json();
-    if (j.output) out.append(el('pre', null, String(j.output).trim()));
+    if (j.output && view.log !== false) out.append(el('pre', null, String(j.output).trim()));
     if (!j.ok) {
       out.append(el('div', 'bad', j.error || 'the updater refused'));
       giveBack();
@@ -200,7 +202,7 @@ async function startWrite(part, fields) {
     /* An image whose starter writes in the background leaves a state in
        /api/firmware to follow; one whose starter blocks has already
        finished, and its answer above is the whole story. */
-    await followWrite(part);
+    return await followWrite(part, view);
   } catch (e) {
     out.append(el('div', 'bad', String(e.message || e)));
     giveBack();
@@ -397,7 +399,7 @@ function holdReboot(btn, slot) {
 }
 
 function releaseReboot() {
-  if (!RB || FOLLOWING) return;
+  if (!RB || followDeps.busy) return;
   RB.disabled = false;
   RB.title = '';
 }
@@ -411,14 +413,16 @@ function writeUnknownText(slot) {
 
 /* Poll a background write until it says ok or failed. One poll at a time:
    a re-render while writing would otherwise start another. */
-async function followWrite(part) {
-  if (FOLLOWING) return;
-  FOLLOWING = true;
+async function followWrite(part, view) {
+  if (followDeps.busy) return;
+  followDeps.busy = true;
   /* A write started from this page: the Reboot button was rendered before
      it and would stay on until the render that follows the end. */
   if (RB) holdReboot(RB, part);
-  try { await followLoop(part); } finally { FOLLOWING = false; }
+  let end;
+  try { end = await followLoop(part, followDeps, view); } finally { followDeps.busy = false; }
   renderFirmware();
+  return end;
 }
 
 /* The write log as a terminal would show it. flash_eraseall redraws its
@@ -438,15 +442,33 @@ function writeLogText(log) {
 const WRITE_LOST_POLLS = 40;
 
 const followDeps = {
+  /* Set while a write is being followed, so a re-render does not start a
+     second poll loop. */
+  busy: false,
   get: (path) => get(path, { timeout: 10000 }),
   sleep: (ms) => new Promise((res) => setTimeout(res, ms)),
 };
 
-async function followLoop(part, deps = followDeps) {
-  const out = $('#fwout');
+/* What is said at each end, on the Firmware subtab. */
+const WRITE_WORDS = {
+  written: (p) => `Partition ${p} written and read back. Press Try on it — a trial boots once, and reverts by `
+    + 'itself if the image does not come up.',
+  failed: (w) => `The write of partition ${w.slot} failed` + (w.rc ? ` (exit ${w.rc})` : '')
+    + '. The log above says whether it got as far as erasing; the running partition was not touched.',
+  unknown: (w) => writeUnknownText(w.slot),
+  lost: (p) => `Lost contact with the stick, so the write of partition ${p} is unknown. Reload the page once `
+    + 'it answers, and read the status before trying or rebooting.',
+};
+
+/* `view` can give its own place and words, and leave the log out. Returns how
+   the write ended: 'ok', 'failed', 'unknown' or 'lost'. */
+async function followLoop(part, deps = followDeps, view = {}) {
+  const out = view.out || $('#fwout');
+  const words = view.words || WRITE_WORDS;
+  const text = (x, arg) => (typeof x === 'function' ? x(arg) : x);
   const log = el('pre', null, '');
   let lost = 0;
-  out.append(log);
+  if (view.log !== false) out.append(log);
   for (;;) {
     let fw;
     /* A poll that fails says nothing about the write: it is unknown, never
@@ -454,10 +476,8 @@ async function followLoop(part, deps = followDeps) {
     try { fw = await deps.get('/api/firmware'); } catch (e) { fw = null; }
     if (!fw || typeof fw !== 'object') {
       if (++lost >= WRITE_LOST_POLLS) {
-        out.append(el('div', 'bad', `Lost contact with the stick, so the write of partition ${part} `
-          + 'is unknown. Reload the page once it answers, and read the status before '
-          + 'trying or rebooting.'));
-        break;
+        out.append(el('div', 'bad', text(words.lost, part)));
+        return 'lost';
       }
       await deps.sleep(WRITE_POLL_MS);
       continue;
@@ -466,29 +486,16 @@ async function followLoop(part, deps = followDeps) {
     const w = fw.write;
     /* No write state on a poll that was answered: the starter blocked and
        had finished when the write request returned ok. */
-    if (!w) {
+    if (!w || w.state === 'ok') {
+      if (w) log.textContent = writeLogText(w.log);
       if (UPLOADED) UPLOADED.sent = true;
-      out.append(el('div', 'good', `Partition ${part} written. Press Try on it — a `
-        + 'trial boots once, and reverts by itself if the image does not come up.'));
-      break;
+      out.append(el('div', 'good', text(words.written, w ? w.slot : part)));
+      return 'ok';
     }
     log.textContent = writeLogText(w.log);
-    if (w.state === 'ok') {
-      if (UPLOADED) UPLOADED.sent = true;
-      out.append(el('div', 'good', `Partition ${w.slot} written and read back. Press Try `
-        + 'on it — a trial boots once, and reverts by itself if the image does not '
-        + 'come up.'));
-      break;
-    }
-    if (w.state === 'failed') {
-      out.append(el('div', 'bad', `The write of partition ${w.slot} failed`
-        + (w.rc ? ` (exit ${w.rc})` : '') + '. The log above says whether it got as '
-        + 'far as erasing; the running partition was not touched.'));
-      break;
-    }
-    if (w.state === 'unknown') {
-      out.append(el('div', 'bad', writeUnknownText(w.slot)));
-      break;
+    if (w.state === 'failed' || w.state === 'unknown') {
+      out.append(el('div', 'bad', text(words[w.state], w)));
+      return w.state;
     }
     await deps.sleep(WRITE_POLL_MS);
   }
@@ -722,9 +729,16 @@ async function renderFirmware() {
   }
 }
 
-/* Set while a write is being followed, so a re-render does not start a
-   second poll loop. */
-let FOLLOWING = false;
+
+/* One action of /api/firmware, and its answer. */
+async function firmwarePost(action, partition) {
+  const r = await send('/api/firmware', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: 'action=' + action + '&partition=' + encodeURIComponent(partition),
+  });
+  return r.json();
+}
 
 async function fwAction(action, partition, warning) {
   const out = $('#fwout');
@@ -738,12 +752,7 @@ async function fwAction(action, partition, warning) {
     badgeText: reboot ? '\u25AE'.repeat(CLASS_RANK.reboot) + ' ' + CLASS_LABEL.reboot : '',
   }))) return;
   try {
-    const r = await send('/api/firmware', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: 'action=' + action + '&partition=' + encodeURIComponent(partition),
-    });
-    const res = await r.json();
+    const res = await firmwarePost(action, partition);
     if (!res.ok) { out.append(el('div', 'bad', res.error || 'failed')); return; }
 
     if (action === 'try') {
@@ -865,7 +874,7 @@ async function followReboot() {
 }
 
 function wireFirmware() {
-  $('#fw-upload').onclick = uploadImage;
+  $('#fw-upload').onclick = () => uploadImage();
   $('#fr-file').onchange = chooseFlashFile;
 }
 
@@ -935,6 +944,9 @@ function renderTrial() {
   dev.textContent = '';
   if (!commit.hidden) dev.append(...devNotes(fw));
   commit.onclick = () => commitRunning();
+  const plain = document.documentElement.dataset.mode === 'simple';
+  commit.textContent = plain ? 'Keep this version' : 'Commit to this image';
+  if (plain && main !== run) $('#trial-what').textContent = 'This version is on trial: the next restart goes back to the previous one.';
 }
 
 /*
@@ -942,16 +954,21 @@ function renderTrial() {
  * the trial banner and by the running slot on the Firmware subtab, so the
  * two cannot drift into saying or doing different things.
  */
-async function commitRunning() {
+/* `also` is a second place for a refusal, where the button was pressed. */
+async function commitRunning(also) {
+  const plain = document.documentElement.dataset.mode === 'simple';
   const env = (S.FW || {}).env || {};
   const run = env.sw_active;
   const back = env.sw_commit;
   const out = $('#trial-out');
   out.textContent = '';
   if (run === undefined) return;
-  if (!(await ask(`Commit to partition ${run}?\n\nIt becomes the one the stick boots by default`
+  const question = plain
+    ? 'Keep this version?\n\nThe stick starts it from now on. If it later fails to start, there is no way back by itself.'
+    : `Commit to partition ${run}?\n\nIt becomes the one the stick boots by default`
       + (back !== undefined && back !== run ? `, instead of partition ${back}.` : '.')
-    + ' If it later fails to come up, the stick keeps booting it: there is no trial to fall back from.', { action: `Commit partition ${run}` }))) return;
+      + ' If it later fails to come up, the stick keeps booting it: there is no trial to fall back from.';
+  if (!(await ask(question, { action: plain ? 'Keep this version' : `Commit partition ${run}` }))) return;
   const btn = $('#trial-commit');
   btn.disabled = true;
   try {
@@ -961,7 +978,10 @@ async function commitRunning() {
       body: 'action=commit&partition=' + encodeURIComponent(run),
     });
     const res = await r.json();
-    if (!res.ok) { out.append(el('div', 'bad', res.error || 'not committed')); return; }
+    if (!res.ok) {
+      for (const o of [out, also]) if (o) o.append(el('div', 'bad', res.error || 'not committed'));
+      return;
+    }
     S.FW = await get('/api/firmware');
     renderTrial();
     if (!$('#trialbanner').hidden) {
@@ -979,6 +999,7 @@ async function commitRunning() {
 
 export {
   renderFirmware, wireFirmware, slotKind, renderTrial, devNotes,
+  writeRefusal, uploadImage, startWrite, followWrite, firmwarePost, commitRunning,
   followReboot, rebootView, rebootLoop, rebootDeps, REBOOT_EXPECTED_S,
   followLoop, followDeps, WRITE_LOST_POLLS, sendImage, writeImage, writeLogText, chooseFlashFile,
 };

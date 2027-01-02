@@ -136,7 +136,14 @@ off are said not to be sent, here and beside the fields in Advanced. The
 password is changed first, so a refused one writes nothing else. A new ISP
 login, which is tried, and then a new address, which moves the page, are each a
 step of their own: after the rest is saved the bar says what is left, with one
-button. Home links to the subtab where a thing is set. *System* is, for now, links into the views of Advanced.
+button. Home links to the subtab where a thing is set. *System* (`web/system.js`) has the firmware, backup and restore, restart,
+reset and help, in that order, with no partition or bootloader words. It writes
+nothing of its own: the calls are those of Advanced, and the backup and restore
+blocks are the same elements, moved to the page that is up. It installs a
+version only over another odi-oss version: the original firmware, or anything
+the page cannot tell, is never overwritten from here, and the page says to do it
+in Advanced. There is no full factory reset: the reset is that of Advanced, and
+the page says what is kept and lost.
 
 ## Tabs
 

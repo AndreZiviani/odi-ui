@@ -161,8 +161,14 @@ const homeFirmware = (running) => row('#home-fw', running || UNSAID);
 
 /* The release check of updates.js: off by the switch, compared at all (a local
    build is not), and the newest offered tag. */
-function homeNews({ on, release, tag }) {
-  const dd = $('#home-new');
+/* Said on Home and on the System page. */
+function homeNews(news) {
+  sayNews('#home-new', news);
+  sayNews('#system-new', news);
+}
+
+function sayNews(id, { on, release, tag }) {
+  const dd = $(id);
   if (on && release && tag) {
     const a = el('a', null, tag + ' is available');
     a.setAttribute('href', '#system/firmware');

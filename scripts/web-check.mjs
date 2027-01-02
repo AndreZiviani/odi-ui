@@ -11962,5 +11962,122 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
   S.FW = keep.fw; S.VALUES = keep.values; S.SETTINGS = keep.settings;
 }
 
+/* --- simple mode: the System page --------------------------------------- */
+{
+  const Sy = await import(join(root, 'web', 'system.js'));
+  const { renderTrial } = await import(join(root, 'web', 'firmware.js'));
+  const q = (id) => doc.querySelector(id);
+  const realFetch = globalThis.fetch;
+  const realConfirm = globalThis.confirm;
+  const realFW = S.FW;
+  let fw;
+  let sent = [];
+  let asked = [];
+  let answer = true;
+  let wrote = null;
+  const kern = { odi: 'Linux Kernel Image 6.18', stock: 'Linux Kernel Image' };
+  const firmware = (booted, committed, otherKind) => ({
+    running: 'v1.2.3', defaultauth: false, env: { sw_active: booted, sw_commit: committed, sw_tryactive: '2' },
+    slots: { [booted]: { kernel: kern.odi }, [booted === '0' ? '1' : '0']: otherKind ? { kernel: kern[otherKind] } : {} },
+  });
+  globalThis.fetch = async (path, opts = {}) => {
+    if (opts.method === 'POST') sent.push(String(opts.body));
+    const body = opts.method === 'POST' ? { ok: true } : fw;
+    /* What the other place holds once it is written. */
+    if (wrote && String(opts.body).startsWith('action=write')) fw = wrote;
+    return { ok: true, status: 200, json: async () => structuredClone(body), text: async () => JSON.stringify(body) };
+  };
+  globalThis.confirm = (text) => { asked.push(text); return answer; };
+  /* An earlier block can leave a write being followed. */
+  const { followDeps } = await import(join(root, 'web', 'firmware.js'));
+  followDeps.busy = false;
+  const show = async (f) => { fw = f; S.FW = structuredClone(f); sent = []; asked = []; Sy.resetSystem(); await Sy.renderSystem(); };
+  const seen = () => ['#sys-trial', '#sys-install', '#sys-noinstall', '#sys-writing'].filter((id) => !q(id).hidden).join();
+
+  const markup = readFileSync(join(root, 'web', 'index.html'), 'utf8');
+  const page = markup.slice(markup.indexOf('<section id="p-maintenance"'), markup.indexOf('<section id="p-status"'));
+  const words = page.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ');
+  const PLAIN = /\b(partition|slot|U-Boot|sw_\w+|OMCI|ONU|MIB|GEM|reboot)\b/i;
+  ok(['Firmware', 'Restart', 'Reset settings', 'Get help'].every((h) => page.includes('<h2>' + h + '</h2>')) && page.includes('id="sys-backup"'), 'system: the sections');
+  ok(!PLAIN.test(words) && !PLAIN.test(Sy.RESET_QUESTION), 'system: no technical words: ' + (PLAIN.exec(words) || [''])[0]);
+  ok(/Kept:.*serial number.*Lost:.*LOID/.test(words) && /Kept:[^]*Lost:[^]*LOID/.test(Sy.RESET_QUESTION), 'system: the reset says what is kept and lost');
+
+  await show(firmware('0', '0', 'odi'));
+  ok(q('#sys-version').textContent === 'v1.2.3' && seen() === '#sys-install' && q('#sys-install-go').hidden === true, 'system: a version can be installed: ' + seen());
+  await show(firmware('0', '0', 'stock'));
+  ok(seen() === '#sys-noinstall' && /original firmware/.test(q('#sys-why').textContent), 'system: never over the original firmware: ' + seen());
+  ok(Sy.installState(firmware('1', '1', 'stock')) === 'stock' && Sy.installState(firmware('0', '0', '')) === 'unsure', 'system: nor over what it cannot tell');
+  await show(firmware('1', '0', 'stock'));
+  ok(seen() === '#sys-trial' && Sy.installState(fw) === 'trial', 'system: on a trial, keep or go back and no install: ' + seen());
+  q('#sys-keep').onclick = null;
+  Sy.wireSystem({ reset: () => {} });
+
+  await q('#sys-keep').onclick();
+  ok(/^Keep this version\?/.test(asked[0] || '') || /Commit/.test(asked[0] || ''), 'system: Keep asks');
+  sent = []; asked = []; answer = false;
+  await q('#sys-back').onclick();
+  await q('#sys-restart').onclick();
+  ok(sent.length === 0 && asked.length === 2 && /on trial is not kept/.test(asked[1]) && !PLAIN.test(asked.join(' ')), 'system: nothing restarts without a yes');
+
+  /* Install: write, try, restart, in that order, and only onto odi-oss. */
+  answer = true;
+  await show(firmware('0', '0', 'odi'));
+  class Xhr {
+    constructor() { this.upload = {}; }
+    open() {}
+    send() { this.status = 200; this.responseText = '{"ok":true,"bytes":10,"sha256":"ab"}'; this.onload(); }
+  }
+  const realXhr = globalThis.XMLHttpRequest;
+  globalThis.XMLHttpRequest = Xhr;
+  const tar = new Uint8Array(1024);
+  tar.set([1], 0);
+  tar.set([117, 115, 116, 97, 114], 257);
+  q('#sys-file').files = [{ name: 'new.tar', size: 1024, slice: () => ({ arrayBuffer: async () => tar.buffer.slice(0, 512) }) }];
+  q('#sys-upload').onclick();
+  await new Promise((r) => setTimeout(r, 20));
+  ok(q('#sys-install-go').hidden === false, 'system: an uploaded file can be installed: ' + q('#sys-out').textContent);
+  const kept = fw;
+  fw = firmware('0', '0', 'stock');
+  await q('#sys-install-go').onclick();
+  ok(sent.length === 0, 'system: read again before writing: nothing is written over the original firmware');
+  fw = kept;
+  S.FW = structuredClone(fw);
+  await q('#sys-install-go').onclick();
+  ok(/^action=write&partition=1&sha256=ab$/.test(sent[0] || '') && sent[1] === 'action=try&partition=1' && sent[2] === 'action=reboot&partition=',
+     'system: install writes the other place, tries it and restarts: ' + sent.join(' '));
+  ok(!PLAIN.test(asked[0]) && !PLAIN.test(q('#sys-out').textContent), 'system: in plain words: ' + q('#sys-out').textContent);
+  /* A file that is not odi-oss: the stock firmware would stay for good, so it
+     is not started from here. */
+  await show(firmware('0', '0', 'odi'));
+  q('#sys-upload').onclick();
+  await new Promise((r) => setTimeout(r, 20));
+  wrote = firmware('0', '0', 'stock');
+  await q('#sys-install-go').onclick();
+  ok(sent.length === 1 && /^action=write&/.test(sent[0]) && /not started/.test(q('#sys-out').textContent),
+     'system: a file that is not odi-oss is written but not started: ' + sent.join(' ') + ' ' + q('#sys-out').textContent);
+  wrote = null;
+  globalThis.XMLHttpRequest = realXhr;
+
+  /* The trial banner above every page, in the words of the mode. */
+  document.documentElement.dataset.mode = 'simple';
+  S.FW = firmware('1', '0', 'odi');
+  renderTrial();
+  ok(q('#trial-commit').textContent === 'Keep this version' && !PLAIN.test(q('#trial-what').textContent), 'system: the banner is plain in simple mode');
+  document.documentElement.dataset.mode = 'advanced';
+  renderTrial();
+  ok(q('#trial-commit').textContent === 'Commit to this image' && /partition 1/.test(q('#trial-what').textContent), 'system: and says partitions in Advanced');
+
+  /* One backup and one restore, moved to the page that is up. */
+  Sy.placeBackup(true);
+  ok(q('#backup-pair').parentNode === q('#sys-backup'), 'system: the backup blocks are on the page');
+  Sy.placeBackup(false);
+  ok(q('#backup-pair').parentNode === q('#backup-home'), 'system: and back in Advanced');
+  ok((markup.match(/id="backup-go"/g) || []).length === 1 && (markup.match(/id="restore-file"/g) || []).length === 1, 'system: there is no second copy of them');
+
+  globalThis.fetch = realFetch;
+  globalThis.confirm = realConfirm;
+  S.FW = realFW;
+}
+
 console.log(failed ? `\n${failed} failed` : '\nweb modules ok');
 process.exit(failed ? 1 : 0);

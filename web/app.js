@@ -22,6 +22,7 @@ import { snapshotTaken, snapshotRows, snapshotState, snapshotOpen, writeFold } f
 import { showVlan, vlanPoll } from './delivery.js';
 import { save, refreshSaveBar, saveoutIdle, renderIdentitySwitch, offer, clearAnswers, applyOmci, omciCost, UNREAD } from './save.js';
 import { renderFirmware, wireFirmware, renderTrial } from './firmware.js';
+import { renderSystem, wireSystem, placeBackup } from './system.js';
 import { renderServices, laneTick, LANE_MS, parseServices, refusedRules } from './services.js';
 import { renderMeBrowser } from './mebrowser.js';
 import { renderTopology } from './topology.js';
@@ -132,6 +133,10 @@ function route() {
   VIEW = view;
   showMode(tab);
   if (tab === 'settings') renderSettings();
+  placeBackup(tab === 'maintenance');
+  /* The banner says it in the words of the mode. */
+  if (S.FW) renderTrial();
+  if (tab === 'maintenance') renderSystem();
   if (view !== 'status') stopLight('Stopped when you left this view.');
   showAuth();
   /* Asked for by toPassword(): the field can take the focus once its view shows. */
@@ -238,8 +243,9 @@ $('#login-pon-toggle').onclick = toggleLoginPonSwitch;
 $('#sshkey-add').onclick = addSshKey;
 wireHosts();
 wireLight(() => refresh());
-$('#reset-go').onclick = resetConfig;
+$('#reset-go').onclick = () => resetConfig();
 wireRestore();
+wireSystem({ reset: resetConfig });
 wirePhone();
 wireTheme();
 wireHelp();
@@ -562,28 +568,31 @@ export async function delSshKey(i, line) {
  * the whole reason this device has bricked sticks in the field is resets done
  * without one.
  */
-async function resetConfig() {
-  const out = $('#reset-out');
-  const btn = $('#reset-go');
+/* `ui` is another place for the same reset: the System page of simple mode,
+   with its own question and plain words after it. */
+async function resetConfig(ui = {}) {
+  const out = ui.out || $('#reset-out');
+  const btn = ui.btn || $('#reset-go');
 
   out.textContent = '';
-  if (!(await ask('Reset the service configuration to the image defaults?\n\n'
-      + 'The keys in /etc/config_default.xml go back to their defaults: the four '
-      + 'LOID keys are emptied, and DEVICE_TYPE, DUAL_MGMT_MODE and the three '
-      + 'OMCI_CUSTOM masks are reset. OMCI_CUSTOM_ME goes back to 65536, which '
-      + 'clears bit 64 (the CTC ONU capability entity) and bit 256 (the VEIP '
-      + 'slot of OMCI_VEIP_SLOT_ID) that the OMCI daemon of this image acts on, '
-      + 'so the ONU can look different to the OLT after OMCI is applied. The '
-      + 'management IP, the VLAN, the PLOAM password, the serial number and the '
-      + 'MAC keys are NOT touched.\n\nA backup downloads first.', { action: 'Back up and reset', danger: true }))) return;
+  const question = ui.question || 'Reset the service configuration to the image defaults?\n\n'
+    + 'The keys in /etc/config_default.xml go back to their defaults: the four '
+    + 'LOID keys are emptied, and DEVICE_TYPE, DUAL_MGMT_MODE and the three '
+    + 'OMCI_CUSTOM masks are reset. OMCI_CUSTOM_ME goes back to 65536, which '
+    + 'clears bit 64 (the CTC ONU capability entity) and bit 256 (the VEIP '
+    + 'slot of OMCI_VEIP_SLOT_ID) that the OMCI daemon of this image acts on, '
+    + 'so the ONU can look different to the OLT after OMCI is applied. The '
+    + 'management IP, the VLAN, the PLOAM password, the serial number and the '
+    + 'MAC keys are NOT touched.\n\nA backup downloads first.';
+  if (!(await ask(question, { action: 'Back up and reset', danger: true }))) return;
 
   btn.disabled = true;
   let asked = false;
   try {
     /* The same backup as the Backup block: encrypted when a password is given. */
-    const pw = $('#reset-pass').value;
+    const pw = (ui.pass || $('#reset-pass')).value;
 
-    if (pw !== $('#reset-pass2').value) throw new Error('the two backup passwords differ; nothing was reset');
+    if (pw !== (ui.pass2 || $('#reset-pass2')).value) throw new Error('the two backup passwords differ; nothing was reset');
     out.append(el('div', null, 'Downloading a backup…'));
     const done = await saveBackup(pw);
     out.append(el('div', 'good', `Backup saved (${done.size} bytes${done.encrypted ? ', encrypted' : ', not encrypted'}).`));
@@ -595,7 +604,7 @@ async function resetConfig() {
       body: 'store=cs&_confirm=reset',
     });
     const j = await p.json();
-    if (j.output) out.append(el('pre', null, j.output.trim()));
+    if (j.output && !ui.plain) out.append(el('pre', null, j.output.trim()));
     if (!j.ok) { out.append(el('div', 'bad', j.error || 'the reset reported a failure')); return; }
     const before = S.VALUES;
     try {
@@ -603,6 +612,10 @@ async function resetConfig() {
       renderAll();
     } catch (e) {
       out.append(el('div', 'warn', UNREAD));
+    }
+    if (ui.plain) {
+      out.append(el('div', 'good', 'Done. Restart the stick to finish.'));
+      return;
     }
     /* omcid reads the LOID keys and bits 64 and 256 of OMCI_CUSTOM_ME, and
        they apply the way every omcid key does; the rest of the reset keys

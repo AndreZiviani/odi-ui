@@ -8,6 +8,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - *Config, ONU identity* says beside each field that a value stored there is not being sent while the stick reports
   the image defaults, not only beside a value being typed.
+- The *System* page of simple mode: the version running and whether a newer one is known, upload and install in one step,
+  keep or go back during a trial, backup and restore, restart, the settings reset, diagnostics, documentation and the
+  bug report. It never installs over the original firmware on the other side; that stays in Advanced. The trial banner
+  says it in plain words in simple mode.
 - The *Settings* page of simple mode has three subtabs: *Line* (serial number, passwords, LOID, MAC and the model of the
   old router), *VLAN* and *This stick* (management address and the password of the page). One save bar appears once
   something changed, names it and writes only that. It says before the Save when the internet drops, turns on sending

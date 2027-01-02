@@ -186,13 +186,67 @@
        views of Advanced that hold it. -->
   <section id="p-maintenance" class="panel" role="tabpanel" aria-labelledby="tab-maintenance" hidden>
     <div id="simple-system">
-      <p class="lede">These open in Advanced. <em>Simple</em> at the top brings you back.</p>
-      <ul class="helplinks">
-        <li><a href="#system/firmware">Firmware: install a new version</a></li>
-        <li><a href="#system/backup">Backup, restore and reset</a></li>
-        <li><a href="#system/logs">Diagnostics file</a></li>
-        <li><a href="#system/help">Help</a></li>
-      </ul>
+      <section class="block">
+        <h2>Firmware</h2>
+        <dl class="kv">
+          <dt>Version running</dt><dd id="sys-version" class="mono"></dd>
+          <dt>Newer release</dt><dd id="system-new"></dd>
+        </dl>
+        <div id="sys-trial" class="callout warn" hidden>
+          <p>You are trying a new version. Keep it, or go back: a restart also goes back.</p>
+          <p><button id="sys-keep" class="primary" type="button">Keep this version</button>
+            <button id="sys-back" type="button">Go back</button></p>
+        </div>
+        <div id="sys-install" hidden>
+          <p class="help">Download the new version (the <code>.tar</code> file) from
+            <a href="https://github.com/AndreZiviani/odi-oss/releases" target="_blank" rel="noopener noreferrer">the releases page</a>,
+            then send it to the stick.</p>
+          <div class="formrow">
+            <label>File <input id="sys-file" type="file" accept=".tar,application/x-tar"></label>
+            <button id="sys-upload" type="button">Upload</button>
+          </div>
+          <p><button id="sys-install-go" class="primary" type="button" hidden>Install</button></p>
+        </div>
+        <p id="sys-noinstall" class="help" hidden><span id="sys-why"></span> <a href="#system/firmware">Install in Advanced</a></p>
+        <p id="sys-writing" class="callout warn" hidden>A new version is being installed. Do not cut the power.</p>
+        <div id="sys-out" role="status"></div>
+      </section>
+
+      <div id="sys-backup"></div>
+
+      <section class="block">
+        <h2>Restart</h2>
+        <p><button id="sys-restart" type="button">Restart the stick</button></p>
+      </section>
+
+      <section class="block">
+        <h2>Reset settings</h2>
+        <p class="help"><strong>Kept:</strong> the management address, the VLAN, the ISP password, the serial number, the MAC
+          address, the password of this page and the SSH keys.<br>
+          <strong>Lost:</strong> the LOID and its password, and a few compatibility settings go back to their defaults.</p>
+        <p class="help">This is not a full factory reset. A backup downloads first, encrypted if you give it a password.</p>
+        <div class="formrow">
+          <label>Backup password <input id="sys-reset-pass" type="password" autocomplete="new-password"></label>
+          <label>Again <input id="sys-reset-pass2" type="password" autocomplete="new-password"></label>
+        </div>
+        <p id="sys-reset-locked" class="callout warn" hidden>Set a password of your own for this page first: no backup is
+          made while it answers to the built-in one.</p>
+        <p><button id="sys-reset" class="danger" type="button">Back up, then reset</button></p>
+        <div id="sys-reset-out" role="status"></div>
+      </section>
+
+      <section class="block">
+        <h2>Get help</h2>
+        <p><button id="sys-diag" type="button">Download diagnostics</button></p>
+        <div id="sys-diag-out"></div>
+        <ul class="helplinks">
+          <li><a id="sys-docs" target="_blank" rel="noopener noreferrer">Documentation</a></li>
+          <li><a id="sys-report" target="_blank" rel="noreferrer noopener">Report a problem</a> (attach the diagnostics file)</li>
+        </ul>
+      </section>
+
+      <p class="help"><a href="#system/firmware">Advanced</a> has the logs, SSH keys, host names, ping, the whole flash and
+        writing a version by hand.</p>
     </div>
   </section>
 
@@ -828,55 +882,57 @@
 
     <!-- Backup & reset -->
     <div class="sub" id="s-backup" role="tabpanel" aria-labelledby="st-system-backup" data-sub="backup" hidden>
-      <div class="block-row">
-        <section class="block">
-          <h2>Backup</h2>
-          <p class="help">One file with the settings and the other files of the settings area: serial number, line login,
-             password, SSH keys, and the laser calibration where the stick has one. Take one before anything you
-             cannot undo, and protect it with a password.</p>
-          <div class="grid2">
-            <label>Password <input id="backup-pass" type="password" autocomplete="new-password"></label>
-            <label>Again <input id="backup-pass2" type="password" autocomplete="new-password"></label>
-            <p id="backup-locked" class="callout warn" hidden>No backup while this page answers to the built-in
-               <code>admin</code> / <code>admin</code>. On a safe-mode boot that is the whole boot: take the
-               backup after the reboot.</p>
-            <button id="backup-go" type="button" class="primary">Download encrypted backup</button>
-            <button id="backup-plain" type="button">Download without encryption</button>
-          </div>
-          <p class="help">The password is not stored anywhere: without it the file cannot be read, here or
-             anywhere else.<span id="backup-plain-help"> The plain file holds the SSH private key, the
-             password hash and every secret of the settings, for anyone who gets it.</span></p>
-          <div id="backup-out"></div>
-        </section>
+      <div id="backup-home">
+        <div class="block-row" id="backup-pair">
+          <section class="block">
+            <h2>Backup</h2>
+            <p class="help">One file with the settings and the other files of the settings area: serial number, line login,
+               password, SSH keys, and the laser calibration where the stick has one. Take one before anything you
+               cannot undo, and protect it with a password.</p>
+            <div class="grid2">
+              <label>Password <input id="backup-pass" type="password" autocomplete="new-password"></label>
+              <label>Again <input id="backup-pass2" type="password" autocomplete="new-password"></label>
+              <p id="backup-locked" class="callout warn" hidden>No backup while this page answers to the built-in
+                 <code>admin</code> / <code>admin</code>. On a safe-mode boot that is the whole boot: take the
+                 backup after the reboot.</p>
+              <button id="backup-go" type="button" class="primary">Download encrypted backup</button>
+              <button id="backup-plain" type="button">Download without encryption</button>
+            </div>
+            <p class="help">The password is not stored anywhere: without it the file cannot be read, here or
+               anywhere else.<span id="backup-plain-help"> The plain file holds the SSH private key, the
+               password hash and every secret of the settings, for anyone who gets it.</span></p>
+            <div id="backup-out"></div>
+          </section>
 
-        <section class="block">
-          <h2>Restore</h2>
-          <div class="formrow">
-            <label class="grow">Backup file <input id="restore-file" type="file" accept=".xml,.enc,text/xml,text/plain"></label>
-          </div>
-          <div class="formrow" id="restore-pass-row" hidden>
-            <label>Password <input id="restore-pass" type="password" autocomplete="off"></label>
-            <button id="restore-decrypt" type="button">Decrypt</button>
-          </div>
-          <p class="help">Nothing is written until you have seen what differs. Before writing, your browser
-             saves what the stick holds now, encrypted only if the chosen file is.</p>
-          <details class="more">
-            <summary>What a restore is allowed to write</summary>
-            <p>Every value goes through the same validation the Config fields use, so
-               the SerDes keys stay refused. Each identity row (the serial number, PLOAM
-               password, MAC addresses and key, model, PON type and vendor id, and the
-               identity switch the backup records) has its own tick box, unticked: a
-               backup restored onto a <em>different</em> stick would otherwise
-               overwrite the serial number and MAC key its line authenticates on. Tick
-               only the rows to copy.</p>
-            <p>Files are written whole, and only the ticked ones: the laser calibration, the
-               SSH host key and sign-in keys, the first captured identity, the extra host names
-               and three page options. The password of this page and the start-up switches
-               are in the backup but are not written from here.</p>
-          </details>
-          <div id="restore-out"></div>
-          <p><button id="restore-go" type="button" disabled>Write to the stick</button></p>
-        </section>
+          <section class="block">
+            <h2>Restore</h2>
+            <div class="formrow">
+              <label class="grow">Backup file <input id="restore-file" type="file" accept=".xml,.enc,text/xml,text/plain"></label>
+            </div>
+            <div class="formrow" id="restore-pass-row" hidden>
+              <label>Password <input id="restore-pass" type="password" autocomplete="off"></label>
+              <button id="restore-decrypt" type="button">Decrypt</button>
+            </div>
+            <p class="help">Nothing is written until you have seen what differs. Before writing, your browser
+               saves what the stick holds now, encrypted only if the chosen file is.</p>
+            <details class="more">
+              <summary>What a restore is allowed to write</summary>
+              <p>Every value goes through the same validation the Config fields use, so
+                 the SerDes keys stay refused. Each identity row (the serial number, PLOAM
+                 password, MAC addresses and key, model, PON type and vendor id, and the
+                 identity switch the backup records) has its own tick box, unticked: a
+                 backup restored onto a <em>different</em> stick would otherwise
+                 overwrite the serial number and MAC key its line authenticates on. Tick
+                 only the rows to copy.</p>
+              <p>Files are written whole, and only the ticked ones: the laser calibration, the
+                 SSH host key and sign-in keys, the first captured identity, the extra host names
+                 and three page options. The password of this page and the start-up switches
+                 are in the backup but are not written from here.</p>
+            </details>
+            <div id="restore-out"></div>
+            <p><button id="restore-go" type="button" disabled>Write to the stick</button></p>
+          </section>
+        </div>
       </div>
 
       <section class="block">
