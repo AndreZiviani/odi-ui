@@ -11,7 +11,7 @@ import { S, EDITS, readValues, pwGate, identityReported, imageAware, vlanTag, wa
 import { liveFibreRates } from './overview.js';
 import { markFresh, markFailed, checkStale, renderStatus, renderLinkCheck, renderRouterSay, renderPon, renderErrors, sections, lineFacts } from './status.js';
 import { COUNTERPART, chooseMode, resolveHash, modeOf, showMode, homeFirmware } from './home.js';
-import { wireSettings, renderSettings } from './settings.js';
+import { wireSettings, renderSettings, settingsPending } from './settings.js';
 import { wireLight, stopLight } from './light.js';
 import { parsePorts } from './flow.js';
 import { routerSay } from './lanes.js';
@@ -267,7 +267,7 @@ for (const a of [$('#help-open'), $('.help-link')]) {
 /* Closing or reloading the tab with edits not saved asks first: they live in
    this page only. Not during a reboot, which reloads the page on purpose. */
 window.addEventListener('beforeunload', (e) => {
-  if (EDITS.size && !S.REBOOTING) { e.preventDefault(); e.returnValue = ''; }
+  if ((EDITS.size || settingsPending()) && !S.REBOOTING) { e.preventDefault(); e.returnValue = ''; }
 });
 /* Discard takes back the edits; the answer of a request still running stays,
    and so does an apply that was offered and not used. */

@@ -11964,6 +11964,13 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
   const css = readFileSync(join(root, 'web', 'style.css'), 'utf8');
   ok(/:root\[data-mode="simple"\] #savebar-in \{ display: none; \}/.test(css), 'settings: the Save of Config never lies over the one of Settings');
 
+  /* Leaving the page asks while something is typed. */
+  await show(HELD);
+  ok(T.settingsPending() === false, 'settings: nothing pending at first');
+  type('simple-sn', 'ODIA99887766');
+  ok(T.settingsPending() === true, 'settings: a typed value is pending');
+  ok(/settingsPending\(\)/.test(readFileSync(join(root, 'web', 'app.js'), 'utf8')), 'settings: closing the tab asks');
+
   ok(!/Config\b/.test(textOf({ nodeType: 1, children: [], _text: readFileSync(join(root, 'web', 'wizard.js'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').match(/'[^'\n]*'/g).join(' ') })),
      'settings: the wizard no longer sends people to Config');
   const src = readFileSync(join(root, 'web', 'settings.js'), 'utf8');

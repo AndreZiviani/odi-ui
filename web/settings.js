@@ -176,6 +176,8 @@ function paint() {
 const textOf = (n) => n.textContent.trim();
 /* Edits of Config are saved there, not by the bar of this page. */
 function paintPending() { $('#simple-pending').hidden = !EDITS.size; }
+/* Whether something typed here is not saved, for the question on leaving. */
+const settingsPending = () => changed().length > 0;
 
 function input(x, f, opts) {
   const i = makeInput(f[x.id], (v) => {
@@ -442,4 +444,4 @@ async function save() {
 
 document.addEventListener('edits-changed', paintPending);
 
-export { wireSettings, resetSettings, render as renderSettings };
+export { wireSettings, resetSettings, render as renderSettings, settingsPending };
