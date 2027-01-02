@@ -176,6 +176,182 @@ int slot_kernel_ok(char p)
 	return crc == want;
 }
 
+/*
+ * The whole flash as one file, for GET /api/flash-backup.
+ *
+ * The partitions are the eight that are real regions of the flash, in flash
+ * order, each found by name in /proc/mtd (the first match): the other entries
+ * are aliases of the running slot and 4 KiB placeholders. Each is read from
+ * its read-only node, so the file is byte for byte what the ssh recipe of
+ * odi-oss (docs/FLASHING.md) reads. Nothing is staged: /tmp is RAM.
+ *
+ * A child does the sending. The server is serial and the download lasts as
+ * long as the client takes, so sent from the server itself it would hold every
+ * other request, or need a bound so short that a slow link never finishes.
+ * One child at a time, at the lowest priority so that omcid and the rest get
+ * the CPU first, and killed by its own alarm after flash_backup_max_s.
+ *
+ * Everything that can be refused is refused before the 200: the eight nodes
+ * are all open by then. After it, a read that fails or ends early can only
+ * close the connection, short of the Content-Length that was announced, and
+ * the client sees a failed download.
+ */
+static const char *const flash_part[] = {
+	"boot", "env", "env2", "config", "k0", "r0", "k1", "r1"
+};
+#define FLASH_PARTS (sizeof(flash_part) / sizeof(flash_part[0]))
+
+unsigned long flash_backup_max_s = FLASH_BACKUP_MAX_S;
+static long flash_pid;
+
+int flash_backup_running(void)
+{
+	long st = 0;
+
+	/* 0 is "still running". Its pid is "just ended"; an error is "already
+	 * reaped", by reap_leftovers(). */
+	if (flash_pid && syscall3(__NR_waitpid, flash_pid, (long)&st, WNOHANG) != 0)
+		flash_pid = 0;
+	return flash_pid != 0;
+}
+
+static void flash_refuse(int fd, const char *status_line, const char *why,
+			 const char *name)
+{
+	respond(fd, status_line, "text/plain", 0);
+	put_fd(fd, why);
+	put_fd(fd, name);
+	put_fd(fd, "\n");
+}
+
+static void flash_close(const long *in, unsigned long n)
+{
+	while (n)
+		syscall3(__NR_close, in[--n], 0, 0);
+}
+
+/* The child: header, then each partition up to its size in /proc/mtd. */
+static void flash_send(int fd, const long *in, const unsigned long *size,
+		       unsigned long total)
+{
+	static const char head[] =
+		"Content-Disposition: attachment; filename=\"odi-flash-backup.bin\"\r\n"
+		"Content-Length: ";
+	char extra[sizeof(head) + 14];
+	char dec[10];
+	unsigned long i, n = 0, d = 0, left = total;
+
+	while (head[n]) {
+		extra[n] = head[n];
+		n++;
+	}
+	do {
+		dec[d++] = (char)('0' + left % 10);
+		left /= 10;
+	} while (left);
+	while (d)
+		extra[n++] = dec[--d];
+	extra[n++] = '\r';
+	extra[n++] = '\n';
+	extra[n] = 0;
+	respond(fd, "200 OK", "application/octet-stream", extra);
+
+	for (i = 0; i < FLASH_PARTS; i++) {
+		for (left = size[i]; left;) {
+			unsigned long want = left < FLASH_BACKUP_CHUNK ? left : FLASH_BACKUP_CHUNK;
+			long got = syscall3(__NR_read, in[i], (long)filebuf, (long)want);
+
+			if (got <= 0) {
+				put_fd(2, "confd: flash backup cut, a read of the flash failed\n");
+				return;
+			}
+			if (write_all(fd, filebuf, (unsigned long)got) != got)
+				return;	/* the client went away, or stopped reading */
+			left -= (unsigned long)got;
+		}
+	}
+}
+
+void emit_flash_backup(int fd)
+{
+	char mtds[4096];
+	unsigned long size[FLASH_PARTS], total = 0, i;
+	long in[FLASH_PARTS], pid, k;
+
+	if (flash_backup_running()) {
+		flash_refuse(fd, "409 Conflict", "a flash backup is already downloading; "
+			     "wait for it to end", "");
+		return;
+	}
+	/* A write changes a slot under the read. */
+	if (fwu_running()) {
+		flash_refuse(fd, "409 Conflict", "a firmware write is running; take the "
+			     "flash backup once it has finished", "");
+		return;
+	}
+	if (read_file("/proc/mtd", mtds, sizeof(mtds)) <= 0) {
+		flash_refuse(fd, "500 Internal Server Error", "cannot read /proc/mtd", "");
+		return;
+	}
+	for (i = 0; i < FLASH_PARTS; i++) {
+		char dev[20] = "/dev/mtd";
+		unsigned long n = 8;
+		int idx = mtd_index(mtds, flash_part[i]);
+
+		size[i] = mtd_size(mtds, flash_part[i]);
+		if (idx < 0 || idx > 99 || !size[i]) {
+			flash_close(in, i);
+			flash_refuse(fd, "500 Internal Server Error",
+				     "no backup: /proc/mtd has no partition named ", flash_part[i]);
+			return;
+		}
+		if (idx >= 10)
+			dev[n++] = (char)('0' + idx / 10);
+		dev[n++] = (char)('0' + idx % 10);
+		dev[n++] = 'r';
+		dev[n++] = 'o';
+		dev[n] = 0;
+		in[i] = syscall3(__NR_open, (long)dev, O_RDONLY, 0);
+		if (in[i] < 0) {
+			flash_close(in, i);
+			flash_refuse(fd, "500 Internal Server Error",
+				     "no backup: cannot open the read-only node of partition ",
+				     flash_part[i]);
+			return;
+		}
+		total += size[i];
+	}
+
+	/* Nothing may be left in the output buffer for both sides to send. */
+	out_flush();
+	pid = syscall3(__NR_fork, 0, 0, 0);
+	if (pid == 0) {
+		/* Only the client and the nodes stay open: the listening socket
+		 * held here would keep the port taken after confd is stopped. */
+		for (k = 3; k < 64; k++) {
+			for (i = 0; i < FLASH_PARTS && in[i] != k; i++)
+				;
+			if (i == FLASH_PARTS && k != fd)
+				syscall3(__NR_close, k, 0, 0);
+		}
+		/* A request can hold the password, see main.c. */
+		memset(req, 0, sizeof(req));
+		syscall3(__NR_setpriority, 0, 0, FLASH_BACKUP_NICE);
+		/* SIGALRM, left at its default, ends the process. */
+		syscall3(__NR_alarm, (long)flash_backup_max_s, 0, 0);
+		flash_send(fd, in, size, total);
+		out_flush();
+		syscall3(__NR_exit, 0, 0, 0);
+	}
+	flash_close(in, FLASH_PARTS);
+	if (pid < 0) {
+		flash_refuse(fd, "503 Service Unavailable",
+			     "no backup: could not start the process that sends it", "");
+		return;
+	}
+	flash_pid = pid;
+}
+
 static void emit_slot(int fd, const char *mtds, char p)
 {
 	char part[3] = { 'k', p, 0 };
@@ -640,6 +816,9 @@ void emit_firmware_body(int fd)
 	put_fd(fd, file_exists(SWITCH_DIR SWITCH_PON_STATE) ? "true" : "false");
 	put_fd(fd, "},\"lanip_override\":");
 	put_fd(fd, file_exists(LANIP_OVERRIDE) ? "true" : "false");
+	/* Whether a partition of a whole-flash file can be written back here. */
+	put_fd(fd, ",\"slot_restore\":");
+	put_fd(fd, file_exists(FWU_SCRIPT) ? "true" : "false");
 	/* Whether this image has the management VLAN: the kernel parameter the
 	 * switch driver exports for it. The page offers MGMT_VLAN only then. */
 	put_fd(fd, ",\"mgmt_vlan\":");

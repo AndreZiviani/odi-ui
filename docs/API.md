@@ -27,7 +27,8 @@ its own password dialog. Without a credential, a `GET` that accepts
 All writes refuse a cross-site `Origin`, and (for `/api/config`) read every
 value back before reporting success.
 
-confd serves one request at a time. A route that runs a child process holds
+confd serves one request at a time; the one exception is `/api/flash-backup`,
+which a child of its own sends. A route that runs a child process holds
 every other request until it answers, up to the bound it is given (in
 `src/confd.h`): `/api/status` and `/api/l2` run `diag` (3 s),
 `/api/light` too (1.5 s); `/api/ping` runs
@@ -349,6 +350,23 @@ Refused regardless of schema: `LAN_SDS_MODE`, `LAN_SPEED_MODE`, `FIBER_MODE`.
                                           O5 since boot), `o5_o2` ("onu_transitions O5 O2 ",
                                           odi-oss: how often the OLT deactivated the ONU
                                           in O5 since boot; absent until it first did),
+                                          `last_drop` (odi-oss: "none" with no exit
+                                          from O5 since boot, else {"at","cause",
+                                          "back_ms"} of the last one, from
+                                          /proc/odi_gpon/drops: `at` in seconds of
+                                          uptime, `cause` as on the kernel
+                                          event=onu_state line, "then":"los" added when
+                                          the light went before the line was back and
+                                          was not the cause, `back_ms` missing while
+                                          not back or when the record closed first
+                                          (then "o5_s", the seconds in O5 from the
+                                          same status reading, while the line is in O5),
+                                          and "again":"1" in its place when a full
+                                          record lost the lines of a later exit;
+                                          the record is read only when the O5
+                                          transition totals changed, and at most
+                                          once in 15 s of uptime; while a newer exit
+                                          waits for that, the member is absent),
                                           `pon_id` (/proc/odi_gpon/status "pon_id ", odi-oss:
                                           what the OLT says of itself, "odn_class N
                                           reach_extender N tol N id HEX ms N"; absent
@@ -463,6 +481,32 @@ Refused regardless of schema: `LAN_SDS_MODE`, `LAN_SPEED_MODE`, `FIBER_MODE`.
                                           there is no ping in the image or it did not end
     GET  /api/l2                         `diag l2-table get entry address valid`
                                           (stock and odi-oss, different column sets)
+    GET  /api/flash-backup               the whole flash as one file: the partitions
+                                          boot, env, env2, config, k0, r0, k1, r1, in
+                                          that order, each found by name in /proc/mtd
+                                          and read from /dev/mtdNro. The bytes are
+                                          those of the ssh recipe of odi-oss
+                                          (docs/FLASHING.md). application/octet-stream,
+                                          attachment, Content-Length. It holds the
+                                          identity, the password hash, the ssh host
+                                          keys and the line logins, so it is refused
+                                          like /api/backup: 403 under the built-in
+                                          default, 503 when the credential file cannot
+                                          be read. 409 while another one is downloading
+                                          or a firmware write is running; 500 when a
+                                          partition is missing or its node cannot be
+                                          opened; 503 when no process can be started.
+                                          All of those come before any 200. A read that
+                                          fails afterwards closes the connection short
+                                          of the Content-Length. Sent by a child of
+                                          confd at nice 19, so other requests are
+                                          answered meanwhile; the child is ended after
+                                          15 minutes, and a client that takes nothing
+                                          for 15 s is dropped. While it runs, a
+                                          firmware write (action=write) is 409.
+                                          Nothing holds back a setting saved during the
+                                          download: the config partition is read in the
+                                          first part of the file.
     GET  /api/diag                       the diagnostics bundle, a tar.gz download:
                                           runs the image /etc/scripts/diag-bundle.sh
                                           (odi-oss; it collects and redacts) and
@@ -506,7 +550,19 @@ Refused regardless of schema: `LAN_SDS_MODE`, `LAN_SPEED_MODE`, `FIBER_MODE`.
                                           The upload lives in
                                           /tmp/img.upload.tar; an upload removes
                                           /tmp/img.tar, the ssh path
+    POST /api/firmware   action=write&partition=N&sha256=...&image=slot
+                                          as above, for an upload that is a tar
+                                          of `uImage` and `rootfs` alone, one
+                                          firmware partition cut out of a
+                                          whole-flash file: confd runs
+                                          `fwu_starter.sh --slot-image`, which
+                                          writes it with the image own `fwu.sh`.
+                                          Every refusal above holds. 400 for
+                                          `image` other than `slot` or absent
     GET  /api/firmware                    partitions, versions, build manifest,
+                                          `slot_restore` (true when the image has
+                                          `/etc/scripts/fwu.sh`, which is what
+                                          offers the restore of a partition),
                                           `mgmt_vlan` (true when the switch driver has
                                           the `odi_switch.mgmt_vlan` parameter, which
                                           is what offers `MGMT_VLAN` and
@@ -743,8 +799,9 @@ it with the rest of `/etc/config`.
 
 ## Backup and reset
 
-    GET  /api/backup                      both config stores as a file, identity included,
-                                          then one comment line with the identity switch:
+    GET  /api/backup                      both config stores and the other files of the
+                                          config partition as one file (format below),
+                                          with one comment line for the identity switch:
                                           `<!-- odi-switch omci-identity.on=on -->` (or
                                           `off`); not a <Value/> element, so a reader of
                                           the `flash` output skips it
@@ -753,20 +810,92 @@ it with the rest of `/etc/config`.
                                           403 while the built-in default is in force
                                           (`defaultauth`), 503 while the credential file
                                           cannot be read
+    POST /api/restore-file?name=<file>&sha256=<hex>[&confirm=calibration]
+                                          body: the bytes of one file of a backup, raw
+                                          (with a Content-Length). Writes it, for the
+                                          names in the table below only
     POST /api/reset      _confirm=reset   `flash default cs` (service store only;
                                           `hs`, the hardware identity, is not reachable here);
                                           400 without `_confirm=reset`; otherwise 200 with
                                           `ok` and the script `output`, which says why when
                                           `ok` is false
 
-The file holds the two stores and the identity switch. It does not hold the admin
-password (`confd.auth`), SSH keys, the extra host names (`confd.hosts`), or the
-other switch files (`confd.setup`, `update-check.off`, `login-pon-state.on`); the
-header comment of the file says so. A restore reads the `odi-switch` line with its
-own pattern and offers the switch beside the identity keys, to be set through
-`POST /api/switch`; a file without the line leaves the switch alone. Identity rows
-of a restore are ticked one by one in the page: only a request that carries a
-ticked identity key sends `_confirm=identity`.
+### The backup file
+
+In order: a header comment, the `odi-switch` line, `<!-- odi-files format=1 -->`,
+one comment per file, `<!-- odi-end files=N -->`, and the two stores as
+`flash all` prints them. The stores are last, so the file ends on a
+`</Config>` tag, which `tools/config-backup.sh` of odi-oss checks. One file
+comment:
+
+    <!-- odi-file name=dropbear.d/ed25519 mode=600 size=83 sha256=<64 hex>
+    <base64, 76 characters a line>
+    -->
+
+`name` is the path under `/etc/config`. The files are every regular file of
+the partition and of its `dropbear.d` folder, the ones this page does not know
+included, except: the two store files (they are the text above), the identity
+switch (its own line), what a boot writes about itself (`boot-count`,
+`boot-wdt`, `safe-mode`, `config-reseeded`, `odi-reregister`, `trial-diag.txt`,
+`breadcrumbs`), the saved log of a crash (`crash-log.gz`, `crash-log.saved`), the empty `.cfgfs_ok_...` marker the stock firmware
+makes again by itself, temporary copies (`.new` or `.tmp` in the name), and other
+folders (`seedrng`, an override `confd/`). A file that cannot be carried is
+named in `<!-- odi-file-skipped name=... reason=... -->`: `size` (over 32 KB,
+or 256 KB in all), `count` (over 32 files), `unreadable`, or `name` (a
+character outside letters, digits, `. _ -`; the name is then `?`). The files a
+restore writes, `confd.auth` and `odi.conf` go in before any other. A file
+without `odi-files` is one from before; one that has it and lacks the end
+line, or whose sizes or hashes do not match, is cut or damaged and the page
+reads nothing from it. It reads
+nothing either from one whose two stores are not both whole.
+
+To take the files out without the page or the stick, from the plain file (run
+in an empty folder; a `/` in a name becomes `_`, and an empty file is not made):
+
+    awk '/^<!-- odi-file name=/ { f = substr($3, 6); gsub("/", "_", f); next }
+         /^-->/ { f = "" }
+         f != "" { print > (f ".b64") }' odi-config-backup.xml
+    for f in *.b64; do base64 -d "$f" > "${f%.b64}" && rm "$f"; done
+
+The keys in it are private: give the host key and `confd.auth` mode 600.
+
+### Writing one file back
+
+`POST /api/restore-file` is refused like the backup: 403 while the built-in
+default is in force, 503 while the credential file cannot be read, 403 from
+another origin. The name is compared with this list and is never used as a
+path:
+
+| name | what it must hold | mode |
+|---|---|---|
+| `rtl-3320-backup.bin`, `bosa_calibrate.bin`, `europa.data`, `rtl8290b.data` | 1 byte to 32 KB, and `confirm=calibration` in the query | 600 |
+| `dropbear.d/ed25519` | a dropbear ed25519 private key, 83 bytes | 600 |
+| `dropbear.d/authorized_keys` | text, up to 4094 bytes | 600 |
+| `identity.orig` | a snapshot of `identity.sh`: an `image=` line and a `GPON_SN` line | 600 |
+| `confd.hosts` | host names as `/api/hosts` takes them: at most 16, in at most 64 lines and 1022 bytes | 644 |
+| `confd.setup`, `update-check.off`, `login-pon-state.on` | up to 16 bytes | 644 |
+
+`omci_mib.cfg` and `omci_custom_opt.conf` are carried and not written either: only
+the stock firmware reads them, and it copies its own over them at each start
+unless the file sets `DEBUG_MODE`, so one of another build or unit is best put
+back by hand.
+
+`confd.auth` is not on it: setting the password under System, Access does the
+same, and a restored old one could lock the owner out. `odi.conf` is not
+either: its settings go through `/api/config`. The other switch files and
+`lan-ip` can cut the page or the line off, so they are set over SSH.
+
+The body is read whole and its SHA-256 compared with `sha256` before anything
+is written. A `<name>.new` that a power cut left is removed then. The write needs the size of the file plus 32 KB free on the
+partition (507 otherwise), goes to `<name>.new` beside the target, is synced,
+read back and compared, and renamed over it, so a failure or a power cut
+leaves the old file or the new one. Answers `{"ok":true,"changed":false}` when
+the file already holds those bytes (nothing is written),
+`{"ok":true,"changed":true}` after a write, and otherwise
+`{"ok":false,"error":"..."}` with 400, 413, 500 or 507. Nothing is removed,
+and nothing is applied: the SSH host key counts after a reboot,
+`authorized_keys` at the next sign-in, `confd.hosts` and the switch files at
+once or on the next page load.
 
 The route always answers plain XML. The page encrypts it in the browser when
 you give a password (nothing about the password reaches the stick), and the
@@ -781,8 +910,8 @@ the stick, decrypt it with:
 way, drop `-d` and swap the files. The count is not stored in the file, so it is
 part of the format; `web/crypto.js` holds it as `ITER`.
 
-Restoring a backup has no dedicated endpoint: the browser replays it through
-`/api/config`, key by key — see DESIGN.md. The management address keys of a
+The settings of a backup have no dedicated endpoint: the browser replays them
+through `/api/config`, key by key — see DESIGN.md. The management address keys of a
 backup go through `/api/netaddr` instead when the image has the trial.
 
 ## Admin

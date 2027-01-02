@@ -338,6 +338,11 @@ main { padding: 24px 24px 120px; }
 /* A link that goes to the next line in one piece when it fits there. */
 .whole { display: inline-block; }
 .help { color: var(--ink-2); font-size: 14px; max-width: 72ch; }
+ul.files { list-style: none; margin: 8px 0; padding: 0; }
+ul.files li { padding: 8px 0; border-bottom: 1px solid var(--line); }
+ul.files .help { margin: 4px 0 0 26px; }
+ul.files label.check { display: flex; flex-wrap: wrap; }
+ul.files input[type=checkbox] { width: 18px; height: 18px; flex: none; }
 .hint { color: var(--ink-3); font-size: 14px; }
 .state-note { font-size: 14px; color: var(--ink-2); }
 .state-note.bad { color: var(--red-ink); }
@@ -389,6 +394,10 @@ details.more[open] > summary { margin-bottom: 6px; }
 details.more p { font-size: 14px; color: var(--ink-2); }
 details.more ol { font-size: 14px; color: var(--ink-2); padding-left: 22px; }
 details.more li + li { margin-top: 4px; }
+.file-slot { border: 1px solid var(--line); border-radius: var(--r); padding: 10px 14px; margin: 0 0 10px; }
+.file-slot h3 { margin: 0 0 4px; font-size: 14px; }
+.file-slot p { margin: 0 0 8px; overflow-wrap: anywhere; }
+#fr-out .callout { font-size: 14px; }
 
 pre {
   background: var(--well); border: 1px solid var(--line); border-radius: var(--r);
@@ -552,6 +561,8 @@ button.apply .cost { padding: 1px 6px; }
 .settings.solo .s-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 details.expert { margin: 24px 0 0; padding-top: 12px; border-top: 1px solid var(--line); }
 details.expert[open] > summary { margin-bottom: 8px; }
+/* Settings follow it: a rule below too, so it does not read as their heading. */
+#identity-snapshot { padding-bottom: 12px; border-bottom: 1px solid var(--line); }
 .rare > summary + .setting { border-top: 0; }
 .s-found { font-size: 14px; }
 .fme { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; max-width: 100%; }

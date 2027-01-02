@@ -1,5 +1,7 @@
 /*
- * Process entry: bind, then serve one connection at a time, forever.
+ * Process entry: bind, then serve one connection at a time, forever. The one
+ * answer sent outside this loop is the flash backup, which a child sends
+ * (firmware.c).
  *
  * Single-threaded and serial is a deliberate choice and it cuts both ways. It
  * makes the failed-auth delay a hard GLOBAL rate limit rather than a per
@@ -13,6 +15,7 @@
 #include "routes.h"
 #include "firmware.h"
 #include "status.h"
+#include "cfgfiles.h"
 
 /* The client output buffer, see write_all in syscall.h. */
 char outbuf[OUTBUF];
@@ -47,6 +50,14 @@ int main(int argc, char **argv)
 	 * cannot be stubbed in the container. The image starts confd with the port alone. */
 	if (argc > 2 && argv[2] && argv[2][0])
 		hwmon_root = argv[2];
+	/* A third argument shortens the bound on a flash backup, for the same
+	 * reason: make smoke cannot wait the real one out. */
+	if (argc > 3 && argv[3])
+		flash_backup_max_s = parse_u16(argv[3], FLASH_BACKUP_MAX_S);
+	/* A fourth one, for make smoke only: any value makes a file restore
+	 * behave as on a full config partition, which the container cannot be. */
+	if (argc > 4 && argv[4])
+		cfg_reserve_kb = ~0UL / 2;
 
 	/*
 	 * Ignore SIGPIPE, or the first client to hang up mid-response kills the

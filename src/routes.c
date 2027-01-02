@@ -11,6 +11,7 @@
 #include "omci.h"
 #include "sha256.h"
 #include "routes.h"
+#include "cfgfiles.h"
 
 /*
  * The management address and its netmask are one setting spread over two keys,
@@ -2191,6 +2192,16 @@ void serve(int conn)
 	}
 
 	/*
+	 * One file of a backup, written back (cfgfiles.c). Its body may be
+	 * larger than the request buffer, so it stands before the check below;
+	 * it reads the rest itself, within the size its name allows.
+	 */
+	if (seq(path, "/api/restore-file") && seq(method, "POST")) {
+		cfgfiles_restore(conn, query, body, body_have, body_want);
+		return;
+	}
+
+	/*
 	 * Every other route wants its body whole. Before the upload existed
 	 * read_request refused an oversized one itself; now it reports one, and
 	 * this is where that becomes the same 413 it always was.
@@ -2427,7 +2438,7 @@ void serve(int conn)
 	 */
 	if (seq(path, "/api/hosts")) {
 		static char hl[1024];
-		static unsigned long hs[64], he[64];
+		static unsigned long hs[HOSTS_MAX_LINES], he[HOSTS_MAX_LINES];
 		unsigned long cnt = 0, names = 0, i, p = 0;
 		long n;
 
@@ -2448,7 +2459,7 @@ void serve(int conn)
 			return;
 		}
 		/* Entries: runs between line breaks, blank lines skipped. */
-		while (hl[p] && cnt < 64) {
+		while (hl[p] && cnt < HOSTS_MAX_LINES) {
 			unsigned long e = p;
 
 			while (hl[e] && hl[e] != '\n' && hl[e] != '\r')
@@ -2958,13 +2969,30 @@ void serve(int conn)
 			 * (see FWU_STATE in confd.h).
 			 */
 			if (seq(action, "write")) {
-				char *argv[4];
+				char *argv[5];
+				char image[8];
+				unsigned long a = 0;
 				long code = -1;
 
-				argv[0] = "fwu_starter.sh";
-				argv[1] = part;
-				argv[2] = UPLOAD_PATH;
-				argv[3] = 0;
+				/* image=slot: the upload holds a partition cut
+				 * out of a whole-flash file, without a flasher of
+				 * its own. Every refusal below is the same. */
+				/* Named and not "slot" is refused, a value too
+				 * long for the buffer included. */
+				image[0] = 0;
+				if (form_has(body, "image") &&
+				    (!form_get(body, "image", image, sizeof(image)) ||
+				     !seq(image, "slot"))) {
+					respond(conn, "400 Bad Request", "application/json", 0);
+					put_fd(conn, "{\"error\":\"image must be slot or absent\"}");
+					return;
+				}
+				argv[a++] = "fwu_starter.sh";
+				if (image[0])
+					argv[a++] = "--slot-image";
+				argv[a++] = part;
+				argv[a++] = UPLOAD_PATH;
+				argv[a] = 0;
 
 				/* A running job reopens its archive after the
 				 * erase, so a second write must not get as far
@@ -2974,6 +3002,15 @@ void serve(int conn)
 					respond(conn, "409 Conflict", "application/json", 0);
 					put_fd(conn, "{\"ok\":false,\"error\":\"a firmware write is running; "
 						     "wait for it to finish\"}");
+					return;
+				}
+
+				/* A flash backup being downloaded is reading the
+				 * partition this would erase. */
+				if (flash_backup_running()) {
+					respond(conn, "409 Conflict", "application/json", 0);
+					put_fd(conn, "{\"ok\":false,\"error\":\"a flash backup is downloading; "
+						     "write once it has finished\"}");
 					return;
 				}
 
@@ -3827,7 +3864,7 @@ void serve(int conn)
 	}
 
 	/*
-	 * The whole config store, as a file.
+	 * The whole config store, and the files beside it, as one download.
 	 *
 	 * This exists because of what it prevents. `flash_eraseall /dev/mtd3`
 	 * is the standard factory-reset recipe for this device and it wipes the
@@ -3871,11 +3908,12 @@ void serve(int conn)
 			"Content-Disposition: attachment; filename=\"odi-config-backup.xml\"\r\n");
 		put_fd(conn, "<!-- ODI DFP-34X-2C2 configuration backup.\n"
 			     "     Holds: both config stores, exactly as `flash all cs` and `flash all hs`\n"
-			     "     print them, and the state of the ONU identity switch (the odi-switch\n"
-			     "     line below).\n"
-			     "     Does not hold: the admin password (confd.auth), SSH keys, extra host\n"
-			     "     names (confd.hosts), the other switch files (setup, update check, PON\n"
-			     "     state on the login page), or anything outside the two stores.\n"
+			     "     print them, the state of the ONU identity switch (the odi-switch line\n"
+			     "     below), and the other files of the config partition, before the stores,\n"
+			     "     each in an odi-file comment, base64 (the password hash and the SSH keys\n"
+			     "     among them). docs/API.md of odi-ui shows how to take one out.\n"
+			     "     Does not hold: the bootloader, the firmware, or folders other than\n"
+			     "     dropbear.d.\n"
 			     "     Restore a key with:  flash set <NAME> <VALUE>\n"
 			     "     The ones you cannot regenerate are GPON_SN, ELAN_MAC_ADDR and\n"
 			     "     MAC_KEY: without them the ONU does not get past O0, and erasing\n"
@@ -3891,7 +3929,26 @@ void serve(int conn)
 		put_fd(conn, "<!-- odi-switch " SWITCH_OMCI_IDENTITY "=");
 		put_fd(conn, file_exists(SWITCH_DIR SWITCH_OMCI_IDENTITY) ? "on" : "off");
 		put_fd(conn, " -->\n");
+		/* Says that file blocks and an end line follow, so a page knows
+		 * a file that lacks them is cut. */
+		put_fd(conn, "<!-- odi-files format=1 -->\n");
+		/* The files go before the stores: the download then still ends on
+		 * the last </Config>, which tools/config-backup.sh of odi-oss
+		 * requires of a whole backup. */
+		cfgfiles_emit(conn);
 		write_all(conn, values, slen(values));
+		return;
+	}
+
+	/*
+	 * The whole flash as one file (firmware.c). It holds everything the config
+	 * backup does and more: the password hash, the ssh host keys and the
+	 * logins of the provider. The same rule as the backup for who gets it.
+	 */
+	if (seq(path, "/api/flash-backup")) {
+		if (refuse_unless_set(conn, 0))
+			return;
+		emit_flash_backup(conn);
 		return;
 	}
 
