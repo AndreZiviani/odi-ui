@@ -39,8 +39,9 @@ docker run -d --name odi-ui-preview -p 18080:18080 --cap-add SYSLOG -e PREVIEW_T
     : > /etc/scripts/fwu.sh
     cp schema/*.tsv web/*.html web/*.css web/*.js /etc/confd/
     # No credential file on purpose: this is the state a freshly flashed or
-    # factory-reset stick is in, and the fallback plus its banner is exactly
-    # what wants looking at. Write one here to preview the other state.
+    # factory-reset stick is in. Sign in as admin / admin: the page is then
+    # the password step alone, and saving one there opens the rest, as
+    # scripts/shot.mjs does.
     cat > /etc/scripts/flash <<"FLASH"
 #!/bin/sh
 case "$1" in

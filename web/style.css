@@ -295,8 +295,9 @@ main { padding: 24px 24px 120px; }
 #wizard::backdrop { background: rgba(0, 0, 0, 0.55); }
 .wiz-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .wiz-head p { margin: 0; }
+/* The heading takes the focus at each step so it is read out. It is not a
+   control, so it gets no ring: one looks like a text field. */
 #wizard-title { margin: 4px 0 10px; outline: none; }
-#wizard-title:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
 .wiz-steps { list-style: none; display: flex; flex-wrap: wrap; gap: 4px 14px; padding: 0; margin: 0 0 14px; font-size: 13px; color: var(--ink-3); }
 .wiz-steps li.done { color: var(--ink-2); }
 .wiz-steps li[aria-current=step] { color: var(--ink); font-weight: 600; }
@@ -643,6 +644,8 @@ h3.sec { margin: 24px 0 0; padding-bottom: 6px; color: var(--ink-2); font-size: 
 .ov-out .unit { font-size: 12px; }
 .ov-line { align-self: center; }
 .ov-glass { position: relative; height: 4px; border-radius: 2px; background: var(--yellow); }
+/* Loss of signal: no light on the fibre. */
+.ov-glass.dark { background: var(--line-2); }
 /* In service: light runs down the fibre towards the stick. */
 .ov-glass.flowing {
   background: repeating-linear-gradient(90deg, var(--yellow) 0 10px, color-mix(in srgb, var(--yellow) 45%, transparent) 10px 16px) 0 0 / 16px 100%;
@@ -1194,8 +1197,11 @@ button.mib-row:focus-visible { outline-offset: -2px; }
   .device { font-size: 14px; }
   .answer { min-height: 110px; }
   .fme-table td:nth-child(4) input, .routes-table td:nth-child(1) input, .routes-table td:nth-child(2) input { width: 100%; }
-  .subtabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  /* The subtabs wrap to a second row: one scrolled out of sight is not found. */
   .subtabs [role=tab] { white-space: nowrap; }
+  /* Bold is wider, so selecting a tab would move another to the other row:
+     here the selected one is thickened without taking more room. */
+  .subtabs [role=tab][aria-selected=true] { font-weight: inherit; -webkit-text-stroke: 0.4px currentColor; }
   .savebar-in { padding: 10px 16px; }
   .saveout-wrap { padding: 0 16px 12px; }
   .savebar-in[hidden] + .saveout-wrap { padding-top: 10px; }

@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- Setup wizard: when no VLAN priority is stored, the review says why it writes 0.
+- Development: `scripts/shot.mjs` gets past the sign-in page and the password step again.
+- The pill in the header now has the colour of the headline on Status. During a normal registration it was red while the headline was yellow. Its tooltip says the headline. It stays yellow for a receive level near an edge of the window, which the headline does not mention. After a poll without an answer it stays neutral until the new headline. The GPON dot in the drawing follows the same colour outside O5, where it was always red.
+- Status, the stick drawing: with loss of signal the fibre line is grey instead of yellow, and the Optics dot is no longer green.
+- Setup wizard: the step title no longer gets a blue box that makes it look like a text field when the dialog opens by itself or by keyboard. It still takes the focus.
+- On a phone the subtabs now wrap to a second row. Before, the last ones were cut off or off the screen, also the selected one, with no sign that the row scrolls. The selected one is thickened there without getting wider, so a tap does not move another tab to the other row.
+- OMCI > Topology: a pointer into a table that could not be read is no longer reported as naming an entity that does not exist. A mapper says "IW TPs not read" only when one of its p-bits points into that table.
+
 - Status: a *Last drop* row under *Line up* says when the line last dropped, why, and how long until it was back,
   for example "14:02 today, light lost, back after 12 s", or that there was none since the stick restarted. Only the
   last one is shown and nothing is stored. When the light was lost before the line was back and was not the cause, as

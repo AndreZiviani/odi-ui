@@ -175,6 +175,8 @@ function planChanges(f, V = S.VALUES) {
       old: secret ? (old ? 'set' : 'not set') : (old === undefined || old === '' ? 'not set' : old),
       neu: secret ? '•••••• (hidden)' : neu,
       cls: (settingOf(key) || {}).apply || null,
+      /* Why a priority nobody typed is among the changes. */
+      note: key === 'VLAN_MANU_TAG_PRI' && !old ? 'The stick tags only with a priority set. 0 is the ordinary one.' : '',
     };
   });
   return { pairs, rows };
@@ -501,6 +503,7 @@ function stepReview(body) {
     const dd = el('dd');
     dd.append(el('span', 'wiz-old', r.old), document.createTextNode(' → '), el('strong', null, r.neu));
     if (r.cls) dd.append(document.createTextNode(' '), costBadge(r.cls));
+    if (r.note) dd.append(el('p', 'help', r.note));
     list.append(dt, dd);
   }
   body.append(list);

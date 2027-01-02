@@ -560,18 +560,41 @@ ok(true, 'renderStatus runs against a diag capture');
   Date.now = () => t;
   {
     /* The colour of the header pill is the one of the headline. */
-    const pill = (rx, st = 'O5') => {
-      renderStatus(raw.replace('-18.42', rx).replace('(O5)', '(' + st + ')'), null, null);
-      return doc.querySelector('#linepill').className;
+    const { lineFacts, renderLinkCheck } = await import(join(root, 'web', 'status.js'));
+    const { linkCheck, trackLink } = await import(join(root, 'web', 'linkcheck.js'));
+    const pill = (rx, st = 'O5', los = 'clear') => {
+      const answer = raw.replace('-18.42', rx).replace('(O5)', '(' + st + ')')
+        + 'RTK.0> gpon get alarm-status\n  LOS Alarm         : ' + los + '\n';
+      renderStatus(answer, null, null);
+      renderLinkCheck(linkCheck(trackLink(null, { facts: lineFacts(answer), st: {}, ports: null, at: t }).f));
+      return [doc.querySelector('#linepill').className, doc.querySelector('#answer').className].join('|');
     };
-    ok(pill('-18.42') === 'linepill ok' && pill('-28.10') === 'linepill warn' && pill('-18.42', 'O3') === 'linepill bad',
-       'pill: green in O5, yellow in O5 with light outside the window, red outside O5');
+    ok(pill('-18.42') === 'linepill ok|answer good' && pill('-28.10') === 'linepill warn|answer warn',
+       'pill: green in O5, yellow in O5 with light outside the window, as the headline');
+    ok(pill('-25.00') === 'linepill warn|answer good'
+       && /^Connected to your provider, receive level near the edge of the window\. See Status\.$/.test(doc.querySelector('#linepill').title),
+       'pill: yellow with a level near the edge, which the headline does not mention');
+    ok(pill('-18.42', 'O3') === 'linepill warn|answer warn', 'pill: yellow during a normal registration, as the headline');
+    ok(pill('-40.00', 'O1', 'raise') === 'linepill bad|answer bad', 'pill: red without light, as the headline');
+    pill('-18.42', 'O3');
+    renderStatus(raw.replace('(O5)', '(O3)'), null, null);
+    ok(doc.querySelector('#linepill').className === 'linepill warn', 'pill: the next poll keeps the colour of the headline until it changes');
     ok(/\.ladder li\.here:not\(:last-child\) \{ background: var\(--yellow\)/.test(readFileSync(join(root, 'web', 'style.css'), 'utf8')),
        'ladder: only O5 is green');
-    pill('-28.10');
-    ok(/outside the window$/.test(doc.querySelector('#linepill').title), 'pill: its tooltip does not say in window then');
+    /* The fake DOM answers a selector with a node of its own: `repainted` is
+       what the headline writes, `built` what the drawing itself puts there. */
+    const repainted = () => doc.querySelector('#overview .ov-gpon .dot').className;
+    const built = () => doc.querySelector('#overview').children[2].children[2].children[3].children[0].children[0].className;
+    const poll = (st) => { renderStatus(raw.replace('(O5)', '(' + st + ')'), null, null); return built(); };
+    pill('-18.42', 'O3');
+    ok(repainted() === 'dot warn' && poll('O3') === 'dot warn',
+       'overview: the GPON dot is yellow during a normal registration, as the headline');
+    pill('-40.00', 'O1', 'raise');
+    ok(repainted() === 'dot bad' && poll('O1') === 'dot bad', 'overview: the GPON dot is red when the headline is');
     pill('-18.42');
-    ok(/in window$/.test(doc.querySelector('#linepill').title), 'pill: and does with good light');
+    ok(repainted() === 'dot ok' && poll('O5') === 'dot ok', 'overview: the GPON dot is green in O5');
+    pill('-28.10');
+    ok(/but the light is weak\. See Status\.$/.test(doc.querySelector('#linepill').title), 'pill: its tooltip says the headline');
   }
   renderStatus(raw, { celsius: 52.4 }, st('100 0 100 800 0 0 0 0 0 0'));
   ok(/Fibre−18\.4dBm/.test(ov()) && /Laser 2\.15 dBm/.test(ov()) && /Module 45\.5 °C/.test(ov())
@@ -589,6 +612,17 @@ ok(true, 'renderStatus runs against a diag capture');
     const line = doc.querySelector('#overview').children[1];
     ok(line.className === 'ov-line ov-glass flowing' && textOf(line) === '\u2193 240 kbit/s\u2191 48.0 kbit/s',
        'overview: in service the fibre line moves and carries the two rates of the fibre side');
+  }
+  {
+    const line = () => doc.querySelector('#overview').children[1].className;
+    const optics = () => doc.querySelector('#overview').children[2].children[1].children[0].children[0].className;
+    const alarm = (v) => raw + 'RTK.0> gpon get alarm-status\n  LOS Alarm         : ' + v + '\n';
+    renderStatus(alarm('clear'), null, null);
+    ok(line() === 'ov-line ov-glass flowing' && optics() === 'dot ok', 'overview: with signal the line carries light and the optics dot is green');
+    renderStatus(alarm('raise'), null, null);
+    ok(line() === 'ov-line ov-glass dark' && optics() === 'dot none', 'overview: with loss of signal the line is dark and the optics dot is not green');
+    ok(/\.ov-glass\.dark \{ background: var\(--line-2\); \}/.test(readFileSync(join(root, 'web', 'style.css'), 'utf8')),
+       'overview: a dark line is grey');
   }
   t += 10000;
   renderStatus(raw2, null, { raw: raw2, host_link: '0' });
@@ -659,6 +693,17 @@ ok(true, 'renderStatus runs against a diag capture');
     ok(rootData.stale === '1' && /^Not live\./.test(note.textContent),
        'stale: a failed poll marks the figures old at once');
     ok(checkStale(t + 202000), 'stale: and they stay old until a good answer, whatever their age');
+    const answered = 'RTK.0> gpon get onu-state\n  Operation State(O5)\n';
+    markFailed(t + 205000);
+    renderStatus(answered, null, null);
+    ok(pill.className === 'linepill' && pill.title === '',
+       'stale: the pill of the next answer does not carry the No answer headline');
+    {
+      const first = await import(join(root, 'web', 'status.js') + '?unanswered');
+      first.markFailed(t);
+      first.renderStatus(answered, null, null);
+      ok(pill.className === 'linepill' && pill.title === '', 'stale: nor after a first poll that failed');
+    }
     markFresh(t + 210000, 0);
     ok(!checkStale(t + 210000 + 30000),
        'stale: the age is measured on the clock it was given, not the wall clock it prints');
@@ -5054,6 +5099,38 @@ ok(['188:0x8001:0:00', '188:0x8001:17:00', '188:0x8001:001:00x', '188:0x10000:1:
   ok(/Not read: ME 262/.test(textOf(doc.querySelector('#topo-facts'))),
      'topology: no T-CONT at all is taken for a read that came back incomplete');
 
+  /* A pointer into a table that was not read is not said to name nothing. */
+  {
+    const facts = () => textOf(doc.querySelector('#topo-facts'));
+    ok(!/does not exist/.test(facts()), 'topology: with ME 262 not read, no T-CONT pointer is said to name nothing');
+    for (const c of ['266', '130']) {
+      OMCI[262] = fx('topology-isp1/262.txt');
+      OMCI[c] = { ok: false, error: 'refused' };
+      await renderTopology(true);
+      ok(new RegExp('Not read: ME ' + c).test(facts()) && !/does not exist|omcid reads each/.test(facts()),
+         `topology: with ME ${c} not read, no pointer is said to name nothing and no TP type 3 note is drawn from it`);
+      ok(!/no p-bit points anywhere/.test(textOf(tg)), `topology: with ME ${c} not read, no mapper is said to point nowhere`);
+      OMCI[c] = fx(`topology-isp1/${c}.txt`);
+    }
+  }
+
+  {
+    const bare = { ...d130, instances: d130.instances.map((i) => ({ ...i,
+      attrs: i.attrs.map(([k, v]) => [k, /^IwTpPtrPbit/.test(k) ? '0xffff' : v]) })) };
+    const g = buildGraph({ ...line('isp1'), 266: { instances: [] }, 130: bare }, new Set(['266']));
+    const maps = [...g.nodes.values()].filter((n) => n.cls === '130');
+    ok(maps.length && maps.every((n) => n.lines.includes('no p-bit points anywhere')),
+       'topology: a mapper with no p-bit pointer set says so, also with the IW TPs unread');
+  }
+
+  /* TP type 3 may name an IW TP or a mapper: with the IW TPs unread and no
+     mapper of that id, neither is said to be missing. */
+  {
+    const g = buildGraph({ ...line('isp1'), 266: { instances: [] },
+      130: { ...d130, instances: d130.instances.filter((i) => parseInt(i.id, 16) !== 2) } }, new Set(['266']));
+    ok(g.dangling.length === 0, 'topology: a TP type 3 pointer is not judged while the IW TPs are unread');
+  }
+
   /* Nothing to draw: the notes of the read before do not stay. */
   for (const c of TOPO) OMCI[c] = '0 rows\n';
   await renderTopology(true);
@@ -5272,6 +5349,33 @@ ok(['188:0x8001:0:00', '188:0x8001:17:00', '188:0x8001:001:00x', '188:0x10000:1:
      'a setting row: the label column stops at 576px and the field takes at least half the row');
   ok(/\.s-more dd \{[^}]*overflow-wrap: anywhere;/.test(css),
      'a setting row: a long value under Details wraps inside the label column');
+}
+/* Every subtab is on screen at any width: the row wraps and never scrolls. */
+{
+  const css = readFileSync(join(root, 'web', 'style.css'), 'utf8');
+  const rules = css.match(/\.subtabs[^{}]*\{[^}]*\}/g) || [];
+  ok(rules.some((r) => /^\.subtabs \{[^}]*flex-wrap: wrap;/.test(r))
+     && !rules.some((r) => /flex-wrap: nowrap|overflow/.test(r)), 'subtabs: the row wraps at every width, none scrolls out of sight');
+  ok(/@media \(max-width: 720px\) \{[\s\S]*?\.subtabs \[role=tab\]\[aria-selected=true\] \{ font-weight: inherit;/.test(css),
+     'subtabs: selecting one on a phone does not make it wider, so no other tab changes row');
+}
+/* The wizard heading takes the focus and shows no ring of its own. */
+{
+  const css = readFileSync(join(root, 'web', 'style.css'), 'utf8');
+  const rules = css.match(/#wizard-title[^{}]*\{[^}]*\}/g) || [];
+  ok(rules.some((r) => /outline: none;/.test(r)) && !rules.some((r) => /outline: (?!none)/.test(r)),
+     'wizard: the step heading shows no focus ring');
+}
+/* scripts/shot.mjs signs in on the sign-in page, not with Basic auth, and by
+   ids the two pages have. */
+{
+  const shot = readFileSync(join(root, 'scripts', 'shot.mjs'), 'utf8');
+  const has = (page, ids) => {
+    const html = readFileSync(join(root, 'web', page), 'utf8');
+    return ids.every((id) => html.includes(`id="${id}"`) && shot.includes(`'#${id}'`));
+  };
+  ok(!/page\.authenticate/.test(shot) && has('login.html', ['user', 'pass', 'signin-go'])
+     && has('index.html', ['pw-pass', 'pw-pass2', 'pw-save']), 'shot.mjs: signs in on the page and saves a password at the gate');
 }
 /* The header row has the height of the line pill before the pill is shown,
    so the page under it does not move down while it loads. That height is the
@@ -7187,6 +7291,17 @@ ok(inputsOf('#sections') > 100,
      'the form is pre-filled with the stick values');
   ok(f0.ploam === '' && f0.loidpw === '', 'secrets are never pre-filled');
   ok(wz.planChanges(f0).pairs.length === 0, 'an untouched form writes nothing, secrets included');
+  {
+    delete S.VALUES.VLAN_MANU_TAG_PRI;
+    const why = () => wz.planChanges(wz.initForm()).rows.map((r) => r.note).join('');
+    ok(/only with a priority set/.test(why()), 'review: a stick with no priority stored says why one is written');
+    wz.openWizard(true);
+    await wz.next(); await wz.next(); await wz.next();
+    ok(/VLAN_MANU_TAG_PRI.*not set.*only with a priority set/.test(body()), 'review: and it is on screen beside the change');
+    await wz.exitWizard();
+    reset();
+    ok(wz.planChanges({ ...wz.initForm(), pri: '5' }).rows.every((r) => !r.note), 'review: a stored priority that changes has no such note');
+  }
   const one = wz.planChanges({ ...f0, sn: 'ODIX00000002' }).pairs;
   ok(one.length === 1 && one[0][0] === 'GPON_SN', 'only the changed key is written');
   const pw = wz.planChanges({ ...f0, ploam: 'abc', loidpw: 'newpw' });

@@ -8,7 +8,9 @@
  * found here, by looking.
  *
  * Needs scripts/preview.sh running, and puppeteer-core driving the browser you
- * already have:
+ * already have. It signs in on the sign-in page; a fresh preview answers only
+ * to admin / admin and is locked to the password step, so it saves the
+ * password SHOT_PASSWORD there first. SHOT_PORT for a preview on another port.
  *
  *   npm i puppeteer-core && node scripts/shot.mjs
  *
@@ -18,7 +20,9 @@
 import puppeteer from 'puppeteer-core';
 
 const CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
-const BASE = 'http://127.0.0.1:18080';
+/* The preview on this machine only: this saves a password. */
+const BASE = 'http://127.0.0.1:' + (process.env.SHOT_PORT || '18080');
+const PASSWORD = process.env.SHOT_PASSWORD || 'preview-preview';
 
 const browser = await puppeteer.launch({
   executablePath: CHROME, headless: 'new',
@@ -26,8 +30,29 @@ const browser = await puppeteer.launch({
 });
 const page = await browser.newPage();
 await page.setViewport({ width: 1400, height: 1000, deviceScaleFactor: 2 });
-await page.authenticate({ username: 'admin', password: 'admin' });
 
+/* True when the page accepted the password and left /login. */
+async function signIn(password) {
+  await page.goto(BASE + '/login', { waitUntil: 'networkidle0', timeout: 30000 });
+  await page.$eval('#user', (e) => { e.value = 'admin'; });
+  await page.type('#pass', password);
+  await page.click('#signin-go');
+  await page.waitForFunction(() => location.pathname !== '/login'
+    || document.querySelector('#signin-msg').className === 'bad', { timeout: 30000 });
+  if (new URL(page.url()).pathname === '/login') return false;
+  await page.waitForNetworkIdle({ timeout: 30000 });
+  return true;
+}
+if (!await signIn(PASSWORD)) {
+  if (!await signIn('admin')) throw new Error('neither SHOT_PASSWORD nor admin signs in');
+  await page.waitForSelector('#pw-pass', { visible: true, timeout: 30000 });
+  await page.type('#pw-pass', PASSWORD);
+  await page.type('#pw-pass2', PASSWORD);
+  await page.click('#pw-save');
+  await page.waitForFunction(() => !document.body.classList.contains('pwgate'), { timeout: 30000 });
+}
+
+/* From here on, not before: a wrong password above is a 401. */
 const problems = [];
 page.on('console', (m) => { if (m.type() === 'error') problems.push('console: ' + m.text()); });
 page.on('pageerror', (e) => problems.push('pageerror: ' + e.message));
