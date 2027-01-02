@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- The page opens sooner: in the release assets `app.js` now holds all the modules, so the browser asks the stick for one
+  script and not 34. The sources keep one file per module. On an image built this way, a single module copied to
+  `/etc/config/confd/` has no effect: copy all of `web/*.js`, as `scripts/deploy.sh` does.
+
 - System > Help, new, reached from *Help* in the header and at the foot of the page: links to the guides of odi-oss, each
   with the question it answers, and how to report a problem, with a button for the diagnostics bundle and links to the bug
   form, filled in as from the bundle window, and to the questions and ideas on GitHub. Help only links: opening it asks

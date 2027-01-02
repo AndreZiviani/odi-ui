@@ -11481,5 +11481,18 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
      'help: the foot link to the project sends no referrer either');
 }
 
+/* --- the joined app.js of the release assets ------------------------------ */
+/* Last: it starts a second app on the same stub page. scripts/bundle-test.py,
+   which make check runs, joins the modules and names the file here. */
+if (process.argv[2]) {
+  const keep = globalThis.fetch;
+  const asked = [];
+  globalThis.fetch = (path, ...rest) => { asked.push(String(path)); return keep(path, ...rest); };
+  await import(join(process.cwd(), process.argv[2]));
+  await new Promise((r) => setTimeout(r, 50));
+  globalThis.fetch = keep;
+  ok(asked.includes('/api/init') && asked.includes('/api/status'), 'bundle: the joined file starts and reads the status');
+}
+
 console.log(failed ? `\n${failed} failed` : '\nweb modules ok');
 process.exit(failed ? 1 : 0);
