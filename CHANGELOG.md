@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- In simple mode the banner for a spare boot setting that names the other version spoke of partitions and U-Boot.
 - An install from *System* says to keep the page open, and closing the tab asks first: closed before the restart, the
   new version is not started.
 - The restart questions of *System* say that a stick on a first trial comes back with the original firmware, and that a
@@ -44,8 +45,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   links to the subtab where a thing is set, and says ISP as Advanced does.
 - A simple mode, and it is now the start for everyone: *Home*, *Settings* and *System*. *Home* says in plain words
   whether the line works and what to do, the signal received and sent, what to set on the router, the chip temperature,
-  the time up, the version and whether a newer one is known. *System* leads, for now, into the views that
-  hold it. One button switches to *Advanced*, which is the page as before, and the browser remembers it. A link to a
+  the time up, the version and whether a newer one is known. One button switches to *Advanced*, which is the page as before, and the browser remembers it. A link to a
   view of Advanced opens it there. Home makes no request of its own. It marks its headline
   green, yellow, red or grey with a sign for each, shows the first instruction of a long router line with the rest under
   *More*, and says in plain words when a signal or transmitter alarm is raised.

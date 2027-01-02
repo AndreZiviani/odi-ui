@@ -1015,7 +1015,11 @@ function renderTrial() {
   commit.onclick = () => commitRunning();
   const plain = document.documentElement.dataset.mode === 'simple';
   commit.textContent = plain ? 'Keep this version' : 'Commit to this image';
-  if (plain && main !== run) $('#trial-what').textContent = 'This version is on trial: the next restart goes back to the previous one.';
+  if (plain) {
+    $('#trial-what').textContent = main !== run
+      ? 'This version is on trial: the next restart goes back to the previous one.'
+      : 'This version is kept, but a spare setting of the stick still points at the other one. Press Keep this version.';
+  }
 }
 
 /*
