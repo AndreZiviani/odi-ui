@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- An install from *System* says to keep the page open, and closing the tab asks first: closed before the restart, the
+  new version is not started.
 - The restart questions of *System* say that a stick on a first trial comes back with the original firmware, and that a
   trial waiting to start is started by the restart.
 - The line for the router says *your ISP*, as the rest of the page does.

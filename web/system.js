@@ -84,7 +84,8 @@ async function install() {
   paintSystem();
   if (installState(S.FW) !== 'yes') return;
   if (!(await ask(`Install ${UPLOADED.name}?\n\nThe stick writes it, which takes about a minute and a half: do not cut the power. `
-      + 'Then it restarts, and the internet drops for about two minutes. If the new version does not start, the stick '
+      + 'Then it restarts, and the internet drops for about two minutes: keep this page open until then, or the new '
+      + 'version is not started. If it does not start, the stick '
       + 'goes back to this one by itself. When it is back, press Keep this version.', { action: 'Install' }))) return;
   BUSY = true;
   $('#sys-out').textContent = '';
@@ -184,6 +185,9 @@ function placeBackup(simple) {
   $(simple ? '#sys-backup' : '#backup-home').append($('#backup-pair'));
 }
 
+/* Closing the page between the write and the restart leaves it not started. */
+const installing = () => BUSY;
+
 function resetSystem() { UPLOADED = null; BUSY = false; }
 
-export { installState, renderSystem, wireSystem, placeBackup, resetSystem, RESET_QUESTION };
+export { installState, renderSystem, wireSystem, placeBackup, resetSystem, installing, RESET_QUESTION };

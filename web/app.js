@@ -22,7 +22,7 @@ import { snapshotTaken, snapshotRows, snapshotState, snapshotOpen, writeFold } f
 import { showVlan, vlanPoll } from './delivery.js';
 import { save, refreshSaveBar, saveoutIdle, renderIdentitySwitch, offer, clearAnswers, applyOmci, omciCost, UNREAD } from './save.js';
 import { renderFirmware, wireFirmware, renderTrial } from './firmware.js';
-import { renderSystem, wireSystem, placeBackup } from './system.js';
+import { renderSystem, wireSystem, placeBackup, installing } from './system.js';
 import { renderServices, laneTick, LANE_MS, parseServices, refusedRules } from './services.js';
 import { renderMeBrowser } from './mebrowser.js';
 import { renderTopology } from './topology.js';
@@ -273,7 +273,7 @@ for (const a of [$('#help-open'), $('.help-link')]) {
 /* Closing or reloading the tab with edits not saved asks first: they live in
    this page only. Not during a reboot, which reloads the page on purpose. */
 window.addEventListener('beforeunload', (e) => {
-  if ((EDITS.size || settingsPending()) && !S.REBOOTING) { e.preventDefault(); e.returnValue = ''; }
+  if ((EDITS.size || settingsPending() || installing()) && !S.REBOOTING) { e.preventDefault(); e.returnValue = ''; }
 });
 /* Discard takes back the edits; the answer of a request still running stays,
    and so does an apply that was offered and not used. */

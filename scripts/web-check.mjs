@@ -12113,6 +12113,9 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
   ok(/trial of the original firmware is waiting/.test(asked[0]), 'system: a waiting trial is said: ' + asked[0]);
   answer = true;
 
+  await show(firmware('0', '0', 'odi'));
+  ok(Sy.installing() === false && /installing\(\)/.test(readFileSync(join(root, 'web', 'app.js'), 'utf8')), 'system: closing the tab asks during an install');
+
   /* Install: write, try, restart, in that order, and only onto odi-oss. */
   answer = true;
   await show(firmware('0', '0', 'odi'));
