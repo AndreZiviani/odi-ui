@@ -1163,6 +1163,17 @@ remember to copy out of is not a backup, and it carries the identity keys in
 clear — which is the point of it, and why it needs the same credential as
 everything else.
 
+### The whole flash
+
+`GET /api/flash-backup` is the last resort copy: the eight partitions in flash
+order, byte for byte what `dd` over ssh reads (odi-oss docs/FLASHING.md). It is
+not a settings backup and there is no restore from the page. It is the one
+answer a child sends: it lasts as long as the client takes, and a serial server
+would either hold every other request for that long or cut off a slow link. The
+child runs at nice 19, one at a time, with `alarm()` as its bound. The page
+reads the whole answer before it saves anything, so a refusal or a cut download
+never leaves a file that looks like a backup.
+
 ### Encrypted backups
 
 The backup holds the serial number, the line login and every credential in the

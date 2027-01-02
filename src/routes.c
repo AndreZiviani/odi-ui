@@ -2973,6 +2973,15 @@ void serve(int conn)
 					return;
 				}
 
+				/* A flash backup being downloaded is reading the
+				 * partition this would erase. */
+				if (flash_backup_running()) {
+					respond(conn, "409 Conflict", "application/json", 0);
+					put_fd(conn, "{\"ok\":false,\"error\":\"a flash backup is downloading; "
+						     "write once it has finished\"}");
+					return;
+				}
+
 				/* Refuse to write the partition that is
 				 * running. fwu.sh would too, but finding that
 				 * out after the erase has started is not the
@@ -3888,6 +3897,18 @@ void serve(int conn)
 		put_fd(conn, file_exists(SWITCH_DIR SWITCH_OMCI_IDENTITY) ? "on" : "off");
 		put_fd(conn, " -->\n");
 		write_all(conn, values, slen(values));
+		return;
+	}
+
+	/*
+	 * The whole flash as one file (firmware.c). It holds everything the config
+	 * backup does and more: the password hash, the ssh host keys and the
+	 * logins of the provider. The same rule as the backup for who gets it.
+	 */
+	if (seq(path, "/api/flash-backup")) {
+		if (refuse_unless_set(conn, 0))
+			return;
+		emit_flash_backup(conn);
 		return;
 	}
 

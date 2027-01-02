@@ -548,6 +548,8 @@
           <button id="fw-upload" type="button">Upload</button>
         </div>
         <p class="help">Uploading only stages it in RAM. Writing it to a partition is a separate step.</p>
+        <p class="help">Before the first write, you can save a last resort copy of the
+           <a href="#system/backup">whole flash</a>.</p>
         <div id="fw-upload-out"></div>
         <div id="fwout"></div>
         <details class="more">
@@ -777,6 +779,19 @@
           <p><button id="restore-go" type="button">Write the differences</button></p>
         </section>
       </div>
+
+      <section class="block">
+        <h2>Whole flash</h2>
+        <p class="help">One file with everything on the flash: both firmware partitions, the bootloader and the
+           settings. It is a last resort copy, put back by hand over SSH, not from this page. To keep or move your
+           settings, use the backup above.</p>
+        <p class="help">It holds your passwords and keys, and it is not encrypted: keep it private.</p>
+        <p id="flash-locked" class="callout warn" hidden>No download while this page answers to the built-in
+           <code>admin</code> / <code>admin</code>. On a safe-mode boot that is the whole boot: download it
+           after the reboot.</p>
+        <p><button id="flash-go" type="button">Download whole flash</button></p>
+        <div id="flash-out" role="status"></div>
+      </section>
 
       <section class="block">
         <h2>Reset the service config</h2>

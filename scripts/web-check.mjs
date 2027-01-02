@@ -1863,6 +1863,61 @@ ok(members('0x1') === 'host (port 0)', 'a member mask names the host side');
 ok(members('0x5') === 'host (port 0), fibre (port 2)', 'and each member, in port order');
 ok(members('0x0') === 'no ports', 'an empty mask says so');
 
+/* The whole-flash download of System > Backup: a file is saved only when the
+   whole answer arrived, and a refusal shows what the stick said. */
+{
+  const { wireRestore } = await import(join(root, 'web', 'restore.js'));
+  const html = readFileSync(join(root, 'web', 'index.html'), 'utf8');
+  const keep = [globalThis.fetch, doc.createElement, globalThis.Blob];
+  const saved = [];
+  let chunks, length, status, fail;
+
+  doc.createElement = (t) => {
+    const e = new El(t);
+    if (t === 'a') e.click = () => saved.push(e.download);
+    return e;
+  };
+  globalThis.Blob = class { constructor(p) { this.size = p.reduce((n, x) => n + x.length, 0); } };
+  const asked = [];
+  globalThis.fetch = async (path) => {
+    asked.push(path);
+    let i = 0;
+    return {
+      ok: status === 200, status,
+      text: async () => 'no backup: /proc/mtd has no partition named env2\n',
+      headers: { get: (k) => (k === 'Content-Length' ? String(length) : null) },
+      body: { getReader: () => ({ read: async () => {
+        if (i < chunks.length) return { done: false, value: chunks[i++] };
+        if (fail) throw new TypeError('network error');
+        return { done: true };
+      } }) },
+    };
+  };
+  wireRestore();
+  const go = doc.querySelector('#flash-go');
+  const run = async (s, len, parts, cut) => {
+    [status, length, chunks, fail] = [s, len, parts, !!cut];
+    saved.length = 0;
+    await go.onclick();
+    return textOf(doc.querySelector('#flash-out'));
+  };
+  let said = await run(200, 8, [new Uint8Array(5), new Uint8Array(3)]);
+  ok(saved.length === 1 && /^odi-flash-stick\.example-\d{4}-\d\d-\d\d\.bin$/.test(saved[0]) && /Saved, 8 bytes/.test(said)
+     && asked[0] === '/api/flash-backup' && go.disabled === false && go.dataset.busy === undefined,
+  'flash backup: a whole answer is saved under a name with the stick and the day');
+  said = await run(200, 8, [new Uint8Array(5)]);
+  ok(saved.length === 0 && /nothing was saved/.test(said), 'flash backup: an answer short of its length saves nothing');
+  said = await run(200, 8, [new Uint8Array(5)], true);
+  ok(saved.length === 0 && /nothing was saved/.test(said), 'flash backup: a connection that breaks saves nothing');
+  said = await run(500, 0, []);
+  ok(saved.length === 0 && /no partition named env2/.test(said) && go.disabled === false,
+     'flash backup: a refusal shows what the stick said and saves nothing');
+  ok(/<p id="flash-locked"[^>]*hidden>/.test(html) && /<button id="flash-go" type="button">/.test(html)
+     && /href="#system\/backup">whole flash<\/a>/.test(html),
+     'flash backup: the button, its locked note and the link on the Firmware tab');
+  [globalThis.fetch, doc.createElement, globalThis.Blob] = keep;
+}
+
 /* The two downloads of System > Backup share a two-column grid (.grid2) with
    the two password fields, so each button stands under a field, and the grid
    is one column on a phone. Both are plain buttons: the plain download is a
@@ -7707,10 +7762,33 @@ const githubCalls = [];
     return base(path, ...rest);
   };
 }
+const routed = [];
+globalThis.window.addEventListener = (t, f) => { if (t === 'hashchange') routed.push(f); };
 await import(join(root, 'web', 'app.js'));
 await new Promise((r) => setTimeout(r, 50));
 ok(true, 'app.js bootstraps without throwing');
 ok(githubCalls.length === 0, 'updates: a stick running a non-release image never contacts GitHub');
+
+{
+  /* The whole-flash button follows the same rule as the backup, and a redraw
+     of the page does not give it back while a download runs. */
+  const keep = S.FW;
+  const go = doc.querySelector('#flash-go');
+  const note = doc.querySelector('#flash-locked');
+  const draw = (defaultauth) => { S.FW = { defaultauth, authsaved: true }; for (const f of routed) f(); };
+
+  draw(true);
+  ok(routed.length > 0 && go.disabled === true && note.hidden === false,
+     'flash backup: off, and the page says why, under the built-in password');
+  draw(false);
+  ok(go.disabled === false && note.hidden === true, 'flash backup: on with a password of the owner');
+  go.dataset.busy = '1';
+  draw(false);
+  ok(go.disabled === true, 'flash backup: stays off through a redraw while a download runs');
+  delete go.dataset.busy;
+  draw(false);
+  S.FW = keep;
+}
 
 {
   /* Removing an SSH key sends the line as it was listed beside its number, so
