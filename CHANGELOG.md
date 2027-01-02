@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- The reset of *System* said that it keeps *the ISP password*. It keeps the PLOAM password; the password of the ISP login
+  is emptied.
 - An install from *System* says to keep the page open, and closing the tab asks first: closed before the restart, the
   new version is not started.
 - The restart questions of *System* say that a stick on a first trial comes back with the original firmware, and that a

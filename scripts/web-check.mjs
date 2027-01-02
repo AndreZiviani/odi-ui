@@ -12116,6 +12116,9 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
   await show(firmware('0', '0', 'odi'));
   ok(Sy.installing() === false && /installing\(\)/.test(readFileSync(join(root, 'web', 'app.js'), 'utf8')), 'system: closing the tab asks during an install');
 
+  ok(/Kept:[^]*PLOAM password[^]*Lost:/.test(Sy.RESET_QUESTION) && /Kept:.*PLOAM password.*Lost:/.test(words) && !/ISP password/.test(words + Sy.RESET_QUESTION),
+     'system: the password the reset keeps is named');
+
   /* Install: write, try, restart, in that order, and only onto odi-oss. */
   answer = true;
   await show(firmware('0', '0', 'odi'));

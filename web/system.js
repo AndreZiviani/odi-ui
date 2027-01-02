@@ -145,7 +145,7 @@ async function restart(text, action) {
   }
 }
 
-const RESET_QUESTION = 'Reset the settings?\n\nKept: the management address, the VLAN, the ISP password, the serial number, '
+const RESET_QUESTION = 'Reset the settings?\n\nKept: the management address, the VLAN, the PLOAM password, the serial number, '
   + 'the MAC address, the password of this page and the SSH keys.\n\nLost: the LOID and its password, and a few compatibility '
   + 'settings go back to their defaults.\n\nA backup downloads first.';
 
