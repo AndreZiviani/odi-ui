@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- When the page is still not ready after 700 ms, a card says *Connecting to the stick* over the dimmed page, which takes
+  no click until then; a faster load shows nothing. If the page cannot be loaded from the stick, or after 30 s of
+  waiting, it says so and offers *Retry*; the red box does not repeat it.
+
 - The page opens sooner: in the release assets `app.js` now holds all the modules, so the browser asks the stick for one
   script and not 34. The sources keep one file per module. On an image built this way, a single module copied to
   `/etc/config/confd/` has no effect: copy all of `web/*.js`, as `scripts/deploy.sh` does.

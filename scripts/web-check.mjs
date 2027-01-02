@@ -8257,11 +8257,88 @@ const githubCalls = [];
     return base(path, ...rest);
   };
 }
+/* --- the loading card ---------------------------------------------------- */
+{
+  const html = readFileSync(join(root, 'web', 'index.html'), 'utf8');
+  const at = html.indexOf('<div id="loading" role="status">');
+  const code = /<script id="loading-watch">([\s\S]*?)<\/script>/.exec(html);
+  ok(at > 0 && at < html.indexOf('<header') && code && code.index > at,
+     'loading: the card and its watcher come first in the page, before app.js');
+  ok(/id="loading-text">Connecting to the stick\u2026</.test(html) && /<button id="loading-retry"[^>]*hidden>Retry</.test(html),
+     'loading: says it is connecting, with Retry out of the way at first');
+
+  /* The watcher alone, as when a module fails to load and app.js never runs. */
+  const start = () => {
+    const ids = {};
+    const node = () => ({ dataset: {}, hidden: false, textContent: '' });
+    const d = { on: {}, getElementById: (i) => (ids[i] ||= node()),
+      addEventListener(t, f, capture) { d.on[t] = { f, capture }; } };
+    const onWindow = []; const timers = []; let reloads = 0;
+    d.getElementById('loading-retry').hidden = true;
+    new Function('document', 'addEventListener', 'setTimeout', 'clearTimeout', 'location', code ? code[1] : '')(
+      d, (t) => onWindow.push(t), (f, n) => timers.push({ f, ms: n }), (id) => { if (id) timers[id - 1].f = () => {}; },
+      { reload: () => { reloads++; } });
+    const fire = (t, tagName) => d.on[t]?.f({ target: { tagName } });
+    const after = (ms) => timers.filter((t) => t.ms === ms).forEach((t) => t.f());
+    const on = () => d.getElementById('loading').dataset.on === '1';
+    return { ids, d, onWindow, fire, on, waits: timers.map((t) => t.ms).join(), soon: () => after(700),
+      slow: () => after(30000), reloads: () => reloads };
+  };
+  const quiet = (w) => w.ids['loading-retry'].hidden;
+  const failedNow = (w) => !quiet(w) && w.ids.loading.dataset.still === '1'
+    && /could not be loaded/.test(w.ids['loading-text'].textContent);
+  let w = start();
+  ok(!w.on() && quiet(w) && w.waits === '700,30000', 'loading: nothing to see at first: ' + w.waits);
+  w.soon();
+  ok(w.on() && quiet(w), 'loading: the card after 700 ms, with no Retry yet');
+  w = start();
+  w.slow();
+  ok(!quiet(w) && w.ids.loading.dataset.still === '1' && /Still waiting/.test(w.ids['loading-text'].textContent),
+     'loading: then says it is still waiting, stops the ring and offers Retry');
+  w.ids['loading-retry'].onclick?.();
+  ok(w.reloads() === 1, 'loading: Retry reloads the page');
+  w = start();
+  w.fire('error', 'LINK'); w.fire('load', 'LINK');
+  ok(quiet(w), 'loading: a stylesheet or icon is not a module');
+  ok(w.onWindow.length === 0 && w.d.on.error?.capture === true && w.d.on.load?.capture === true,
+     'loading: a script error on the window is not listened for');
+  w.fire('error', 'SCRIPT');
+  ok(failedNow(w) && w.on(), 'loading: a module that cannot be fetched says so at once, with Retry');
+  w.slow();
+  ok(failedNow(w), 'loading: and the slow text does not replace it');
+  w = start(); w.fire('load', 'SCRIPT');
+  ok(failedNow(w), 'loading: a module that arrives and does not run says so');
+  w = start(); w.d.getElementById('loading').dataset.app = '1'; w.fire('load', 'SCRIPT');
+  ok(quiet(w), 'loading: not one where app.js has started');
+  w = start(); w.d.on['odi-loadfail']?.f();
+  ok(failedNow(w), 'loading: and app.js reporting a failed read or start');
+
+  const css = readFileSync(join(root, 'web', 'style.css'), 'utf8');
+  ok(/#loading \{[^}]*position: fixed/.test(css), 'loading: out of the flow, so nothing moves when it goes');
+  ok(/#loading\[data-on\]:not\(\[hidden\]\) ~ main \{ opacity: 0\.35; \}/.test(css)
+     && /#loading:not\(\[data-on\]\) \{ visibility: hidden; \}/.test(css)
+     && html.indexOf('</main>') < html.indexOf('<script id="loading-inert">document.querySelector("main").inert = true;</script>'),
+     'loading: nothing is seen before data-on; then the page under the card is dimmed, and inert');
+}
+
+const card = doc.querySelector('#loading');
+const under = doc.querySelector('main');
+under.inert = true;
+let cardAtStatus = null;
+{
+  const base = globalThis.fetch;
+  globalThis.fetch = async (path, ...rest) => {
+    if (path === '/api/status' && cardAtStatus === null) cardAtStatus = card.hidden;
+    return base(path, ...rest);
+  };
+}
 const routed = [];
 globalThis.window.addEventListener = (t, f) => { if (t === 'hashchange') routed.push(f); };
 await import(join(root, 'web', 'app.js'));
 await new Promise((r) => setTimeout(r, 50));
 ok(true, 'app.js bootstraps without throwing');
+ok(cardAtStatus === false && card.hidden === true && under.inert === false,
+   'loading: up until the first status is drawn, then gone, and the page takes clicks');
 ok(githubCalls.length === 0, 'updates: a stick running a non-release image never contacts GitHub');
 
 {
@@ -11479,6 +11556,61 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
   ok(/body\.pwgate #help-open, body\.pwgate \.help-link/.test(read('style.css')), 'help: no entry while the password is to be set');
   ok(['index.html', 'login.html'].every((f) => read(f).includes(`<a href="${repo}" target="_blank" rel="noopener noreferrer">`)),
      'help: the foot link to the project sends no referrer either');
+}
+
+{
+  /* app.js started again, each time with another first read. */
+  const keep = { fetch: globalThis.fetch, hash: location.hash, fw: S.FW };
+  /* Earlier checks leave a reboot pending, which stops the poll. */
+  const rebooting = S.REBOOTING;
+  S.REBOOTING = false;
+  const loadFails = [];
+  doc.addEventListener('odi-loadfail', () => loadFails.push(1));
+  const start = async (tag, hash, over) => {
+    card.hidden = false;
+    under.inert = true;
+    loadFails.length = 0;
+    location.hash = hash;
+    globalThis.fetch = (path, ...rest) => over(String(path)) || keep.fetch(path, ...rest);
+    await import(join(root, 'web', 'app.js') + '?' + tag);
+    await new Promise((r) => setTimeout(r, 50));
+  };
+  /* A status read that never answers: only what else is ready can take the card down. */
+  const silent = (path) => (path === '/api/status' ? new Promise(() => {}) : null);
+  const refused = async () => { throw new Error('no answer'); };
+  const errBox = doc.querySelector('#err');
+  await start('wait', '', silent);
+  ok(card.hidden === false && under.inert === true && !loadFails.length, 'loading: stays while the first status is awaited');
+  await start('view', '#config/vlan', silent);
+  ok(card.hidden === true, 'loading: another view goes without waiting for the status');
+  await start('gate', '', (path) => (path === '/api/init'
+    ? Promise.resolve({ ok: true, status: 200, json: async () => ({ values: VALUES, firmware: { defaultauth: true } }) })
+    : silent(path)));
+  ok(card.hidden === true, 'loading: nor does the password step');
+  S.FW = keep.fw;
+  const clearBox = () => { errBox.textContent = ''; errBox.hidden = true; };
+  clearBox();
+  await start('nostatus', '', (path) => (path === '/api/status' ? refused() : null));
+  ok(card.hidden === false && loadFails.length > 0 && errBox.hidden,
+     'loading: a first status that fails is said on the card, not in a red box too');
+  clearBox();
+  await start('nostatic', '', (path) => (path === '/api/static' ? refused() : null));
+  ok(card.hidden === false && loadFails.length > 0 && errBox.hidden,
+     'loading: a failed first read keeps the card, status or not, with no red box');
+  await start('nostaticview', '#config/vlan', (path) => (path === '/api/static' ? refused() : null));
+  ok(card.hidden === false, 'loading: and on another view too');
+  /* A start that breaks part way through. */
+  const find = doc.querySelector;
+  delete card.dataset.app;
+  doc.querySelector = (sel) => {
+    if (sel === '#setup-open' && card.dataset.app) throw new Error('broken');
+    return find(sel);
+  };
+  await start('broken', '', () => null);
+  doc.querySelector = find;
+  ok(card.hidden === false && loadFails.length > 0, 'loading: a start that does not finish is said on the card');
+  ok(card.dataset.app === '1', 'loading: app.js marks that it has started');
+  globalThis.fetch = keep.fetch; location.hash = keep.hash; S.FW = keep.fw; S.REBOOTING = rebooting;
 }
 
 /* --- the joined app.js of the release assets ------------------------------ */

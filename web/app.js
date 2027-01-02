@@ -126,6 +126,9 @@ function route() {
     showSub(on);
   }
   VIEW = view;
+  /* The password step is ready as it is, and its field cannot take the focus
+     while the page is inert. */
+  if (GATED || (SETTLED && view !== 'status')) loaded();
   if (view !== 'status') stopLight('Stopped when you left this view.');
   showAuth();
   /* Asked for by toPassword(): the field can take the focus once its view shows. */
@@ -139,6 +142,20 @@ function route() {
 }
 
 let VIEW = 'status';
+/* The loading card (index.html), with the page under it dimmed and inert. SETTLED:
+   init() has drawn what it read at start, so a view other than Status is ready.
+   LOAD_BROKEN: that read or init() failed, and the card stays with its Retry. */
+let SETTLED = false;
+let LOAD_BROKEN = false;
+function loaded() {
+  if (LOAD_BROKEN) return;
+  $('#loading').hidden = true;
+  $('main').inert = false;
+}
+/* The words and the Retry button are the business of the script in index.html. */
+function loadFailed() {
+  document.dispatchEvent(new Event('odi-loadfail'));
+}
 let FOCUS_PASSWORD = false;
 let GATED = false;
 function showAuth() {
@@ -734,6 +751,7 @@ export const refresh = oneAtATime(async () => {
       throw e;
     }
     renderStatus(st.raw, st.chip_temp, st);
+    loaded();
     /* After an outage it may be another boot: into safe mode, or out of it by itself. */
     const out = document.documentElement.dataset.stale;
     markFresh(performance.now());
@@ -745,7 +763,8 @@ export const refresh = oneAtATime(async () => {
   } catch (e) {
     /* A poll that failed while the diagnostics bundle was being built is the
        stick being busy, not an error to put in the red box (tools.js). */
-    if (!S.BUNDLING) fail(e, 'poll');
+    /* While the loading card is up it says this, and the red box does not. */
+    if (!S.BUNDLING) { if ($('#loading').hidden) fail(e, 'poll'); else loadFailed(); }
   }
 });
 
@@ -813,6 +832,8 @@ export function watchSession(g = globalThis) {
 let INIT_HOSTLINK = null;
 
 (async function init() {
+  /* Every module is here and runs: for the watcher in index.html. */
+  $('#loading').dataset.app = '1';
   watchSession();
   try {
     /* Two requests, not nine: /api/static is the image files (tagged, so
@@ -832,12 +853,16 @@ let INIT_HOSTLINK = null;
     for (const f of st.features) (S.FEATURES[f.mask] ||= []).push(f);
     renderAll();
     renderIdentitySwitch();
-  } catch (e) { metaLoaded(); renderDeviceNameFallback(); fail(e); }
+  } catch (e) { metaLoaded(); LOAD_BROKEN = true; loadFailed(); renderDeviceNameFallback(); console.warn(e); }
   await checkAuth(S.FW);
   renderSetupEntry();
   /* The host-link banner, from what /api/init already brought. */
   await renderHostlink(INIT_HOSTLINK);
   showAuth();
+  /* Any view but Status can be drawn from here. The card goes before it is
+     drawn, as an address that names a setting gives it the focus. */
+  SETTLED = true;
+  if (VIEW !== 'status') loaded();
   /* The view opened before there was anything to draw in it. */
   if (keyIn(location.hash.slice(1))) route(); else if (VIEW.startsWith('config')) showConfig();
   /* Signed in on a safe-mode boot with the default login, most likely to
@@ -868,4 +893,4 @@ let INIT_HOSTLINK = null;
   document.addEventListener('visibilitychange', () => { if (!document.hidden) stale(); });
   setInterval(ponTick, PON_MS);
   setInterval(laneTick, LANE_MS);
-})();
+})().catch((e) => { LOAD_BROKEN = true; loadFailed(); console.warn(e); });
