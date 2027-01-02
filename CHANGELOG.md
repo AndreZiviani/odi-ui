@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- In simple mode the banner for a spare boot setting that names the other version spoke of partitions and U-Boot.
 - The reset of *System* said that it keeps *the ISP password*. It keeps the PLOAM password; the password of the ISP login
   is emptied.
 - An install from *System* says to keep the page open, and closing the tab asks first: closed before the restart, the

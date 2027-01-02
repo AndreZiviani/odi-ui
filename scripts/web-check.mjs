@@ -12158,6 +12158,12 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
   wrote = null;
   globalThis.XMLHttpRequest = realXhr;
 
+  document.documentElement.dataset.mode = 'simple';
+  S.FW = { ...firmware('0', '0', 'odi'), fallback: { sw_commit: '1' } };
+  renderTrial();
+  ok(q('#trialbanner').hidden === false && !PLAIN.test(q('#trial-what').textContent), 'system: the spare copy in plain words: ' + q('#trial-what').textContent);
+  document.documentElement.dataset.mode = 'advanced';
+
   /* The trial banner above every page, in the words of the mode. */
   document.documentElement.dataset.mode = 'simple';
   S.FW = firmware('1', '0', 'odi');
