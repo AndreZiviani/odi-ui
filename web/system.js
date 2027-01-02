@@ -86,9 +86,10 @@ async function fileRefusal(file) {
   return kernel.name && odiKernel(kernel.name) ? null : 'That file is not an odi-oss version, so nothing was sent to the stick.';
 }
 
-/* The file on the stick and its answer, or null: uploadImage says why. */
-const upload = () => new Promise((resolve) => {
-  uploadImage({ file: $('#sys-file'), out: $('#sys-out'), btn: $('#sys-install-go'), done: resolve, failed: () => resolve(null) });
+/* The file on the stick and its answer, or null: uploadImage says why. It is
+   given the file that was read, not the picker, which can hold another one by now. */
+const upload = (file) => new Promise((resolve) => {
+  uploadImage({ file: { files: [file] }, out: $('#sys-out'), btn: $('#sys-install-go'), done: resolve, failed: () => resolve(null) });
 });
 
 /* One press: one question, then send the file, write the other partition,
@@ -112,7 +113,7 @@ async function install() {
       after: 'Writing takes about a minute and a half: do not cut the power. Then the stick restarts and the internet '
         + 'drops for about two minutes. Keep this page open until then, or the new version is not started.',
     }))) return;
-    const up = await upload();
+    const up = await upload(file);
     /* The upload button is this one, and it is given back when the file is in. */
     paintSystem();
     if (!up) return;

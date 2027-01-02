@@ -12285,6 +12285,37 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
      'install: upload, write, try and restart: ' + uploads + ' ' + sent.join(' '));
   wrote = null;
 
+  /* The file that was read and accepted is the one sent, whatever the picker
+     holds by the time the question is answered. */
+  const plainConfirm = globalThis.confirm;
+  let during = () => {};
+  globalThis.confirm = (text) => { const yes = plainConfirm(text); during(); return yes; };
+  const xhrSend = Xhr.prototype.send;
+  let bodies = [];
+  Xhr.prototype.send = function send(body) { bodies.push(body); xhrSend.call(this); };
+  followDeps.busy = false;
+  await show(firmware('0', '0', 'odi'));
+  pick(image(kern.odi));
+  const accepted = q('#sys-file').files[0];
+  during = () => pick(image(kern.stock));
+  wrote = firmware('0', '0', 'odi');
+  await press();
+  ok(bodies.length === 1 && bodies[0] === accepted, 'install: the file that was checked is the one sent');
+  wrote = null;
+  for (const [what, change] of [['emptied', () => { q('#sys-file').files = []; }]]) {
+    followDeps.busy = false;
+    await show(firmware('0', '0', 'odi'));
+    pick(image(kern.odi));
+    during = change;
+    wrote = firmware('0', '0', 'odi');
+    await Promise.race([press(), new Promise((r) => setTimeout(r, 200))]);
+    ok(!q('#sys-install-go').disabled && sent.length === 3, `install: a picker ${what} during the question changes nothing: ` + sent.join(' '));
+    wrote = null;
+  }
+
+  globalThis.confirm = plainConfirm;
+  Xhr.prototype.send = xhrSend;
+
   /* The guard after the write stays. */
   followDeps.busy = false;
   await show(firmware('0', '0', 'odi'));

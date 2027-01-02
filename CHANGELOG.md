@@ -23,6 +23,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - *Advanced* says *ISP* where it said *provider*.
 - *System* went on saying that a new version was being installed after a write that another page was following had ended.
 - In simple mode the banner for a spare boot setting that names the other version spoke of partitions and U-Boot.
+- *System* sends the file it read and accepted. Another file picked before the install question came up was uploaded
+  and written unread, and an emptied picker left the *Install* button off.
 - An install from *System* says to keep the page open, and closing the tab asks first: closed before the restart, the
   new version is not started.
 - The restart questions of *System* say that a stick on a first trial comes back with the original firmware, and that a
