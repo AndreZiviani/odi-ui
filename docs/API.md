@@ -67,6 +67,16 @@ file changed takes about 0.4 s to check, and a check that follows a wrong one
 in that state waits up to 1.6 s more before it is answered: see DESIGN.md,
 "The file holds a hash".
 
+## The page
+
+`/`, `/style.css`, `/app.js` and the other files of the page carry an `ETag`
+and `Cache-Control: private, no-cache`, and answer `304` to a matching
+`If-None-Match`. A release image holds `app.js` and `style.css` compressed
+only, and confd sends them with `Content-Encoding: gzip` and `Vary:
+Accept-Encoding`. A request whose `Accept-Encoding` does not name `gzip` gets
+`406`; one with no `Accept-Encoding` gets the compressed file. With `curl`, use
+`--compressed`.
+
 ## Sign in
 
     GET  /login                          the sign-in page (and /login.js, /style.css),

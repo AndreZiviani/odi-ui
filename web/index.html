@@ -17,6 +17,47 @@
 <link rel="icon" href="data:,">
 </head>
 <body>
+<!-- Seen only when the page is still not ready after a moment, or cannot be
+     loaded: the script below sets data-on. app.js hides it after the first
+     status, or when another view or the password step is ready. Out of the
+     flow, so nothing moves. style.css dims the page under it and the script
+     after </main> makes that page inert. -->
+<div id="loading" role="status">
+  <div class="load-card">
+    <span class="load-spin" aria-hidden="true"></span>
+    <p id="loading-text">Connecting to the stick…</p>
+    <button id="loading-retry" class="primary" type="button" hidden>Retry</button>
+  </div>
+</div>
+<!-- Apart from app.js: a module that fails to load means app.js never runs. -->
+<script id="loading-watch">
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var timer;
+  function show() { $("loading").dataset.on = "1"; }
+  function say(words) {
+    $("loading-text").textContent = words;
+    $("loading-retry").hidden = false;
+    $("loading").dataset.still = "1";
+    show();
+  }
+  function failed() {
+    clearTimeout(timer);
+    say("The page could not be loaded from the stick.");
+  }
+  $("loading-retry").onclick = function () { location.reload(); };
+  /* Not for a fast load: nothing to see before this. */
+  setTimeout(show, 700);
+  timer = setTimeout(function () { say("Still waiting for the stick. It may be busy."); }, 30000);
+  /* Captured: the events of a script element do not bubble. A module that cannot
+     be fetched fires error. One that arrives and does not run fires load, and
+     app.js has not marked that it started. Other script errors say nothing. */
+  function module(e) { return e.target.tagName === "SCRIPT"; }
+  document.addEventListener("error", function (e) { if (module(e)) failed(); }, true);
+  document.addEventListener("load", function (e) { if (module(e) && !$("loading").dataset.app) failed(); }, true);
+  document.addEventListener("odi-loadfail", failed);
+})();
+</script>
 <!--
   Four sections, each with its own subtabs, all in the document from the
   start. The location hash names the pair (#config/vlan) so a view can be
@@ -1085,6 +1126,9 @@ Does the stock firmware work on the same line:</pre>
     <a class="help-link" href="#system/help">Help</a>
   </footer>
 </main>
+<!-- Nothing under the loading card takes a click or the focus. A modal dialog
+     of the page still does. app.js lifts it. -->
+<script id="loading-inert">document.querySelector("main").inert = true;</script>
 
 <div id="savebar" class="savebar" hidden>
   <div class="savebar-in" id="savebar-in">

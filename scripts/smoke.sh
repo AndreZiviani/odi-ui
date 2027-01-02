@@ -424,6 +424,49 @@ check "  and the answer says what is served" yes \
 	"$(err "$(curl -s -u "$AUTH" "$U/style.css")" 'confd serves files of at most 4,194,304 bytes')"
 rm -f /etc/config/confd/style.css "$big" /tmp/smoke-big.resp /tmp/smoke-big.out
 check "  and the stylesheet is served again without it" 200 "$(code -u "$AUTH" "$U/style.css")"
+# make assets runs in this image, whose python is a small one, and CI runs it
+# on a tag only.
+rm -rf /tmp/pack && cp -r web /tmp/pack
+check "gzip: this image can pack the release assets" yes \
+	"$(python3 scripts/bundle.py /tmp/pack >/tmp/pack.log 2>&1 && [ -s /tmp/pack/app.js.gz ] && echo yes || cat /tmp/pack.log)"
+rm -rf /tmp/pack /tmp/pack.log
+
+# The release assets hold some files compressed only (scripts/bundle.py), as
+# NAME.gz. confd sends the stored bytes and compresses nothing itself.
+head_of() { curl -s -D - -o /dev/null -u "$AUTH" "$@" | tr -d '\r'; }
+header() { sed -n "s/^$1: //p"; }
+plain_tag=$(head_of "$U/style.css" | header ETag)
+printf 'body { color: red }\n' > /tmp/smoke.css
+gzip -9nc /tmp/smoke.css > /tmp/smoke.css.gz
+gzsize=$(wc -c < /tmp/smoke.css.gz | tr -d ' ')
+mv /etc/confd/style.css /tmp/style.css.keep
+cp /tmp/smoke.css.gz /etc/confd/style.css.gz
+gz=$(head_of -H 'Accept-Encoding: gzip, deflate' "$U/style.css")
+check "gzip: a file stored compressed is served" "HTTP/1.1 200 OK" "$(printf '%s\n' "$gz" | head -n 1)"
+check "  says so" gzip "$(printf '%s\n' "$gz" | header Content-Encoding)"
+check "  and what it varies on" Accept-Encoding "$(printf '%s\n' "$gz" | header Vary)"
+check "  keeps its type" text/css "$(printf '%s\n' "$gz" | header Content-Type)"
+check "  with the stored length" "$gzsize" "$(printf '%s\n' "$gz" | header Content-Length)"
+check "  and the stored bytes" yes \
+	"$(curl -s -u "$AUTH" -H 'Accept-Encoding: gzip' "$U/style.css" | cmp -s - /tmp/smoke.css.gz && echo yes || echo no)"
+check "  which curl --compressed reads" "body { color: red }" "$(curl -s --compressed -u "$AUTH" "$U/style.css")"
+gztag=$(printf '%s\n' "$gz" | header ETag)
+check "gzip: its tag is not the tag of the plain file" no "$([ "$gztag" = "$plain_tag" ] && echo yes || echo no)"
+check "gzip: the tag answers 304" 304 \
+	"$(code -u "$AUTH" -H 'Accept-Encoding: gzip' -H "If-None-Match: $gztag" "$U/style.css")"
+check "gzip: a client that names no encoding gets it" gzip "$(head_of "$U/style.css" | header Content-Encoding)"
+check "gzip: one that takes no gzip is told so" 406 "$(code -u "$AUTH" -H 'Accept-Encoding: identity' "$U/style.css")"
+check "  in words" yes "$(err "$(curl -s -u "$AUTH" -H 'Accept-Encoding: br' "$U/style.css")" 'curl --compressed')"
+check "gzip: the sign-in page gets the stylesheet without a credential" 200 \
+	"$(code -H 'Accept-Encoding: gzip' "$U/style.css")"
+printf 'body { color: blue }\n' > /etc/config/confd/style.css
+check "gzip: a plain override wins" "body { color: blue }" "$(curl -s -u "$AUTH" "$U/style.css")"
+check "  sent as it is" "" "$(head_of -H 'Accept-Encoding: gzip' "$U/style.css" | header Content-Encoding)"
+rm /etc/config/confd/style.css
+printf 'body { color: green }\n' | gzip -9n > /etc/config/confd/style.css.gz
+check "gzip: a compressed override wins too" "body { color: green }" "$(curl -s --compressed -u "$AUTH" "$U/style.css")"
+rm /etc/config/confd/style.css.gz /etc/confd/style.css.gz /tmp/smoke.css /tmp/smoke.css.gz
+mv /tmp/style.css.keep /etc/confd/style.css
 check "cache: values stay no-store" yes "$(err "$(curl -s -i -u "$AUTH" "$U/api/values")" 'Cache-Control: no-store')"
 check "cache: status stays no-store" yes "$(err "$(curl -s -i -u "$AUTH" "$U/api/status")" 'Cache-Control: no-store')"
 # The start-up bundles: /api/static is every image file the single routes
