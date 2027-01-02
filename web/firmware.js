@@ -11,6 +11,7 @@ import { uploadSizeProblem, tarProblem } from './validate.js';
 import { probeAddr } from './netaddr.js';
 import { sha256 } from './crypto.js';
 import { flashSizeProblem, readFlashFile, buildTar } from './slotfile.js';
+import { saveFlash } from './restore.js';
 import { publishedFile } from './updates.js';
 
 /* How often the page asks how a background write is going. */
@@ -37,17 +38,18 @@ function uploadImage(ui = {}) {
 
   out.textContent = '';
   if (!f) { out.append(el('div', 'bad', 'Pick the tarball first.')); return; }
+  const refuse = (text) => { out.append(el('div', 'bad', text)); if (ui.failed) ui.failed(); };
 
   /* The daemon refuses the same two things, but only after the bytes have
      travelled: an oversize file would be sent in full to be told so, and a
      file that is not a tar would sit in /tmp until Write failed a click later. */
   const big = uploadSizeProblem(f.size);
-  if (big) { out.append(el('div', 'bad', big)); return; }
+  if (big) { refuse(big); return; }
   f.slice(0, 512).arrayBuffer().then((head) => {
     const bad = tarProblem(head);
-    if (bad) out.append(el('div', 'bad', bad));
+    if (bad) refuse(bad);
     else sendImage(f, out, ui);
-  }, () => out.append(el('div', 'bad', 'That file could not be read.')));
+  }, () => refuse('That file could not be read.'));
 }
 
 function sendImage(f, out, ui = {}) {
@@ -73,6 +75,7 @@ function sendImage(f, out, ui = {}) {
     try { j = JSON.parse(xhr.responseText); } catch (e) { /* reported below */ }
     if (!j.ok) {
       out.append(el('div', 'bad', j.error || `upload failed: HTTP ${xhr.status}`));
+      if (ui.failed) ui.failed();
       return;
     }
     UPLOADED = { name: f.name, bytes: j.bytes, sha256: j.sha256 };
@@ -91,6 +94,7 @@ function sendImage(f, out, ui = {}) {
   xhr.onerror = xhr.ontimeout = () => {
     btn.disabled = false;
     out.append(el('div', 'bad', 'The upload did not complete.'));
+    if (ui.failed) ui.failed();
   };
   xhr.send(f);
 }
@@ -113,12 +117,13 @@ async function sayPublished(sha, out) {
  * holding the stock firmware. The stock V1.0-220923 base names its kernel
  * "Linux Kernel Image"; odi-oss adds the kernel line, "... 6.18".
  */
+const odiKernel = (name) => /\b([6-9]|\d{2})\.\d+\b/.test(name);
 function slotKind(fw, p) {
   const k = ((fw.slots || {})[p] || {}).kernel;
   if (!k) return { kind: 'unknown' };
   const built = ((fw.slots || {})[p] || {}).built;
   const when = built ? new Date(built * 1000).toISOString().slice(0, 10) : '';
-  if (/\b([6-9]|\d{2})\.\d+\b/.test(k)) return { kind: 'odi', kernel: k, when };
+  if (odiKernel(k)) return { kind: 'odi', kernel: k, when };
   return { kind: k.trim() === 'Linux Kernel Image' ? 'stock' : 'other', kernel: k, when };
 }
 
@@ -150,25 +155,89 @@ const STOCK_STAYS = 'Trying the stock firmware is not undone by a reboot: once i
 
 async function writeImage(part, fw) {
   const out = $('#fwout');
-  const k = slotKind(fw || {}, part);
 
-  if (!(await ask(`Write the uploaded image to partition ${part}?\n\n`
-      + 'This takes about eighty seconds and the stick must not lose power '
-      + 'meanwhile. The partition you are running now is not touched, and '
-      + 'nothing boots the new one until you try it.', { action: `Write partition ${part}` }))) return;
-  /* A second question, only when there is something to lose: the other slot
-     is where the stock firmware is kept as the fallback on most sticks, and
-     writing it is a choice that cannot be taken back from this page. */
-  if (k.kind !== 'odi' && !(await ask(`Partition ${part} holds `
-      + (k.kind === 'stock' ? 'the stock firmware' : k.kind === 'other' ? 'an image that is not odi-oss'
-        : 'an image this page cannot identify')
-      + ` (${describeSlot(fw || {}, part) || 'no details'}).\n\n`
-      + 'Writing replaces it, and you lose it as a fallback. Overwrite it?', { action: `Overwrite partition ${part}`, danger: true }))) return;
+  if (!(await askInstall(fw || {}, part, {
+    keep: 'Commit to this image',
+    after: 'Writing takes about eighty seconds and the stick must not lose power meanwhile. Nothing starts the '
+      + 'new version until you try it. The original firmware is the exception to going back: once it has '
+      + 'started well, it keeps itself.',
+  }))) return;
 
   out.textContent = '';
   /* The hash the upload answered names the image this page showed:
      the daemon refuses the write if the file has changed since. */
   await startWrite(part, { sha256: (UPLOADED && UPLOADED.sha256) || '' });
+}
+
+/* What the partition an install replaces holds. The stick reads the kernel
+   name and date of it, not the odi-oss version. */
+function otherHolds(fw, p) {
+  const k = slotKind(fw, p);
+  if (k.kind === 'stock') return 'the original firmware (OEM)';
+  if (k.kind !== 'odi') return 'unknown';
+  return `odi-oss (kernel ${/\d+\.\d+(\.\d+)?/.exec(k.kernel)[0]}${k.when ? ', built ' + k.when : ''})`;
+}
+
+/* A copy of what is about to be replaced: the download of the whole flash,
+   which holds it. The install button waits for it. */
+function copyFirst(fw) {
+  const box = el('div', 'copy-first');
+  const btn = el('button', null, 'Download a copy first');
+  const said = el('div');
+  btn.type = 'button';
+  btn.onclick = async () => {
+    const mb = (n) => (n / 1048576).toFixed(1);
+    btn.disabled = $('#ask-ok').disabled = true;
+    said.className = '';
+    said.textContent = 'Reading the flash…';
+    try {
+      await saveFlash((got, want) => { said.textContent = `Reading the flash… ${mb(got)} of ${mb(want)} MB`; });
+      said.className = 'good';
+      said.textContent = 'Saved. Keep the file private.';
+    } catch (e) {
+      said.className = 'bad';
+      said.textContent = String(e.message || e);
+    }
+    btn.disabled = $('#ask-ok').disabled = false;
+  };
+  box.append(btn, said, el('p', 'help', 'The copy is the whole flash, 8 MB, which holds that partition. It also holds '
+    + 'your line identity.' + (fw.slot_restore ? ' The Firmware page of Advanced can write the partition back from it.' : '')));
+  return box;
+}
+
+/* The one question of an install, for both pages, before the stick is sent or
+   writes anything. `p` is the partition that gets replaced, `keep` the name of
+   the button that keeps the new version, `after` what happens on this page. */
+function askInstall(fw, p, { keep, after }) {
+  const kind = slotKind(fw, p).kind;
+  const lost = {
+    stock: 'Without a copy of it, you will not be able to go back to the original firmware from here.',
+    odi: null,
+  };
+  const warn = kind in lost ? lost[kind]
+    : 'It may be the original firmware. Without a copy, what it holds now cannot be brought back from here.';
+  const paras = [
+    'The stick has two partitions. An update is always written to the one that is not running, so the version you '
+      + 'use now is not touched.',
+    `The other partition now holds: ${otherHolds(fw, p)}. It will be replaced.`,
+    warn,
+    'Your settings are not touched: they are stored apart from both partitions, including the ones you made in the '
+      + 'original firmware.',
+    `If the new version does not start, the stick goes back to this one by itself. If it starts but you do not press ${keep}, `
+      + 'the next restart goes back.',
+    after,
+    'Are you sure you want to proceed?',
+  ];
+  const nodes = [];
+  for (const text of paras) {
+    if (!text) continue;
+    nodes.push(el('p', text === warn ? 'callout warn' : null, text));
+    if (text === warn) nodes.push(copyFirst(fw));
+  }
+  return ask(['Install this firmware?', ...paras.filter(Boolean)].join('\n\n'), {
+    action: kind === 'stock' ? 'Replace the original firmware' : 'Install',
+    danger: kind !== 'odi', backFocus: true, nodes,
+  });
 }
 
 /* Ask for the write of what is uploaded, and follow it. */
@@ -1001,5 +1070,5 @@ export {
   renderFirmware, wireFirmware, slotKind, renderTrial, devNotes,
   writeRefusal, uploadImage, startWrite, followWrite, firmwarePost, commitRunning,
   followReboot, rebootView, rebootLoop, rebootDeps, REBOOT_EXPECTED_S,
-  followLoop, followDeps, WRITE_LOST_POLLS, sendImage, writeImage, writeLogText, chooseFlashFile,
+  followLoop, followDeps, WRITE_LOST_POLLS, sendImage, writeImage, askInstall, odiKernel, writeLogText, chooseFlashFile,
 };

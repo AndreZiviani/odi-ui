@@ -139,14 +139,21 @@ step of their own: after the rest is saved the bar says what is left, with one
 button. Edits typed in Config are saved or discarded there: in simple mode its save bar shows only
 what a save or the setup answered, and Settings says that changes wait in Advanced.
 Where no model detail was written, the switch goes back off. Home links to the
-subtab where a thing is set. *System* (`web/system.js`) has the firmware, backup and restore, restart,
-reset and help, in that order, with no partition or bootloader words. It writes
-nothing of its own: the calls are those of Advanced, and the backup and restore
-blocks are the same elements, moved to the page that is up. It installs a
-version only over another odi-oss version: the original firmware, or anything
-the page cannot tell, is never overwritten from here, and the page says to do it
-in Advanced. There is no full factory reset: the reset is that of Advanced, and
-the page says what is kept and lost.
+subtab where a thing is set. *System* (`web/system.js`) has three subtabs with no partition or bootloader words:
+*Firmware* (version, install, keep or go back on a trial, restart), *Backup* and *Help* (diagnostics,
+documentation, bug report, the link to Advanced). It writes nothing of its own: the calls are those of Advanced, and
+the backup and restore blocks are the same elements, moved to the page that is up. It offers no settings reset: that
+one resets little, and stays in Advanced, which says what is kept and lost. On a trial the *Firmware* subtab has Keep,
+so the trial banner is hidden there.
+
+**Installing.** Both pages ask the same question (`askInstall` in `web/firmware.js`), simple mode before the file is
+sent and Advanced before a partition is written: what the other partition holds, that it is replaced, that the
+settings are stored apart, and what happens when the new version does not start or is not kept. Cancel has the focus.
+Over the original firmware, or a partition the page cannot tell, it offers a copy first, which is the download of the
+whole flash: the daemon has none of one partition. The daemon asks for no flag to write over the original firmware
+(it refuses only the running, the committed, the fallback and the armed partition), so this question is the guard.
+Simple mode reads the kernel header of `uImage` in the file and sends nothing that is not odi-oss, and starts nothing
+that does not read back as odi-oss.
 
 ## Tabs
 

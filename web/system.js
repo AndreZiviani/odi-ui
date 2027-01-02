@@ -1,41 +1,38 @@
 /*
- * The System page of simple mode: the firmware, backup and restore, restart,
- * reset and help. It holds no write of its own: the calls are those of
- * firmware.js, app.js (reset) and tools.js, and the backup and restore blocks
- * are the ones of Advanced, moved here while this page is up.
+ * The System page of simple mode, on three subtabs: firmware (with restart),
+ * backup and restore, and help. It holds no write of its own: the calls are
+ * those of firmware.js and tools.js, and the backup and restore blocks are the
+ * ones of Advanced, moved here while this page is up.
  */
 
 import { $, el, get, ask } from './dom.js';
 import { S, costBadge } from './state.js';
 import { lastCheck } from './status.js';
 import {
-  slotKind, writeRefusal, uploadImage, startWrite, followWrite, firmwarePost, followReboot, commitRunning,
+  slotKind, writeRefusal, askInstall, odiKernel, uploadImage, startWrite, followWrite, firmwarePost, followReboot, commitRunning,
 } from './firmware.js';
+import { uploadSizeProblem, tarProblem } from './validate.js';
+import { tarKernel } from './slotfile.js';
 import { downloadBundle, reportUrl, HELP_READ } from './tools.js';
 
-/* The file received by the stick, and whether a step of an install is running. */
-let UPLOADED = null;
+/* Whether a step of an install is running. */
 let BUSY = false;
-let RESET = null;
 
 const other = (run) => (run === '0' ? '1' : run === '1' ? '0' : undefined);
 
-/* Whether a version can be installed from here: 'yes', or why not. The other
-   place is written only when it holds odi-oss: anything else there, the
-   original firmware first of all, is a way back that this page never replaces. */
+/* Whether a version can be installed from here: 'yes', or why not. What the
+   other partition holds does not matter here: the question before the install
+   says it. */
 function installState(fw) {
   const env = fw.env || {};
   const target = other(env.sw_active);
   if (fw.write && fw.write.state === 'running') return 'writing';
   if (target === undefined) return 'unsure';
   if (env.sw_commit !== env.sw_active) return 'trial';
-  const kind = slotKind(fw, target).kind;
-  if (kind !== 'odi') return kind === 'stock' ? 'stock' : 'unsure';
   return writeRefusal(fw, target) ? 'unsure' : 'yes';
 }
 
 const WHY_NOT = {
-  stock: 'This stick keeps the original firmware it came with, as a way back. Installing a new version here would replace it, so that is done in Advanced, where the page asks first.',
   unsure: 'A new version cannot be installed from this page right now. Advanced says why.',
 };
 
@@ -61,11 +58,8 @@ function paintSystem() {
   $('#sys-noinstall').hidden = !WHY_NOT[state];
   $('#sys-why').textContent = WHY_NOT[state] || '';
   $('#sys-writing').hidden = state !== 'writing';
-  $('#sys-install-go').hidden = !UPLOADED;
-  $('#sys-install-go').disabled = $('#sys-upload').disabled = BUSY;
+  $('#sys-install-go').disabled = BUSY;
   $('#sys-restart').disabled = BUSY || state === 'writing';
-  $('#sys-reset').disabled = BUSY || Boolean(fw.defaultauth);
-  $('#sys-reset-locked').hidden = !fw.defaultauth;
 }
 
 async function renderSystem() {
@@ -76,29 +70,52 @@ async function renderSystem() {
   if (w && w.state === 'running') followWrite(w.slot, view()).then(paintSystem);
 }
 
-/* One press: write the other place, start it once, and restart. */
+/* Why this file is not sent to the stick, or null. Anything but odi-oss is
+   refused: this page would not start it. */
+async function fileRefusal(file) {
+  if (!file) return 'Pick the file first.';
+  const bad = uploadSizeProblem(file.size) || tarProblem(new Uint8Array(await file.slice(0, 512).arrayBuffer()));
+  if (bad) return bad;
+  const kernel = tarKernel(new Uint8Array(await file.arrayBuffer()));
+  return kernel.name && odiKernel(kernel.name) ? null : 'That file is not an odi-oss version, so nothing was sent to the stick.';
+}
+
+/* The file on the stick and its answer, or null: uploadImage says why. */
+const upload = () => new Promise((resolve) => {
+  uploadImage({ file: $('#sys-file'), out: $('#sys-out'), btn: $('#sys-install-go'), done: resolve, failed: () => resolve(null) });
+});
+
+/* One press: one question, then send the file, write the other partition,
+   start it once, and restart. */
 async function install() {
-  if (!UPLOADED || BUSY) return;
-  /* Read again: the question and the target must be what the stick holds now. */
-  try { S.FW = await get('/api/firmware'); } catch (e) { say('bad', 'The stick did not answer. Nothing was changed.'); return; }
-  paintSystem();
-  if (installState(S.FW) !== 'yes') return;
-  if (!(await ask(`Install ${UPLOADED.name}?\n\nThe stick writes it, which takes about a minute and a half: do not cut the power. `
-      + 'Then it restarts, and the internet drops for about two minutes: keep this page open until then, or the new '
-      + 'version is not started. If it does not start, the stick '
-      + 'goes back to this one by itself. When it is back, press Keep this version.', { action: 'Install' }))) return;
+  if (BUSY) return;
   BUSY = true;
   $('#sys-out').textContent = '';
   paintSystem();
   try {
-    const target = other((S.FW.env || {}).sw_active);
-    if ((await startWrite(target, { sha256: UPLOADED.sha256 }, view())) !== 'ok') return;
-    UPLOADED = null;
-    /* The stock firmware, once started, stays for good: only odi-oss is
-       started from here. */
+    const file = $('#sys-file').files && $('#sys-file').files[0];
+    const why = await fileRefusal(file);
+    if (why) { say('bad', why); return; }
+    /* Read again: the question and the target must be what the stick holds now. */
+    try { S.FW = await get('/api/firmware'); } catch (e) { say('bad', 'The stick did not answer. Nothing was changed.'); return; }
+    paintSystem();
+    if (installState(S.FW) !== 'yes') return;
+    const target = other(S.FW.env.sw_active);
+    if (!(await askInstall(S.FW, target, {
+      keep: 'Keep this version',
+      after: 'Writing takes about a minute and a half: do not cut the power. Then the stick restarts and the internet '
+        + 'drops for about two minutes. Keep this page open until then, or the new version is not started.',
+    }))) return;
+    const up = await upload();
+    /* The upload button is this one, and it is given back when the file is in. */
+    paintSystem();
+    if (!up) return;
+    if ((await startWrite(target, { sha256: up.sha256 }, view())) !== 'ok') return;
+    /* The original firmware, once started, stays for good: only what reads back
+       as odi-oss is started from here. */
     S.FW = await get('/api/firmware');
     if (slotKind(S.FW, target).kind !== 'odi') {
-      say('bad', 'That file is not an odi-oss version, so it was not started. The version you are running is unchanged; Advanced has the rest.');
+      say('bad', 'What was written is not an odi-oss version, so it was not started. The version you are running is unchanged; Advanced has the rest.');
       return;
     }
     for (const action of ['try', 'reboot']) {
@@ -145,28 +162,11 @@ async function restart(text, action) {
   }
 }
 
-const RESET_QUESTION = 'Reset the settings?\n\nKept: the management address, the VLAN, the ISP password, the serial number, '
-  + 'the MAC address, the password of this page and the SSH keys.\n\nLost: the LOID and its password, and a few compatibility '
-  + 'settings go back to their defaults.\n\nA backup downloads first.';
-
-function wireSystem({ reset }) {
-  RESET = reset;
-  $('#sys-upload').onclick = () => {
-    UPLOADED = null;
-    paintSystem();
-    uploadImage({ file: $('#sys-file'), out: $('#sys-out'), btn: $('#sys-upload'), done: (j, name) => {
-      UPLOADED = { name, sha256: j.sha256 };
-      paintSystem();
-    } });
-  };
+function wireSystem() {
   $('#sys-install-go').onclick = install;
   $('#sys-keep').onclick = async () => { await commitRunning($('#sys-out')); await renderSystem(); };
   $('#sys-back').onclick = () => restart(restartQuestion('Go back to the previous version?', S.FW || {}), 'Go back');
   $('#sys-restart').onclick = () => restart(restartQuestion('Restart the stick?', S.FW || {}), 'Restart');
-  $('#sys-reset').onclick = () => RESET({
-    btn: $('#sys-reset'), out: $('#sys-reset-out'), pass: $('#sys-reset-pass'), pass2: $('#sys-reset-pass2'),
-    question: RESET_QUESTION, plain: true,
-  });
   const diag = $('#sys-diag');
   const out = $('#sys-diag-out');
   diag.onclick = () => downloadBundle({ btn: diag, out }).catch((e) => out.append(el('div', 'bad', String(e.message || e))));
@@ -188,6 +188,6 @@ function placeBackup(simple) {
 /* Closing the page between the write and the restart leaves it not started. */
 const installing = () => BUSY;
 
-function resetSystem() { UPLOADED = null; BUSY = false; }
+function resetSystem() { BUSY = false; }
 
-export { installState, renderSystem, wireSystem, placeBackup, resetSystem, installing, RESET_QUESTION };
+export { installState, renderSystem, wireSystem, placeBackup, resetSystem, installing };

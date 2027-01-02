@@ -359,9 +359,13 @@ main { padding: 24px 24px 120px; }
 #simple-system { max-width: 40rem; }
 /* The backup and restore blocks of Advanced, here in one column and without the long technical notes. */
 #sys-backup .block-row { display: block; }
-#simple-system > .block:first-child { border-top: 0; padding-top: 4px; }
+#simple-system .sub > .block:first-child, #sys-backup .block:first-child { border-top: 0; padding-top: 4px; }
 #sys-noinstall, #sys-trial { margin-top: 12px; }
 #sys-backup details.more { display: none; }
+#ask-body .copy-first { margin-bottom: 14px; }
+#ask-body .copy-first > .help { margin: 6px 0 0; }
+/* On a trial the Firmware subtab has Keep: the banner would say it twice. */
+body:has(#p-maintenance:not([hidden]) #sy-firmware:not([hidden]) #sys-trial:not([hidden])) #trialbanner { display: none; }
 /* The save bar is fixed to the bottom: room to scroll the last field out from under it. */
 #p-settings { padding-bottom: 14rem; }
 #simple-settings .sub > .block:first-child { border-top: 0; padding-top: 4px; }

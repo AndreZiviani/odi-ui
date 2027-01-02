@@ -27,10 +27,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   what had been typed in Advanced. *Settings* says that changes wait there.
 - *Config, ONU identity* says beside each field that a value stored there is not being sent while the stick reports
   the image defaults, not only beside a value being typed.
-- The *System* page of simple mode: the version running and whether a newer one is known, upload and install in one step,
-  keep or go back during a trial, backup and restore, restart, the settings reset, diagnostics, documentation and the
-  bug report. It never installs over the original firmware on the other side; that stays in Advanced. The trial banner
-  says it in plain words in simple mode.
+- The *System* page of simple mode, with the subtabs *Firmware* (the version running and whether a newer one is known,
+  install in one step, keep or go back during a trial, restart), *Backup* (backup and restore) and *Help* (diagnostics,
+  documentation, bug report). It installs also over the original firmware, after saying so, and refuses a file that is
+  not odi-oss before sending it. The trial banner says it in plain words in simple mode.
+- Installing a firmware asks one question, the same in *System* and in System &gt; Firmware of Advanced: which partition
+  is replaced and what it holds, what is kept, and how to get back. Over the original firmware it offers to download a
+  copy first, and the button says what it replaces. It takes the place of the two questions of Advanced.
+- System &gt; Backup &amp; reset says as *Kept* and *Lost* what the reset of the service settings does, and that it is not
+  a factory reset.
 - The *Settings* page of simple mode has three subtabs: *Line* (serial number, passwords, LOID, MAC and the model of the
   old router), *VLAN* and *This stick* (management address and the password of the page). One save bar appears once
   something changed, names it and writes only that. It says before the Save when the internet drops, turns on sending

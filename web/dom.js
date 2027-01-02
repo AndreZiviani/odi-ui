@@ -218,9 +218,11 @@ function wireHelp() {
  * closing "Continue?" goes, since the button asks it. `badge` is a cost badge
  * element and `badgeText` its words, for confirm(), which still asks where the
  * page has no modal dialog (scripts/web-check.mjs). `back` names the other
- * button. Resolves true or false; Escape and that button are false.
+ * button, which `backFocus` gives the focus to as `danger` does. `nodes`
+ * replace the paragraphs of `text`, for a dialog that holds more than words.
+ * Resolves true or false; Escape and that button are false.
  */
-function ask(text, { action = 'Continue', back = 'Cancel', danger = false, badge = null, badgeText = '' } = {}) {
+function ask(text, { action = 'Continue', back = 'Cancel', danger = false, badge = null, badgeText = '', nodes = null, backFocus = false } = {}) {
   const dlg = $('#ask-dialog');
   if (!dlg || typeof dlg.showModal !== 'function') {
     return Promise.resolve(confirm((badgeText ? badgeText + '\n\n' : '') + text));
@@ -240,10 +242,12 @@ function ask(text, { action = 'Continue', back = 'Cancel', danger = false, badge
   else { dlg.removeAttribute('aria-label'); dlg.setAttribute('aria-labelledby', 'ask-head'); }
   const body = $('#ask-body');
   body.textContent = '';
-  for (const p of paras) if (p) body.append(el('p', null, p));
+  if (nodes) body.append(...nodes);
+  else for (const p of paras) if (p) body.append(el('p', null, p));
   const ok = $('#ask-ok');
   const cancel = $('#ask-cancel');
   ok.textContent = action;
+  ok.disabled = false;
   cancel.textContent = back;
   ok.className = danger ? 'danger' : 'primary';
 
@@ -260,7 +264,7 @@ function ask(text, { action = 'Continue', back = 'Cancel', danger = false, badge
     dlg.showModal();
     /* Enter on a focused button presses it: on a change that cannot be taken
        back that should be Cancel. */
-    (danger ? cancel : ok).focus();
+    (danger || backFocus ? cancel : ok).focus();
   });
 }
 

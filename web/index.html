@@ -188,6 +188,13 @@
        views of Advanced that hold it. -->
   <section id="p-maintenance" class="panel" role="tabpanel" aria-labelledby="tab-maintenance" hidden>
     <div id="simple-system">
+      <nav class="subtabs" id="system-tabs" role="tablist" aria-label="System">
+        <button role="tab" id="st-maintenance-firmware" aria-controls="sy-firmware" data-sub="firmware">Firmware</button>
+        <button role="tab" id="st-maintenance-backup" aria-controls="sy-backup" data-sub="backup">Backup</button>
+        <button role="tab" id="st-maintenance-help" aria-controls="sy-help" data-sub="help">Help</button>
+      </nav>
+
+      <div class="sub" id="sy-firmware" role="tabpanel" aria-labelledby="st-maintenance-firmware">
       <section class="block">
         <h2>Firmware</h2>
         <dl class="kv">
@@ -202,41 +209,28 @@
         <div id="sys-install" hidden>
           <p class="help">Download the new version (the <code>.tar</code> file) from
             <a href="https://github.com/AndreZiviani/odi-oss/releases" target="_blank" rel="noopener noreferrer">the releases page</a>,
-            then send it to the stick.</p>
+            then install it here.</p>
           <div class="formrow">
             <label>File <input id="sys-file" type="file" accept=".tar,application/x-tar"></label>
-            <button id="sys-upload" type="button">Upload</button>
+            <button id="sys-install-go" class="primary" type="button">Install</button>
           </div>
-          <p><button id="sys-install-go" class="primary" type="button" hidden>Install</button></p>
         </div>
         <p id="sys-noinstall" class="help" hidden><span id="sys-why"></span> <a href="#system/firmware">Install in Advanced</a></p>
         <p id="sys-writing" class="callout warn" hidden>A new version is being installed. Do not cut the power.</p>
         <div id="sys-out" role="status"></div>
       </section>
 
-      <div id="sys-backup"></div>
-
       <section class="block">
         <h2>Restart</h2>
         <p><button id="sys-restart" type="button">Restart the stick</button></p>
       </section>
+      </div>
 
-      <section class="block">
-        <h2>Reset settings</h2>
-        <p class="help"><strong>Kept:</strong> the management address, the VLAN, the ISP password, the serial number, the MAC
-          address, the password of this page and the SSH keys.<br>
-          <strong>Lost:</strong> the LOID and its password, and a few compatibility settings go back to their defaults.</p>
-        <p class="help">This is not a full factory reset. A backup downloads first, encrypted if you give it a password.</p>
-        <div class="formrow">
-          <label>Backup password <input id="sys-reset-pass" type="password" autocomplete="new-password"></label>
-          <label>Again <input id="sys-reset-pass2" type="password" autocomplete="new-password"></label>
-        </div>
-        <p id="sys-reset-locked" class="callout warn" hidden>Set a password of your own for this page first: no backup is
-          made while it answers to the built-in one.</p>
-        <p><button id="sys-reset" class="danger" type="button">Back up, then reset</button></p>
-        <div id="sys-reset-out" role="status"></div>
-      </section>
+      <div class="sub" id="sy-backup" role="tabpanel" aria-labelledby="st-maintenance-backup" hidden>
+      <div id="sys-backup"></div>
+      </div>
 
+      <div class="sub" id="sy-help" role="tabpanel" aria-labelledby="st-maintenance-help" hidden>
       <section class="block">
         <h2>Get help</h2>
         <p><button id="sys-diag" type="button">Download diagnostics</button></p>
@@ -247,8 +241,9 @@
         </ul>
       </section>
 
-      <p class="help"><a href="#system/firmware">Advanced</a> has the logs, SSH keys, host names, ping, the whole flash and
-        writing a version by hand.</p>
+      <p class="help"><a href="#system/firmware">Advanced</a> has the logs, SSH keys, host names, ping, the whole flash,
+        resetting the service settings and writing a version by hand.</p>
+      </div>
     </div>
   </section>
 
@@ -953,21 +948,23 @@
 
       <section class="block">
         <h2>Reset the service config</h2>
+        <p class="help">This is not a factory reset: it puts back a few settings of the line and keeps the rest.</p>
         <div class="pairs">
           <div>
-            <h3>Keeps</h3>
+            <h3>Kept:</h3>
             <ul>
-              <li>the management IP and the second address</li>
+              <li>the management addresses of the stick</li>
               <li>the VLAN and the PLOAM password</li>
-              <li><code>GPON_SN</code>, <code>MAC_KEY</code>, <code>ELAN_MAC_ADDR</code></li>
+              <li>the serial number and the MAC address</li>
+              <li>the keys <code>GPON_SN</code>, <code>MAC_KEY</code>, <code>ELAN_MAC_ADDR</code></li>
               <li>every key the defaults file does not name</li>
               <li>this page&rsquo;s sign-in and the SSH keys</li>
             </ul>
           </div>
           <div>
-            <h3>Resets</h3>
+            <h3>Lost:</h3>
             <ul>
-              <li>the four LOID keys, emptied</li>
+              <li>the LOID and its password: they are emptied</li>
               <li><code>DEVICE_TYPE</code>, <code>DUAL_MGMT_MODE</code> and the three
                   <code>OMCI_CUSTOM</code> masks, which the stock firmware reads
                   (this image reads bits 64 and 256 of <code>OMCI_CUSTOM_ME</code>, the CTC capability entity and the VEIP slot, which reset clears, and bit 1 of <code>OMCI_CUSTOM_MCAST</code>, which reset leaves as it is)</li>
