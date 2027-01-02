@@ -360,6 +360,8 @@ const DROP_CAUSES = {
   no_grants: 'the OLT stopped giving upload time',
   deactivate: 'stopped on the stick',
   gpondeact: 'stopped on the stick',
+  gponact: 'restarted on the stick',
+  gponhold: 'stopped on the stick',
 };
 
 function took(ms) {

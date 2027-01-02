@@ -518,6 +518,9 @@ ok(true, 'renderStatus runs against a diag capture');
      'last drop: still out of O5');
   ok(drop({ at: '96520', cause: 'brand_new' }, null) === at(14, 2) + ' today, cause not known',
      'last drop: an unknown cause, and no state says nothing about the return');
+  ok(drop({ at: '96520', cause: 'gponact' }, null) === at(14, 2) + ' today, restarted on the stick'
+     && drop({ at: '96520', cause: 'gponhold' }, null) === at(14, 2) + ' today, stopped on the stick',
+     'last drop: the other verbs that leave O5 are named');
   ok(drop({ at: '96520', cause: 'los', again: '1' }) === at(14, 2) + ' today, light lost, and it dropped again after that',
      'last drop: later drops not in the record give no duration');
   ok(drop('none') === 'None since the stick restarted', 'last drop: none');
