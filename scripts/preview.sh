@@ -224,7 +224,10 @@ NV
     # /proc/meminfo. /proc/stat is the container own.
     mkdir -p $Q/proc/odi_gpon $Q/sys/module/odi_switch/parameters /var/run
     printf "MemTotal:          27508 kB\nMemFree:            9120 kB\nMemAvailable:      14792 kB\n" > $Q/proc/meminfo
-    printf "state 5 (O5)\nin_state_s 11520\no7_hold keep 0 held 0\nonu_id 13\n" > $Q/proc/odi_gpon/status
+    printf "state 5 (O5)\nin_state_s 11520\no7_hold keep 0 held 0\nonu_id 13\nonu_state_ms O5 90000000\nonu_transitions O5 O6 1\nonu_transitions O6 O5 1\n" > $Q/proc/odi_gpon/status
+    # One drop, 12 s long, that ended when this O5 began.
+    printf "200000.00 1.00\n" > $Q/proc/uptime
+    printf "drops 1 kept 1 pre_ms 60000 post_ms 120000\ndrop 1 at_ms 188468000 age_s 11532 to O6 cause los side line events 2 lost 0 more 0 done\n  +0.000 state O5 O6 cause los side line\n  +12.000 state O6 O5 cause popup side olt\n" > $Q/proc/odi_gpon/drops
     printf "ctr_samples 11\nctr_ds_superframe 305491896\nctr_fec_now ds 1\nctr ds_bip_err_blocks 4\nctr ds_fec_uncorrectable_cw 0\nctr ds_fec_corrected_cw 1284\nctr ds_gem_idle 4843967295\n" > $Q/proc/odi_gpon/counters
     # The totals per GEM port, moving once a second as the driver counts them.
     # A new file by rename: a read never sees half of one.

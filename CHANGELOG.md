@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- Status: a *Last drop* row under *Line up* says when the line last dropped, why, and how long until it was back,
+  for example "14:02 today, light lost, back after 12 s", or that there was none since the stick restarted. Only the
+  last one is shown and nothing is stored. When the light was lost before the line was back and was not the cause, as
+  after a fibre pulled slowly, where the OLT deactivates the stick first, that is named too. The time comes from the clock of the browser, so it does not need NTP on
+  the stick. After a burst of drops too long for the record of the driver, it says that the line dropped again
+  instead of how long it was away. On a line that keeps dropping, the row can be missing for up to 15 s after a
+  new drop. It needs the odi-oss driver; `/api/status` has a new `last_drop` member.
+
 - System > Firmware: *Put a partition back from a whole-flash file* writes the kernel and root filesystem of one
   partition of a file made by *Download whole flash* to the partition not running, on an image that has the flasher
   (odi-oss after v1.25.0). The browser cuts the pair out, shows what each partition of the file holds (stock or

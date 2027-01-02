@@ -451,7 +451,7 @@ ok(true, 'renderStatus runs against a diag capture');
 
 /* --- why the previous boot ended (odi-oss /proc/odi_ramlog_prev) --------- */
 {
-  const { renderStatus, prevBoot } = await import(join(root, 'web', 'status.js'));
+  const { renderStatus, prevBoot, lastDrop } = await import(join(root, 'web', 'status.js'));
   const pb = (r) => `boot=30 slot=1 build=v1.19.0 crumb=TICK/15028 reason=${r}`;
   ok(prevBoot(undefined) === null && prevBoot('') === null && prevBoot('boot=3 slot=1') === null,
      'prev boot: no member, or a line without reason=, is no row');
@@ -504,6 +504,44 @@ ok(true, 'renderStatus runs against a diag capture');
   ok(lineup().hidden === true && textOf(lineup()) === '', 'line up: no member, no row');
   renderStatus('', null, { in_state_s: '600' });
   ok(lineup().hidden === true, 'line up: no state from diag, no row');
+
+  /* The last drop: one row, from seconds of uptime and the browser clock. */
+  const now = new Date(2026, 9, 14, 15, 0, 0).getTime();
+  const at = (h, m, day = 14) => new Date(2026, 9, day, h, m).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  const drop = (d, state = 'O5', more = {}) =>
+    lastDrop(state, { uptime: '100000', in_state_s: '100', last_drop: d, ...more }, now);
+  const los = { at: '96520', cause: 'los', back_ms: '12040' };
+  ok(drop(los) === at(14, 2) + ' today, light lost, back after 12 s', 'last drop: time, cause, how long');
+  ok(drop({ ...los, at: '10000' }) === new Date(now - 90000000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+     + ' yesterday, light lost, back after 12 s', 'last drop: the day before');
+  ok(drop({ ...los, at: '96520', back_ms: '200' }).endsWith('back after under a second'), 'last drop: a blink');
+  ok(drop({ ...los, back_ms: '125000' }).endsWith('back after 2 min 5 s'), 'last drop: minutes');
+  ok(drop({ at: '96520', cause: 'los', o5_s: '3000' }).endsWith('light lost, back after 8 min'),
+     'last drop: back after the record closed, from the time in O5');
+  /* The state from diag is older than the drop record here: in_state_s is the time in O6. */
+  ok(drop({ at: '99999', cause: 'los' }, 'O5', { in_state_s: '0' }) === at(14, 59) + ' today, light lost',
+     'last drop: a line that dropped while the answer was built is not said to be back');
+  ok(drop({ at: '96520', cause: 'deactivate_onu_id', then: 'los', back_ms: '18772' }).endsWith('the OLT deactivated the stick, then the light was lost, back after 19 s'),
+    'a fibre pulled slowly names the light too');
+  ok(drop({ at: '96520', cause: 'deactivate_onu_id' }, 'O2').endsWith('the OLT deactivated the stick, not back yet'),
+     'last drop: still out of O5');
+  ok(drop({ at: '96520', cause: 'brand_new' }, null) === at(14, 2) + ' today, cause not known',
+     'last drop: an unknown cause, and no state says nothing about the return');
+  ok(drop({ at: '96520', cause: 'gponact' }, null) === at(14, 2) + ' today, restarted on the stick'
+     && drop({ at: '96520', cause: 'gponhold' }, null) === at(14, 2) + ' today, stopped on the stick',
+     'last drop: the other verbs that leave O5 are named');
+  ok(drop({ at: '96520', cause: 'no_grants' }, null) === at(14, 2) + ' today, the OLT gave no upload time',
+     'last drop: no grants does not claim there ever were any');
+  ok(drop({ at: '96520', cause: 'los', again: '1' }) === at(14, 2) + ' today, light lost, and it dropped again after that',
+     'last drop: later drops not in the record give no duration');
+  ok(drop('none') === 'None since the stick restarted', 'last drop: none');
+  ok(drop(undefined) === null && drop(los, 'O5', { uptime: undefined }) === null, 'last drop: no member, no row');
+  renderStatus(o5, null, { in_state_s: '100', uptime: '100000', last_drop: los });
+  ok(textOf(lineup()).startsWith('Line up1 minLast drop') && textOf(lineup()).endsWith('light lost, back after 12 s')
+     && !lineup().querySelector('.bad, .warn'), 'last drop: under Line up, in no alarm colour');
+  renderStatus('', null, { last_drop: 'none' });
+  ok(textOf(lineup()) === 'Last dropNone since the stick restarted' && lineup().hidden === false,
+     'last drop: shown without the line up row');
 }
 
 /* --- the stick diagram of the Status tab (overview.js) ------------ */
