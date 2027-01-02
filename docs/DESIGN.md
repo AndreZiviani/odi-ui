@@ -149,6 +149,8 @@ so the trial banner is hidden there.
 **Installing.** Both pages ask the same question (`askInstall` in `web/firmware.js`), simple mode before the file is
 sent and Advanced before a partition is written: what the other partition holds, that it is replaced, that the
 settings are stored apart, and what happens when the new version does not start or is not kept. Cancel has the focus.
+After the yes, and in simple mode after the upload, the page reads the stick again and writes nothing if the other
+partition, or the one running, is not what the question named.
 Over the original firmware, or a partition the page cannot tell, it offers a copy first, which is the download of the
 whole flash: the daemon has none of one partition. The daemon asks for no flag to write over the original firmware
 (it refuses only the running, the committed, the fallback and the armed partition), so this question is the guard.

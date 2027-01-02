@@ -12313,6 +12313,26 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
     wrote = null;
   }
 
+  /* What the question named is what gets replaced: another tab can write there
+     while it is open, or while the file travels. */
+  followDeps.busy = false;
+  await show(firmware('0', '0', 'odi'));
+  pick(image(kern.odi));
+  during = () => { fw = firmware('0', '0', 'stock'); };
+  await press();
+  ok(sent.length === 0 && /nothing was written/.test(textOf(q('#sys-out'))),
+     'install: the other place changed during the question, so nothing is written: ' + sent.join(' '));
+
+  /* Advanced, the same. */
+  followDeps.busy = false;
+  const was = { ...firmware('0', '0', 'odi'), exe: '/bin/confd' };
+  fw = was;
+  sent = [];
+  during = () => { fw = firmware('0', '0', 'stock'); };
+  await fwm.writeImage('1', was);
+  await new Promise((r) => setTimeout(r, 20));
+  ok(sent.length === 0 && /nothing was written/.test(textOf(q('#fwout'))),
+     'write: the partition changed during the question, so nothing is written: ' + sent.join(' '));
   globalThis.confirm = plainConfirm;
   Xhr.prototype.send = xhrSend;
 

@@ -152,6 +152,10 @@ const STOCK_STAYS = 'Trying the stock firmware is not undone by a reboot: once i
   + 'its own partition the committed one, so later reboots stay on the stock firmware, and this page is '
   + 'gone until odi-oss is started again from the stock firmware.';
 
+/* What a write of partition p would replace, to see after the question that it
+   is still what the question named: another tab can have written there. */
+const slotHolds = (fw, p) => JSON.stringify([(fw.env || {}).sw_active, (fw.slots || {})[p] || {}, writeRefusal(fw, p)]);
+
 async function writeImage(part, fw) {
   const out = $('#fwout');
 
@@ -163,6 +167,16 @@ async function writeImage(part, fw) {
   }))) return;
 
   out.textContent = '';
+  let now;
+  try { now = await get('/api/firmware'); } catch (e) {
+    out.append(el('div', 'bad', 'The stick did not answer, so nothing was written.'));
+    return;
+  }
+  if (slotHolds(now, part) !== slotHolds(fw || {}, part)) {
+    out.append(el('div', 'bad', `Partition ${part} changed since you were asked, so nothing was written. Ask for the write again.`));
+    await renderFirmware();
+    return;
+  }
   /* The hash the upload answered names the image this page showed:
      the daemon refuses the write if the file has changed since. */
   await startWrite(part, { sha256: (UPLOADED && UPLOADED.sha256) || '' });
@@ -1087,5 +1101,5 @@ export {
   renderFirmware, wireFirmware, slotKind, renderTrial, devNotes,
   writeRefusal, uploadImage, startWrite, followWrite, whenFollowed, firmwarePost, commitRunning,
   followReboot, rebootView, rebootLoop, rebootDeps, REBOOT_EXPECTED_S,
-  followLoop, followDeps, WRITE_LOST_POLLS, sendImage, writeImage, askInstall, copyDeps, odiKernel, writeLogText, chooseFlashFile,
+  followLoop, followDeps, WRITE_LOST_POLLS, sendImage, writeImage, askInstall, slotHolds, copyDeps, odiKernel, writeLogText, chooseFlashFile,
 };

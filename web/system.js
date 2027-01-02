@@ -9,7 +9,7 @@ import { $, el, get, ask } from './dom.js';
 import { S, costBadge } from './state.js';
 import { lastCheck } from './status.js';
 import {
-  slotKind, writeRefusal, askInstall, odiKernel, uploadImage, startWrite, whenFollowed, firmwarePost, followReboot, commitRunning,
+  slotKind, writeRefusal, askInstall, slotHolds, odiKernel, uploadImage, startWrite, whenFollowed, firmwarePost, followReboot, commitRunning,
 } from './firmware.js';
 import { uploadSizeProblem, tarProblem } from './validate.js';
 import { tarKernel } from './slotfile.js';
@@ -108,6 +108,7 @@ async function install() {
     paintSystem();
     if (installState(S.FW) !== 'yes') return;
     const target = other(S.FW.env.sw_active);
+    const named = slotHolds(S.FW, target);
     if (!(await askInstall(S.FW, target, {
       keep: 'Keep this version',
       after: 'Writing takes about a minute and a half: do not cut the power. Then the stick restarts and the internet '
@@ -117,6 +118,14 @@ async function install() {
     /* The upload button is this one, and it is given back when the file is in. */
     paintSystem();
     if (!up) return;
+    /* The question and the upload take a while: another tab can have written
+       the other partition, or started a trial, meanwhile. */
+    try { S.FW = await get('/api/firmware'); } catch (e) { say('bad', 'The stick did not answer, so nothing was written.'); return; }
+    paintSystem();
+    if (installState(S.FW) !== 'yes' || slotHolds(S.FW, target) !== named) {
+      say('bad', 'The stick changed since you were asked, so nothing was written. Press Install again.');
+      return;
+    }
     if ((await startWrite(target, { sha256: up.sha256 }, view())) !== 'ok') return;
     /* The original firmware, once started, stays for good: only what reads back
        as odi-oss is started from here. */
