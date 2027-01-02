@@ -105,7 +105,7 @@ const PAUSE_MS = 60000;
 /* What was sent before a silence this long says nothing about what is sent
    after it: past twice the pause of a DHCP client between two bursts. */
 const ASKS_OLD_MS = 660000;
-const WAITING = ['Connected, the set-up is not done yet', 'The stick is connected and waits for your provider to set up the line.'];
+const WAITING = ['Connected, the set-up is not done yet', 'The stick is connected and waits for your ISP to set up the line.'];
 const NOTHING_OUT = ', nothing goes out now';
 const HELD_BACK = [NOTHING_OUT, 'Something on the router side sends, but the stick lets none of it out on the fibre.',
   'If the router is on, check the VLAN setting (the stick or the router tags) and that its WAN is the port the '
@@ -338,7 +338,7 @@ function linkCheck(f) {
   const id = f.onuId;
   if (f.state === 'O7') {
     done('registered', 'fail', 'O7' + (f.o7Held ? ', disable kept across restarts' : ''));
-    return verdict('registered', 'bad', 'Your provider switched the connection off', 'The OLT disabled this ONU (O7, emergency stop): the laser is off '
+    return verdict('registered', 'bad', 'Your ISP switched the connection off', 'The OLT disabled this ONU (O7, emergency stop): the laser is off '
       + 'until the OLT enables it again.' + (f.o7Held ? ' GPON_KEEP_DISABLE keeps it across restarts of the stick.' : ''),
       'That is your ISP\'s decision, not a setting here: ask them why.', ...(f.o7Held ? ['config/line'] : []));
   }
@@ -360,7 +360,7 @@ function linkCheck(f) {
     done('registered', 'fail', (f.state || 'no state') + ', no upstream time from the OLT');
     return plain(verdict('registered', 'bad', 'Connected, but not allowed to send', 'The OLT registered this stick but gives it no time to send, so nothing goes out '
       + 'and the connection starts over from time to time.', 'No setting here is known to cause that: ask your ISP to check '
-      + 'the line on the OLT.'), 'Ask your provider to check your line.');
+      + 'the line on the OLT.'), 'Ask your ISP to check your line.');
   }
   /* Before the credentials: a poor receive can end the registration as well.
      Not when the OLT is seen to cut each O5, which light does not do so evenly. */
@@ -376,7 +376,7 @@ function linkCheck(f) {
         + (held === undefined ? '' : ` after ${held < O5_ATONCE_MS ? 'less than a second' : `about ${Math.round(held / 1000)} s`} in O5`) : '');
     if ((!f.stalled || trying) && !loop) {
       done('registered', 'wait', where);
-      return plain(verdict('registered', 'warn', 'Connecting to your provider', 'Registering with the OLT…'), 'Wait a moment.');
+      return plain(verdict('registered', 'warn', 'Connecting to your ISP', 'Registering with the OLT…'), 'Wait a moment.');
     }
     done('registered', 'fail', where);
     at('registered').pw = pwSays(f.pw);
@@ -392,18 +392,18 @@ function linkCheck(f) {
      * OMCI, so it does not keep a line from registering. How long O5 lasted
      * tells a refused password from a refused identity.
      */
-    const dropped = 'Your provider starts the connection, then drops it';
+    const dropped = 'Your ISP starts the connection, then drops it';
     if (held < O5_ATONCE_MS && unasked) {
       return plain(verdict('registered', 'bad', dropped, 'The OLT ranges this stick and drops it again in less than a second. '
         + 'It has not asked for the PLOAM password, so the password is not the cause.', 'Check the serial number with your '
         + 'ISP, and what the stick reports in Config, ONU identity, the OMCC version first.' + before + idOff,
-        'config/line', 'config/identity'), 'Check the serial number with your provider.' + before + idSaid);
+        'config/line', 'config/identity'), 'Check the serial number with your ISP.' + before + idSaid);
     }
     if (held < O5_ATONCE_MS) {
       return plain(verdict('registered', 'bad', dropped, 'The OLT ranges this stick and drops it again in less than a second. '
         + 'That usually means it refuses the PLOAM password (GPON_PLOAM_PASSWD).', 'Check the password with your ISP. If it '
         + 'is right, check what the stick reports in Config, ONU identity, the OMCC version first.' + before + idOff,
-        'config/line', 'config/identity'), 'Check the PLOAM password with your provider.' + before + idSaid);
+        'config/line', 'config/identity'), 'Check the PLOAM password with your ISP.' + before + idSaid);
     }
     if (held >= O5_LATER_MS) {
       return plain(verdict('registered', 'bad', dropped, `The OLT registers this stick and drops it again after about ${Math.round(held / 1000)} s. `
@@ -412,31 +412,31 @@ function linkCheck(f) {
     }
     if (f.state === 'O4') {
       return plain(verdict('registered', 'bad', 'The connection does not complete', 'The OLT assigned an ONU-ID but ranging does not complete (O4). '
-        + 'That is rarely a setting.', 'Look at the event=onu_state lines in the log for what ends each try.', 'system/logs'), 'This is rarely a setting: ask your provider to check your line.');
+        + 'That is rarely a setting.', 'Look at the event=onu_state lines in the log for what ends each try.', 'system/logs'), 'This is rarely a setting: ask your ISP to check your line.');
     }
     if (f.ranged === true && unasked) {
       return plain(verdict('registered', 'bad', dropped, 'The OLT ranges this stick and then drops it again before it can '
         + 'stay registered. It has not asked for the PLOAM password, so look at the serial number and what the stick '
         + 'reports.', 'Check the serial number with your ISP, and what is in Config, ONU identity (vendor ID, software '
-        + 'and hardware versions).' + before + idOff, 'config/line', 'config/identity'), 'Check the serial number and the details of your old router with your provider.' + before + idSaid);
+        + 'and hardware versions).' + before + idOff, 'config/line', 'config/identity'), 'Check the serial number and the details of your old router with your ISP.' + before + idSaid);
     }
     if (f.ranged === true) {
       return plain(verdict('registered', 'bad', dropped, 'The OLT ranges this stick and then drops it again before it can '
         + 'stay registered. With light on the fibre that usually means it refuses the PLOAM password '
         + '(GPON_PLOAM_PASSWD), or something the stick reports.', 'Check the password with your ISP, and what is in Config, '
-        + 'ONU identity (vendor ID, software and hardware versions).' + before + idOff, 'config/line', 'config/identity'), 'Check the PLOAM password with your provider, and the details of your old router.' + before + idSaid);
+        + 'ONU identity (vendor ID, software and hardware versions).' + before + idOff, 'config/line', 'config/identity'), 'Check the PLOAM password with your ISP, and the details of your old router.' + before + idSaid);
     }
     if (f.ranged === false && (f.state === 'O2' || f.state === 'O3')) {
-      return plain(verdict('registered', 'bad', 'Your provider does not answer this stick', 'The OLT has not assigned an ONU-ID since the line stalled: it most '
-        + 'likely does not know this serial number (GPON_SN).', 'Check it with your ISP.' + before, 'config/line'), 'Check the serial number with your provider.' + before);
+      return plain(verdict('registered', 'bad', 'Your ISP does not answer this stick', 'The OLT has not assigned an ONU-ID since the line stalled: it most '
+        + 'likely does not know this serial number (GPON_SN).', 'Check it with your ISP.' + before, 'config/line'), 'Check the serial number with your ISP.' + before);
     }
     if (unasked) {
       return plain(verdict('registered', 'bad', 'The stick does not get connected', 'Still not operational, and the OLT has not asked '
         + 'for the PLOAM password. With light on the fibre, being stuck before O5 then usually means a wrong serial number.',
-        'Check the serial number with your ISP.', 'config/line'), 'Check the serial number with your provider.');
+        'Check the serial number with your ISP.', 'config/line'), 'Check the serial number with your ISP.');
     }
     return plain(verdict('registered', 'bad', 'The stick does not get connected', 'Still not operational. With light on the fibre, being stuck before '
-      + 'O5 usually means a wrong serial number or PLOAM password.', 'Check both with your ISP.', 'config/line'), 'Check the serial number and the PLOAM password with your provider.');
+      + 'O5 usually means a wrong serial number or PLOAM password.', 'Check both with your ISP.', 'config/line'), 'Check the serial number and the PLOAM password with your ISP.');
   }
   done('registered', 'ok', 'O5' + (typeof id === 'number' ? `, ONU-ID ${id}` : '')
     + (f.alloc === null || f.alloc === undefined ? '' : `, ${f.alloc} Alloc-ID${f.alloc === 1 ? '' : 's'}`));
@@ -453,7 +453,7 @@ function linkCheck(f) {
     return withAsks(plain(verdict('omci', 'bad', 'Connected, but the set-up keeps starting over', 'MIB reset loop: the OLT keeps throwing away what it provisioned and '
       + 'starting again. It usually does not accept something it reads.', 'Check the equipment ID, the vendor and product '
       + 'codes and the software versions (Config, ONU identity). What the OLT asked for just before each reset is in the '
-      + 'diagnostics bundle, in syslog.txt.' + idOff, 'config/identity'), 'Check the details of your old router with your provider.' + idSaid));
+      + 'diagnostics bundle, in syslog.txt.' + idOff, 'config/identity'), 'Check the details of your old router with your ISP.' + idSaid));
   }
   if (!o) {
     done('omci', 'unknown', 'omcid state not available');
@@ -466,13 +466,13 @@ function linkCheck(f) {
        start of omcid, so a reset made here (new settings that register again)
        leaves it to tell of the time before: then neither is said. */
     if (r && r.olt === 0 && !r.local) {
-      return withAsks(plain(verdict('omci', 'bad', 'Connected, but your provider set nothing up', 'Registered, but the OLT has not begun to provision this stick over OMCI.',
-        'Ask your ISP if the service is active for this serial number.'), 'Ask your provider if the service is active for this serial number.'));
+      return withAsks(plain(verdict('omci', 'bad', 'Connected, but your ISP set nothing up', 'Registered, but the OLT has not begun to provision this stick over OMCI.',
+        'Ask your ISP if the service is active for this serial number.'), 'Ask your ISP if the service is active for this serial number.'));
     }
-    return withAsks(plain(verdict('omci', 'bad', 'Connected, but your provider set nothing up', 'Registered, but the OLT has not provisioned anything over OMCI. '
+    return withAsks(plain(verdict('omci', 'bad', 'Connected, but your ISP set nothing up', 'Registered, but the OLT has not provisioned anything over OMCI. '
       + (r && !r.local ? 'It began, and then set nothing up. ' : '')
       + 'Some OLTs do that only for an ONU whose identity they expect.', 'Check the equipment ID and '
-      + 'the vendor and product codes (Config, ONU identity) against what your ISP supports.' + idOff, 'config/identity'), 'Check the details of your old router against what your provider accepts.' + idSaid));
+      + 'the vendor and product codes (Config, ONU identity) against what your ISP supports.' + idOff, 'config/identity'), 'Check the details of your old router against what your ISP accepts.' + idSaid));
   } else {
     done('omci', r && r.loop ? 'wait' : 'ok', `MIB data sync ${o.mibSync === null ? '?' : o.mibSync}`
       + (r ? `, ${r.recent} OLT reset${r.recent === 1 ? '' : 's'} in ${Math.round(r.windowS / 60)} min` : '')
@@ -487,14 +487,14 @@ function linkCheck(f) {
       + (f.alloc === null || f.alloc === undefined ? '' : `, ${f.alloc} Alloc-IDs`));
     if (!f.stalled) return verdict('services', 'warn', ...WAITING);
     return withAsks(plain(verdict('services', 'bad', 'Connected, but no service is set up', 'The OLT has not set up any service (no GEM port). Without one '
-      + 'nothing can pass.', 'Ask your ISP: the order may not be active yet on their side.'), 'Ask your provider: your order may not be active yet.'));
+      + 'nothing can pass.', 'Ask your ISP: the order may not be active yet on their side.'), 'Ask your ISP: your order may not be active yet.'));
   } else {
     done('services', 'ok', `${f.gem} GEM port${f.gem === 1 ? '' : 's'}`);
   }
 
   /* The line works: only then is the light worth a word of its own. Without
      the state of omcid or the GEM ports it is known to be registered, no more. */
-  const up = (at('services').status === 'ok' || (f.traffic && f.way === 'both') ? 'The line is up' : 'Connected to your provider')
+  const up = (at('services').status === 'ok' || (f.traffic && f.way === 'both') ? 'The line is up' : 'Connected to your ISP')
     + (f.trial === 'watching' || f.trial === 'storing' ? ' with the new login' : '');
   const works = (what) => (off ? verdict('light', 'warn', `${up}, but the light is ${off}`, `The light on the fibre is ${off}, so the line may `
     + `drop out or lose frames. ${range}`, lightTodo) : verdict(at('traffic').status === 'wait' ? 'traffic' : null, 'good', up, what));
@@ -516,18 +516,18 @@ function linkCheck(f) {
     done('traffic', 'fail', `nothing goes out; the OLT uses port ${ids(d.to)}, the stick has ${ids(d.have)}`);
     return plain(verdict('traffic', 'bad', `${up}, but nothing can go out`, 'The OLT set the service up on a port this stick does not have, so nothing from the router goes out.',
       d.veip ? 'The OLT expects a virtual port (VEIP) and it is turned off here: turn "Create a VEIP" on (Config, ONU identity, Expert settings).'
-        : 'Ask your ISP which ONU model the line is set up for.', ...(d.veip ? ['config/identity'] : [])), d.veip ? 'A setting in Advanced has to be turned on for your provider.' : 'Ask your provider which modem model your line is set up for.');
+        : 'Ask your ISP which ONU model the line is set up for.', ...(d.veip ? ['config/identity'] : [])), d.veip ? 'A setting in Advanced has to be turned on for your ISP.' : 'Ask your ISP which modem model your line is set up for.');
   }
   if (d) {
     done('traffic', 'fail', `nothing goes out; no GEM port for priority ${d.pri}`);
     return plain(verdict('traffic', 'bad', `${up}, but nothing can go out`, `The stick is set to tag with priority ${d.pri}, and the OLT set up nothing that carries that priority, `
-      + 'so nothing from the router goes out.', 'Set the VLAN priority your ISP uses (Config, VLAN).', 'config/vlan'), 'Set the VLAN priority your provider uses.');
+      + 'so nothing from the router goes out.', 'Set the VLAN priority your ISP uses (Config, VLAN).', 'config/vlan'), 'Set the VLAN priority your ISP uses.');
   }
   /* Said only when the router gets no answer: a table can be refused in a
      part that this line does not need, and an idle line is not a fault. */
   if (f.refused > 0 && f.way === 'unanswered') {
     done('traffic', 'fail', 'VLAN rules of the provider not applied');
-    return plain(verdict('traffic', 'warn', `${up}, but your router gets almost no answers`, 'The stick could not apply the VLAN rules of your provider, so the frames pass '
+    return plain(verdict('traffic', 'warn', `${up}, but your router gets almost no answers`, 'The stick could not apply the VLAN rules of your ISP, so the frames pass '
       + 'unchanged.', 'If the internet does not work, choose the VLAN by hand (Config, VLAN). The diagnostics '
       + 'bundle says which rule and why, in omcid.log.', 'config/vlan', 'system/logs'), 'If the internet does not work, choose the VLAN by hand.');
   }

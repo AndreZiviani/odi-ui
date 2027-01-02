@@ -8,10 +8,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - *Config, ONU identity* says beside each field that a value stored there is not being sent while the stick reports
   the image defaults, not only beside a value being typed.
-- The *Settings* page of simple mode: serial number, passwords, LOID and MAC, the model of the old router, the internet
-  VLAN, the management address and the password of the page, with one Save that writes only what was changed. It says
-  before the Save when the internet drops, turns on sending the old router details when one is saved, and says when
-  stored details are not being sent. Home links to it.
+- The *Settings* page of simple mode has three subtabs: *Line* (serial number, passwords, LOID, MAC and the model of the
+  old router), *VLAN* and *This stick* (management address and the password of the page). One save bar appears once
+  something changed, names it and writes only that. It says before the Save when the internet drops, turns on sending
+  the old router details when one is saved, and says when stored details are not being sent. A new ISP login or address
+  follows the rest as a step of its own. `/api/firmware` tells the user name in use, so a password change keeps it. Home
+  links to the subtab where a thing is set, and says ISP as Advanced does.
 - A simple mode, and it is now the start for everyone: *Home*, *Settings* and *System*. *Home* says in plain words
   whether the line works and what to do, the signal received and sent, what to set on the router, the chip temperature,
   the time up, the version and whether a newer one is known. *System* leads, for now, into the views that
@@ -150,7 +152,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - The header stays on one row from 721 to 900 px: the device name and the words of *Full help* are left out there.
 
 - Status starts with the answer: a headline in plain words (*The line is up*, *No usable light on the fibre*, *Connecting to
-  your provider*), what it means, what to do, and what to set on the router (*set VLAN 12*), taken from the VLAN rules in
+  your ISP*), what it means, what to do, and what to set on the router (*set VLAN 12*), taken from the VLAN rules in
   force and left out when they do not settle it. A line with several services says what to set for each VLAN the provider
   may have named, as the stick may add or replace it. For that line the page runs `omcicli services` once more for each change
   of the MIB, each new O5 and each apply, only while Status is open. The meters and the registration follow, the transceiver and the
@@ -176,7 +178,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `empty` for what the image does while a setting without options has no value.
 
 - OMCI, Services: each service starts with the sentence that says what to set on the router, and the drawing follows.
-  The seven tables of the setup are in one fold, *The setup with your provider, table by table*. They are read when it
+  The seven tables of the setup are in one fold, *The setup with your ISP, table by table*. They are read when it
   is opened: opening the page no longer runs `omcicli` for them, and *Read again* leaves the fold as it is. Test:
   `scripts/web-check.mjs`.
 

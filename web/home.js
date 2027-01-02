@@ -66,7 +66,8 @@ function homeHead(cls, head) {
 }
 
 const LINKS = {
-  settings: 'Settings',
+  'settings/line': 'Line settings',
+  'settings/vlan': 'VLAN setting',
   'config/identity': 'Old router details',
   'system/logs': 'Diagnostics file',
 };
@@ -78,7 +79,8 @@ function homeLine(text, links = []) {
   const box = $('#home-links');
   /* What the check finds in Config is on the Settings page, but for a setting
      that the line itself says is in Advanced. */
-  const to = [...new Set(links.map((k) => (k.startsWith('config/') && !text.includes('Advanced') ? 'settings' : k)))];
+  const simple = (k) => (k === 'config/vlan' ? 'settings/vlan' : 'settings/line');
+  const to = [...new Set(links.map((k) => (k.startsWith('config/') && !text.includes('Advanced') ? simple(k) : k)))];
   box.hidden = !to.length;
   reconcile(box, ...to.map((k) => {
     const a = el('a', null, LINKS[k]);
@@ -93,8 +95,7 @@ function homeLine(text, links = []) {
 function homeFinding({ cls, what, todo, links, plain }) {
   /* On a line that works, what it means comes before what to try. */
   const line = plain || (cls === 'good' ? [what, todo].filter(Boolean).join(' ') || 'Nothing to do.' : todo || what);
-  /* Home has one name for the other end of the fibre; Status says ISP too. */
-  homeLine(line.replace(/\bISP\b/g, 'provider'), links);
+  homeLine(line, links);
   $('#home-help').hidden = cls !== 'bad';
 }
 
@@ -104,7 +105,7 @@ function homeRouter(text, up) {
   const p = $('#home-router');
   let say = text ? text[0].toUpperCase() + text.slice(1)
     : up === null ? 'Not known while the stick does not answer.'
-      : up ? 'Not known. Your provider can tell you which VLAN to use.'
+      : up ? 'Not known. Your ISP can tell you which VLAN to use.'
         : 'Shown once the connection is set up.';
   /* Several VLANs make a long text: the instruction first, the rest under More. */
   let rest = '';
@@ -113,7 +114,7 @@ function homeRouter(text, up) {
     rest = say.slice(cut + 2);
     say = say.slice(0, cut + 1);
     /* The instruction alone would be wrong for a VLAN with its own case. */
-    if (say.startsWith('Set') && rest.includes('If your provider')) say += ' Some VLANs are an exception, listed under More.';
+    if (say.startsWith('Set') && rest.includes('If your ISP')) say += ' Some VLANs are an exception, listed under More.';
   }
   if (p.textContent !== say) p.textContent = say;
   $('#home-router-more').hidden = !rest;
@@ -125,7 +126,7 @@ function homeRouter(text, up) {
    words. Lost light (LOS, LOF) has its own note. Signal fail is the worse form
    of signal degrade, so it is said alone. */
 const ALARMS = {
-  SF: 'The fibre line has many errors. Clean the connectors and check the fibre; if it goes on, ask your provider to check the line.',
+  SF: 'The fibre line has many errors. Clean the connectors and check the fibre; if it goes on, ask your ISP to check the line.',
   SD: 'The fibre line has more errors than it should. Clean the connectors and check the fibre.',
   TF: 'The transmitter reports a fault. Restart the stick; if it comes back, the stick may need replacing.',
 };

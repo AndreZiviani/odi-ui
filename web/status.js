@@ -59,7 +59,7 @@ const TIGHT_SHARE = 0.16;
 const tight = (spec) => (spec.winHi - spec.winLo) * TIGHT_SHARE;
 
 /* The receive meter of Home: the same scale, in plain words. */
-const HOME_RX = { ...OPTICS.rx, name: 'Signal from your provider', loName: 'the weak limit', hiName: 'the strong limit',
+const HOME_RX = { ...OPTICS.rx, name: 'Signal from your ISP', loName: 'the weak limit', hiName: 'the strong limit',
   note: 'Good signal range', says: { ok: 'Good', warn: 'Close to the limit', bad: 'Out of range' },
   foot: `Good from \u2212${-OPTICS.rx.winLo} to \u2212${-OPTICS.rx.winHi} dBm` };
 

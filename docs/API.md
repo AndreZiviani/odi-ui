@@ -582,6 +582,8 @@ Refused regardless of schema: `LAN_SDS_MODE`, `LAN_SPEED_MODE`, `FIBER_MODE`.
                                           none or not known), `mgmt_vlan_clash`
                                           (the VLAN the driver keeps out because a
                                           service holds it, 0 for none),
+                                          `authuser` (the user name of the saved
+                                          credential; absent under the default),
                                           `defaultauth` (true when no credential was
                                           set: no `confd.auth` or an empty one, and on a
                                           safe-mode boot that opens the default,

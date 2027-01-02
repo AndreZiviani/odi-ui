@@ -572,7 +572,7 @@ ok(true, 'renderStatus runs against a diag capture');
     ok(pill('-18.42') === 'linepill ok|answer good' && pill('-28.10') === 'linepill warn|answer warn',
        'pill: green in O5, yellow in O5 with light outside the window, as the headline');
     ok(pill('-25.00') === 'linepill warn|answer good'
-       && /^Connected to your provider, receive level near the edge of the window\. See Status\.$/.test(doc.querySelector('#linepill').title),
+       && /^Connected to your ISP, receive level near the edge of the window\. See Status\.$/.test(doc.querySelector('#linepill').title),
        'pill: yellow with a level near the edge, which the headline does not mention');
     ok(pill('-18.42', 'O3') === 'linepill warn|answer warn', 'pill: yellow during a normal registration, as the headline');
     ok(pill('-40.00', 'O1', 'raise') === 'linepill bad|answer bad', 'pill: red without light, as the headline');
@@ -1294,7 +1294,7 @@ ok(!/^<\d>/.test(logbox.children[0].textContent), 'the priority prefix is not sh
   ok(at(r, 'traffic') === 'wait' && /Measuring/.test(r.finding.text), 'link check: traffic needs two samples');
   ok(LC.linkCheck(null).finding.text === 'No answer from the stick yet.', 'link check: no answer');
   {
-    const said = /could not apply the VLAN rules of your provider/;
+    const said = /could not apply the VLAN rules of your ISP/;
     const none = { in: 0, out: 0 };
     ok(said.test(run({ way: 'unanswered', refused: 1 }).finding.text), 'refused rules: said while the router gets no answer');
     ok(['both', 'measuring', 'in', 'quiet'].every((way) => !said.test(run({ way, refused: 1 }).finding.text)
@@ -1319,17 +1319,17 @@ ok(!/^<\d>/.test(logbox.children[0].textContent), 'the priority prefix is not sh
       [{ dead: { why: 'priority', pri: 5 } }, 'The line is up, but nothing can go out'],
       [{ rx: -28 }, 'The line is up, but the light is weak'], [{ rx: -28, way: null, traffic: null }, 'The line is up, but the light is weak'],
       /* Not read: registered is all that is known. */
-      [{ omci: null, gem: undefined, traffic: null, way: null }, 'Connected to your provider'],
+      [{ omci: null, gem: undefined, traffic: null, way: null }, 'Connected to your ISP'],
       [{ omci: null, gem: undefined }, 'The line is up'],
       [{ ...none, stalled: false }, 'Connected, the set-up is not done yet'], [{ gem: 0, stalled: false }, 'Connected, the set-up is not done yet'],
-      [none, 'Connected, but your provider set nothing up'], [{ gem: 0 }, 'Connected, but no service is set up'],
+      [none, 'Connected, but your ISP set nothing up'], [{ gem: 0 }, 'Connected, but no service is set up'],
       [{ omci: { ...base.omci, mibSync: 0, resets: { ...base.omci.resets, recent: 9, loop: true } } }, 'Connected, but the set-up keeps starting over'],
       [{ noGrants: true }, 'Connected, but not allowed to send'],
-      [{ state: 'O7', o7Held: true }, 'Your provider switched the connection off'],
+      [{ state: 'O7', o7Held: true }, 'Your ISP switched the connection off'],
       [{ los: true, state: 'O1', rx: null }, 'No usable light on the fibre'], [{ los: true, state: 'O1', rx: -29 }, 'The light is too weak'],
-      [{ state: 'O3', stalled: false }, 'Connecting to your provider'], [{ state: 'O3', ranged: false }, 'Your provider does not answer this stick'],
+      [{ state: 'O3', stalled: false }, 'Connecting to your ISP'], [{ state: 'O3', ranged: false }, 'Your ISP does not answer this stick'],
       [{ state: 'O4' }, 'The connection does not complete'],
-      [{ state: 'O3', drops: { n: 5, ms: 9000, loop: true } }, 'Your provider starts the connection, then drops it'],
+      [{ state: 'O3', drops: { n: 5, ms: 9000, loop: true } }, 'Your ISP starts the connection, then drops it'],
       [{ safe: true, los: true, state: 'O1' }, 'Safe mode, the fibre is off'], [{ safe: true }, 'The line is up'],
       [{ trial: 'applying', state: 'O3' }, 'Trying the new login'], [{ trial: 'reverting', state: 'O3' }, 'Going back to the login before'],
       [{ trial: 'applying', los: true, state: 'O1', rx: null }, 'No usable light on the fibre'],
@@ -11562,7 +11562,7 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
   ok(at('#home') === 'simple' && !doc.body.classList.contains('pwgate'), 'gate: and Home after it');
 
   /* Home says what the link check found, and no internal words. */
-  const INTERNAL = /\b(OLT|OMCI|OMCC|MIB|GEM|ONU|ONU-ID|Alloc-IDs?|O[1-7]|LOS|LOF|VEIP|ISP|ranging|omcid|syslog|GPON_\w+)\b/;
+  const INTERNAL = /\b(OLT|OMCI|OMCC|MIB|GEM|ONU|ONU-ID|Alloc-IDs?|O[1-7]|LOS|LOF|VEIP|[Pp]rovider|ranging|omcid|syslog|GPON_\w+)\b/;
   const base = { state: 'O5', los: false, rx: -18, onuId: 1, alloc: 1, stalled: false, omci: { mibSync: 5, resets: null, asks: { unknown: 0, refused: 0 } },
     gem: 2, traffic: { in: 1, out: 1 }, idle: 0, way: 'both' };
   const draw = (f) => { St.renderLinkCheck(linkCheck({ ...base, ...f })); return [said('#home-head'), said('#home-do')]; };
@@ -11570,21 +11570,23 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
   ok(head === 'The line is up' && line === 'Traffic passes both ways.' && q('#home-answer').classList.contains('good') && q('#home-help').hidden === true,
      'home: connected');
   [head, line] = draw({ state: 'O3', onuId: null });
-  ok(head === 'Connecting to your provider' && line === 'Wait a moment.' && q('#home-answer').classList.contains('warn'), 'home: registering');
+  ok(head === 'Connecting to your ISP' && line === 'Wait a moment.' && q('#home-answer').classList.contains('warn'), 'home: registering');
   [head, line] = draw({ state: 'O1', los: true, rx: -40 });
   ok(head === 'No usable light on the fibre' && /^Check that the fibre is in the right port/.test(line) && q('#home-help').hidden === false,
      'home: no light');
   [head, line] = draw({ rx: -28.5 });
   ok(head === 'The line is up, but the light is weak' && /^Clean the connectors/.test(line), 'home: weak light');
   [head, line] = draw({ state: 'O7' });
-  ok(head === 'Your provider switched the connection off' && /ask them why/.test(line), 'home: refused by the provider');
+  ok(head === 'Your ISP switched the connection off' && /ask them why/.test(line), 'home: refused by the provider');
   [head, line] = draw({ state: 'O3', onuId: null, safe: true });
   ok(head === 'Safe mode, the fibre is off' && /bar at the top/.test(line), 'home: fibre off in safe mode');
   [head, line] = draw({ state: 'O3', onuId: null, stalled: true, ranged: false });
-  ok(line === 'Check the serial number with your provider.' && textOf(q('#home-links')) === 'Settings'
-     && q('#home-links').children[0].getAttribute('href') === '#settings', 'home: a fault links to where it is set');
+  ok(line === 'Check the serial number with your ISP.' && textOf(q('#home-links')) === 'Line settings'
+     && q('#home-links').children[0].getAttribute('href') === '#settings/line', 'home: a fault links to where it is set');
   H.homeLine('x', ['config/line', 'config/identity']);
   ok(q('#home-links').children.length === 1, 'home: one link for what is on one page');
+  H.homeLine('x', ['config/vlan']);
+  ok(q('#home-links').children[0].getAttribute('href') === '#settings/vlan', 'home: the VLAN link opens its subtab');
   H.homeLine('x', ['system/logs']);
   ok(q('#home-links').children[0].getAttribute('href') === '#system/logs', 'home: a changed link changes its address too');
   H.homeLine('A setting in Advanced has to be turned on.', ['config/identity']);
@@ -11621,7 +11623,7 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
   /* The figures of one status poll. */
   const raw = (rx, tx) => `RTK.0> pon get transceiver rx-power\n  Rx Power : ${rx} dBm\nRTK.0> pon get transceiver tx-power\n  Tx Power : ${tx} dBm\nRTK.0> gpon get onu-state\n  Operation State(O5)\n`;
   St.renderStatus(raw('-18.42', '2.15'), { celsius: 55.2 }, { uptime: '3660' });
-  ok(/Signal from your provider/.test(said('#home-rx')) && /Good/.test(said('#home-rx')) && said('#home-rx').includes('−18.42') && !/Class|window|sensitivity/.test(said('#home-rx')),
+  ok(/Signal from your ISP/.test(said('#home-rx')) && /Good/.test(said('#home-rx')) && said('#home-rx').includes('−18.42') && !/Class|window|sensitivity/.test(said('#home-rx')),
      'home: the receive bar, in plain words');
   ok(said('#home-tx') === '2.15 dBm' && said('#home-temp') === '55.2 °C' && said('#home-up') === '1 h 1 min' && q('#home-los').hidden === true,
      'home: sent power, temperature and time up');
@@ -11635,7 +11637,7 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
   St.renderRouterSay('', true);
   const unknown = said('#home-router');
   St.renderRouterSay('', false);
-  ok(/Your provider can tell you/.test(unknown) && /once the connection is set up/.test(said('#home-router')), 'home: and what is said when that is not known');
+  ok(/Your ISP can tell you/.test(unknown) && /once the connection is set up/.test(said('#home-router')), 'home: and what is said when that is not known');
 
   St.markFresh(1000);
   draw({});
@@ -11662,17 +11664,17 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
   ok(signs.every(Boolean) && new Set(signs).size === 4, 'home: four states of the mark, each with its own sign: ' + signs.join(' '));
 
   /* Several VLANs: one instruction, the rest behind More. */
-  const LONG = 'set the VLAN your provider gave you for the internet. This line has services on VLAN 200 and VLAN 300. If your provider gave you VLAN 110 or none, set no VLAN: the stick adds the tag.';
+  const LONG = 'set the VLAN your ISP gave you for the internet. This line has services on VLAN 200 and VLAN 300. If your ISP gave you VLAN 110 or none, set no VLAN: the stick adds the tag.';
   const more = () => q('#home-router-more').hidden === false;
   St.renderRouterSay(LONG, true);
-  ok(said('#home-router') === 'Set the VLAN your provider gave you for the internet. Some VLANs are an exception, listed under More.'
+  ok(said('#home-router') === 'Set the VLAN your ISP gave you for the internet. Some VLANs are an exception, listed under More.'
      && more() && said('#home-router-rest') === LONG.slice(LONG.indexOf('This line')), 'home: a long router line is cut after its first instruction');
   St.renderRouterSay('set VLAN 14.', true);
   ok(said('#home-router') === 'Set VLAN 14.' && !more() && said('#home-router-rest') === '', 'home: a short one has no More');
   St.renderRouterSay('set no VLAN, the stick adds the tag.', true);
   ok(!more(), 'home: nor one sentence with a comma');
-  St.renderRouterSay('it depends on the VLAN your provider gave you for the internet. If your provider gave you VLAN 10, set VLAN 12.', true);
-  ok(said('#home-router') === 'It depends on the VLAN your provider gave you for the internet.' && more(), 'home: it depends, and the cases under More');
+  St.renderRouterSay('it depends on the VLAN your ISP gave you for the internet. If your ISP gave you VLAN 10, set VLAN 12.', true);
+  ok(said('#home-router') === 'It depends on the VLAN your ISP gave you for the internet.' && more(), 'home: it depends, and the cases under More');
 
   /* Alarms of the module and of the signal, in plain words. */
   const alarmed = (lines) => { St.renderStatus(raw('-18.42', '2.15') + 'RTK.0> gpon get alarm-status\n' + lines, undefined, undefined); return q('#home-alarms').hidden ? '' : said('#home-alarms'); };
@@ -11702,16 +11704,20 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
 {
   const T = await import(join(root, 'web', 'settings.js'));
   const q = (sel) => doc.querySelector(sel);
-  const host = () => q('#simple-settings');
+  const panes = ['#simple-note', '#se-line', '#se-vlan', '#se-stick'];
+  const host = () => ({ nodeType: 1, children: panes.map(q) });
+  const mark = (t) => q('#st-settings-' + t).dataset.mark;
   const keep = { fw: S.FW, values: S.VALUES, settings: S.SETTINGS, fetch: globalThis.fetch };
   const walk = (n, pred) => [...(pred(n) ? [n] : []), ...(n.children || []).flatMap((c) => walk(c, pred))];
-  const byId = (id) => walk(host(), (n) => n.id === id)[0];
+  const barNode = () => q('#simple-bar');
+  const byId = (id) => [...walk(host(), (n) => n.id === id), ...walk(barNode(), (n) => n.id === id)][0];
   const radios = () => walk(host(), (n) => n.tagName === 'input' && n.type === 'radio');
-  const text = () => textOf(host());
+  const text = () => textOf(host()) + (barNode().hidden ? '' : textOf(barNode()));
   const type = (id, v) => { const i = byId(id); i.value = v; i.oninput(); };
   const pick = (v) => { const r = radios().find((x) => x.value === v); r.checked = true; r.onchange(); };
   const press = () => byId('simple-save').onclick();
-  const button = (re) => walk(host(), (n) => n.tagName === 'button' && re.test(textOf(n)))[0];
+  const button = (re) => [...walk(host(), (n) => n.tagName === 'button' && re.test(textOf(n))), ...walk(barNode(), (n) => n.tagName === 'button' && re.test(textOf(n)))][0];
+  const pwType = (pw) => { type('simple-pass', pw); type('simple-pass2', pw); };
 
   /* A stick: what it stores, and what a save sends to it. */
   let sent = [];
@@ -11750,7 +11756,7 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
   const show = async (values, fw = {}) => {
     store = { ...values };
     S.VALUES = { ...values };
-    S.FW = { defaultauth: false, authsaved: true, switches: {}, ...fw };
+    S.FW = { defaultauth: false, authsaved: true, authuser: 'operator', switches: {}, ...fw };
     sent = [];
     T.resetSettings();
     T.renderSettings();
@@ -11778,7 +11784,31 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
   ok(radios().map((r) => r.value).join() === 'olt,router,stick' && radios()[0].checked, 'settings: three VLAN choices, Automatic first');
   ok(byId('simple-model-block').open === false, 'settings: the old router model is closed when nothing is stored');
   ok(byId('simple-ploam').value === '' && byId('simple-loidpw').value === '' && byId('simple-sn').value === 'ODIA00112233', 'settings: stored values filled in, secrets not');
-  ok(walk(host(), (n) => n.tagName === 'button' && /^Save/.test(textOf(n))).length === 1, 'settings: one Save');
+  ok(walk(barNode(), (n) => n.tagName === 'button' && /^Save/.test(textOf(n))).length === 1
+     && !walk(host(), (n) => n.tagName === 'button' && /^Save/.test(textOf(n))).length, 'settings: one Save, in the save bar');
+  ok(barNode().hidden === true, 'settings: no save bar while nothing is changed');
+  type('simple-sn', 'ODIA99887766');
+  pick('router');
+  ok(barNode().hidden === false && /Changed: serial number, internet VLAN\./.test(text()), 'settings: the bar says what changed: ' + textOf(barNode()));
+  button(/^Discard/).onclick();
+  ok(barNode().hidden === true && byId('simple-sn').value === 'ODIA00112233' && radios()[0].checked, 'settings: Discard puts it back');
+
+  ok(byId('simple-pwfold').tagName === 'details' && !byId('simple-pwfold').open
+     && walk(byId('simple-pwfold'), (n) => n.id === 'simple-user')[0].value === 'operator', 'settings: the password is folded, with the name in use');
+  ok(!walk(host(), (n) => n.type === 'checkbox').length, 'settings: no checkbox rows');
+  const show_ = walk(host(), (n) => n.tagName === 'button' && textOf(n) === 'Show')[0];
+  show_.onclick();
+  ok(byId('simple-ploam').type === 'text' && textOf(show_) === 'Hide', 'settings: Show reveals the field it sits in');
+  const pairOf = (a, b) => walk(host(), (n) => n.className === 'simple-pair').some((p) => walk(p, (x) => x.id === a).length && walk(p, (x) => x.id === b).length);
+  ok([['simple-loid', 'simple-loidpw'], ['simple-ip', 'simple-mask'], ['simple-sw1', 'simple-sw2'], ['simple-vendor', 'simple-model']].every(([a, b]) => pairOf(a, b)),
+     'settings: related fields share a row');
+  ok(/\.simple-pair \{[^}]*grid/.test(readFileSync(join(root, 'web', 'style.css'), 'utf8')), 'settings: laid out as a grid');
+  await show({ ...HELD, GPON_SN: '4F44494100112233' });
+  ok(byId('simple-sn').value === 'ODIA00112233', 'settings: a serial stored as hex shows as letters');
+  await press();
+  ok(sent.length === 0, 'settings: and showing it so writes nothing');
+  await show(HELD, { authuser: undefined });
+  ok(byId('simple-user').value === '', 'settings: an unknown user name is not guessed');
 
   /* A save of what is shown changes nothing, whatever is stored. */
   for (const [what, values] of [['defaults', HELD], ['leftovers', STALE], ['model stored, switch off', MODEL],
@@ -11801,8 +11831,12 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
   type('simple-ploam', '0123456789');
   type('simple-mac', '00AABBCCDDEE');
   await press();
-  ok(configs()[0].GPON_PLOAM_PASSWD === '30313233343536373839' && configs()[0].ELAN_MAC_ADDR === '00AABBCCDDEE'
-     && Object.keys(configs()[0]).length === 2, 'settings: the password in the stored form, and the MAC: ' + JSON.stringify(sent));
+  ok(JSON.stringify(configs()) === '[{"ELAN_MAC_ADDR":"00AABBCCDDEE"}]', 'settings steps: the rest first: ' + JSON.stringify(sent));
+  ok(barNode().hidden === false && /One more step: now the new ISP login/.test(text()) && textOf(byId('simple-save')) === 'Save the ISP login', 'settings steps: and it says the save is not over: ' + textOf(barNode()));
+  sent = [];
+  await press();
+  ok(JSON.stringify(configs()) === '[{"GPON_PLOAM_PASSWD":"30313233343536373839"}]', 'settings steps: then the login, in the stored form: ' + JSON.stringify(sent));
+  ok(!/One more step/.test(text()), 'settings steps: and it is over');
 
   /* The VLAN. */
   await show(HELD);
@@ -11827,6 +11861,28 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
   await press();
   ok(configs()[0] && configs()[0].VLAN_CFG_TYPE === '1' && configs()[0].VLAN_MANU_OUTER_VID === '' && configs()[0].SVLAN_TPID_8100 === '0',
      'settings VLAN: what an old set-up left behind goes with the choice: ' + JSON.stringify(sent));
+
+  /* Three subtabs, one bar. */
+  const markup = readFileSync(join(root, 'web', 'index.html'), 'utf8');
+  ok([...markup.matchAll(/<button role="tab" id="st-settings-(\w+)" aria-controls="se-\1" data-sub="\1">/g)].map((m) => m[1]).join() === 'line,vlan,stick',
+     'settings tabs: Line, VLAN and This stick, each with its address, by the subtab component');
+  const within = (pane, id) => walk(q(pane), (n) => n.id === id).length === 1;
+  ok(within('#se-line', 'simple-sn') && within('#se-line', 'simple-model-block') && within('#se-stick', 'simple-ip')
+     && within('#se-stick', 'simple-pwfold') && walk(q('#se-vlan'), (n) => n.type === 'radio').length === 3, 'settings tabs: each field on its subtab');
+  await show(HELD);
+  ok(!mark('line') && !mark('vlan') && !mark('stick'), 'settings tabs: nothing marked at first');
+  type('simple-sn', 'ODIA99887766');
+  pick('router');
+  ok(mark('line') === 'dirty' && mark('vlan') === 'dirty' && !mark('stick'), 'settings tabs: an unsaved change is marked on its subtab');
+  location.hash = 'settings/vlan';
+  T.renderSettings();
+  ok(byId('simple-sn').value === 'ODIA99887766' && /Changed: serial number, internet VLAN\./.test(text()), 'settings tabs: an edit is kept on another subtab, and the bar names all');
+  ok(/#simple-tabs \[data-mark="bad"\]::after/.test(readFileSync(join(root, 'web', 'style.css'), 'utf8')), 'settings tabs: the mark is drawn');
+  await show(HELD);
+  location.hash = 'settings';
+  pwType('abc');
+  await press();
+  ok(mark('stick') === 'bad' && location.hash.replace('#', '') === 'settings/stick' && sent.length === 0, 'settings tabs: a failed check opens the subtab it is on: ' + location.hash);
 
   /* Problems: nothing is written. */
   await show(HELD);
@@ -11864,7 +11920,8 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
   type('simple-ip', '192.168.5.1');
   type('simple-loid', 'user2');
   await press();
-  ok(configs().length === 1 && !('LAN_IP_ADDR' in configs()[0]) && /not changed yet/.test(text()), 'settings address: the rest is saved first: ' + JSON.stringify(sent));
+  ok(configs().length === 1 && !('LAN_IP_ADDR' in configs()[0]) && /One more step: now the new address/.test(text())
+     && textOf(byId('simple-save')) === 'Change the address', 'settings address: the rest is saved first: ' + JSON.stringify(sent));
   ok(byId('simple-ip').value === '192.168.5.1', 'settings address: and the new one stays in the field');
   sent = [];
   await press();
@@ -11892,7 +11949,7 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
 
   /* Without a password of its own the values are withheld: no form. */
   await show({ ...HELD, GPON_SN: '', LOID: '' }, { defaultauth: true });
-  ok(!byId('simple-sn') && !byId('simple-save') && walk(host(), (n) => n.tagName === 'a' && n.href === '#system/access').length === 1,
+  ok(!byId('simple-sn') && barNode().hidden === true && q('#simple-tabs').hidden === true && walk(host(), (n) => n.tagName === 'a' && n.href === '#system/access').length === 1,
      'settings: no form under the default login, so a withheld value is never written back');
 
   ok(!/Config\b/.test(textOf({ nodeType: 1, children: [], _text: readFileSync(join(root, 'web', 'wizard.js'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').match(/'[^'\n]*'/g).join(' ') })),

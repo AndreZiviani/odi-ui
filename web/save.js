@@ -732,7 +732,7 @@ async function applyOmci(out, interrupts, live, opts = {}) {
   /* Not "in place" while waiting: a live apply may also be held for an
      identity change, or re-register the ONU (reregistered). */
   const simple = document.documentElement.dataset.mode === 'simple';
-  out.append(el('div', 'warn', interrupts ? (simple ? 'Reconnecting to your provider…' : 'Re-registering the ONU…')
+  out.append(el('div', 'warn', interrupts ? (simple ? 'Reconnecting to your ISP…' : 'Re-registering the ONU…')
     : (simple ? 'Applying the change…' : 'Applying OMCI changes…')));
   try {
     const r = await send('/api/apply', form({ what: live ? 'omci-live' : 'omci' }));

@@ -319,4 +319,4 @@ function wireIdentityTrial() {
   document.addEventListener('visibilitychange', () => { if (!document.hidden && T && running(T)) refresh(); });
 }
 
-export { identityTrialActive, identityTrialPhase, trialView, trySaved, wireIdentityTrial, refresh as renderIdentityTrial };
+export { KEYS as LOGIN_KEYS, identityTrialActive, identityTrialPhase, trialView, trySaved, wireIdentityTrial, refresh as renderIdentityTrial };

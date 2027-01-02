@@ -79,10 +79,10 @@ const W = {
 const FIELDS = [
   { id: 'sn', key: 'GPON_SN', label: 'Serial number', hint: 'Four letters and eight hex digits, such as ABCD0123ABCD. The same '
     + 'number as 16 hex digits, the modem ID on the label of an ISP modem, is converted. A wrong serial keeps the stick off the line.' },
-  { id: 'ploam', key: 'GPON_PLOAM_PASSWD', label: 'PLOAM password (optional)', secret: true, hint: 'Many ISPs do not use one. '
-    + '1 to 10 characters, or 20 hex digits, or 0x and up to 20 hex digits. Leave it empty to keep what is stored.' },
-  { id: 'loid', key: 'LOID', label: 'LOID', hint: 'Only some ISPs use a LOID and its password. Leave both empty if yours did not.' },
-  { id: 'loidpw', key: 'LOID_PASSWD', label: 'LOID password', secret: true, hint: 'Leave it empty to keep what is stored.' },
+  { id: 'ploam', key: 'GPON_PLOAM_PASSWD', label: 'PLOAM password (optional)', secret: true, hint: 'Many ISPs use none. '
+    + 'Empty keeps what is stored.' },
+  { id: 'loid', key: 'LOID', label: 'LOID', hint: 'Only some ISPs use a LOID and its password.' },
+  { id: 'loidpw', key: 'LOID_PASSWD', label: 'LOID password', secret: true },
   { id: 'mac', key: 'ELAN_MAC_ADDR', label: 'MAC address', hint: 'The MAC address of the stick, 12 hex digits. Most people leave it. '
     + 'A new one takes effect after a restart.' },
   { id: 'vendor', key: 'ONU_VENDOR_ID', model: true, label: 'Vendor id', hint: 'Four characters.' },
@@ -487,7 +487,7 @@ function stepIsp(body) {
 const KEEP_TWO = ['keep', 'Keep the two VLANs',
   'The stick adds an outer VLAN. That is set in Advanced, and it takes a restart of the stick.'];
 const VLAN_CHOICES = [
-  ['olt', 'Automatic', 'The stick follows the rules your provider sends. With no rules, it changes no tag.'],
+  ['olt', 'Automatic', 'The stick follows the rules your ISP sends. With no rules, it changes no tag.'],
   ['router', 'My router adds the VLAN',
     'The stick adds and removes no tag: the router sends its frames already tagged with the VLAN your ISP uses.'],
   ['stick', 'The stick adds the VLAN', 'The stick tags untagged frames, and your router sends them untagged.'],

@@ -356,6 +356,22 @@ main { padding: 24px 24px 120px; }
 .wiz-stick { margin: 0 0 12px 22px; }
 /* The Settings page of simple mode uses the fields of the wizard, in a column. */
 #simple-settings, #simple-line { max-width: 40rem; }
+/* The save bar is fixed to the bottom: room to scroll the last field out from under it. */
+#p-settings { padding-bottom: 14rem; }
+#simple-settings .sub > .block:first-child { border-top: 0; padding-top: 4px; }
+/* An unsaved change or a refused field on a subtab, said also to a screen reader. */
+#simple-tabs [data-mark="dirty"]::after { content: " \2022"; content: " \2022" / ", not saved"; color: var(--warn, var(--ink-2)); }
+#simple-tabs [data-mark="bad"]::after { content: " !"; content: " !" / ", has an error"; color: var(--bad); }
+#simple-settings .w-s input { max-width: 7rem; }
+#simple-settings .w-m input { max-width: 18rem; }
+.simple-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 20px; align-items: start; }
+@media (max-width: 640px) { .simple-pair { grid-template-columns: minmax(0, 1fr); } }
+.reveal { display: block; position: relative; max-width: 18rem; }
+.reveal input { width: 100%; padding-right: 4.5rem; }
+.reveal button { position: absolute; right: 3px; top: 50%; transform: translateY(-50%); min-height: 0; padding: 4px 8px; }
+#simple-model-block > summary h2 { display: inline; color: var(--ink); }
+#simple-pwfold > summary { font-size: 15px; font-weight: 600; color: var(--ink); }
+.simple-answers { padding: 0 24px 12px; max-height: 40vh; overflow: auto; }
 .wiz-draw { grid-column: 2; max-width: 340px; margin-top: 6px; }
 .wiz-loid { margin: 14px 0 4px; }
 .wiz-loid summary { cursor: pointer; }

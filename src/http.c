@@ -1151,6 +1151,26 @@ static long read_cred_file(char *buf, unsigned long cap)
 	return got;
 }
 
+int auth_user(char *out, unsigned long cap)
+{
+	char line[sizeof(credbuf)];
+	long got = read_cred_file(line, sizeof(line));
+	unsigned long n = 0, k;
+	int ok;
+
+	while (got > 0 && n < (unsigned long)got && line[n] != ':')
+		n++;
+	ok = got > 0 && n > 0 && n < (unsigned long)got && n < cap;
+	for (k = 0; ok && k < n; k++)
+		out[k] = line[k];
+	if (cap)
+		out[ok ? n : 0] = 0;
+	/* The line can hold the password as typed. */
+	for (k = 0; k < sizeof(line); k++)
+		((volatile char *)line)[k] = 0;
+	return ok;
+}
+
 static long load_credential(int *is_default)
 {
 	unsigned char id[SHA256_LEN];

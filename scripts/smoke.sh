@@ -458,6 +458,8 @@ check "the default is reported while it is in force" true \
 	"$(curl -s -u admin:admin "http://127.0.0.1:$PORT/api/firmware" | sed -n 's/.*"defaultauth":\([a-z]*\).*/\1/p')"
 check "a password can be set with no file present" yes \
 	"$(err "$(curl -s -u admin:admin -X POST -d 'user=op&password=hunter22' "http://127.0.0.1:$PORT/api/password")" '"ok":true')"
+check "the name in use is told once a password is saved" op \
+	"$(curl -s -u op:hunter22 "http://127.0.0.1:$PORT/api/firmware" | sed -n 's/.*"authuser":"\([^"]*\)".*/\1/p')"
 check "the file was created 0600" 600 \
 	"$(stat -c '%a' /etc/config/confd.auth 2>/dev/null)"
 check "the new credential works" 200 \

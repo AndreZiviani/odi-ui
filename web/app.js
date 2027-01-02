@@ -45,8 +45,8 @@ import { wireWizard, wizardSeen, renderSetupEntry } from './wizard.js';
  * them, Home and End jump to the ends, and only the selected tab is in the
  * tab order, so Tab goes from the tab row straight into its panel.
  *
- * Simple mode has three pages of its own, without subtabs: #home, #settings
- * and #maintenance (home.js).
+ * Simple mode has three pages of its own: #home, #settings (with subtabs of
+ * its own) and #maintenance (home.js).
  */
 /* Old tab names, so a bookmark from before the regrouping still lands. */
 const OLD = {

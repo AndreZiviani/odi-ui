@@ -10,11 +10,12 @@
  * stored, and a set-up this page cannot show is left alone.
  */
 import { $, el, reconcile } from './dom.js';
-import { S, identityReported } from './state.js';
+import { S, imageAware, identityReported, settingOf } from './state.js';
+import { LOGIN_KEYS } from './identitytrial.js';
 import { valueProblem, passwordProblem, snFromHex } from './validate.js';
 import { saveValues, setIdentitySwitch, applyOmci, omciCost } from './save.js';
 import {
-  FIELDS, VLAN_CHOICES, initForm, planChanges, identityWrite, ploamParse, vidProblem, field, makeInput, showTick, secretHint,
+  FIELDS, VLAN_CHOICES, initForm, planChanges, identityWrite, ploamParse, vidProblem, field, makeInput, secretHint,
 } from './wizard.js';
 
 const MODEL = FIELDS.filter((x) => x.model);
@@ -22,7 +23,15 @@ const ADDRESS = [
   { id: 'ip', key: 'LAN_IP_ADDR', label: 'Management address', hint: 'Where this page answers.' },
   { id: 'mask', key: 'LAN_SUBNET', label: 'Management netmask' },
 ];
-const NOT_SENT = 'These are stored but are NOT being sent to your provider: the stick reports the image defaults.';
+/* The subtabs, and the fields on each. */
+const TABS = {
+  line: ['sn', 'ploam', 'loid', 'loidpw', 'mac', ...MODEL.map((x) => x.id)],
+  vlan: ['vlan', 'vid'],
+  stick: ['ip', 'mask', 'user', 'cur', 'pass', 'pass2'],
+};
+const tabOf = (id) => Object.keys(TABS).find((t) => TABS[t].includes(id));
+
+const NOT_SENT = 'These are stored but are NOT being sent to your ISP: the stick reports the image defaults.';
 
 /* The credential write of System, Access, handed in by app.js. */
 let ACCOUNT = null;
@@ -34,16 +43,20 @@ let T = {};
 let WHY = {};
 let BUSY = false;
 let SAVED = false;
+/* A save that takes more than one step waits for the next: 'login' or 'net'. */
+let NEXT = null;
 /* The parts of the page a keystroke repaints. */
 let UI = null;
 
-function resetSettings() { T = {}; WHY = {}; BUSY = false; SAVED = false; UI = null; }
+function resetSettings() { BAR = null; T = {}; WHY = {}; BUSY = false; SAVED = false; NEXT = null; UI = null; }
 
 /* The form as the stick holds it. */
 function storedForm(V) {
   const f = initForm(V);
   for (const { id, key } of [...FIELDS, ...ADDRESS]) if (!(id in f)) f[id] = V[key] || '';
-  return { ...f, user: 'admin', pass: '', pass2: '', cur: '' };
+  /* The serial as a label has it, where the stored digits are one. */
+  f.sn = snFromHex(f.sn) || f.sn;
+  return { ...f, user: S.FW.authuser || '', pass: '', pass2: '', cur: '' };
 }
 
 /* What a save of `typed` would write: the line settings, and the address. The
@@ -52,6 +65,8 @@ function plan(typed, V = S.VALUES) {
   const held = storedForm(V);
   const f = { ...held, ...typed };
   if (held.vlan === 'keep' || (f.vlan === held.vlan && (f.vlan !== 'stick' || f.vid === held.vid))) f.vlan = undefined;
+  /* Shown in another form is not changed. */
+  if (f.sn === held.sn) f.sn = '';
   return {
     pairs: planChanges(f, V).pairs,
     net: ADDRESS.filter(({ id }) => f[id] !== '' && f[id] !== held[id]).map(({ id, key }) => [key, f[id]]),
@@ -91,7 +106,7 @@ function effects() {
   const { pairs, net } = plan(T);
   const turnsOn = writesModel(pairs) && switchOff();
   const said = [];
-  if (turnsOn) said.push('Saving turns on sending the old router details to your provider.');
+  if (turnsOn) said.push('Saving turns on sending the old router details to your ISP.');
   if (turnsOn || omciCost(pairs.map(([k]) => k), S.VALUES, Object.fromEntries(pairs)) === 'internet') {
     said.push('Saving drops the internet for a moment.');
   }
@@ -100,11 +115,64 @@ function effects() {
   return said.join(' ');
 }
 
+/* The parts of a save, in the order they are made: what needs no watching, the
+   ISP login (tried first, and it runs alone), and the address (the page moves
+   with it, so it is last). */
+function steps() {
+  const { pairs, net } = plan(T);
+  const isLogin = ([k]) => imageAware() && (LOGIN_KEYS.includes(k) || LOGIN_KEYS.includes((settingOf(k) || {}).pair));
+  return [
+    { name: 'rest', pairs: pairs.filter((p) => !isLogin(p)) },
+    { name: 'login', pairs: pairs.filter(isLogin) },
+    { name: 'net', pairs: net },
+  ].filter((x) => x.pairs.length);
+}
+
+const NAMES = {
+  sn: 'serial number', ploam: 'PLOAM password', loid: 'LOID', loidpw: 'LOID password', mac: 'MAC address',
+  vlan: 'internet VLAN', vid: 'internet VLAN', ip: 'address', mask: 'address', pass: 'password', pass2: 'password',
+};
+const nameOf = (id) => NAMES[id] || (MODEL.some((x) => x.id === id) ? 'old router model' : null);
+
+/* The fields a Save would act on. */
+function changed() {
+  const { pairs, net } = plan(T);
+  const ids = [...pairs, ...net].map(([k]) => (k.startsWith('VLAN_') ? 'vlan' : idOf(k)));
+  if (T.ploam) ids.push('ploam');
+  if (T.pass || T.pass2) ids.push('pass');
+  return [...new Set(ids.map(nameOf).filter(Boolean))];
+}
+
+/* A subtab says that something on it is not saved, or was refused. */
+function markTabs() {
+  const { pairs, net } = plan(T);
+  const dirty = new Set([...pairs, ...net].map(([k]) => tabOf(k.startsWith('VLAN_') ? 'vlan' : idOf(k))));
+  if (T.ploam) dirty.add('line');
+  if (T.pass || T.pass2) dirty.add('stick');
+  const bad = new Set(Object.keys(WHY).map(tabOf));
+  for (const t of Object.keys(TABS)) {
+    const b = $('#st-settings-' + t);
+    b.dataset.mark = bad.has(t) ? 'bad' : dirty.has(t) ? 'dirty' : '';
+  }
+}
+
+const ONE_MORE = { login: ['now the new ISP login', 'Save the ISP login'], net: ['now the new address', 'Change the address'] };
+
 function paint() {
   if (!UI) return;
+  const what = changed();
+  const more = NEXT && steps().some((x) => x.name === NEXT) ? ONE_MORE[NEXT] : null;
+  UI.words.textContent = more ? 'Saved so far. One more step: ' + more[0] + '.'
+    : what.length ? 'Changed: ' + what.join(', ') + '.' : '';
   UI.effects.textContent = effects();
   UI.effects.hidden = !UI.effects.textContent;
+  UI.save.textContent = more ? more[1] : 'Save';
+  UI.save.hidden = UI.discard.hidden = !what.length && !BUSY;
+  UI.close.hidden = Boolean(what.length) || BUSY;
+  $('#simple-bar').hidden = !what.length && !BUSY && !textOf(UI.out) && !textOf(UI.pwOut);
+  markTabs();
 }
+const textOf = (n) => n.textContent.trim();
 
 function input(x, f, opts) {
   const i = makeInput(f[x.id], (v) => {
@@ -118,18 +186,39 @@ function input(x, f, opts) {
   return i;
 }
 
-function row(x, f, opts, label) {
-  const r = field('simple-' + x.id, label || x.label, input(x, f, opts), x.hint);
+/* How wide a field has to be for what goes in it. */
+const SHORT = ['vid', 'product'];
+const WIDE = ['hwver', 'sw1', 'sw2', 'model'];
+
+function row(x, f, opts) {
+  const r = field('simple-' + x.id, x.label, input(x, f, opts), x.hint);
+  if (!WIDE.includes(x.id)) r.wrap.className += SHORT.includes(x.id) ? ' w-s' : ' w-m';
   UI.msg[x.id] = r.msg;
   r.msg.textContent = WHY[x.id] || '';
   return r.wrap;
 }
 
-function secret(x, f, key) {
-  const wrap = row(x, f, { secret: true, placeholder: secretHint(key) });
-  wrap.append(showTick(wrap.children[1]));
+/* A secret field with its Show button inside. */
+function secret(x, f, opts) {
+  const wrap = row(x, f, { secret: true, ...opts });
+  const i = wrap.children[1];
+  const box = el('span', 'reveal');
+  const b = el('button', 'quiet', 'Show');
+  b.type = 'button';
+  b.onclick = () => {
+    i.type = i.type === 'password' ? 'text' : 'password';
+    b.textContent = i.type === 'password' ? 'Show' : 'Hide';
+  };
+  i.replaceWith(box);
+  box.append(i, b);
   return wrap;
 }
+
+const pair = (a, b) => {
+  const d = el('div', 'simple-pair');
+  d.append(a, b);
+  return d;
+};
 
 function section(title, ...nodes) {
   const s = el('section', 'block');
@@ -143,19 +232,22 @@ const link = (href, text) => {
   return a;
 };
 
+const of = (id) => FIELDS.find((x) => x.id === id);
+
 function loginSection(f) {
-  const of = (id) => FIELDS.find((x) => x.id === id);
-  return section('From your provider or old router',
-    el('p', 'help', 'Change only what your provider or your old router gave you. An empty field keeps what is stored.'),
-    row(of('sn'), f), secret(of('ploam'), f, 'GPON_PLOAM_PASSWD'), row(of('loid'), f), secret(of('loidpw'), f, 'LOID_PASSWD'), row(of('mac'), f));
+  return section('From your ISP or old router',
+    el('p', 'help', 'Only what your ISP or old router gave you. An empty field keeps what is stored.'),
+    row(of('sn'), f), secret(of('ploam'), f, { placeholder: secretHint('GPON_PLOAM_PASSWD') }),
+    pair(row(of('loid'), f), secret(of('loidpw'), f, { placeholder: secretHint('LOID_PASSWD') })), row(of('mac'), f));
 }
 
 function modelSection(f) {
-  const det = el('details', 'more block');
+  const det = el('details', 'block');
   det.id = 'simple-model-block';
   det.open = modelStored() || MODEL.some(({ id }) => id in T);
-  det.append(el('summary', null, 'Model of the old router'),
-    el('p', 'help', 'Only if your provider accepts the old router and no other. Saving any of these also turns on sending them.'));
+  const head = el('summary');
+  head.append(el('h2', null, 'Model of the old router'));
+  det.append(head, el('p', 'help', 'Only if your ISP accepts the old router and no other. Saving any of these also turns on sending them.'));
   if (modelStored() && switchOff()) {
     const warn = el('div', 'callout warn', NOT_SENT + ' ');
     const b = el('button', null, 'Send them (the internet drops for a moment)');
@@ -164,12 +256,12 @@ function modelSection(f) {
       UI.out.textContent = '';
       if (await setIdentitySwitch(true, UI.out)) await applyOmci(UI.out, true, false, { raw: false });
       SAVED = true;
-      render();
     });
     warn.append(b);
     det.append(warn);
   }
-  det.append(...MODEL.map((x) => row(x, f)));
+  det.append(pair(row(of('vendor'), f), row(of('model'), f)), row(of('hwver'), f),
+    pair(row(of('sw1'), f), row(of('sw2'), f)), row(of('product'), f));
   return det;
 }
 
@@ -180,7 +272,7 @@ function vlanSection(f) {
     return section('Internet VLAN', p);
   }
   const s = section('Internet VLAN');
-  const vid = row({ id: 'vid', label: 'VLAN ID', hint: 'The number your provider gave you, 1 to 4094.' }, f);
+  const vid = row({ id: 'vid', label: 'VLAN ID', hint: 'The number your ISP gave you, 1 to 4094.' }, f);
   vid.className += ' wiz-stick';
   vid.hidden = f.vlan !== 'stick';
   for (const [value, title, text] of VLAN_CHOICES) {
@@ -199,90 +291,149 @@ function vlanSection(f) {
 }
 
 function stickSection(f) {
-  const pw = (id, label, opts) => row({ id, label }, f, opts);
-  UI.pwOut = UI.pwOut || el('div');
-  const pass = pw('pass', 'New password', { secret: true, placeholder: '4 to 128 characters' });
-  const again = pw('pass2', 'Again', { secret: true });
-  return section('This stick',
-    ...ADDRESS.map((x) => row(x, f)),
-    el('h3', 'sec', 'Password of this page'),
-    el('p', 'help', 'Leave the new password empty to keep the one you have.'),
-    pw('user', 'Username'), pw('cur', 'Current password', { secret: true }), pass, again, UI.pwOut);
+  const [ip, mask] = ADDRESS.map((x) => row(x, f));
+  const fold = el('details', 'more');
+  fold.id = 'simple-pwfold';
+  fold.open = Boolean(f.pass || f.pass2 || f.cur || WHY.pass2);
+  fold.append(el('summary', null, 'Change password'),
+    row({ id: 'user', label: 'Username' }, f),
+    secret({ id: 'cur', label: 'Current password' }, f),
+    secret({ id: 'pass', label: 'New password' }, f, { placeholder: '4 to 128 characters' }),
+    secret({ id: 'pass2', label: 'Again' }, f));
+  return section('Address and password', pair(ip, mask), fold);
 }
 
+/* The save bar, as the one of Advanced: there once something changed, and for
+   what the last Save answered. */
+function makeBar() {
+  const bar = $('#simple-bar');
+  const button = (cls, id, text, onclick) => {
+    const b = el('button', cls, text);
+    b.type = 'button';
+    b.id = id;
+    b.onclick = onclick;
+    return b;
+  };
+  const out = el('div');
+  out.id = 'simple-out';
+  const pwOut = el('div');
+  const words = el('strong', 'simple-changed');
+  const effectsLine = el('span', 'simple-effects');
+  const discard = button(null, 'simple-discard', 'Discard', () => {
+    T = {};
+    WHY = {};
+    NEXT = null;
+    out.textContent = pwOut.textContent = '';
+    render();
+  });
+  const saveButton = button('primary', 'simple-save', 'Save', () => busy(save));
+  const close = button(null, 'simple-close', 'Close', () => {
+    out.textContent = pwOut.textContent = '';
+    paint();
+  });
+  const line = el('div', 'savebar-in');
+  const acts = el('div', 'saveacts');
+  acts.append(discard, saveButton, close);
+  line.append(words, effectsLine, acts);
+  const answers = el('div', 'simple-answers');
+  answers.append(pwOut, out);
+  bar.textContent = '';
+  bar.append(line, answers);
+  return { words, effects: effectsLine, save: saveButton, discard, close, out, pwOut };
+}
+
+let BAR = null;
+
+/* The parts of the page that hold the fields. */
+const PANES = ['#se-line', '#se-vlan', '#se-stick'];
+
 function render() {
-  const host = $('#simple-settings');
-  const line = $('#simple-line');
-  line.hidden = !SAVED;
-  if (S.FW.defaultauth) {
-    const p = el('p', 'callout warn', 'The settings are kept back until this stick has a password of its own. ');
-    p.append(link('#system/access', 'Set a password'));
+  const noteBox = $('#simple-note');
+  $('#simple-line').hidden = !SAVED;
+  const note = S.FW.defaultauth ? el('p', 'callout warn', 'The settings are kept back until this stick has a password of its own. ')
+    : !Object.keys(S.VALUES).length ? el('p', 'lede', 'Reading the settings.') : null;
+  $('#simple-tabs').hidden = Boolean(note);
+  if (note) {
+    if (S.FW.defaultauth) note.append(link('#system/access', 'Set a password'));
     UI = null;
-    reconcile(host, p);
+    $('#simple-bar').hidden = true;
+    for (const p of PANES) $(p).textContent = '';
+    reconcile(noteBox, note);
     return;
   }
-  if (!Object.keys(S.VALUES).length) { UI = null; reconcile(host, el('p', 'lede', 'Reading the settings.')); return; }
+  noteBox.textContent = '';
   const f = { ...storedForm(S.VALUES), ...T };
-  UI = { msg: {}, out: (UI && UI.out) || el('div'), pwOut: UI && UI.pwOut, effects: el('p', 'callout warn') };
-  UI.out.id = 'simple-out';
-  const b = el('button', 'primary', 'Save');
-  b.type = 'button';
-  b.id = 'simple-save';
-  b.onclick = () => busy(save);
-  b.disabled = BUSY;
-  host.textContent = '';
-  host.append(loginSection(f), modelSection(f), vlanSection(f), stickSection(f), UI.effects, b, UI.out);
+  BAR = BAR || makeBar();
+  UI = { msg: {}, ...BAR };
+  UI.save.disabled = UI.discard.disabled = BUSY;
+  const panes = [[loginSection(f), modelSection(f)], [vlanSection(f)], [stickSection(f)]];
+  PANES.forEach((p, i) => {
+    $(p).textContent = '';
+    $(p).append(...panes[i]);
+  });
   paint();
 }
 
 async function busy(run) {
   if (BUSY) return;
   BUSY = true;
+  if (UI) { UI.save.disabled = UI.discard.disabled = true; paint(); }
   try { await run(); } finally { BUSY = false; render(); }
+  /* A refused field must not stay under the save bar. */
+  const [refused] = Object.keys(WHY);
+  if (refused) $('#simple-' + refused).scrollIntoView?.({ block: 'center' });
 }
 
 async function save() {
   const out = UI.out;
   out.textContent = '';
-  if (UI.pwOut) UI.pwOut.textContent = '';
+  UI.pwOut.textContent = '';
   WHY = problems();
   if (Object.keys(WHY).length) {
+    /* On to the first subtab with a refused field, if this one has none. */
+    const bad = Object.keys(TABS).filter((t) => TABS[t].some((id) => WHY[id]));
+    const on = location.hash.split('/')[1] || 'line';
+    if (bad.length && !bad.includes(on)) location.hash = 'settings/' + bad[0];
     out.append(el('div', 'bad', 'Nothing was saved. Fix the fields marked above.'));
     return;
   }
   const f = { ...storedForm(S.VALUES), ...T };
-  const { pairs, net } = plan(T);
   const password = Boolean(f.pass || f.pass2);
-  if (!pairs.length && !net.length && !password) {
+  if (!steps().length && !password) {
     out.append(el('div', 'hint', 'Nothing to save: this is what the stick holds.'));
     return;
   }
   /* First: refused, and nothing else is written. */
   if (password) {
     if (!(await ACCOUNT.changePassword({ user: f.user, pass: f.pass, again: f.pass2, current: f.cur }, UI.pwOut))) return;
+    delete T.user;
     delete T.pass;
     delete T.pass2;
     delete T.cur;
     await ACCOUNT.afterPassword();
   }
-  const edits = new Map(pairs.length ? pairs : net);
-  if (edits.size) {
-    await saveValues(out, edits, {
-      confirmed: identityWrite(pairs),
-      before: async (o) => !(writesModel(pairs) && switchOff()) || setIdentitySwitch(true, o),
-      applyNow: true,
-      terse: true,
-    });
-    SAVED = true;
-  }
-  if (pairs.length && net.length) {
-    out.append(el('div', 'warn', 'The new address is not changed yet: it is tried on its own. Press Save again.'));
-  }
-  /* What is stored now is no longer typed. */
+  const [step] = steps();
+  if (!step) return;
+  const edits = new Map(step.pairs);
+  await saveValues(out, edits, {
+    confirmed: identityWrite(step.pairs),
+    before: async (o) => !(writesModel(step.pairs) && switchOff()) || setIdentitySwitch(true, o),
+    applyNow: true,
+    terse: true,
+  });
+  SAVED = true;
+  /* What was written is no longer typed, also where the stick stores a login
+     only after trying it. */
+  const done = step.pairs.filter(([k]) => !edits.has(k));
+  for (const [k] of done) delete T[k.startsWith('VLAN_') ? 'vlan' : idOf(k)];
+  if (done.some(([k]) => k.startsWith('VLAN_'))) delete T.vid;
   for (const id of Object.keys(T)) {
     const left = plan({ [id]: T[id] });
-    if (!['user', 'pass', 'pass2', 'cur'].includes(id) && !left.pairs.length && !left.net.length) delete T[id];
+    if (!left.pairs.length && !left.net.length) delete T[id];
   }
+  /* The next step is offered only after one that was made. */
+  const [next] = steps();
+  NEXT = !edits.size && next && next.name !== 'rest' ? next.name : null;
 }
 
 export { wireSettings, resetSettings, render as renderSettings };
