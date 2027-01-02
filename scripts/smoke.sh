@@ -1647,6 +1647,12 @@ check "VLAN_EAPOL_UNTAGGED is written and applied live by omci" yes \
 	"$(err "$(post 'VLAN_EAPOL_UNTAGGED=1')" '"needs":["omci"],"stock":false,"interrupts":false')"
 check "VLAN_EAPOL_UNTAGGED outside 0 and 1 is refused" yes \
 	"$(err "$(post 'VLAN_EAPOL_UNTAGGED=2')" 'not one of the values')"
+check "ODI_OWN_LINE on is written with nothing to apply" yes \
+	"$(err "$(post 'ODI_OWN_LINE=1')" '"value":"1"}],"apply":"none","untraced":false,"needs":[],"stock":false,"interrupts":false')"
+check "ODI_OWN_LINE off needs the full omci apply" yes \
+	"$(err "$(post 'ODI_OWN_LINE=0')" '"value":"0"}],"apply":"restart:omci","untraced":false,"needs":["omci"],"stock":false,"interrupts":true')"
+check "ODI_OWN_LINE outside 0 and 1 is refused" yes \
+	"$(err "$(post 'ODI_OWN_LINE=2')" 'not one of the values')"
 check "OMCI_MCAST_VID is written as typed, leading zeros kept, and applied live by omci" yes \
 	"$(err "$(post 'OMCI_MCAST_VID=0210')" '"value":"0210"}],"apply":"restart:omci","untraced":false,"needs":["omci"],"stock":false,"interrupts":false')"
 check "OMCI_MCAST_VID past 4094 is refused" yes \
@@ -4357,6 +4363,9 @@ check "management VLAN: /api/firmware says whether the image has the switch para
 # One answer is kept, so the second daemon below is the one that sees the key.
 check "outer VLAN: a firmware without the key is told as such" yes \
 	"$(err "$(curl -s -u "$AUTH" "http://127.0.0.1:$PORT/api/firmware")" '"outer_vid":false')"
+check "own line: a firmware without ODI_OWN_LINE is told as such" yes \
+	"$(err "$(curl -s -u "$AUTH" "http://127.0.0.1:$PORT/api/firmware")" '"own_line":false')"
+echo 'ODI_OWN_LINE=' >> /etc/config/getfake
 echo 'VLAN_MANU_OUTER_VID=' >> /etc/config/getfake
 echo VLAN_MANU_OUTER_VID > /etc/config/getfail
 # A VLAN the OLT uses for a service is refused. The switch driver reports the
@@ -4376,10 +4385,13 @@ for _ in $(seq 40); do
 done
 svpost() { curl -s -u "$AUTH" -X POST --data "$1" "$SV/api/config"; }
 check "outer VLAN: a flash that does not answer leaves it out" yes \
-	"$(err "$(curl -s -u "$AUTH" "$SV/api/firmware")" '"mgmt_vlan_clash":0,"defaultauth"')"
+	"$(err "$(curl -s -u "$AUTH" "$SV/api/firmware")" '"mgmt_vlan_clash":0,"own_line":true,"defaultauth"')"
 rm -f /etc/config/getfail
 check "outer VLAN: and is asked again, the key there but not set" yes \
 	"$(err "$(curl -s -u "$AUTH" "$SV/api/firmware")" '"outer_vid":true')"
+check "own line: the key there but never set is said" yes \
+	"$(err "$(curl -s -u "$AUTH" "$SV/api/firmware")" '"own_line":true')"
+store_set ODI_OWN_LINE ''
 store_set VLAN_MANU_OUTER_VID ''
 # /api/ntp "tz" is the first line of the file the zone is applied in (this
 # build reads /tmp/confd-tz instead of /etc/TZ): "" without the file, the line

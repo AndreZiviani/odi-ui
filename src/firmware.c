@@ -582,6 +582,19 @@ static void emit_outer_vid(int fd)
 		put_fd(fd, known ? ",\"outer_vid\":true" : ",\"outer_vid\":false");
 }
 
+/* The same for ODI_OWN_LINE, the switch for the own copy of the line keys. An
+ * odi-only key that was never set is in no dump, so the values cannot tell an
+ * image with it from one without. */
+static void emit_own_line(int fd)
+{
+	static int known = -1;
+
+	if (known < 0)
+		known = key_known("ODI_OWN_LINE");
+	if (known >= 0)
+		put_fd(fd, known ? ",\"own_line\":true" : ",\"own_line\":false");
+}
+
 static void emit_dev_files(int fd)
 {
 	char raw[64], addr[20];
@@ -812,6 +825,7 @@ void emit_firmware_body(int fd)
 	put_fd(fd, file_exists(MGMT_VLAN_PARAM) ? "true" : "false");
 	emit_mgmt_vlan_guard(fd);
 	emit_outer_vid(fd);
+	emit_own_line(fd);
 	emit_dev_files(fd);
 
 	/* Which credential is in force. A built-in default nobody can see is the

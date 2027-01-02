@@ -428,7 +428,7 @@ in odi-oss is the prose version and the source of truth.
 |---|---|---|---|
 | **LIVE** | at once | `apply.sh network`, run straight after the save; `apply.sh omci-live` for the VLAN keys and `RTK_DEVINFO_SPECVER`, also run straight after the save (omcid rereads the store on SIGHUP and rebuilds the connections in place, the ONU stays in O5; with an identity change saved and not applied it applies nothing, and the page offers *Apply now* for both); `apply.sh sfp`, `pause`, `mcast`, `tz` and `mgmt-vlan`, each straight after the save; `none` where the daemon reads the key each time it uses it | `LAN_IP_ADDR`, `LAN_SUBNET`, `LAN_ENABLE_IP2`, `LAN_IP_ADDR2`, `LAN_SUBNET2`, `LAN_ROUTES`; the six `VLAN_*` keys; `RTK_DEVINFO_SPECVER`; `OMCI_MCAST_VID`; `SFP_HOST_DDM`; `HOST_PAUSE`; `GPON_MCAST_DROP`; `POSIX_TZ_STRING`; `MGMT_VLAN`, `MGMT_VLAN_ADDR`; and, with action `none`, `OLT_SW_DOWNLOAD`, `OMCI_ACCEPT_REBOOT`, `OMCI_UNI_LOCK`, `OMCI_TCONT_ALLOC_UNSET`, `OMCI_VOIP_LINE_REPORT`, `ODI_DEVICE_NAME` |
 | **SERVICE RESTART** | internet stays up | `apply.sh syslog` / `apply.sh ntp` / `apply.sh dns` / `apply.sh igmp`, run straight after the save (apply.sh kills the daemon, busybox init respawns it, bounded by `APPLY_TIMEOUT_MS`) | `SYSLOG_SERVER`, `NTP_SERVER`, `DNS_SERVERS`, `IGMP_SNOOPING`, `IGMP_PON_DROP`, `MLD_SNOOPING` |
-| **INTERRUPTS INTERNET** | drops while the line reconnects | `apply.sh omci`, offered as *Apply now* behind a confirmation (omcid deactivates the ONU, clears its MIB and ranges it again, in the same process) | `GPON_SN`, `GPON_PLOAM_PASSWD`, the four `LOID*`, `OMCI_SW_VER1/2`, `GPON_ONU_MODEL`, `OMCC_VER`, `OMCI_VENDOR_PRODUCT_CODE`, `ONU_HW_VERSION`, `ONU_VENDOR_ID`, `OMCI_UNKNOWN_ME_OK`, `OMCI_FIXED_ME`, `OMCI_VEIP`, `OMCI_VEIP_SLOT_ID`, `OMCI_PRIVATE_ME`, `OMCI_POTS_PORTS`, `OMCI_POTS_SLOT_ID` |
+| **INTERRUPTS INTERNET** | drops while the line reconnects | `apply.sh omci`, offered as *Apply now* behind a confirmation (omcid deactivates the ONU, clears its MIB and ranges it again, in the same process) | `GPON_SN`, `GPON_PLOAM_PASSWD`, the four `LOID*`, `OMCI_SW_VER1/2`, `GPON_ONU_MODEL`, `OMCC_VER`, `OMCI_VENDOR_PRODUCT_CODE`, `ONU_HW_VERSION`, `ONU_VENDOR_ID`, `OMCI_UNKNOWN_ME_OK`, `OMCI_FIXED_ME`, `OMCI_VEIP`, `OMCI_VEIP_SLOT_ID`, `OMCI_PRIVATE_ME`, `OMCI_POTS_PORTS`, `OMCI_POTS_SLOT_ID`; `ODI_OWN_LINE` when it goes off (see "Own line settings") |
 | **REBOOT** | from the next start | *Reboot now*, behind a confirmation that names the slot it comes back on | `ELAN_MAC_ADDR`, `GPON_KEEP_DISABLE`, `GPON_DYING_GASP`, `ODI_LASER_UNVERIFIED`, `OMCI_GEM_US_RATE`, `SVLAN_TPID_8100` |
 
 The lists are `schema/settings.tsv` as it stands, and `make check` holds each class to its action; a key added there belongs in this table too.
@@ -528,6 +528,31 @@ What the page does differently there:
   valid` the stock diag does, under the stock header words; its rows also say
   whether they are a learned address or a multicast group (`Type`, `Ports`),
   and the page shows a group with its member ports.
+
+## Own line settings
+
+Both firmware slots read one settings store. With `ODI_OWN_LINE=1` odi-oss keeps
+its own copy of `OMCC_VER` and the four manual VLAN keys (odi-oss
+`docs/SETTINGS.md`, "Own line settings"). The switch is a row on Config > VLAN,
+folded with the rarely needed ones while it is off, and shown only when
+`/api/firmware` says `own_line` (a key that was never set is in no dump).
+
+- Turning it on copies the values in force, so nothing is applied. With any of
+  the five in the same Save or restore, it is written first, in a request of its
+  own: refused or unanswered, the values after it are not sent, because they
+  would reach the stock firmware. The page names what was not written.
+- Turning it off brings back the shared values, which nothing on the stick
+  shows before the write. A Save that turns it off and changes one of the five
+  is refused: the page judged that change against the own values. A restore
+  that turns it off writes all five of the file, also those equal to the own
+  ones, so the stock firmware gets them, and the review says so.
+- Off is an omci apply. With the identity switch on it is *Apply now*, which
+  drops the line only if omcid has to register again. With the switch off omcid
+  compares no OMCC version, and `apply.sh omci-live` runs with the save.
+- The action of `settings.tsv` is `omci`; confd leaves it out of `needs` when the
+  value written is 1.
+- `flash all` prints the own values in place of the shared ones while it is on,
+  so a settings backup made then does not hold the values of the stock firmware.
 
 ## What does your router send
 

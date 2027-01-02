@@ -69,7 +69,7 @@ XML
 ;;
 set) echo "$2=$3" ;;
 # Empty, as on an image that has the key: the page asks before it offers it.
-get) [ "$2" != VLAN_MANU_OUTER_VID ] || echo "$2=" ;;
+get) case "$2" in VLAN_MANU_OUTER_VID|ODI_OWN_LINE) echo "$2=" ;; esac ;;
 default) echo "Reset CS to default configuration success."; echo "Please reboot system." ;;
 esac
 FLASH

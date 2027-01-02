@@ -6,6 +6,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- Config > VLAN: new switch *Keep separate from the stock firmware* (`ODI_OWN_LINE`, folded with the rarely needed
+  settings while off). With it this firmware keeps its own VLAN tag settings and OMCC version, and the stock firmware
+  in the other slot keeps its values. Turning it on changes nothing on the line. Turning it off brings the shared
+  values back; the page cannot show them before. A Save refuses to turn it off together with a change to those
+  settings, and a settings restore writes it first. A Save that gets no further than the switch, refused or
+  unanswered, names what was not written. A restore of a file that turns it off says that the stock firmware gets
+  the VLAN tag settings and OMCC version of the file. Shown only on a firmware that has the key (`own_line` in
+  `/api/firmware`). A backup made while it is on does not hold the values of the stock firmware.
+  (Refs AndreZiviani/odi-oss#552)
+
 - Config > ONU identity: *First captured identity* is now a section that opens and closes. It is closed while every value is the same as the capture, and open when something differs. The summary line says which, for example *same as now* or *2 settings differ*. This browser remembers when you open or close it; a new difference opens it again. It is read again after a save, so the summary line follows what is stored. Reading the snapshot again on the same page never closes or hides it while you use it. The answer of a restore or keep is never left in a closed section. Refs AndreZiviani/odi-oss#552
 - A save that fails now names the setting by its label instead of the key name, and the name is a link that opens the right subtab and puts the cursor in the field.
 - Setup wizard, VLAN step: each answer now has the drawing of Config > VLAN, the frame on the fibre and at the router, and it follows the VLAN ID as you type it. The VLAN ID and priority fields sit under their own answer, no longer below all of them.

@@ -571,6 +571,9 @@ Refused regardless of schema: `LAN_SDS_MODE`, `LAN_SPEED_MODE`, `FIBER_MODE`.
                                           `VLAN_MANU_OUTER_VID`, by one `flash get`
                                           that is kept; left out when `flash` did
                                           not answer),
+                                          `own_line` (the same for `ODI_OWN_LINE`:
+                                          whether Config > VLAN offers *Keep separate
+                                          from the stock firmware*),
                                           `service_vids` (the VLANs the OLT
                                           provisions for a service, as the switch
                                           driver reports them, `2,100-110`; a
