@@ -3775,7 +3775,7 @@ r=$(hl)
 check "the SerDes block is supported" yes "$(err "$r" '"serdes":{"supported":true,"state":{"setting":"2500basex","running":"fiber1g","phase":"trial","fallback":"1","trial_mode":"2500basex","trial_deadline":"420"')"
 check "a quote and a backslash in the SerDes state are escaped" yes "$(err "$r" '; \"quoted\" \\ back"}}')"
 check "the autoneg state is not mixed into it" yes "$(err "$r" '"serdes":{"supported":true,"state":{"setting":"2500basex"')"
-for m in fiber1g 2500basex hisgmii sgmii; do
+for m in fiber1g 2500basex hisgmii sgmii auto; do
 	check "serdes-try $m runs host-serdes.sh try $m" yes \
 		"$(err "$(hlpost "action=serdes-try&mode=$m")" "\"ok\":true,\"output\":\"host-serdes.sh: try $m")"
 done

@@ -24,7 +24,7 @@
  * answers 413 rather than trimming anything that still does not.
  */
 extern char req[16384];
-extern char schema[40960];
+extern char schema[45056];
 extern char sett[20480];
 /*
  * values holds `flash all cs` and `flash all hs` together. 24576 was enough for
@@ -52,15 +52,16 @@ extern char filebuf[65536];
  * The write path's two optional tables live in filebuf. Its other users are
  * the static-file route, the firmware upload and page, and the diag bundle,
  * and none of them runs while handle_write() does, so the tables need no RAM
- * of their own. Their own arrays were 48 KB of BSS. meta.tsv is about 33 KB and
+ * of their own. Their own arrays were 48 KB of BSS. meta.tsv is about 40 KB and
  * consumers.tsv about 15 KB. META_CAP grew from 32768 to 36864 when the help
- * text of DNS_SERVERS filled the old size, and to 40960 when meta.tsv was
- * within 2 bytes of 36864; the two tables still fit filebuf (the static
- * assertion in buffers.c), so it costs no RAM. read_file keeps one byte of
+ * text of DNS_SERVERS filled the old size, to 40960 when meta.tsv was within
+ * 2 bytes of 36864, and to 45056 when it passed 40960; the two tables still fit
+ * filebuf (the static assertion in buffers.c), so it costs no RAM there.
+ * schema[] holds meta.tsv too and grew with it. read_file keeps one byte of
  * the cap for the NUL, and a table that does not fit loses its tail.
  */
 #define META_BUF  filebuf
-#define META_CAP  40960
+#define META_CAP  45056
 #define CONS_BUF  (filebuf + META_CAP)
 #define CONS_CAP  16384
 

@@ -3,7 +3,7 @@
 #include "buffers.h"
 
 char req[16384];
-char schema[40960];
+char schema[45056];
 char sett[20480];
 char values[65536];
 char status[16384];

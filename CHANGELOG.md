@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- Development: the buffer for the key help (`schema/meta.tsv`) grew from 40 KB to 45 KB, so that the help text of all the keys fits. Without it the daemon would cut the end of the file.
+
+- Config, Network, Host port: the link mode has a new choice, *Automatic
+  (experimental)*, for the odi-oss `HOST_SERDES=auto`, and *Link mode now*
+  says which mode the search runs. It needs an odi-oss image with that mode;
+  an older one answers the try with a message and changes nothing. Not yet run
+  on a stick.
+
 - Config > VLAN: new switch *Keep separate from the stock firmware* (`ODI_OWN_LINE`, folded with the rarely needed
   settings while off). With it this firmware keeps its own VLAN tag settings and OMCC version, and the stock firmware
   in the other slot keeps its values. Turning it on changes nothing on the line. Turning it off brings the shared
