@@ -23,6 +23,7 @@ import {
   OWN_LINE, OWN_KEYS, OWN_OFF_RISK, ownOn, ownGoesOff,
 } from './state.js';
 import { renderAll } from './config.js';
+import { copyDeps } from './firmware.js';
 import { renderIdentitySwitch, offer, applyOmci, omciCost, UNREAD } from './save.js';
 import { installedRules } from './services.js';
 import { valueProblem, restoreSizeProblem } from './validate.js';
@@ -600,6 +601,7 @@ async function saveFlash(progress) {
   setTimeout(() => URL.revokeObjectURL(a.href), 30000);
   return got;
 }
+copyDeps.saveFlash = saveFlash;
 
 function wireFlash() {
   const out = $('#flash-out');

@@ -11,7 +11,6 @@ import { uploadSizeProblem, tarProblem } from './validate.js';
 import { probeAddr } from './netaddr.js';
 import { sha256 } from './crypto.js';
 import { flashSizeProblem, readFlashFile, buildTar } from './slotfile.js';
-import { saveFlash } from './restore.js';
 import { publishedFile } from './updates.js';
 
 /* How often the page asks how a background write is going. */
@@ -178,6 +177,10 @@ function otherHolds(fw, p) {
   return `odi-oss (kernel ${/\d+\.\d+(\.\d+)?/.exec(k.kernel)[0]}${k.when ? ', built ' + k.when : ''})`;
 }
 
+/* The download of the whole flash, put here by restore.js: it imports this
+   file by way of save.js, and the build takes no import cycle. */
+const copyDeps = { saveFlash: null };
+
 /* A copy of what is about to be replaced: the download of the whole flash,
    which holds it. The install button waits for it. */
 function copyFirst(fw) {
@@ -191,7 +194,7 @@ function copyFirst(fw) {
     said.className = '';
     said.textContent = 'Reading the flash…';
     try {
-      await saveFlash((got, want) => { said.textContent = `Reading the flash… ${mb(got)} of ${mb(want)} MB`; });
+      await copyDeps.saveFlash((got, want) => { said.textContent = `Reading the flash… ${mb(got)} of ${mb(want)} MB`; });
       said.className = 'good';
       said.textContent = 'Saved. Keep the file private.';
     } catch (e) {
@@ -1084,5 +1087,5 @@ export {
   renderFirmware, wireFirmware, slotKind, renderTrial, devNotes,
   writeRefusal, uploadImage, startWrite, followWrite, whenFollowed, firmwarePost, commitRunning,
   followReboot, rebootView, rebootLoop, rebootDeps, REBOOT_EXPECTED_S,
-  followLoop, followDeps, WRITE_LOST_POLLS, sendImage, writeImage, askInstall, odiKernel, writeLogText, chooseFlashFile,
+  followLoop, followDeps, WRITE_LOST_POLLS, sendImage, writeImage, askInstall, copyDeps, odiKernel, writeLogText, chooseFlashFile,
 };
