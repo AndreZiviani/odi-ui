@@ -154,7 +154,7 @@ p { margin: 0 0 10px; }
    System, Access and nothing else, so no tab, no setup and no save bar. */
 body.pwgate .tabs, body.pwgate .subtabs, body.pwgate #s-access > .block:not(#pw-block),
 body.pwgate #help-open, body.pwgate .help-link,
-body.pwgate #setup-open, body.pwgate #safe-details, body.pwgate #safe-password,
+body.pwgate #setup-open, body.pwgate #modetoggle, body.pwgate #safe-details, body.pwgate #safe-password,
 body.pwgate .savebar { display: none !important; }
 .top-end form { margin: 0; }
 /* The theme toggle: an icon button the size of a tap target. It shows the
@@ -205,6 +205,26 @@ main { padding: 24px 24px 120px; }
 .banner { margin: 16px 24px 0; display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
 .banner p { margin: 0; flex: 1 1 320px; }
 #err { margin: 16px 24px 0; }
+/* Simple and Advanced (home.js): each mode shows its own row of pages. Home
+   and Status are hidden here as well, before the script has run. */
+/* The pill names the ONU state, which simple mode leaves to Advanced. */
+:root[data-mode="simple"] .tabs:not(.simple), :root[data-mode="simple"] #p-status, :root[data-mode="simple"] .to-simple,
+:root[data-mode="simple"] .linepill,
+:root[data-mode="advanced"] .tabs.simple, :root[data-mode="advanced"] #p-home, :root[data-mode="advanced"] .to-adv { display: none; }
+#p-home, #p-settings, #p-maintenance { max-width: 960px; margin: 0 auto; }
+#p-home .answer { max-width: none; min-height: 0; }
+#p-home #home-head { font-size: 28px; }
+#p-home #home-head::before { top: 12px; width: 14px; height: 14px; padding: 0; }
+.home-links a { margin-right: 16px; }
+.home-grid { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 0 48px; align-items: start; }
+.home-grid .block:first-child { border-top: 0; padding-top: 0; }
+.home-grid .home-tx { margin-top: 20px; }
+#home-router { margin: 0; font-size: 17px; }
+@media (max-width: 720px) {
+  .home-grid { grid-template-columns: minmax(0, 1fr); }
+  .home-grid > div > .block:first-child { border-top: 1px solid var(--line); padding-top: 20px; }
+}
+
 /* Figures that stopped arriving (status.js): a red bar in the sticky header,
    the pill reads "No answer", and the Status view loses its verdict colours
    and dims, so a stick that stopped answering does not keep reading green.
@@ -224,6 +244,8 @@ main { padding: 24px 24px 120px; }
 [data-stale] #p-status .num, [data-stale] #p-status .ov-val { color: var(--ink-3); }
 [data-stale] .ladder li.here { color: var(--bg); }
 [data-stale] .ov-glass.flowing { animation: none; }
+[data-stale] .home-grid { opacity: .6; }
+[data-stale] #p-home .num { color: var(--ink-3); }
 
 /* The update notice: the same band, in the accent colour, not the warning one. */
 .trial.update {
@@ -1273,6 +1295,9 @@ button.mib-row:focus-visible { outline-offset: -2px; }
 }
 @media (max-width: 480px) {
   .device { display: none; }
+  /* The mode button must not add a row on the narrowest phones. */
+  .top-end { gap: 0; }
+  .top-end .quiet { padding-inline: 4px; }
 }
 input[type=file]::file-selector-button {
   font: inherit; font-size: 13px; color: var(--ink); background: var(--surface);

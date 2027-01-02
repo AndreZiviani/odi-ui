@@ -10,6 +10,7 @@ import { $, el, fail, clearFail, get, oneAtATime, ask, once, wireTheme, wireHelp
 import { S, EDITS, readValues, pwGate, identityReported, imageAware, vlanTag, waitingVlanRisk } from './state.js';
 import { liveFibreRates } from './overview.js';
 import { markFresh, markFailed, checkStale, renderStatus, renderLinkCheck, renderRouterSay, renderPon, renderErrors, sections, lineFacts } from './status.js';
+import { COUNTERPART, chooseMode, resolveHash, modeOf, showMode, homeFirmware } from './home.js';
 import { wireLight, stopLight } from './light.js';
 import { parsePorts } from './flow.js';
 import { routerSay } from './lanes.js';
@@ -36,14 +37,16 @@ import { passwordProblem, sshKeyProblem } from './validate.js';
 import { wireWizard, wizardSeen, renderSetupEntry } from './wizard.js';
 
 /*
- * Four sections, each with subtabs, and the location hash naming the pair:
+ * Advanced has four sections, each with subtabs, and the location hash naming the pair:
  * #config/vlan, #system/logs. A bare #config lands on the first subtab.
  *
  * Both levels are ARIA tablists: arrow keys move between tabs and activate
  * them, Home and End jump to the ends, and only the selected tab is in the
  * tab order, so Tab goes from the tab row straight into its panel.
+ *
+ * Simple mode has three pages of its own, without subtabs: #home, #settings
+ * and #maintenance (home.js).
  */
-const TABS = ['status', 'config', 'omci', 'system'];
 /* Old tab names, so a bookmark from before the regrouping still lands. */
 const OLD = {
   advanced: 'config/stock', services: 'omci/services', mib: 'omci/mib',
@@ -109,11 +112,11 @@ function route() {
   GATED = pwGate();
   if (GATED) h = 'system/access';
   if (Object.hasOwn(OLD, h)) h = OLD[h];
+  h = resolveHash(h);
   let [tab, sub] = h.split('/');
   /* On the subtab this firmware has it on. */
   const key = keyIn(h);
   if (key && viewOf(key)) [tab, sub] = viewOf(key).split('/');
-  if (!TABS.includes(tab)) tab = 'status';
   const top = [...document.querySelectorAll('.tabs [role=tab]')];
   select(top, top.find((b) => b.dataset.tab === tab));
 
@@ -126,6 +129,7 @@ function route() {
     showSub(on);
   }
   VIEW = view;
+  showMode(tab);
   if (view !== 'status') stopLight('Stopped when you left this view.');
   showAuth();
   /* Asked for by toPassword(): the field can take the focus once its view shows. */
@@ -143,6 +147,7 @@ let FOCUS_PASSWORD = false;
 let GATED = false;
 function showAuth() {
   const gate = pwGate();
+  homeFirmware(S.FW && S.FW.running);
   document.body.classList.toggle('pwgate', gate);
   $('#pw-gate').hidden = !gate;
   /* What confd refuses while the default is in force (refuse_unless_set in
@@ -174,6 +179,16 @@ function showAuth() {
   }
 }
 
+/* The button between the two modes: the choice, and the page that answers to
+   this one. An address without a name follows the choice, so it is named
+   first, or Back would not return to what was here. */
+function switchMode() {
+  const [tab] = VIEW.split('/');
+  chooseMode(modeOf(tab) === 'simple' ? 'advanced' : 'simple');
+  if (!location.hash) globalThis.history?.replaceState(null, '', '#' + VIEW);
+  go(COUNTERPART[tab]);
+}
+
 function go(view) {
   if (location.hash === '#' + view) route(); else location.hash = view;
 }
@@ -198,7 +213,8 @@ function wireTablist(list, key) {
   });
 }
 
-wireTablist($('.tabs'), (b) => go(b.dataset.tab));
+for (const list of document.querySelectorAll('.tabs')) wireTablist(list, (b) => go(b.dataset.tab));
+$('#modetoggle').onclick = switchMode;
 for (const list of document.querySelectorAll('.subtabs')) {
   const tab = list.closest('.panel').id.slice(2);
   wireTablist(list, (b) => go(tab + '/' + b.dataset.sub));
@@ -657,7 +673,7 @@ export async function linkOmci(st, facts) {
 /*
  * The router line of the answer: what the VLAN rules in force ask of the router.
  * They change with the MIB, a restart and an apply, so one `services` run for each,
- * or none where linkOmci() has just made it. Only for a Status view somebody
+ * or none where linkOmci() has just made it. Only for a Status or Home view somebody
  * sees, and not while a view reads. A failed run is not repeated; rules that
  * are being rebuilt are read again with the next linkOmci(), a minute later.
  */
@@ -672,7 +688,7 @@ export async function linkRouter(st = {}) {
   const inO5 = /^\s*\d+\s*$/.test(String(st.in_state_s ?? '')) ? Number(st.in_state_s) * 1000 : Infinity;
   if (LINK.say.read < Date.now() - inO5) LINK.say.key = '';
   const key = sayKey();
-  if (key && key !== LINK.say.key && LINK.at !== LINK.say.at && VIEW === 'status' && !document.hidden && !omciBusy()) {
+  if (key && key !== LINK.say.key && LINK.at !== LINK.say.at && (VIEW === 'status' || VIEW === 'home') && !document.hidden && !omciBusy()) {
     let s = null;
     try { s = parseServices((await get('/api/omci?cmd=services', { timeout: POLL_READ_MS })).raw); } catch (e) { /* no line */ }
     keepSay(s, key);
@@ -707,7 +723,10 @@ async function linkStatus(st) {
   vlanPoll({ facts, st, ports, at: Date.now() });
   const r = f ? linkCheck(f) : null;
   renderLinkCheck(r);
-  renderRouterSay(r && r.stages.find((s) => s.key === 'services').status === 'ok' ? say : '');
+  const stage = (k) => (r ? r.stages.find((s) => s.key === k).status : '');
+  const up = stage('services') === 'ok';
+  /* Services not read on a registered line: not known, which is not "not yet". */
+  renderRouterSay(up ? say : '', up || (stage('registered') === 'ok' && stage('services') === 'unknown'));
 }
 
 /*

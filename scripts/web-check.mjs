@@ -9929,8 +9929,8 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
   {
     const src = readFileSync(join(root, 'web', 'app.js'), 'utf8');
     ok(/safe: safeModeNow\(\), trial: identityTrialPhase\(\) \}\)/.test(src), 'answer: the status poll passes safe mode and the login trial on');
-    ok(/LINK\.at !== LINK\.say\.at && VIEW === 'status' && !document\.hidden/.test(src), 'router line: the rules are read for the Status view only');
-    ok(/s\.key === 'services'\)\.status === 'ok' \? say : ''/.test(src), 'router line: only once the services are set up');
+    ok(/LINK\.at !== LINK\.say\.at && \(VIEW === 'status' \|\| VIEW === 'home'\) && !document\.hidden/.test(src), 'router line: the rules are read for the Status and Home views only');
+    ok(/up = stage\('services'\) === 'ok';[\s\S]{0,200}renderRouterSay\(up \? say : ''/.test(src), 'router line: only once the services are set up');
     const { trackLink } = await import(join(root, 'web', 'linkcheck.js'));
     const { f } = trackLink(null, { facts: { state: 'O1' }, st: {}, ports: null, at: 1, safe: true, trial: 'watching' });
     ok(f.safe === true && f.trial === 'watching', 'answer: and the link check gets them');
@@ -11479,6 +11479,182 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
   ok(/body\.pwgate #help-open, body\.pwgate \.help-link/.test(read('style.css')), 'help: no entry while the password is to be set');
   ok(['index.html', 'login.html'].every((f) => read(f).includes(`<a href="${repo}" target="_blank" rel="noopener noreferrer">`)),
      'help: the foot link to the project sends no referrer either');
+}
+
+/* --- simple mode: the mode switch and Home -------------------------------- */
+{
+  const H = await import(join(root, 'web', 'home.js'));
+  const St = await import(join(root, 'web', 'status.js'));
+  const { linkCheck } = await import(join(root, 'web', 'linkcheck.js'));
+  const read = (f) => readFileSync(join(root, 'web', f), 'utf8');
+  const html = read('index.html');
+  const q = (sel) => doc.querySelector(sel);
+  const said = (sel) => textOf(q(sel));
+  const keep = { ls: globalThis.localStorage, hash: location.hash, fw: S.FW };
+  const store = new Map();
+  const working = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)) };
+  const blocked = { getItem: () => { throw new Error('blocked'); }, setItem: () => { throw new Error('blocked'); } };
+
+  /* The script of the head, run on its own: the mode before first paint. */
+  const script = /<script>(var m="simple"[^<]*)<\/script>/.exec(html.slice(0, html.indexOf('style.css')));
+  ok(!!script, 'mode: a script in the head sets it before the stylesheet');
+  const early = (hash, storage) => {
+    const document = { documentElement: { dataset: {} } };
+    new Function('localStorage', 'location', 'document', script[1])(storage, { hash }, document);
+    return document.documentElement.dataset.mode;
+  };
+  const adv = { getItem: () => 'advanced' };
+  ok(early('', working) === 'simple' && early('', adv) === 'advanced' && early('', blocked) === 'simple' && early('', undefined) === 'simple',
+     'mode: simple for everyone until chosen otherwise, also without storage');
+  ok(['#config/vlan', '#config/LOID', '#omci/mib', '#status', '#system', '#firmware', '#admin'].every((h) => early(h, working) === 'advanced'),
+     'mode: an address of Advanced paints Advanced');
+  ok(['#home', '#settings', '#maintenance'].every((h) => early(h, adv) === 'simple') && early('#nothing', adv) === 'advanced' && early('#nothing', working) === 'simple',
+     'mode: an address of simple mode paints it, an unknown one follows the choice');
+
+  /* The routes of the running page. */
+  globalThis.localStorage = working;
+  H.chooseMode('simple');
+  store.clear();
+  S.FW = { defaultauth: false, authsaved: true, running: 'v1.2.3', switches: {} };
+  const at = (hash) => { location.hash = hash; for (const f of routed) f(); return doc.documentElement.dataset.mode; };
+  ok(H.resolveHash('') === 'home' && at('') === 'simple', 'mode: a plain address is Home');
+  ok(['#config/vlan', '#config/line', '#omci/mib', '#tools', '#status', '#system/help'].every((h) => at(h) === 'advanced')
+     && !store.has(H.MODE_KEY) && H.chosenMode() === 'simple', 'mode: a link into Advanced opens it there and keeps the choice');
+  ok(at('') === 'simple' && at('#settings') === 'simple' && at('#maintenance') === 'simple', 'mode: Back to a plain address is simple again');
+  at('#home');
+  ok(q('#chip-open').getAttribute('href') === '#home' && said('#chip-open') === 'Show on Home', 'mode: the chip bar leads to Home');
+  ok(/:root\[data-mode="simple"\] \.linepill[ ,{]/.test(read('style.css')), 'mode: no pill with an ONU state in simple mode');
+  at('#config/line');
+  ok(q('#chip-open').getAttribute('href') === '#status' && said('#chip-open') === 'Show on Status', 'mode: and to Status in Advanced, as before');
+
+  const replaced = [];
+  globalThis.history = { replaceState: (a, b, url) => { replaced.push(url); } };
+  at('');
+  q('#modetoggle').onclick();
+  ok(location.hash === 'status' && store.get(H.MODE_KEY) === 'advanced' && replaced.join() === '#home',
+     'switch: to Advanced, remembered, and the plain address named first for Back');
+  ok(at('') === 'advanced' && H.resolveHash('') === 'status', 'switch: a plain address follows the choice');
+  at('#config/vlan');
+  q('#modetoggle').onclick();
+  ok(location.hash === 'settings' && store.get(H.MODE_KEY) === 'simple' && replaced.length === 1, 'switch: back to the simple page that answers to the view');
+  delete globalThis.history;
+  globalThis.localStorage = blocked;
+  at('#home');
+  let threw = false;
+  try { q('#modetoggle').onclick(); at(''); } catch (e) { threw = true; }
+  ok(!threw && doc.documentElement.dataset.mode === 'advanced', 'switch: works for the page with storage blocked');
+  delete globalThis.localStorage;
+  try { H.chooseMode('simple'); at('#home'); q('#modetoggle').onclick(); } catch (e) { threw = true; }
+  ok(!threw && H.chosenMode() === 'advanced', 'switch: and without storage at all');
+  H.chooseMode('simple');
+
+  /* The password gate holds in both modes, and the address is kept. */
+  S.FW = { defaultauth: true, authsaved: false };
+  ok(at('#home') === 'advanced' && doc.body.classList.contains('pwgate') && location.hash === '#home',
+     'gate: the password step, whatever the mode');
+  S.FW = { defaultauth: false, authsaved: true, running: 'v1.2.3', switches: {} };
+  ok(at('#home') === 'simple' && !doc.body.classList.contains('pwgate'), 'gate: and Home after it');
+
+  /* Home says what the link check found, and no internal words. */
+  const INTERNAL = /\b(OLT|OMCI|OMCC|MIB|GEM|ONU|ONU-ID|Alloc-IDs?|O[1-7]|LOS|LOF|VEIP|ISP|ranging|omcid|syslog|GPON_\w+)\b/;
+  const base = { state: 'O5', los: false, rx: -18, onuId: 1, alloc: 1, stalled: false, omci: { mibSync: 5, resets: null, asks: { unknown: 0, refused: 0 } },
+    gem: 2, traffic: { in: 1, out: 1 }, idle: 0, way: 'both' };
+  const draw = (f) => { St.renderLinkCheck(linkCheck({ ...base, ...f })); return [said('#home-head'), said('#home-do')]; };
+  let [head, line] = draw({});
+  ok(head === 'The line is up' && line === 'Traffic passes both ways.' && q('#home-answer').classList.contains('good') && q('#home-help').hidden === true,
+     'home: connected');
+  [head, line] = draw({ state: 'O3', onuId: null });
+  ok(head === 'Connecting to your provider' && line === 'Wait a moment.' && q('#home-answer').classList.contains('warn'), 'home: registering');
+  [head, line] = draw({ state: 'O1', los: true, rx: -40 });
+  ok(head === 'No usable light on the fibre' && /^Check that the fibre is in the right port/.test(line) && q('#home-help').hidden === false,
+     'home: no light');
+  [head, line] = draw({ rx: -28.5 });
+  ok(head === 'The line is up, but the light is weak' && /^Clean the connectors/.test(line), 'home: weak light');
+  [head, line] = draw({ state: 'O7' });
+  ok(head === 'Your provider switched the connection off' && /ask them why/.test(line), 'home: refused by the provider');
+  [head, line] = draw({ state: 'O3', onuId: null, safe: true });
+  ok(head === 'Safe mode, the fibre is off' && /bar at the top/.test(line), 'home: fibre off in safe mode');
+  [head, line] = draw({ state: 'O3', onuId: null, stalled: true, ranged: false });
+  ok(line === 'Check the serial number with your provider.' && textOf(q('#home-links')) === 'Line settings'
+     && q('#home-links').children[0].getAttribute('href') === '#config/line', 'home: a fault links to where it is set');
+  H.homeLine('x', ['config/line']);
+  H.homeLine('x', ['config/identity']);
+  ok(q('#home-links').children[0].getAttribute('href') === '#config/identity', 'home: a changed link changes its address too');
+  [head, line] = draw({ traffic: { in: 0, out: 0 }, way: 'in', idle: 9 });
+  ok(/normal while the router is off/.test(line) && /If it is on, check/.test(line), 'home: a quiet line keeps both sentences');
+
+  /* Every finding the check can give, in plain words. */
+  const AXES = { state: ['O1', 'O2', 'O3', 'O4', 'O5', 'O6', 'O7'], los: [false, true], rx: [-18, -29, -5, null],
+    stalled: [false, true], ranged: [false, true, undefined], pw: [null, { asked: 0, sent: 0 }],
+    drops: [null, { n: 3, ms: 100, loop: true }, { n: 3, ms: 9000, loop: true }], noGrants: [false, true], settled: [false, true], identity: [false],
+    trial: ['', 'applying'], o7Held: [false, true] };
+  const OK_AXES = { omci: [null, base.omci, { mibSync: 0, resets: { olt: 0, local: 0, recent: 0 } }, { mibSync: 0, resets: { olt: 2, local: 0, recent: 0 } },
+    { mibSync: 3, resets: { olt: 5, recent: 5, loop: true, windowS: 600 } }], gem: [undefined, 0, 2], stalled: [false, true], identity: [false],
+    way: ['both', 'in', 'quiet', 'unanswered', 'measuring'], traffic: [undefined, null, { in: 0, out: 0 }], idle: [9], held: [false, true],
+    refused: [0, 1], dead: [null, { why: 'port', veip: true, to: [1], have: [] }, { why: 'port', veip: false, to: [1], have: [] }, { why: 'priority', pri: 2 }] };
+  const bad = new Set();
+  let cases = 0;
+  const walk = (axes, f) => {
+    const [k, ...more] = Object.keys(axes);
+    if (!k) {
+      cases++;
+      const v = draw(f).join(' | ');
+      if (INTERNAL.test(v) || !said('#home-do')) bad.add(v);
+      return;
+    }
+    const { [k]: values, ...tail } = axes;
+    for (const x of values) walk(tail, { ...f, [k]: x });
+  };
+  walk(AXES, {});
+  walk(OK_AXES, {});
+  ok(cases > 1000 && bad.size === 0, 'home: every finding has a line, in plain words: ' + [...bad].slice(0, 5).join(' / '));
+
+  /* The figures of one status poll. */
+  const raw = (rx, tx) => `RTK.0> pon get transceiver rx-power\n  Rx Power : ${rx} dBm\nRTK.0> pon get transceiver tx-power\n  Tx Power : ${tx} dBm\nRTK.0> gpon get onu-state\n  Operation State(O5)\n`;
+  St.renderStatus(raw('-18.42', '2.15'), { celsius: 55.2 }, { uptime: '3660' });
+  ok(/Signal from your provider/.test(said('#home-rx')) && /Good/.test(said('#home-rx')) && said('#home-rx').includes('−18.42') && !/Class|window|sensitivity/.test(said('#home-rx')),
+     'home: the receive bar, in plain words');
+  ok(said('#home-tx') === '2.15 dBm' && said('#home-temp') === '55.2 °C' && said('#home-up') === '1 h 1 min' && q('#home-los').hidden === true,
+     'home: sent power, temperature and time up');
+  ok(/Receive/.test(said('#rx')) && /In window/.test(said('#rx')), 'home: the meter of Status is as before');
+  St.renderStatus(raw('-18.42', '8.20') + 'RTK.0> gpon get alarm-status\n  LOS Alarm : raised\n', undefined, undefined);
+  ok(/out of range/.test(said('#home-tx')) && q('#home-tx').className === 'bad' && said('#home-temp') === 'Not reported by this firmware'
+     && said('#home-up') === 'Not reported by this firmware' && q('#home-los').hidden === false, 'home: an older image, and a lost signal said');
+
+  St.renderRouterSay('set VLAN 14.', true);
+  ok(said('#home-router') === 'Set VLAN 14.', 'home: what to set on the router');
+  St.renderRouterSay('', true);
+  const unknown = said('#home-router');
+  St.renderRouterSay('', false);
+  ok(/Your provider can tell you/.test(unknown) && /once the connection is set up/.test(said('#home-router')), 'home: and what is said when that is not known');
+
+  St.markFresh(1000);
+  draw({});
+  St.markFailed(2000);
+  ok(said('#home-head') === 'No answer from the stick' && /has power/.test(said('#home-do')) && q('#home-head').getAttribute('aria-live') === 'off'
+     && /does not answer/.test(said('#home-router')), 'home: no answer from the stick');
+  St.markFresh(3000);
+  draw({});
+  ok(said('#home-head') === 'The line is up' && q('#home-head').getAttribute('aria-live') === 'polite', 'home: and back');
+
+  H.homeNews({ on: true, release: true, tag: 'v9.0.0' });
+  const news = [said('#home-new'), q('#home-new').children[0].getAttribute('href')].join(' ');
+  H.homeNews({ on: true, release: true, tag: '' });
+  const none = said('#home-new');
+  H.homeNews({ on: false, release: true, tag: 'v9.0.0' });
+  ok(news === 'v9.0.0 is available #system/firmware' && none === 'None known' && /turned|is off/.test(said('#home-new')), 'home: whether a newer release is known');
+  at('#home');
+  ok(said('#home-fw') === 'v1.2.3', 'home: the firmware version');
+
+  const page = html.slice(html.indexOf('id="p-home"'), html.indexOf('id="p-settings"'));
+  ok(!INTERNAL.test(page.replace(/<[^>]*>/g, ' ')), 'home: no internal words in the markup');
+  ok(!/\b(get|send|fetch)\(/.test(read('home.js')) && !/setInterval|setTimeout/.test(read('home.js')), 'home: no request and no poll of its own');
+  ok(/:root\[data-mode="simple"\] #p-status/.test(read('style.css')) && /:root\[data-mode="advanced"\] \.tabs\.simple/.test(read('style.css'))
+     && /body\.pwgate #modetoggle/.test(read('style.css')), 'mode: style.css shows one mode, and no switch at the password step');
+  globalThis.localStorage = keep.ls;
+  if (keep.ls === undefined) delete globalThis.localStorage;
+  location.hash = keep.hash;
+  S.FW = keep.fw;
 }
 
 console.log(failed ? `\n${failed} failed` : '\nweb modules ok');

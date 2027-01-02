@@ -8,6 +8,9 @@
 <!-- Set the theme before first paint, or a chosen theme flashes the other one.
      Storage may be blocked; then the page follows the browser. -->
 <script>try{var t=localStorage.getItem("odi-theme");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t;if(localStorage.getItem("odi-fullhelp")==="1")document.documentElement.dataset.help="full"}catch(e){}</script>
+<!-- Simple or Advanced, also before first paint: the choice, unless the address
+     names a view of one of them (home.js). -->
+<script>var m="simple",h=location.hash.slice(1);try{if(localStorage.getItem("odi-mode")==="advanced")m="advanced"}catch(e){}if(/^(home|settings|maintenance)(\/|$)/.test(h))m="simple";else if(/^(status|config|omci|system|advanced|services|mib|tools|admin|firmware)(\/|$)/.test(h))m="advanced";document.documentElement.dataset.mode=m</script>
 <link rel="stylesheet" href="/style.css">
 <!-- Suppress the browser's automatic /favicon.ico request: the daemon serves
      only what web_assets[] lists, so it answers 404 on every page load. -->
@@ -37,6 +40,11 @@
     <button role="tab" id="tab-omci" aria-controls="p-omci" data-tab="omci">OMCI</button>
     <button role="tab" id="tab-system" aria-controls="p-system" data-tab="system">System</button>
   </nav>
+  <nav class="tabs simple" role="tablist" aria-label="Pages">
+    <button role="tab" id="tab-home" aria-controls="p-home" data-tab="home">Home</button>
+    <button role="tab" id="tab-settings" aria-controls="p-settings" data-tab="settings">Settings</button>
+    <button role="tab" id="tab-maintenance" aria-controls="p-maintenance" data-tab="maintenance">System</button>
+  </nav>
   <div class="top-end">
     <a id="help-open" class="button quiet" href="#system/help">Help</a>
     <button id="setup-open" class="quiet" type="button" hidden>Setup</button>
@@ -44,6 +52,7 @@
       <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></svg>
       <span>Full help</span>
     </button>
+    <button id="modetoggle" class="quiet" type="button"><span class="to-adv" title="Every setting and detail">Advanced</span><span class="to-simple" title="The short pages: Home, Settings, System">Simple</span></button>
     <button id="themetoggle" class="quiet themetoggle" type="button" aria-label="Switch to light mode" title="Switch to light mode">
       <svg id="ico-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg>
       <svg id="ico-moon" viewBox="0 0 24 24" aria-hidden="true" hidden><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
@@ -120,6 +129,64 @@
   <button id="netaddr-result-ok" type="button">Dismiss</button>
 </div>
 <main>
+  <!-- ====================================== Simple mode: Home (home.js) -->
+  <section id="p-home" class="panel" role="tabpanel" aria-labelledby="tab-home">
+    <div class="answer" id="home-answer">
+      <h2 id="home-head" aria-live="polite">Reading the line</h2>
+      <p id="home-do"></p>
+      <p id="home-links" class="home-links" hidden></p>
+      <p class="help" id="home-help" hidden>Asking for help? Send the <a href="#system/logs">diagnostics file</a> with your question.</p>
+    </div>
+    <p class="callout bad" id="home-los" hidden></p>
+    <div class="home-grid">
+      <section class="block">
+        <div class="meter" id="home-rx"></div>
+        <dl class="env home-tx"><dt>Signal sent by the stick</dt><dd id="home-tx">&mdash;</dd></dl>
+      </section>
+      <div>
+        <section class="block">
+          <h2>On your router</h2>
+          <p id="home-router">Shown once the connection is set up.</p>
+        </section>
+        <section class="block">
+          <h2>This stick</h2>
+          <dl class="env">
+            <dt>Chip temperature</dt><dd id="home-temp">&mdash;</dd>
+            <dt>Running for</dt><dd id="home-up">&mdash;</dd>
+            <dt>Firmware</dt><dd id="home-fw">&mdash;</dd>
+            <dt>Newer version</dt><dd id="home-new">&mdash;</dd>
+          </dl>
+        </section>
+      </div>
+    </div>
+  </section>
+
+  <!-- Settings and System of simple mode: their forms are to come. Until then
+       each leads to the views of Advanced that hold them. -->
+  <section id="p-settings" class="panel" role="tabpanel" aria-labelledby="tab-settings" hidden>
+    <div id="simple-settings">
+      <p class="lede">These open in Advanced. <em>Simple</em> at the top brings you back.</p>
+      <ul class="helplinks">
+        <li><a href="#config/line">Serial number and passwords from your provider</a></li>
+        <li><a href="#config/vlan">Internet VLAN</a></li>
+        <li><a href="#config/identity">Details of your old router</a></li>
+        <li><a href="#config/network">Address of the stick</a></li>
+        <li><a href="#system/access">Password of this page</a></li>
+      </ul>
+    </div>
+  </section>
+  <section id="p-maintenance" class="panel" role="tabpanel" aria-labelledby="tab-maintenance" hidden>
+    <div id="simple-system">
+      <p class="lede">These open in Advanced. <em>Simple</em> at the top brings you back.</p>
+      <ul class="helplinks">
+        <li><a href="#system/firmware">Firmware: install a new version</a></li>
+        <li><a href="#system/backup">Backup, restore and reset</a></li>
+        <li><a href="#system/logs">Diagnostics file</a></li>
+        <li><a href="#system/help">Help</a></li>
+      </ul>
+    </div>
+  </section>
+
   <!-- ============================================================ Status -->
   <section id="p-status" class="panel" role="tabpanel" aria-labelledby="tab-status">
     <!-- The answer first: what the link check found, and what to set on the router (status.js). -->

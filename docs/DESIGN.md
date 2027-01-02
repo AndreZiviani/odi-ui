@@ -90,9 +90,35 @@ are chosen by what reads the key, not by the stock value it holds:
 `scripts/gen-schema.py` carries them in `TYPE_OVERRIDE`, so regenerating the
 schema keeps them.
 
+## Simple and Advanced
+
+The page has two modes. Simple is the start for everyone: three pages, *Home*,
+*Settings* and *System*, for a person with one line and one router. Advanced is
+the four sections below, unchanged. One button in the header switches, and the
+browser remembers it (`localStorage`, `odi-mode`); where storage is missing the
+choice lasts for the page. A script in the head sets `data-mode` before first
+paint, and `style.css` shows the row of pages of that mode.
+
+The address decides first: `#home`, `#settings` and `#maintenance` are simple
+pages, and every address of Advanced (the old names too) opens Advanced,
+without changing the remembered choice. Only an empty or unknown address follows
+the choice. So a link into Advanced from a banner or a finding works in both
+modes, and Back returns. `#system` stays the System section of Advanced, which
+is why the simple System page has its own name. The password step, every banner
+and the setup wizard are the same in both.
+
+*Home* (`web/home.js`) asks the stick for nothing of its own and judges
+nothing. It is drawn from the status poll: the headline and finding of the link
+check, the router line, the receive meter, the sent power, the chip temperature,
+the time up, the version and the result of the release check. Where a finding
+names parts of the protocol, `linkcheck.js` gives a second, plain line for it
+(`plain`), beside the words of Status, so there is one diagnosis. Home has no
+ONU state names, and the header pill, which has one, is hidden in simple mode.
+*Settings* and *System* are, for now, links into the views of Advanced.
+
 ## Tabs
 
-Four sections, each with subtabs. The location hash names the pair
+Advanced has four sections, each with subtabs. The location hash names the pair
 (`#config/vlan`, `#system/logs`), so a view can be linked, reloaded and
 navigated back to; the names the page used before the regrouping
 (`#firmware`, `#admin`, ...) still land on their new place. Both levels are

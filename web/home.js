@@ -1,0 +1,146 @@
+/*
+ * Simple mode: which of the two modes an address shows, and the Home page.
+ *
+ * Simple is the start for everyone. The choice is kept in this browser under
+ * MODE_KEY; a script in the head of index.html reads it before first paint.
+ * An address that names a view of one mode shows that mode and leaves the
+ * choice alone; only an empty or unknown address follows the choice.
+ *
+ * Home makes no request and judges nothing: status.js and updates.js hand it
+ * what they worked out for their own views (the same link check, the same
+ * meter, the same release check).
+ */
+
+import { $, el, reconcile } from './dom.js';
+
+const MODE_KEY = 'odi-mode';
+const SIMPLE = ['home', 'settings', 'maintenance'];
+const ADVANCED = ['status', 'config', 'omci', 'system'];
+/* Where the mode button goes from each section. */
+const COUNTERPART = {
+  home: 'status', settings: 'config', maintenance: 'system',
+  status: 'home', omci: 'home', config: 'settings', system: 'maintenance',
+};
+
+/* Held here too, so that the choice works for the page where storage does not. */
+let chosen = null;
+function chosenMode() {
+  if (chosen === null) {
+    try { chosen = localStorage.getItem(MODE_KEY); } catch (e) { /* not kept */ }
+  }
+  return chosen === 'advanced' ? 'advanced' : 'simple';
+}
+function chooseMode(mode) {
+  chosen = mode;
+  try { localStorage.setItem(MODE_KEY, mode); } catch (e) { /* not kept */ }
+}
+
+/* The address to show for `hash` (no #, old names already replaced). */
+function resolveHash(hash) {
+  const tab = hash.split('/')[0];
+  if (SIMPLE.includes(tab) || ADVANCED.includes(tab)) return hash;
+  return chosenMode() === 'advanced' ? 'status' : 'home';
+}
+const modeOf = (tab) => (SIMPLE.includes(tab) ? 'simple' : 'advanced');
+
+/* Show the mode of a section: style.css does the rest from data-mode. The link
+   of the chip bar leads to where the temperature is in that mode. */
+function showMode(tab) {
+  const mode = modeOf(tab);
+  document.documentElement.dataset.mode = mode;
+  const simple = mode === 'simple';
+  const chip = $('#chip-open');
+  chip.setAttribute('href', simple ? '#home' : '#status');
+  chip.textContent = simple ? 'Show on Home' : 'Show on Status';
+}
+
+/* --- Home ----------------------------------------------------------------- */
+
+/* The headline, the same words as the one of Status. */
+function homeHead(cls, head) {
+  $('#home-answer').className = 'answer ' + cls;
+  const h = $('#home-head');
+  if (h.textContent !== head) h.textContent = head;
+}
+
+const LINKS = {
+  'config/line': 'Line settings',
+  'config/vlan': 'VLAN setting',
+  'config/identity': 'Old router details',
+  'system/logs': 'Diagnostics file',
+};
+
+/* The one line under the headline, and where to act on it. */
+function homeLine(text, links = []) {
+  const p = $('#home-do');
+  if (p.textContent !== text) p.textContent = text;
+  const box = $('#home-links');
+  box.hidden = !links.length;
+  reconcile(box, ...links.map((k) => {
+    const a = el('a', null, LINKS[k]);
+    a.setAttribute('href', '#' + k);
+    a.dataset.k = k;   /* reconcile() keeps a node of the same data-k only */
+    return a;
+  }));
+}
+
+/* A finding of linkCheck(): `plain` is its line for Home, where the words of
+   Status are not plain enough. */
+function homeFinding({ cls, what, todo, links, plain }) {
+  /* On a line that works, what it means comes before what to try. */
+  const line = plain || (cls === 'good' ? [what, todo].filter(Boolean).join(' ') || 'Nothing to do.' : todo || what);
+  /* Home has one name for the other end of the fibre; Status says ISP too. */
+  homeLine(line.replace(/\bISP\b/g, 'provider'), links);
+  $('#home-help').hidden = cls !== 'bad';
+}
+
+/* routerSay(): '' for nothing known. up: whether services are set up, null
+   while the stick does not answer. */
+function homeRouter(text, up) {
+  const p = $('#home-router');
+  const say = text ? text[0].toUpperCase() + text.slice(1)
+    : up === null ? 'Not known while the stick does not answer.'
+      : up ? 'Not known. Your provider can tell you which VLAN to use.'
+        : 'Shown once the connection is set up.';
+  if (p.textContent !== say) p.textContent = say;
+}
+
+const UNSAID = 'Not reported by this firmware';
+function row(id, text, cls) {
+  const dd = $(id);
+  dd.textContent = text;
+  dd.className = cls || '';
+}
+
+/* One status poll: tx [text, class], chip [text, class] or null, up text or
+   null, lost the note about a lost signal or ''. */
+function homeStick({ tx, chip, up, lost }) {
+  row('#home-tx', ...tx);
+  row('#home-temp', ...(chip || [UNSAID]));
+  row('#home-up', ...(up === null ? [UNSAID] : [up, 'num']));
+  const los = $('#home-los');
+  los.hidden = !lost;
+  los.textContent = lost;
+}
+
+const homeFirmware = (running) => row('#home-fw', running || UNSAID);
+
+/* The release check of updates.js: off by the switch, compared at all (a local
+   build is not), and the newest offered tag. */
+function homeNews({ on, release, tag }) {
+  const dd = $('#home-new');
+  if (on && release && tag) {
+    const a = el('a', null, tag + ' is available');
+    a.setAttribute('href', '#system/firmware');
+    dd.textContent = '';
+    dd.append(a);
+    return;
+  }
+  dd.textContent = !on ? 'Not checked: looking for new versions is off'
+    : !release ? 'Not checked for this build' : 'None known';
+}
+
+export {
+  MODE_KEY, SIMPLE, ADVANCED, COUNTERPART, chosenMode, chooseMode, resolveHash, modeOf, showMode,
+  homeHead, homeLine, homeFinding, homeRouter, homeStick, homeFirmware, homeNews,
+};

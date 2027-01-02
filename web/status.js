@@ -9,6 +9,7 @@
 import { $, el, reconcile } from './dom.js';
 import { renderFlow } from './flow.js';
 import { renderOverview } from './overview.js';
+import { homeHead, homeLine, homeFinding, homeRouter, homeStick } from './home.js';
 
 /* diag echoes each command after its "RTK.0> " prompt, so the reply splits back
  * into per-command sections on that marker. */
@@ -57,6 +58,11 @@ const OPTICS = {
 const TIGHT_SHARE = 0.16;
 const tight = (spec) => (spec.winHi - spec.winLo) * TIGHT_SHARE;
 
+/* The receive meter of Home: the same scale, in plain words. */
+const HOME_RX = { ...OPTICS.rx, name: 'Signal from your provider', loName: 'the weak limit', hiName: 'the strong limit',
+  note: 'Good signal range', says: { ok: 'Good', warn: 'Close to the limit', bad: 'Out of range' },
+  foot: `Good from \u2212${-OPTICS.rx.winLo} to \u2212${-OPTICS.rx.winHi} dBm` };
+
 /* A real minus sign, not a hyphen: the readout face draws the two differently. */
 const signed = (v, d) => (v < 0 ? '−' : '') + Math.abs(v).toFixed(d);
 
@@ -92,6 +98,7 @@ function meter(hostSel, spec, value) {
     else if ((spec.upperOnly ? spec.winHi - value : m) < tight(spec)) { verdict = 'warn'; say = 'Near the edge'; }
     else { verdict = 'ok'; say = 'In window'; }
   }
+  if (spec.says && spec.says[verdict]) say = spec.says[verdict];
   host.className = 'meter v-' + verdict;
 
   const head = el('div', 'm-head');
@@ -286,6 +293,9 @@ function eqd(st, now) {
   host.hidden = false;
   return { bits, base: next.base, from: next.from, shown };
 }
+
+const LOS_NOTE = 'Many routers switch this port off while there is no light, so this page may stop '
+  + 'answering until the fibre is back. That alone does not mean the stick is broken.';
 
 /* O1 to O5 is a real sequence — an ONU climbs it on every registration — which
    is the one thing on this page worth numbering. */
@@ -812,8 +822,7 @@ function renderStatus(raw, chip, st) {
   los.hidden = !lost;
   los.classList.toggle('bad', lost);
   if (lost) {
-    los.textContent = 'Many routers switch this port off while there is no light, so this page may stop '
-      + 'answering until the fibre is back. That alone does not mean the stick is broken.';
+    los.textContent = LOS_NOTE;
   }
   const stat = (k, v, cls) => [el('dt', null, k), el('dd', cls || null, v)];
   const temp = num(s['pon get transceiver temperature'], /:\s*(-?\d+\.\d+)/);
@@ -843,6 +852,13 @@ function renderStatus(raw, chip, st) {
     ...prevRow,
     ...(chip ? stat('Chip temperature (SoC)', ...chipRow(chip)) : []));
   chipBar(chip);
+  /* Home: the same reading, and the few facts beside it. */
+  meter('#home-rx', HOME_RX, rx.value);
+  const txOff = tx.verdict === 'bad';
+  homeStick({
+    tx: tx.value === null ? ['No reading'] : [signed(tx.value, 2) + ' dBm' + (txOff ? ', out of range' : ''), txOff ? 'bad' : 'num'],
+    chip: chip ? chipRow(chip) : null, up, lost: lost ? LOS_NOTE : '',
+  });
   if (asserted.length) {
     envRows.push(el('dt', null, 'Asserted'),
       el('dd', 'bad', asserted.map((l) => l.replace(/\s*Alarm\s*:.*$/i, '').trim()).join(', ')));
@@ -896,6 +912,7 @@ function renderStatus(raw, chip, st) {
  * first good answer nothing is on screen to mark.
  */
 const STALE_MS = 35000;
+const UNREACHED = 'Check that the stick has power and that this computer can reach it.';
 let LAST_OK = null;
 let LAST_WALL = 0;
 /* The tab title without the No answer prefix. config.js sets it from the
@@ -936,11 +953,15 @@ function paintStale(old, now) {
      the headline: the bar above has just said it. */
   $('#lc-head').setAttribute('aria-live', 'off');
   /* What to do about a fault stays: a router can drop this port with the light. */
-  if (/good/.test($('#answer').className)) $('#lc-finding').textContent = '';
+  if (/good/.test($('#answer').className)) {
+    $('#lc-finding').textContent = '';
+    homeLine(UNREACHED);
+  }
+  $('#home-head').setAttribute('aria-live', 'off');
   paintHead('warn', 'No answer from the stick');
   /* Said of the silence, not of the line: the next answer is drawn without it. */
   HEADLINE = null;
-  renderRouterSay('');
+  renderRouterSay('', null);
   pill.className = 'linepill stale';
   reconcile(pill, el('i', 'dot'), el('span', null, 'No answer'));
   pill.title = 'No answer to the status poll since ' + t;
@@ -988,6 +1009,9 @@ function markFailed(now) {
   /* No answer since the page was opened: no old figures, but no line being read either. */
   else {
     paintHead('warn', 'No answer from the stick');
+    homeLine(UNREACHED);
+    homeRouter('', null);
+    meter('#home-rx', HOME_RX, null);
     HEADLINE = null;
   }
 }
@@ -1072,6 +1096,7 @@ function paintHead(cls, head) {
   $('#answer').className = 'answer ' + cls;
   const h = $('#lc-head');
   if (h.textContent !== head) h.textContent = head;
+  homeHead(cls, head);
   paintPill();
 }
 
@@ -1107,8 +1132,12 @@ function gponVerdict(state) {
   if (state === 'O5') return 'ok';
   return HEADLINE ? PILL[HEADLINE.cls] : 'none';
 }
-function paintAnswer({ cls, head, what, todo, links, seen }) {
+function paintAnswer(finding) {
+  const { cls, head, what, todo, links, seen } = finding;
+  /* Said again from here on, after a time without an answer. */
+  $('#home-head').setAttribute('aria-live', 'polite');
   paintHead(cls, head);
+  homeFinding(finding);
   /* A fault is when someone asks for help: point at the bundle there. */
   $('#lc-help').hidden = cls !== 'bad';
   const note = $('#lc-finding');
@@ -1130,7 +1159,8 @@ function paintAnswer({ cls, head, what, todo, links, seen }) {
 }
 
 /* What to set on the router (lanes.js routerSay), '' for nothing to say. */
-function renderRouterSay(text) {
+function renderRouterSay(text, up) {
+  homeRouter(text, up);
   const p = $('#routersay');
   p.hidden = !text;
   if (!text) return;
