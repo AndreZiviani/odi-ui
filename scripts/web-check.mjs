@@ -12119,6 +12119,9 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
   ok(/Kept:[^]*PLOAM password[^]*Lost:/.test(Sy.RESET_QUESTION) && /Kept:.*PLOAM password.*Lost:/.test(words) && !/ISP password/.test(words + Sy.RESET_QUESTION),
      'system: the password the reset keeps is named');
 
+  await show({ ...firmware('0', '0', 'odi'), defaultauth: true, authsaved: true });
+  ok(/after a restart/.test(q('#sys-reset-locked').textContent), 'system: safe mode: ' + q('#sys-reset-locked').textContent);
+
   /* Install: write, try, restart, in that order, and only onto odi-oss. */
   answer = true;
   await show(firmware('0', '0', 'odi'));

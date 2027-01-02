@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- On a safe-mode boot with a password saved, the locked reset of *System* says that a restart unlocks it, not that a
+  password is to be set.
 - In simple mode the banner for a spare boot setting that names the other version spoke of partitions and U-Boot.
 - The reset of *System* said that it keeps *the ISP password*. It keeps the PLOAM password; the password of the ISP login
   is emptied.

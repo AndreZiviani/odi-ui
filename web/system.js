@@ -66,6 +66,12 @@ function paintSystem() {
   $('#sys-restart').disabled = BUSY || state === 'writing';
   $('#sys-reset').disabled = BUSY || Boolean(fw.defaultauth);
   $('#sys-reset-locked').hidden = !fw.defaultauth;
+  /* On a safe-mode boot a password is saved but not in use yet. */
+  if (fw.defaultauth) {
+    $('#sys-reset-locked').textContent = fw.authsaved
+      ? 'This is a safe-mode boot: the reset is possible again after a restart.'
+      : 'Set a password of your own for this page first: no backup is made while it answers to the built-in one.';
+  }
 }
 
 async function renderSystem() {
