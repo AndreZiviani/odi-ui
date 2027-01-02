@@ -521,10 +521,12 @@ static void emit_prev_boot(int fd, char *buf, unsigned long cap)
  * drop had another cause. A fibre pulled slowly looks like that: the OLT stops
  * hearing the stick and deactivates it a moment before the light is gone.
  *
- * back_ms is missing while the line is not back, and when it came back after
- * the record closed. A record that filled up loses lines: when a later exit
- * it counted is not among them, "again":"1" stands for back_ms, as the drop
- * reported was not the last one. Nothing is emitted without the odi-oss driver.
+ * back_ms is missing while the line is not back, and when the record has no
+ * line for the return, as one that closed first. "o5_s" stands for it while
+ * the line is in O5: the seconds there. A record that filled up loses lines:
+ * when a later exit it counted is not among them, "again":"1" stands for
+ * back_ms, as the drop reported was not the last one. Nothing is emitted
+ * without the odi-oss driver.
  *
  * The record is /proc/odi_gpon/drops, which the kernel renders whole on every
  * open (up to some 150 KB). So it is read only when the transition totals of
@@ -674,11 +676,17 @@ static void emit_last_drop(int fd)
 	char buf[4096];
 	unsigned long exits = 0, entries = 0, len, up;
 	const char *p;
-	long n;
+	long n, o5_s = -1;
 
 	if (read_file(GPON_STATUS, buf, sizeof(buf)) <= 0 ||
 	    !find_line(buf, "onu_state_ms O5 ", &len))
 		return;
+	/* The time in O5, for a return the record does not have. It is read
+	 * with the totals: the state diag gave may be older than them.
+	 */
+	p = find_line(buf, "state 5 ", &len) ? find_line(buf, "in_state_s ", &len) : 0;
+	if (p)
+		o5_s = take_num(&p);
 	/* "onu_transitions O5 O6 2": only those that happened are printed. */
 	for (p = buf; *p; p++) {
 		if ((p != buf && p[-1] != '\n') || !spre(p, "onu_transitions O") ||
@@ -731,6 +739,9 @@ static void emit_last_drop(int fd)
 	} else if (s.back) {
 		put_fd(fd, "\",\"back_ms\":\"");
 		put_u32_fd(fd, s.back_ms);
+	} else if (o5_s >= 0) {
+		put_fd(fd, "\",\"o5_s\":\"");
+		put_u32_fd(fd, (unsigned long)o5_s);
 	}
 	put_fd(fd, "\"}");
 }

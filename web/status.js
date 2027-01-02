@@ -391,8 +391,8 @@ function lastDrop(state, st, now = Date.now()) {
   if (d.again === '1') return parts.join(', ') + ', and it dropped again after that';
   let back = whole(d.back_ms);
   /* Back after the record closed: the O5 under way began then. */
-  const inState = whole(st.in_state_s);
-  if (back === null && state === 'O5' && inState !== null && up - inState >= at) back = (up - inState - at) * 1000;
+  const inO5 = whole(d.o5_s);
+  if (back === null && inO5 !== null && up - inO5 >= at) back = (up - inO5 - at) * 1000;
   if (back !== null) parts.push('back after ' + took(back));
   else if (state && state !== 'O5') parts.push('not back yet');
   return parts.join(', ');

@@ -357,7 +357,9 @@ Refused regardless of schema: `LAN_SDS_MODE`, `LAN_SPEED_MODE`, `FIBER_MODE`.
                                           event=onu_state line, "then":"los" added when
                                           the light went before the line was back and
                                           was not the cause, `back_ms` missing while
-                                          not back or when the record closed first,
+                                          not back or when the record closed first
+                                          (then "o5_s", the seconds in O5 from the
+                                          same status reading, while the line is in O5),
                                           and "again":"1" in its place when a full
                                           record lost the lines of a later exit;
                                           the record is read only when the O5

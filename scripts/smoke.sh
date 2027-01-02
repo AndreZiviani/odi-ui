@@ -4372,6 +4372,12 @@ check "nor one second short of 15 s" no "$(no_member)"
 up_s 1015
 check "then it is read, with no further change; not back has no back_ms" yes \
 	"$(err "$(pstatus)" '"last_drop":{"at":"1005","cause":"los"}')"
+echo 'in_state_s 7' >> "$PFX/proc/odi_gpon/status"
+check "in O5 the time there comes from the same reading of the status" yes \
+	"$(err "$(pstatus)" '"last_drop":{"at":"1005","cause":"los","o5_s":"7"}')"
+printf '%s\n' 'state 6 (O6)' 'onu_state_ms O5 6752' 'onu_transitions O5 O6 4' \
+	'onu_transitions O6 O5 3' 'in_state_s 7' > "$PFX/proc/odi_gpon/status"
+check "and out of O5 it is not given" yes "$(err "$(pstatus)" '"last_drop":{"at":"1005","cause":"los"}')"
 printf '%s\n' '  +3.000 state O6 O5 cause popup side olt' >> "$PFX/proc/odi_gpon/drops"
 drop_status 4 4
 check "the line back too soon: the same drop is still the last one" yes \

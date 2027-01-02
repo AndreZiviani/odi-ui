@@ -510,8 +510,11 @@ ok(true, 'renderStatus runs against a diag capture');
      + ' yesterday, light lost, back after 12 s', 'last drop: the day before');
   ok(drop({ ...los, at: '96520', back_ms: '200' }).endsWith('back after under a second'), 'last drop: a blink');
   ok(drop({ ...los, back_ms: '125000' }).endsWith('back after 2 min 5 s'), 'last drop: minutes');
-  ok(drop({ at: '96520', cause: 'los' }, 'O5', { in_state_s: '3000' }).endsWith('light lost, back after 8 min'),
+  ok(drop({ at: '96520', cause: 'los', o5_s: '3000' }).endsWith('light lost, back after 8 min'),
      'last drop: back after the record closed, from the time in O5');
+  /* The state from diag is older than the drop record here: in_state_s is the time in O6. */
+  ok(drop({ at: '99999', cause: 'los' }, 'O5', { in_state_s: '0' }) === at(14, 59) + ' today, light lost',
+     'last drop: a line that dropped while the answer was built is not said to be back');
   ok(drop({ at: '96520', cause: 'deactivate_onu_id', then: 'los', back_ms: '18772' }).endsWith('the OLT deactivated the stick, then the light was lost, back after 19 s'),
     'a fibre pulled slowly names the light too');
   ok(drop({ at: '96520', cause: 'deactivate_onu_id' }, 'O2').endsWith('the OLT deactivated the stick, not back yet'),
