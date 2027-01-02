@@ -136,7 +136,9 @@ off are said not to be sent, here and beside the fields in Advanced. The
 password is changed first, so a refused one writes nothing else. A new ISP
 login, which is tried, and then a new address, which moves the page, are each a
 step of their own: after the rest is saved the bar says what is left, with one
-button. Home links to the subtab where a thing is set. *System* is, for now, links into the views of Advanced.
+button. Edits typed in Config are saved or discarded there: in simple mode its save bar shows only
+what a save or the setup answered, and Settings says that changes wait in Advanced.
+Home links to the subtab where a thing is set. *System* is, for now, links into the views of Advanced.
 
 ## Tabs
 

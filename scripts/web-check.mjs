@@ -11703,6 +11703,7 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
 /* --- simple mode: the Settings page ---------------------------------------- */
 {
   const T = await import(join(root, 'web', 'settings.js'));
+  const { EDITS } = await import(join(root, 'web', 'state.js'));
   const q = (sel) => doc.querySelector(sel);
   const panes = ['#simple-note', '#se-line', '#se-vlan', '#se-stick'];
   const host = () => ({ nodeType: 1, children: panes.map(q) });
@@ -11951,6 +11952,17 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
   await show({ ...HELD, GPON_SN: '', LOID: '' }, { defaultauth: true });
   ok(!byId('simple-sn') && barNode().hidden === true && q('#simple-tabs').hidden === true && walk(host(), (n) => n.tagName === 'a' && n.href === '#system/access').length === 1,
      'settings: no form under the default login, so a withheld value is never written back');
+
+  /* What waits in Advanced is said here, and its Save never lies over this one. */
+  await show(HELD);
+  EDITS.set('LOID', 'other');
+  doc.dispatchEvent(new Event('edits-changed'));
+  ok(q('#simple-pending').hidden === false, 'settings: a change waiting in Advanced is said');
+  EDITS.delete('LOID');
+  doc.dispatchEvent(new Event('edits-changed'));
+  ok(q('#simple-pending').hidden === true, 'settings: and not once it is gone');
+  const css = readFileSync(join(root, 'web', 'style.css'), 'utf8');
+  ok(/:root\[data-mode="simple"\] #savebar-in \{ display: none; \}/.test(css), 'settings: the Save of Config never lies over the one of Settings');
 
   ok(!/Config\b/.test(textOf({ nodeType: 1, children: [], _text: readFileSync(join(root, 'web', 'wizard.js'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').match(/'[^'\n]*'/g).join(' ') })),
      'settings: the wizard no longer sends people to Config');

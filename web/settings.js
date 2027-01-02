@@ -10,7 +10,7 @@
  * stored, and a set-up this page cannot show is left alone.
  */
 import { $, el, reconcile } from './dom.js';
-import { S, imageAware, identityReported, settingOf } from './state.js';
+import { S, EDITS, imageAware, identityReported, settingOf } from './state.js';
 import { LOGIN_KEYS } from './identitytrial.js';
 import { valueProblem, passwordProblem, snFromHex } from './validate.js';
 import { saveValues, setIdentitySwitch, applyOmci, omciCost } from './save.js';
@@ -169,10 +169,13 @@ function paint() {
   UI.save.textContent = more ? more[1] : 'Save';
   UI.save.hidden = UI.discard.hidden = !what.length && !BUSY;
   UI.close.hidden = Boolean(what.length) || BUSY;
+  paintPending();
   $('#simple-bar').hidden = !what.length && !BUSY && !textOf(UI.out) && !textOf(UI.pwOut);
   markTabs();
 }
 const textOf = (n) => n.textContent.trim();
+/* Edits of Config are saved there, not by the bar of this page. */
+function paintPending() { $('#simple-pending').hidden = !EDITS.size; }
 
 function input(x, f, opts) {
   const i = makeInput(f[x.id], (v) => {
@@ -353,6 +356,7 @@ function render() {
   const note = S.FW.defaultauth ? el('p', 'callout warn', 'The settings are kept back until this stick has a password of its own. ')
     : !Object.keys(S.VALUES).length ? el('p', 'lede', 'Reading the settings.') : null;
   $('#simple-tabs').hidden = Boolean(note);
+  paintPending();
   if (note) {
     if (S.FW.defaultauth) note.append(link('#system/access', 'Set a password'));
     UI = null;
@@ -435,5 +439,7 @@ async function save() {
   const [next] = steps();
   NEXT = !edits.size && next && next.name !== 'rest' ? next.name : null;
 }
+
+document.addEventListener('edits-changed', paintPending);
 
 export { wireSettings, resetSettings, render as renderSettings };

@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- In simple mode the save bar of Config no longer lies over the one of *Settings*, where pressing its *Save changes* saved
+  what had been typed in Advanced. *Settings* says that changes wait there.
 - *Config, ONU identity* says beside each field that a value stored there is not being sent while the stick reports
   the image defaults, not only beside a value being typed.
 - The *Settings* page of simple mode has three subtabs: *Line* (serial number, passwords, LOID, MAC and the model of the
