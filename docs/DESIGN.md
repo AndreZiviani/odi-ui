@@ -138,6 +138,7 @@ login, which is tried, and then a new address, which moves the page, are each a
 step of their own: after the rest is saved the bar says what is left, with one
 button. Edits typed in Config are saved or discarded there: in simple mode its save bar shows only
 what a save or the setup answered, and Settings says that changes wait in Advanced.
+Where no model detail was written, the switch goes back off.
 Home links to the subtab where a thing is set. *System* is, for now, links into the views of Advanced.
 
 ## Tabs

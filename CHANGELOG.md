@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- A save of the old router details that writes none of them turns sending them off again.
 - The button of *Settings* names the second step (the ISP login, the address) only while that is what it writes next.
 - A cancelled or refused save in *Settings* erased the VLAN ID typed for *The stick adds the VLAN*.
 - A new user name typed alone in *Settings* was ignored without a word. It is now a change, and asks for the new password.

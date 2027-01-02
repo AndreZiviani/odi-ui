@@ -12002,6 +12002,24 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
   type('simple-mac', '00AABBCCDD11');
   ok(textOf(byId('simple-save')) === 'Save' && !/One more step/.test(text()), 'settings steps: not while another change comes first: ' + textOf(barNode()));
 
+  /* The switch goes back off where no detail of the old router was written. */
+  const fetched = globalThis.fetch;
+  globalThis.fetch = async (path, opts) => {
+    if (String(path) === '/api/config' && opts && opts.method === 'POST') {
+      sent.push(['/api/config', Object.fromEntries(new URLSearchParams(opts.body))]);
+      return { ok: true, status: 200, json: async () => ({ results: [{ name: 'GPON_ONU_MODEL', ok: false, error: 'no' }], needs: [] }), text: async () => '' };
+    }
+    return fetched(path, opts);
+  };
+  S.SETTINGS = Object.keys(keep.settings).length ? keep.settings
+    : { GPON_ONU_MODEL: { name: 'GPON_ONU_MODEL', action: 'omci', apply: 'internet', reader: 'omcid /etc/config/omci-identity.on' } };
+  await show(HELD);
+  type('simple-model', 'HG8010H');
+  await press();
+  ok(sent.filter(([p]) => p === '/api/switch').map(([, b]) => b.on).join() === '1,0', 'settings model: a refused write turns the switch back off: ' + paths());
+  globalThis.fetch = fetched;
+  S.SETTINGS = keep.settings;
+
   ok(!/Config\b/.test(textOf({ nodeType: 1, children: [], _text: readFileSync(join(root, 'web', 'wizard.js'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').match(/'[^'\n]*'/g).join(' ') })),
      'settings: the wizard no longer sends people to Config');
   const src = readFileSync(join(root, 'web', 'settings.js'), 'utf8');

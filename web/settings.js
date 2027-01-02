@@ -424,13 +424,24 @@ async function save() {
   const [step] = steps();
   if (!step) return;
   const edits = new Map(step.pairs);
+  let turned = false;
   await saveValues(out, edits, {
     confirmed: identityWrite(step.pairs),
-    before: async (o) => !(writesModel(step.pairs) && switchOff()) || setIdentitySwitch(true, o),
+    before: async (o) => {
+      if (!(writesModel(step.pairs) && switchOff())) return true;
+      turned = await setIdentitySwitch(true, o);
+      return turned;
+    },
     applyNow: true,
     terse: true,
   });
   SAVED = true;
+  /* No detail of the old router was written: sending them goes back off. */
+  if (turned && !MODEL.some(({ key }) => step.pairs.some(([k]) => k === key) && !edits.has(key))) {
+    if (await setIdentitySwitch(false, out)) {
+      out.append(el('div', 'warn', 'No detail of the old router was saved, so sending them is off again.'));
+    }
+  }
   /* What was written is no longer typed, also where the stick stores a login
      only after trying it. */
   const done = step.pairs.filter(([k]) => !edits.has(k));
