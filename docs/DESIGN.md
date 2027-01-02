@@ -231,6 +231,11 @@ range only: never a guess. A value withheld until the reboot says so.
 
 The search on *Stock keys* also finds the editable keys, as links to them.
 
+A save that fails names each setting by its label, as a link to `#config/KEY`
+(`failedLine()` in `web/save.js`): the subtab opens and the field takes the focus,
+through the same route as the search results. A key written with another one
+(`LOID_OLD`) links to that one; a name with no control on the page stays a key name.
+
 ### The cost of a change, drawn the same way everywhere
 
 The four apply classes are the core information of this UI, so they have one
@@ -1882,7 +1887,9 @@ and *Skip, I'll use Config* is on every step):
    1 to 10 characters of text, `0x` and 2 to 20 hex digits) and is turned into
    the 20 hex digits the store accepts, text and short hex zero-padded the way
    `odi_gpon_parse_pw` pads them.
-3. **VLAN**, as one question. *My router tags the VLAN* is `VLAN_CFG_TYPE` 1 with
+3. **VLAN**, as one question, each answer with the drawing of Config > VLAN
+   (`drawing()` in `web/delivery.js`), which follows the VLAN ID as typed; the
+   VLAN ID and priority fields sit right under *The stick tags it*. *My router tags the VLAN* is `VLAN_CFG_TYPE` 1 with
    `VLAN_MANU_MODE` 0 (transparent: with type 1 kept, as the image documents);
    *The stick tags it* is type 1, mode 1, a VLAN ID 1 to 4094 and a priority 0 to
    7; *Let the OLT decide* is `VLAN_CFG_TYPE` 0 (any type but 1 leaves the OLT
@@ -1898,7 +1905,10 @@ and *Skip, I'll use Config* is on every step):
    for the VLAN ones. Apply writes through the Config path (`withPairs` for the
    LOID pairs, `POST /api/config` with the identity confirmation, then
    `applyOmci`), only the keys that changed. A live view follows: the O1 to O5
-   ladder from `/api/status`, the GEM ports the OLT provisioned (ME 268), and a
+   ladder from `/api/status`, the GEM ports the OLT provisioned (ME 268), the
+   *On your router* line of Status (`routerSay()`, read with `services` once
+   `omcicli state` and the GEM ports have not changed for three polls, since the
+   OLT can still be writing the rules; a run that failed is asked again, and nothing is said in a MIB reset loop), and a
    hint when it stalls: with light and not at O5 after about 36 s, *usually a
    wrong serial number or PLOAM password*; LOS says there is no light.
 
@@ -2021,6 +2031,20 @@ it what it means and what to do. Rules for its words:
   outage bar speaks and the headline does not; the advice for a fault stays, since a
   router can switch the port off together with the light.
 - The dot repeats the colour, the words carry the meaning.
+
+Under the ladder, one sentence says what the stick does in the state (`STATE_SAYS`
+in `web/status.js`, after the state descriptions of G.984.3 and what the driver
+does); O5 has none, as the headline speaks for it. It stays when the link checks
+show, which hide the older note there.
+
+Under the *Registered* check, while it fails, one row says whether the PLOAM password
+was in play (`pwSays()` in `web/linkcheck.js`, from `ploam_pw`). *Asked and sent* is
+said when a Password message was pushed, which the driver does only for a request
+directed to this ONU; it is not said to be accepted, as nothing on the stick knows
+that. *Not asked* is said only when no request at all was received; the advice then
+names the serial number and the identity, not the password. A request counted without
+an answer may have been for another ONU, so nothing is said. The counts are since the
+stick started, and the row says so.
 
 The line *On your router* (`routerSay()` in `web/lanes.js`) is right or absent. It is
 there only when every rule of `omcicli services` is readable and in force, none is

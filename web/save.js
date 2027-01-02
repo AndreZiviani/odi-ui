@@ -23,7 +23,7 @@ import {
   IDENTITY_SWITCH, identitySwitchOn, reportedNow, vlanRisk, waitingVlanRisk, leavesOltRules, dropIgnoredEdits,
 } from './state.js';
 import { invalidEdits, onMgmtVlan, VLAN_KEYS } from './validate.js';
-import { renderAll, markPending } from './config.js';
+import { renderAll, markPending, showConfig, viewOf, labelOf } from './config.js';
 import { isNetKey, netaddrActive, servedOn, startTrial, originOf, followAddresses } from './netaddr.js';
 import { trySaved } from './identitytrial.js';
 import { followReboot } from './firmware.js';
@@ -122,6 +122,25 @@ const form = (body) => ({
   body: new URLSearchParams(body).toString(),
 });
 
+/* A setting that was not saved: its label, as a link that opens the subtab it
+   is on and focuses the field, and why. A key written with another one is
+   edited there. A name with no control on the page stays as it is. */
+function failedLine(name, why) {
+  const key = (settingOf(name) || {}).pair || name;
+  const row = S.SCHEMA.find((r) => r.name === key);
+  const line = el('div', 'bad');
+  if (!row || !viewOf(key)) {
+    line.textContent = `${name}: ${why}`;
+    return line;
+  }
+  const a = el('a', null, labelOf(row));
+  a.href = '#config/' + key;
+  /* The address already names it, so nothing would happen by itself. */
+  a.onclick = () => { if (location.hash === '#config/' + key) showConfig(key); };
+  line.append(a, ': ' + why);
+  return line;
+}
+
 /* Every way out of a save, the early ones included, ends in refreshSaveBar():
    what it put into #saveout is only seen once the bar shows it. */
 async function save() {
@@ -153,7 +172,7 @@ async function writeEdits(out) {
   const bad = invalidEdits();
   if (bad.length) {
     for (const [name, why] of bad) {
-      out.append(el('div', 'bad', `${name}: ${why}`));
+      out.append(failedLine(name, why));
     }
     return;
   }
@@ -251,11 +270,7 @@ async function writeEdits(out) {
     const undone = [];
 
     for (const item of res.results || []) {
-      const line = el('div', item.ok ? 'good' : 'bad');
-      line.textContent = item.ok
-        ? `${item.name} = ${item.value}`
-        : `${item.name}: ${item.error}`;
-      out.append(line);
+      out.append(item.ok ? el('div', 'good', `${item.name} = ${item.value}`) : failedLine(item.name, item.error));
       if (!item.ok) continue;
       if (typed.has(item.name) && !EDITS.has(item.name)) {
         undone.push([item.name, S.VALUES[item.name] || (settingOf(item.name) || {}).unset || '']);

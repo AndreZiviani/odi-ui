@@ -945,4 +945,4 @@ function renderAll() {
   markPending();
 }
 
-export { showConfig, viewOf, renderDeviceNameFallback, forgetFilterVids, ntpLine, parseTz, renderValue, renderConfig, renderAll, renderRow, splitHelp, groupOf, markPending, GROUPS, OWN_CONTROL };
+export { showConfig, viewOf, labelOf, renderDeviceNameFallback, forgetFilterVids, ntpLine, parseTz, renderValue, renderConfig, renderAll, renderRow, splitHelp, groupOf, markPending, GROUPS, OWN_CONTROL };

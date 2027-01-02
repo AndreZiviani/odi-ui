@@ -736,6 +736,19 @@ ok(true, 'renderStatus runs against a diag capture');
     markFresh(t + 214000);
     renderLinkCheck(null);
     ok(doc.querySelector('#answer').hidden, 'answer: no headline for an image that reports too little');
+    {
+      const line = doc.querySelector('#statesay');
+      const at = (state) => { renderStatus(raw.replace('(O5)', '(' + state + ')'), null, null); return line.hidden ? '' : line.textContent; };
+      renderLinkCheck(linkCheck(base));
+      const said = ['O1', 'O2', 'O3', 'O4', 'O6', 'O7'].map(at);
+      ok(new Set(said).size === 6 && said.every((x) => /^The .*\.$/.test(x)) && !line.hidden,
+         'state sentence: one each for O1 to O4, O6 and O7, beside the link check');
+      ok(at('O5') === '' && line.hidden, 'state sentence: none in O5');
+      ok(/serial numbers/.test(at('O3')) && /laser is off/.test(at('O7')), 'state sentence: it says what the stick does');
+      at('O5');
+      ok(/<ol class="ladder" id="ladder"[^>]*><\/ol>\s*<p class="statesay" id="statesay"/.test(readFileSync(join(root, 'web', 'index.html'), 'utf8')),
+         'state sentence: under the ladder, outside what the link check hides');
+    }
     if (own) Object.defineProperty(h, 'textContent', own); else delete h.textContent;
   }
 
@@ -1224,6 +1237,31 @@ ok(!/^<\d>/.test(logbox.children[0].textContent), 'the priority prefix is not sh
   ok(/PLOAM password/.test(r.finding.text) && /vendor ID/.test(r.finding.text), 'link check: or the identity, when nothing tells how long O5 lasted');
   r = run({ state: 'O3', onuId: null, ranged: undefined });
   ok(/serial number or PLOAM password/.test(r.finding.text), 'link check: not tracked says both');
+  {
+    const pw = (over) => run({ state: 'O2', onuId: null, ...over }).stages[1].pw;
+    ok(LC.pwOf('2 12').sent === 12 && LC.pwOf('2 12').asked === 2 && LC.pwOf(undefined) === null && LC.pwOf('2') === null,
+       'password: the two counts, or nothing');
+    ok(/sent it 4 times since it started\. That does not show that the OLT accepted it/.test(pw({ pw: LC.pwOf('5 12') }))
+       && /sent it once/.test(pw({ pw: LC.pwOf('1 3') })), 'password: asked and sent, three messages to one answer');
+    ok(pw({ pw: LC.pwOf('0 0') }) === 'The OLT has not asked for it since the stick started.', 'password: not asked');
+    ok(pw({ pw: LC.pwOf('2 0') }) === '' && pw({ pw: null }) === '', 'password: nothing said when the counts do not settle it');
+    ok(run({ pw: LC.pwOf('0 0') }).stages[1].pw === undefined && run({ state: 'O3', stalled: false, pw: LC.pwOf('0 0') }).stages[1].pw === undefined,
+       'password: no row for a line that registers or is registered');
+    const drops = (ms) => ({ n: 3, ms, loop: false, trying: false });
+    for (const [what, over] of [['dropped at once', { drops: drops(100), ranged: true }], ['ranged and dropped', { ranged: true }],
+      ['stuck before O5', { ranged: undefined }]]) {
+      const t = run({ state: 'O2', onuId: null, pw: LC.pwOf('0 0'), ...over }).finding.text;
+      ok(/serial number/.test(t) && /not asked/.test(t) && !/refuses the PLOAM password|serial number or PLOAM|Check the password/.test(t),
+         `password: ${what} and never asked points at the serial number and identity: ${t}`);
+      const u = run({ state: 'O2', onuId: null, pw: LC.pwOf('1 3'), ...over }).finding.text;
+      ok(/PLOAM password/.test(u) && !/not asked/.test(u), `password: ${what} and asked keeps the password in the advice`);
+    }
+    const t = LC.trackLink(null, { facts: { state: 'O2' }, st: { onu_id: '-1', ploam_pw: '1 3' }, ports: {}, at: 0 }).f;
+    ok(t.pw && t.pw.sent === 3, 'password: the member of /api/status reaches the check');
+    const { renderLinkCheck } = await import(join(root, 'web', 'status.js'));
+    renderLinkCheck(run({ state: 'O2', onuId: null, pw: LC.pwOf('0 0') }));
+    ok(/PLOAM passwordThe OLT has not asked/.test(textOf(doc.querySelector('#lc-stages'))), 'password: the row is drawn under the checks');
+  }
   r = run({ state: 'O4', onuId: 5 });
   ok(/ranging does not complete/.test(r.finding.text) && /ONU-ID 5/.test(r.stages[1].evidence),
      'link check: stuck in O4 is not called a credential fault');
@@ -5846,6 +5884,48 @@ EDITS.clear();
     S.VALUES = keepV; OMCI.services = keepS;
   }
 
+  /* A refused key is named by its label and links to its field. */
+  {
+    const json = (v) => ({ ok: true, status: 200, json: async () => v });
+    globalThis.fetch = async (path, opts) => {
+      if (String(path) === '/api/config' && opts && opts.method === 'POST')
+        return json({ results: [{ name: 'NTP_SERVER', ok: false, error: 'not a host name' }, { name: 'LOID_OLD', ok: false, error: 'too long' },
+          { name: 'NOT_A_KEY', ok: false, error: 'unknown' }], needs: [], apply: 'none' });
+      if (String(path) === '/api/values') return json(S.VALUES);
+      return realFetch(path, opts);
+    };
+    const keep = [S.SETTINGS, location.hash];
+    S.SETTINGS = Object.fromEntries(SETT.map((r) => [r.name, r]));
+    const out = doc.querySelector('#saveout');
+    out.textContent = '';
+    EDITS.set('NTP_SERVER', 'x');
+    await save();
+    const links = [];
+    const find = (n) => { if (n.tagName === 'a') links.push(n); for (const c of n.children || []) find(c); };
+    find(out);
+    const label = (k) => (META.find((m) => m.name === k) || {}).label;
+    ok(links.length === 2 && links[0].textContent === label('NTP_SERVER') && links[0].href === '#config/NTP_SERVER'
+       && textOf(out).includes(label('NTP_SERVER') + ': not a host name'),
+       'save failed: named by its label, with a link to the field: ' + textOf(out));
+    ok(links[1] && links[1].href === '#config/LOID' && links[1].textContent === label('LOID'), 'save failed: a paired key links to the one that is edited');
+    ok(textOf(out).includes('NOT_A_KEY: unknown'), 'save failed: a name without a field stays as it is');
+    doc.querySelector('#filter').value = 'stale';
+    location.hash = '#status';
+    links[0].onclick();
+    ok(doc.querySelector('#filter').value === 'stale', 'save failed: another address is left to the link');
+    location.hash = '#config/NTP_SERVER';
+    const qs = doc.querySelector;
+    let focused = 0;
+    const row = Object.assign(doc.createElement('div'), { closest: () => null, scrollIntoView: () => {}, querySelector: () => ({ focus: () => { focused++; } }) });
+    doc.querySelector = (s) => (s === '.sub:not([hidden]) .setting[data-name="NTP_SERVER"]' ? row : qs(s));
+    links[0].onclick();
+    doc.querySelector = qs;
+    ok(doc.querySelector('#filter').value === '' && focused === 1, 'save failed: the address already there still shows the field, with the focus');
+    [S.SETTINGS, location.hash] = keep;
+    out.textContent = '';
+    EDITS.clear();
+  }
+
   /* What a save answered stays in the bar after the written edits have left
      the count: an Apply now or Reboot there is the rest of the save. */
   {
@@ -5917,7 +5997,7 @@ EDITS.clear();
     EDITS.set('VLAN_MANU_TAG_VID', '5000');
     refreshSaveBar();
     await save();
-    ok(posts.length === 0 && /VLAN_MANU_TAG_VID/.test(textOf(doc.querySelector('#saveout')))
+    ok(posts.length === 0 && textOf(doc.querySelector('#saveout')).includes(META.find((m) => m.name === 'VLAN_MANU_TAG_VID').label + ': ')
        && doc.querySelector('#saveout-wrap').hidden === false,
        'save: an invalid value says so in view');
     EDITS.clear();
@@ -7063,6 +7143,9 @@ ok(inputsOf('#sections') > 100,
   let VLAN_RUNS = 'vlan mode   1\n';
   let SERVICES = '';
   let STATE = 'O5';
+  let GEMS = '';
+  let MIB_SYNC = 5;
+  let RESETS = '';
   globalThis.fetch = async (path, init = {}) => {
     const [key] = String(path).split('?');
     const method = init.method || 'GET';
@@ -7105,7 +7188,8 @@ ok(inputsOf('#sections') > 100,
       return ans({ ok: true });
     }
     if (key === '/api/status') return ans({ raw: diag(STATE, '-18.42', false) });
-    if (key === '/api/omci') return ans({ ok: true, raw: /cmd=services/.test(path) ? SERVICES : /cmd=vlan/.test(path) ? VLAN_RUNS : '' });
+    if (key === '/api/omci') return ans({ ok: true, raw: /cmd=services/.test(path) ? SERVICES : /cmd=vlan/.test(path) ? VLAN_RUNS
+      : /cmd=state/.test(path) ? `onu state  : O5\nmib sync   : ${MIB_SYNC}\n${RESETS}` : /me=268/.test(path) ? GEMS : '' });
     return keepFetch(path, init);
   };
   const posts = (k) => calls.filter((c) => c.key === k && c.method === 'POST');
@@ -7699,6 +7783,117 @@ ok(inputsOf('#sections') > 100,
      && sw['confd.setup'] !== true && W.phase === 'edit' && /SSH key: refused/.test(body()),
      'key refused: no config write, no marker, the refusal shown');
 
+  /* the VLAN step draws each answer as Config > VLAN does */
+  {
+    reset();
+    wz.openWizard(true);
+    await tick();
+    await wz.next(); await wz.next();
+    const drawn = () => all(doc.querySelector('#wizard-body'), (n) => n.className === 'wiz-draw').map(textOf);
+    const d = drawn();
+    ok(d.length === 3 && /On the fibre.*At the router/.test(d[0]) && /router tag/.test(d[0]) && /set by the OLT/.test(d[2]),
+       'wizard VLAN: one drawing for each answer');
+    ok(/On the fibreVLAN 110At the routeruntagged/.test(d[1]), 'wizard VLAN: the stick tags it, with the stored VLAN: ' + d[1]);
+    const group = all(doc.querySelector('#wizard-body'), (n) => n.className === 'wiz-choices')[0].children;
+    const at = group.findIndex((n) => n.className === 'wiz-stick');
+    ok(at > 0 && /The stick tags it/.test(textOf(group[at - 1])) && /Let the OLT decide/.test(textOf(group[at + 1])),
+       'wizard VLAN: the VLAN ID field sits under its own choice');
+    type('wiz-vid', '35');
+    ok(/On the fibreVLAN 35At the routeruntagged/.test(drawn()[1]) && drawn()[0] === d[0], 'wizard VLAN: the drawing follows the VLAN typed');
+    await wz.exitWizard();
+    reset();
+    S.VALUES = { ...HELD, VLAN_MANU_OUTER_VID: '20', SVLAN_TPID_8100: '1' };
+    wz.openWizard(true);
+    await tick();
+    await wz.next(); await wz.next();
+    ok(drawn().length === 4 && /VLAN 20/.test(drawn()[0]) && /VLAN 110/.test(drawn()[0]), 'wizard VLAN: two stored tags are drawn as stored: ' + drawn()[0]);
+    await wz.exitWizard();
+  }
+  /* the router line of the last step: as Status, once the MIB stays the same */
+  {
+    const keepTimers = [globalThis.setInterval, globalThis.clearInterval];
+    let tickFn = null, cleared = false;
+    globalThis.setInterval = (f) => { tickFn = f; cleared = false; return 7; };
+    globalThis.clearInterval = (id) => { if (id === 7) cleared = true; };
+    const ROW = (dir) => `service id=${dir} state=live kind=forward dir=${dir} rule_gen=5 us_gem=700 ds_gem=700 tcont_me=32769 outer_action=pass `
+      + 'inner_action=push wan_outer=none wan_inner=none pon_outer=none pon_inner=1001';
+    const sum = (p) => `summary live=2 pending=0 dry_run=0 rebuild_pending=${p} refused=0\n`;
+    const READY = ROW(1) + '\n' + ROW(2) + '\n' + sum(0);
+    const one = () => all(doc.querySelector('#wizard-body'), (n) => n.className === 'wiz-router')[0];
+    const settle = () => new Promise((r) => setTimeout(r, 5));
+    const run = async () => { calls = []; await tickFn(); await settle(); };
+    GEMS = ['=================================', 'GemPortCtp', '=================================', 'EntityID: 0x0001',
+      '=================================', ''].join('\n');
+    reset();
+    SERVICES = READY;
+    wz.openWizard(true);
+    await tick();
+    type('wiz-sshkey', KEY2);
+    await wz.next(); await wz.next(); await wz.next();
+    await click('#wizard-next');
+    await settle();
+    ok(W.phase === 'live' && one().hidden && !cleared, 'wizard router line: not said from the first look, and it goes on asking');
+    MIB_SYNC = 6;
+    await run();
+    await run();
+    ok(one().hidden && !cleared, 'wizard router line: a MIB that changed starts the wait over');
+    await run();
+    ok(!one().hidden && textOf(one()) === 'On your router: set no VLAN, the stick adds the tag.' && cleared,
+       'wizard router line: said once the MIB stays, as Status says it, and then it stops asking: ' + textOf(one()));
+    await wz.exitWizard();
+    reset();
+    SERVICES = ROW(1) + '\n' + sum(0);
+    wz.openWizard(true);
+    await tick();
+    type('wiz-sshkey', KEY2);
+    await wz.next(); await wz.next(); await wz.next();
+    await click('#wizard-next');
+    await settle();
+    await run(); await run();
+    ok(one().hidden && cleared, 'wizard router line: absent when the rules do not settle it');
+    await wz.exitWizard();
+    reset();
+    SERVICES = READY.replace(sum(0), sum(1));
+    wz.openWizard(true);
+    await tick();
+    type('wiz-sshkey', KEY2);
+    await wz.next(); await wz.next(); await wz.next();
+    await click('#wizard-next');
+    await settle();
+    await run(); await run();
+    ok(one().hidden && !cleared, 'wizard router line: rules being rebuilt are waited for');
+    const answering = globalThis.fetch;
+    globalThis.fetch = async (path, init) => {
+      if (/cmd=state/.test(path)) throw new TypeError('no answer');
+      return answering(path, init);
+    };
+    await run();
+    ok(/The line is up\./.test(body()), 'wizard router line: a failed read of it leaves the rest of the view');
+    globalThis.fetch = answering;
+    /* From here on the rules are ready, so only what is tested holds the line back. */
+    SERVICES = READY;
+    for (const verb of ['state', 'services']) {
+      globalThis.fetch = async (path, init) => (String(path).endsWith('cmd=' + verb)
+        ? { ok: true, status: 200, json: async () => ({ ok: false, raw: '', error: 'omcicli timed out' }) } : answering(path, init));
+      await run(); await run(); await run();
+      ok(one().hidden && !cleared, `wizard router line: a run of ${verb} that failed is asked again`);
+    }
+    globalThis.fetch = answering;
+    RESETS = 'mib resets : olt 9 local 0 olt in last 600 s 9 loop yes\n';
+    await run(); await run(); await run(); await run();
+    ok(one().hidden && !cleared, 'wizard router line: not said in a MIB reset loop');
+    RESETS = '';
+    STATE = 'O2';
+    SERVICES = READY;
+    await run();
+    STATE = 'O5';
+    await run();
+    ok(one().hidden, 'wizard router line: a drop out of O5 starts the wait over');
+    await wz.exitWizard();
+    [globalThis.setInterval, globalThis.clearInterval] = keepTimers;
+    SERVICES = '';
+    GEMS = '';
+  }
   /* the SSH key: shown against what is installed, checked like System, Access, added through /api/sshkeys */
   reset();
   INSTALLED = [KEY];

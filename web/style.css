@@ -312,6 +312,8 @@ main { padding: 24px 24px 120px; }
 .wiz-choices legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .wiz-choice { display: grid; grid-template-columns: auto 1fr; gap: 2px 8px; padding: 10px 0; border-top: 1px solid var(--line); }
 .wiz-choice .help { grid-column: 2; }
+.wiz-stick { margin: 0 0 12px 22px; }
+.wiz-draw { grid-column: 2; max-width: 340px; margin-top: 6px; }
 .wiz-loid { margin: 14px 0 4px; }
 .wiz-loid summary { cursor: pointer; }
 .wiz-review { margin: 0 0 12px; }
@@ -319,6 +321,7 @@ main { padding: 24px 24px 120px; }
 .wiz-review dd { margin: 2px 0 0; overflow-wrap: anywhere; }
 .wiz-old { color: var(--ink-3); }
 .wiz-out > div { margin: 6px 0; font-size: 14px; }
+.wiz-router { margin: 0 0 12px; font-size: 15px; }
 .wiz-foot { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin-top: 18px; }
 .wiz-foot .quiet { margin-left: auto; }
 @media (max-width: 720px) {
@@ -818,6 +821,7 @@ h3.sec { margin: 24px 0 0; padding-bottom: 6px; color: var(--ink-2); font-size: 
 }
 .ladder li:first-child { border-radius: var(--r) 0 0 var(--r); }
 .ladder li:last-child { border-radius: 0 var(--r) var(--r) 0; }
+.statesay { margin: -4px 0 8px; font-size: 14px; color: var(--ink-2); }
 .ladder li.done { color: var(--ink-2); background: color-mix(in srgb, var(--green) 14%, var(--well)); }
 .ladder li.here { color: var(--on-fill); background: var(--green); border-color: var(--green); }
 /* Green only for O5, the last: the steps before it are on the way. */

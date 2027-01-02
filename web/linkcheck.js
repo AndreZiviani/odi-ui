@@ -165,6 +165,26 @@ function allocCount(v) {
   return m ? Number(m[1]) : null;
 }
 
+/* /api/status ploam_pw, "asked sent": the PLOAM password requests seen and the
+   Password messages sent since boot, null when not reported. */
+function pwOf(v) {
+  const m = /^\s*(\d+) (\d+)\s*$/.exec(String(v ?? ''));
+  return m ? { asked: Number(m[1]), sent: Number(m[2]) } : null;
+}
+
+/* The row under the checks, '' where the counts do not settle it. A request
+   counted without an answer can have been for another ONU, as the driver counts
+   all it receives. Three Password messages answer one request. */
+function pwSays(p) {
+  if (!p) return '';
+  if (p.sent > 0) {
+    const n = Math.ceil(p.sent / 3);
+    return `The OLT asked for it and the stick sent it ${n === 1 ? 'once' : n + ' times'} since it started. `
+      + 'That does not show that the OLT accepted it.';
+  }
+  return p.asked === 0 ? 'The OLT has not asked for it since the stick started.' : '';
+}
+
 /* /api/status o7_hold, "keep K held H": a kept Emergency Stop in force. */
 const o7Held = (v) => /\bheld 1\b/.test(String(v || ''));
 
@@ -232,6 +252,7 @@ function deadEnd(services, mib, pri) {
  *              the image does not report it
  *   alloc      Alloc-IDs assigned, or null when not reported
  *   o7Held     the stick keeps an OLT disable (GPON_KEEP_DISABLE)
+ *   pw         pwOf(): the PLOAM password messages since boot, or null
  *   stalled    long enough before O5 that it is not still registering
  *   ranged     since the stall began the line got an ONU-ID or reached O4,
  *              O5 or O6 (true), never did (false), or not tracked (undefined)
@@ -352,6 +373,9 @@ function linkCheck(f) {
       return verdict('registered', 'warn', 'Connecting to your provider', 'Registering with the OLT…');
     }
     done('registered', 'fail', where);
+    at('registered').pw = pwSays(f.pw);
+    /* Never asked for: the OLT cannot have refused a password it did not get. */
+    const unasked = !!f.pw && f.pw.asked === 0 && f.pw.sent === 0;
     /*
      * The driver forgets the ONU-ID on every fall back to O2/O3, so the ID
      * seen now does not tell a refused serial from a refused password. What
@@ -363,6 +387,12 @@ function linkCheck(f) {
      * tells a refused password from a refused identity.
      */
     const dropped = 'Your provider starts the connection, then drops it';
+    if (held < O5_ATONCE_MS && unasked) {
+      return verdict('registered', 'bad', dropped, 'The OLT ranges this stick and drops it again in less than a second. '
+        + 'It has not asked for the PLOAM password, so the password is not the cause.', 'Check the serial number with your '
+        + 'ISP, and what the stick reports in Config, ONU identity, the OMCC version first.' + before + idOff,
+        'config/line', 'config/identity');
+    }
     if (held < O5_ATONCE_MS) {
       return verdict('registered', 'bad', dropped, 'The OLT ranges this stick and drops it again in less than a second. '
         + 'That usually means it refuses the PLOAM password (GPON_PLOAM_PASSWD).', 'Check the password with your ISP. If it '
@@ -378,6 +408,12 @@ function linkCheck(f) {
       return verdict('registered', 'bad', 'The connection does not complete', 'The OLT assigned an ONU-ID but ranging does not complete (O4). '
         + 'That is rarely a setting.', 'Look at the event=onu_state lines in the log for what ends each try.', 'system/logs');
     }
+    if (f.ranged === true && unasked) {
+      return verdict('registered', 'bad', dropped, 'The OLT ranges this stick and then drops it again before it can '
+        + 'stay registered. It has not asked for the PLOAM password, so look at the serial number and what the stick '
+        + 'reports.', 'Check the serial number with your ISP, and what is in Config, ONU identity (vendor ID, software '
+        + 'and hardware versions).' + before + idOff, 'config/line', 'config/identity');
+    }
     if (f.ranged === true) {
       return verdict('registered', 'bad', dropped, 'The OLT ranges this stick and then drops it again before it can '
         + 'stay registered. With light on the fibre that usually means it refuses the PLOAM password '
@@ -387,6 +423,11 @@ function linkCheck(f) {
     if (f.ranged === false && (f.state === 'O2' || f.state === 'O3')) {
       return verdict('registered', 'bad', 'Your provider does not answer this stick', 'The OLT has not assigned an ONU-ID since the line stalled: it most '
         + 'likely does not know this serial number (GPON_SN).', 'Check it with your ISP.' + before, 'config/line');
+    }
+    if (unasked) {
+      return verdict('registered', 'bad', 'The stick does not get connected', 'Still not operational, and the OLT has not asked '
+        + 'for the PLOAM password. With light on the fibre, being stuck before O5 then usually means a wrong serial number.',
+        'Check the serial number with your ISP.', 'config/line');
     }
     return verdict('registered', 'bad', 'The stick does not get connected', 'Still not operational. With light on the fibre, being stuck before '
       + 'O5 usually means a wrong serial number or PLOAM password.', 'Check both with your ISP.', 'config/line');
@@ -788,6 +829,7 @@ function trackLink(T, p) {
       ...p.facts,
       onuId: onuIdOf(st.onu_id),
       alloc: allocCount(st.alloc_ids),
+      pw: pwOf(st.ploam_pw),
       o7Held: o7Held(st.o7_hold),
       stalled: o5 ? n.inO5 >= STALL_IN_O5 : n.notO5 >= STALL_NOT_O5,
       ranged: odi ? n.ranged || !!dr : undefined,
@@ -809,4 +851,4 @@ function trackLink(T, p) {
   };
 }
 
-export { linkCheck, trackLink, unanswered, heldNow, deadEnd, omciState, onuIdOf, allocCount, o7Held, STAGES, IDLE_FAIL, LOOP_RESETS };
+export { linkCheck, trackLink, unanswered, heldNow, deadEnd, omciState, pwOf, onuIdOf, allocCount, o7Held, STAGES, IDLE_FAIL, LOOP_RESETS };

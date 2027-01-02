@@ -294,6 +294,17 @@ const STATES = {
   O4: 'Ranging', O5: 'Operational', O6: 'Intermittent', O7: 'Emergency stop',
 };
 
+/* What the stick does in each state, under the ladder. Nothing in O5, where the
+   headline says how the line is. */
+const STATE_SAYS = {
+  O1: 'The stick is not yet reading a signal from the OLT.',
+  O2: 'The stick reads the signal of the OLT and waits for it to say how to send.',
+  O3: 'The stick answers when the OLT looks for serial numbers, and waits for the OLT to give it an ID.',
+  O4: 'The OLT gave the stick an ID and is timing its answers (ranging).',
+  O6: 'The signal dropped. The stick sends nothing and waits a short time for the OLT to take it back, then starts over.',
+  O7: 'The OLT told this stick to stop sending, so its laser is off.',
+};
+
 /* The five steps in `host`: also those of the live view of the setup wizard. */
 function drawLadder(host, state) {
   host.textContent = '';
@@ -311,6 +322,9 @@ function drawLadder(host, state) {
 
 function ladder(state) {
   drawLadder($('#ladder'), state);
+  const say = $('#statesay');
+  say.textContent = STATE_SAYS[state] || '';
+  say.hidden = !say.textContent;
   const note = $('#statenote');
   note.classList.toggle('bad', state !== 'O5');
   note.textContent = !state ? 'No state reported.'
@@ -1037,6 +1051,11 @@ function renderLinkCheck(r) {
     li.append(el('span', 'mark', MARKS[s.status] || ''), el('span', null, s.name), el('span', 'ev', s.evidence));
     li.title = s.status === 'unknown' ? 'This image does not report what this stage needs.' : '';
     ol.append(li);
+    if (s.pw) {
+      const sub = el('li', 'sub');
+      sub.append(el('span', 'mark'), el('span', null, 'PLOAM password'), el('span', 'ev', s.pw));
+      ol.append(sub);
+    }
   }
   /* Said again from here on, after a time without an answer. */
   $('#lc-head').setAttribute('aria-live', 'polite');
