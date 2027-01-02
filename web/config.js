@@ -486,10 +486,11 @@ function renderValue(row, raw, readonly = false) {
     if (again) again.focus();
     document.dispatchEvent(new Event('edits-changed'));
   };
-  /* The switch above the rows says it once; a value typed here is out of its sight on a phone. */
-  const untold = el('div', 's-aside s-warn', 'The OLT will not see this value: the stick reports the image defaults. '
-    + 'To change that, use "Report the stored identity" at the top of this page.');
-  untold.hidden = !EDITS.has(row.name);
+  /* Said at the field too: a value here, stored or typed, that is not sent is a
+     mistake that is hard to see from the switch at the top of the page. */
+  const untold = el('div', 's-aside s-warn', 'The OLT will not see this value: it is NOT being sent, the stick reports the '
+    + 'image defaults. To change that, use "Report the stored identity" at the top of this page.');
+  untold.hidden = !EDITS.has(row.name) && !raw;
   input.oninput = input.onchange = () => {
     const vidWasLocked = gatesOthers(row.name) && vidLocked();
     /* A serial number typed or pasted as 16 hex digits becomes the form the
@@ -501,7 +502,7 @@ function renderValue(row, raw, readonly = false) {
     if (same) EDITS.delete(row.name); else EDITS.set(row.name, v);
     input.classList.toggle('changed', !same);
     undo.hidden = same;
-    untold.hidden = same;
+    untold.hidden = same ? !raw : false;
     validateInput(row, input);
     if (follow) follow(v);
     /* A key others depend on locks or unlocks them: redraw, and keep the

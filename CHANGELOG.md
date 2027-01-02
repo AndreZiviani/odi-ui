@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- *Config, ONU identity* says beside each field that a value stored there is not being sent while the stick reports
+  the image defaults, not only beside a value being typed.
 - A simple mode, and it is now the start for everyone: *Home*, *Settings* and *System*. *Home* says in plain words
   whether the line works and what to do, the signal received and sent, what to set on the router, the chip temperature,
   the time up, the version and whether a newer one is known. *Settings* and *System* lead, for now, into the views that
