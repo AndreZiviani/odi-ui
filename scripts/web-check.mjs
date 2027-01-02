@@ -11611,6 +11611,7 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
       cases++;
       const v = draw(f).join(' | ');
       if (INTERNAL.test(v) || !said('#home-do')) bad.add(v);
+      if ([...q('#home-links').children].some((a) => !textOf(a))) bad.add('a link with no name: ' + v);
       return;
     }
     const { [k]: values, ...tail } = axes;
