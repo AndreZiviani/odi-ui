@@ -98,11 +98,40 @@ function homeFinding({ cls, what, todo, links, plain }) {
    while the stick does not answer. */
 function homeRouter(text, up) {
   const p = $('#home-router');
-  const say = text ? text[0].toUpperCase() + text.slice(1)
+  let say = text ? text[0].toUpperCase() + text.slice(1)
     : up === null ? 'Not known while the stick does not answer.'
       : up ? 'Not known. Your provider can tell you which VLAN to use.'
         : 'Shown once the connection is set up.';
+  /* Several VLANs make a long text: the instruction first, the rest under More. */
+  let rest = '';
+  const cut = text ? say.indexOf('. ') : -1;
+  if (cut > 0) {
+    rest = say.slice(cut + 2);
+    say = say.slice(0, cut + 1);
+    /* The instruction alone would be wrong for a VLAN with its own case. */
+    if (say.startsWith('Set') && rest.includes('If your provider')) say += ' Some VLANs are an exception, listed under More.';
+  }
   if (p.textContent !== say) p.textContent = say;
+  $('#home-router-more').hidden = !rest;
+  const r = $('#home-router-rest');
+  if (r.textContent !== rest) r.textContent = rest;
+}
+
+/* The alarms of the alarm lines diag prints, in either spelling, in plain
+   words. Lost light (LOS, LOF) has its own note. Signal fail is the worse form
+   of signal degrade, so it is said alone. */
+const ALARMS = {
+  SF: 'The fibre line has many errors. Clean the connectors and check the fibre; if it goes on, ask your provider to check the line.',
+  SD: 'The fibre line has more errors than it should. Clean the connectors and check the fibre.',
+  TF: 'The transmitter reports a fault. Restart the stick; if it comes back, the stick may need replacing.',
+};
+function homeAlarms(asserted) {
+  const codes = asserted.map((l) => { const m = /\bAlarm\s+(\w+)|(\w+)\s+Alarm\b/.exec(l); return m && (m[1] || m[2]); })
+    .filter((c) => c && c !== 'LOS' && c !== 'LOF' && !(c === 'SD' && asserted.some((l) => /\bSF\b/.test(l))));
+  const text = codes.map((c) => ALARMS[c] || `The stick raises an alarm (${c}). Advanced, Status shows it.`).join(' ');
+  const p = $('#home-alarms');
+  p.hidden = !text;
+  if (p.textContent !== text) p.textContent = text;
 }
 
 const UNSAID = 'Not reported by this firmware';
@@ -142,5 +171,5 @@ function homeNews({ on, release, tag }) {
 
 export {
   MODE_KEY, SIMPLE, ADVANCED, COUNTERPART, chosenMode, chooseMode, resolveHash, modeOf, showMode,
-  homeHead, homeLine, homeFinding, homeRouter, homeStick, homeFirmware, homeNews,
+  homeHead, homeLine, homeFinding, homeRouter, homeAlarms, homeStick, homeFirmware, homeNews,
 };

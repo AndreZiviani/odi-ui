@@ -10,7 +10,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   whether the line works and what to do, the signal received and sent, what to set on the router, the chip temperature,
   the time up, the version and whether a newer one is known. *Settings* and *System* lead, for now, into the views that
   hold them. One button switches to *Advanced*, which is the page as before, and the browser remembers it. A link to a
-  view of Advanced opens it there. Home makes no request of its own.
+  view of Advanced opens it there. Home makes no request of its own. It marks its headline
+  green, yellow, red or grey with a sign for each, shows the first instruction of a long router line with the rest under
+  *More*, and says in plain words when a signal or transmitter alarm is raised.
 
 - System > Help, new, reached from *Help* in the header and at the foot of the page: links to the guides of odi-oss, each
   with the question it answers, and how to report a problem, with a button for the diagnostics bundle and links to the bug

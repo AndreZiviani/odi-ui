@@ -11646,6 +11646,38 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
   at('#home');
   ok(said('#home-fw') === 'v1.2.3', 'home: the firmware version');
 
+  /* The mark beside the headline: a sign as well as a colour. */
+  const css = read('style.css');
+  const sign = (sel) => (new RegExp(sel + '::before \\{[^}]*content: "([^"]+)"').exec(css) || [])[1];
+  const signs = ['#home-head', '\\.good #home-head', '\\.warn #home-head', '\\.bad #home-head'].map(sign);
+  ok(signs.every(Boolean) && new Set(signs).size === 4, 'home: four states of the mark, each with its own sign: ' + signs.join(' '));
+
+  /* Several VLANs: one instruction, the rest behind More. */
+  const LONG = 'set the VLAN your provider gave you for the internet. This line has services on VLAN 200 and VLAN 300. If your provider gave you VLAN 110 or none, set no VLAN: the stick adds the tag.';
+  const more = () => q('#home-router-more').hidden === false;
+  St.renderRouterSay(LONG, true);
+  ok(said('#home-router') === 'Set the VLAN your provider gave you for the internet. Some VLANs are an exception, listed under More.'
+     && more() && said('#home-router-rest') === LONG.slice(LONG.indexOf('This line')), 'home: a long router line is cut after its first instruction');
+  St.renderRouterSay('set VLAN 14.', true);
+  ok(said('#home-router') === 'Set VLAN 14.' && !more() && said('#home-router-rest') === '', 'home: a short one has no More');
+  St.renderRouterSay('set no VLAN, the stick adds the tag.', true);
+  ok(!more(), 'home: nor one sentence with a comma');
+  St.renderRouterSay('it depends on the VLAN your provider gave you for the internet. If your provider gave you VLAN 10, set VLAN 12.', true);
+  ok(said('#home-router') === 'It depends on the VLAN your provider gave you for the internet.' && more(), 'home: it depends, and the cases under More');
+
+  /* Alarms of the module and of the signal, in plain words. */
+  const alarmed = (lines) => { St.renderStatus(raw('-18.42', '2.15') + 'RTK.0> gpon get alarm-status\n' + lines, undefined, undefined); return q('#home-alarms').hidden ? '' : said('#home-alarms'); };
+  ok(alarmed('Alarm LOS, status: clear\nAlarm SF, status: clear\n  TF Alarm          : clear\n') === '', 'home: no alarm, nothing said');
+  ok(/many errors/i.test(alarmed('Alarm SF, status: occur\n')), 'home: signal fail');
+  ok(/more errors than it should/i.test(alarmed('  SD Alarm          : raised\n')), 'home: signal degrade');
+  ok(/transmitter reports a fault/i.test(alarmed('  TF Alarm          : raised\n')), 'home: transmit fault');
+  ok(/raises an alarm \(LCDA\)/.test(alarmed('  LCDA Alarm        : raised\n')), 'home: an alarm with no words of its own is still said');
+  ok(alarmed('Alarm LOS, status: occur\nAlarm LOF, status: occur\n') === '' && q('#home-los').hidden === false, 'home: lost light keeps its own note, once');
+  const both = alarmed('Alarm SF, status: occur\nAlarm SD, status: occur\n');
+  ok(/many errors/i.test(both) && !/more errors than it should/i.test(both), 'home: signal fail covers degrade');
+  ok(!INTERNAL.test(both) && !/\b(SF|SD|TF)\b/.test(both + alarmed('  TF Alarm : raised\n')), 'home: no alarm codes in the plain ones');
+  alarmed('');
+
   const page = html.slice(html.indexOf('id="p-home"'), html.indexOf('id="p-settings"'));
   ok(!INTERNAL.test(page.replace(/<[^>]*>/g, ' ')), 'home: no internal words in the markup');
   ok(!/\b(get|send|fetch)\(/.test(read('home.js')) && !/setInterval|setTimeout/.test(read('home.js')), 'home: no request and no poll of its own');

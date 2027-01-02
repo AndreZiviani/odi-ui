@@ -213,8 +213,14 @@ main { padding: 24px 24px 120px; }
 :root[data-mode="advanced"] .tabs.simple, :root[data-mode="advanced"] #p-home, :root[data-mode="advanced"] .to-adv { display: none; }
 #p-home, #p-settings, #p-maintenance { max-width: 960px; margin: 0 auto; }
 #p-home .answer { max-width: none; min-height: 0; }
-#p-home #home-head { font-size: 28px; }
-#p-home #home-head::before { top: 12px; width: 14px; height: 14px; padding: 0; }
+#home-head { position: relative; margin: 0; padding-left: 38px; font-size: 28px; line-height: 1.3; }
+/* The mark of Status, with a sign in it: the state is not told by colour alone.
+   The second content line hides the sign from screen readers where that is
+   known; the headline says the same in words. */
+#home-head::before { content: "\2026"; content: "\2026" / ""; position: absolute; left: 0; top: 5px; width: 26px; height: 26px; border-radius: 50%; background: var(--dot); color: var(--bg); font-size: 16px; font-weight: 700; line-height: 26px; text-align: center; }
+.good #home-head::before { content: "\2713"; content: "\2713" / ""; color: #fff; }
+.warn #home-head::before { content: "!"; content: "!" / ""; color: #151C24; }
+.bad #home-head::before { content: "\2715"; content: "\2715" / ""; color: #fff; }
 .home-links a { margin-right: 16px; }
 .home-grid { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 0 48px; align-items: start; }
 .home-grid .block:first-child { border-top: 0; padding-top: 0; }
@@ -244,7 +250,7 @@ main { padding: 24px 24px 120px; }
 [data-stale] #p-status .num, [data-stale] #p-status .ov-val { color: var(--ink-3); }
 [data-stale] .ladder li.here { color: var(--bg); }
 [data-stale] .ov-glass.flowing { animation: none; }
-[data-stale] .home-grid { opacity: .6; }
+[data-stale] .home-grid, [data-stale] #home-alarms { opacity: .6; }
 [data-stale] #p-home .num { color: var(--ink-3); }
 
 /* The update notice: the same band, in the accent colour, not the warning one. */

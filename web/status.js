@@ -9,7 +9,7 @@
 import { $, el, reconcile } from './dom.js';
 import { renderFlow } from './flow.js';
 import { renderOverview } from './overview.js';
-import { homeHead, homeLine, homeFinding, homeRouter, homeStick } from './home.js';
+import { homeHead, homeLine, homeFinding, homeRouter, homeAlarms, homeStick } from './home.js';
 
 /* diag echoes each command after its "RTK.0> " prompt, so the reply splits back
  * into per-command sections on that marker. */
@@ -853,6 +853,7 @@ function renderStatus(raw, chip, st) {
     ...(chip ? stat('Chip temperature (SoC)', ...chipRow(chip)) : []));
   chipBar(chip);
   /* Home: the same reading, and the few facts beside it. */
+  homeAlarms(asserted);
   meter('#home-rx', HOME_RX, rx.value);
   const txOff = tx.verdict === 'bad';
   homeStick({

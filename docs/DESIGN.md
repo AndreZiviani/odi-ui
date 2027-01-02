@@ -114,6 +114,11 @@ the time up, the version and the result of the release check. Where a finding
 names parts of the protocol, `linkcheck.js` gives a second, plain line for it
 (`plain`), beside the words of Status, so there is one diagnosis. Home has no
 ONU state names, and the header pill, which has one, is hidden in simple mode.
+The headline has the mark of Status with a sign in it, so its state is not told
+by colour alone. A router line of several sentences shows its instruction and
+keeps the rest under *More*. A raised alarm (`gpon get alarm-status`) is said
+in plain words; lost light keeps its own note. The temperature, supply and bias
+of the module have no limits on this page, so nothing is said about them.
 *Settings* and *System* are, for now, links into the views of Advanced.
 
 ## Tabs
