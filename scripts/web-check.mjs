@@ -4033,7 +4033,10 @@ ok(slotKind({ slots: { 1: {} } }, '1').kind === 'unknown', 'an unreadable slot i
        && !/no password is saved/.test(textOf(doc.querySelector('#safe-text'))),
        'safe mode: once a password is saved the bar is drawn again and says the saved one applies');
     const app = readFileSync(join(root, 'web', 'app.js'), 'utf8');
-    const save = app.slice(app.indexOf('async function savePasswordOnce'));
+    const once = app.slice(app.indexOf('async function savePasswordOnce'), app.indexOf('async function changePassword'));
+    ok(/const done = await changePassword\([\s\S]*if \(!done\) return;[\s\S]*await afterPassword\(\);/.test(once),
+       'password: a saved one is followed by the reads, a refused one is not');
+    const save = app.slice(app.indexOf('async function afterPassword'));
     ok(/await checkAuth\(\);\s*renderBanner\(\);/.test(save.slice(0, save.indexOf('\n}\n'))),
        'password: a save reads /api/firmware again and then draws the safe-mode bar again');
     ok(/\n\s*try \{\s*await readValues\(\{ timeout: 10000 \}\);\s*renderAll\(\);\s*\} catch \(e\) \{(?:(?!\breturn\b|\bthrow\b)[^}])*\}\s*(\/\*[\s\S]*?\*\/\s*)?await checkAuth\(\);/.test(save.slice(0, save.indexOf('\n}\n'))),
@@ -7341,8 +7344,8 @@ ok(inputsOf('#sections') > 100,
     if (i < 3) await wz.next();
   }
   ok(seen.length === 4 && seen.every((x) => x === 'false')
-     && /<button id="wizard-skip"(?![^>]*hidden)[^>]*>Skip, I'll use Config<\/button>/.test(html),
-     "Skip, I'll use Config is there, and visible, on every step");
+     && /<button id="wizard-skip"(?![^>]*hidden)[^>]*>Skip, I'll do it later<\/button>/.test(html),
+     "Skip, I'll do it later is there, and visible, on every step");
   await wz.exitWizard();
   /* a page unload mid-wizard is the one exit that leaves the marker unset: nothing is written on open or on a step */
   reset();
@@ -7833,15 +7836,15 @@ ok(inputsOf('#sections') > 100,
     await wz.next(); await wz.next();
     const drawn = () => all(doc.querySelector('#wizard-body'), (n) => n.className === 'wiz-draw').map(textOf);
     const d = drawn();
-    ok(d.length === 3 && /On the fibre.*At the router/.test(d[0]) && /router tag/.test(d[0]) && /set by the OLT/.test(d[2]),
+    ok(d.length === 3 && /On the fibre.*At the router/.test(d[0]) && /set by the OLT/.test(d[0]) && /router tag/.test(d[1]),
        'wizard VLAN: one drawing for each answer');
-    ok(/On the fibreVLAN 110At the routeruntagged/.test(d[1]), 'wizard VLAN: the stick tags it, with the stored VLAN: ' + d[1]);
+    ok(/On the fibreVLAN 110At the routeruntagged/.test(d[2]), 'wizard VLAN: the stick tags it, with the stored VLAN: ' + d[2]);
     const group = all(doc.querySelector('#wizard-body'), (n) => n.className === 'wiz-choices')[0].children;
     const at = group.findIndex((n) => n.className === 'wiz-stick');
-    ok(at > 0 && /The stick tags it/.test(textOf(group[at - 1])) && /Let the OLT decide/.test(textOf(group[at + 1])),
+    ok(at === group.length - 1 && /The stick adds the VLAN/.test(textOf(group[at - 1])),
        'wizard VLAN: the VLAN ID field sits under its own choice');
     type('wiz-vid', '35');
-    ok(/On the fibreVLAN 35At the routeruntagged/.test(drawn()[1]) && drawn()[0] === d[0], 'wizard VLAN: the drawing follows the VLAN typed');
+    ok(/On the fibreVLAN 35At the routeruntagged/.test(drawn()[2]) && drawn()[0] === d[0], 'wizard VLAN: the drawing follows the VLAN typed');
     await wz.exitWizard();
     reset();
     S.VALUES = { ...HELD, VLAN_MANU_OUTER_VID: '20', SVLAN_TPID_8100: '1' };
@@ -10279,7 +10282,7 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
 
   ok(/^\s*renderIdentityTrial\(\);/m.test(readFileSync(join(root, 'web', 'app.js'), 'utf8')) && /^wireIdentityTrial\(\);/m.test(readFileSync(join(root, 'web', 'app.js'), 'utf8')),
      'login trial: the page asks once when it opens');
-  ok(/identityTrialActive\(\) \? 'On a line that works, change the login in Config, Line/.test(readFileSync(join(root, 'web', 'wizard.js'), 'utf8')),
+  ok(/identityTrialActive\(\) \? 'On a line that works, change the login in Settings/.test(readFileSync(join(root, 'web', 'wizard.js'), 'utf8')),
      'login trial: the wizard says where it is');
   const html = readFileSync(join(root, 'web', 'index.html'), 'utf8');
   for (const id of ['idtrial', 'idtrial-text', 'idtrial-keep', 'idtrial-back', 'idtrial-dismiss', 'idtrial-out']) {
@@ -11578,11 +11581,14 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
   [head, line] = draw({ state: 'O3', onuId: null, safe: true });
   ok(head === 'Safe mode, the fibre is off' && /bar at the top/.test(line), 'home: fibre off in safe mode');
   [head, line] = draw({ state: 'O3', onuId: null, stalled: true, ranged: false });
-  ok(line === 'Check the serial number with your provider.' && textOf(q('#home-links')) === 'Line settings'
-     && q('#home-links').children[0].getAttribute('href') === '#config/line', 'home: a fault links to where it is set');
-  H.homeLine('x', ['config/line']);
-  H.homeLine('x', ['config/identity']);
-  ok(q('#home-links').children[0].getAttribute('href') === '#config/identity', 'home: a changed link changes its address too');
+  ok(line === 'Check the serial number with your provider.' && textOf(q('#home-links')) === 'Settings'
+     && q('#home-links').children[0].getAttribute('href') === '#settings', 'home: a fault links to where it is set');
+  H.homeLine('x', ['config/line', 'config/identity']);
+  ok(q('#home-links').children.length === 1, 'home: one link for what is on one page');
+  H.homeLine('x', ['system/logs']);
+  ok(q('#home-links').children[0].getAttribute('href') === '#system/logs', 'home: a changed link changes its address too');
+  H.homeLine('A setting in Advanced has to be turned on.', ['config/identity']);
+  ok(q('#home-links').children[0].getAttribute('href') === '#config/identity', 'home: a setting of Advanced is linked there');
   [head, line] = draw({ traffic: { in: 0, out: 0 }, way: 'in', idle: 9 });
   ok(/normal while the router is off/.test(line) && /If it is on, check/.test(line), 'home: a quiet line keeps both sentences');
 
@@ -11690,6 +11696,213 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
   if (keep.ls === undefined) delete globalThis.localStorage;
   location.hash = keep.hash;
   S.FW = keep.fw;
+}
+
+/* --- simple mode: the Settings page ---------------------------------------- */
+{
+  const T = await import(join(root, 'web', 'settings.js'));
+  const q = (sel) => doc.querySelector(sel);
+  const host = () => q('#simple-settings');
+  const keep = { fw: S.FW, values: S.VALUES, settings: S.SETTINGS, fetch: globalThis.fetch };
+  const walk = (n, pred) => [...(pred(n) ? [n] : []), ...(n.children || []).flatMap((c) => walk(c, pred))];
+  const byId = (id) => walk(host(), (n) => n.id === id)[0];
+  const radios = () => walk(host(), (n) => n.tagName === 'input' && n.type === 'radio');
+  const text = () => textOf(host());
+  const type = (id, v) => { const i = byId(id); i.value = v; i.oninput(); };
+  const pick = (v) => { const r = radios().find((x) => x.value === v); r.checked = true; r.onchange(); };
+  const press = () => byId('simple-save').onclick();
+  const button = (re) => walk(host(), (n) => n.tagName === 'button' && re.test(textOf(n)))[0];
+
+  /* A stick: what it stores, and what a save sends to it. */
+  let sent = [];
+  let store = {};
+  /* The VLAN question of Config is asked here too: answered yes, and kept. */
+  let questions = [];
+  const keepConfirm = globalThis.confirm;
+  globalThis.confirm = (t) => { questions.push(t); return true; };
+  let passwordAnswer = { ok: true };
+  globalThis.fetch = async (path, opts) => {
+    const ans = (j) => ({ ok: true, status: 200, json: async () => j, text: async () => '' });
+    const p = String(path).split('?')[0];
+    if (opts && opts.method === 'POST') {
+      const body = Object.fromEntries(new URLSearchParams(opts.body));
+      sent.push([p, body]);
+      if (p === '/api/config') {
+        const keys = Object.keys(body).filter((k) => k !== '_confirm');
+        for (const k of keys) store[k] = body[k];
+        return ans({ results: keys.map((name) => ({ name, value: body[name], ok: true })), needs: keys.some((k) => !/^(LAN_|ELAN_)/.test(k)) ? ['omci'] : [], apply: 'none' });
+      }
+      if (p === '/api/switch') return ans({ ok: true, on: body.on === '1' });
+      if (p === '/api/password') return ans(passwordAnswer);
+      return ans({ ok: true, exit: 0, output: '' });
+    }
+    if (p === '/api/values') return ans({ ...store });
+    return keep.fetch(path, opts);
+  };
+  const HELD = {
+    GPON_SN: 'ODIA00112233', GPON_PLOAM_PASSWD: '31323334350000000000', LOID: 'user1', LOID_PASSWD: 'pw1',
+    ELAN_MAC_ADDR: '001122334455', ONU_VENDOR_ID: '', GPON_ONU_MODEL: '', ONU_HW_VERSION: '', OMCI_SW_VER1: '', OMCI_SW_VER2: '',
+    OMCI_VENDOR_PRODUCT_CODE: '', OMCC_VER: '160', VLAN_CFG_TYPE: '0', VLAN_MANU_MODE: '0', VLAN_MANU_TAG_VID: '110',
+    VLAN_MANU_TAG_PRI: '255', VLAN_MANU_OUTER_VID: '', SVLAN_TPID_8100: '0', LAN_IP_ADDR: '192.168.1.1', LAN_SUBNET: '255.255.255.0',
+  };
+  const STALE = { ...HELD, VLAN_MANU_OUTER_VID: '20', SVLAN_TPID_8100: '1' };
+  const MODEL = { ...HELD, ONU_VENDOR_ID: 'HWTC', GPON_ONU_MODEL: 'HG8010H', ONU_HW_VERSION: 'V5', OMCI_SW_VER1: 'A1', OMCI_SW_VER2: 'A2', OMCI_VENDOR_PRODUCT_CODE: '7' };
+  const show = async (values, fw = {}) => {
+    store = { ...values };
+    S.VALUES = { ...values };
+    S.FW = { defaultauth: false, authsaved: true, switches: {}, ...fw };
+    sent = [];
+    T.resetSettings();
+    T.renderSettings();
+    await new Promise((r) => setTimeout(r, 0));
+  };
+  const configs = () => sent.filter(([p]) => p === '/api/config').map(([, b]) => { const c = { ...b }; delete c._confirm; return c; });
+  const paths = () => sent.map(([p]) => p);
+  let asked = 0;
+  T.wireSettings({
+    changePassword: async (f) => { asked++; sent.push(['/api/password', f]); return passwordAnswer.ok; },
+    afterPassword: async () => {},
+  });
+
+  await show(HELD);
+  const IDS = ['simple-sn', 'simple-ploam', 'simple-loid', 'simple-loidpw', 'simple-mac', 'simple-vendor', 'simple-model', 'simple-hwver', 'simple-sw1', 'simple-sw2',
+    'simple-product', 'simple-ip', 'simple-mask', 'simple-user', 'simple-pass', 'simple-pass2', 'simple-cur'];
+  ok(IDS.every((id) => byId(id)), 'settings: every field is on the one page: ' + IDS.filter((id) => !byId(id)));
+  /* An id of this page that is also one of the page around it draws one into
+     the other: #set-line is the Line block of Config. */
+  const ids = walk(host(), (n) => Boolean(n.id)).map((n) => n.id);
+  const page = readFileSync(join(root, 'web', 'index.html'), 'utf8');
+  const taken = ids.filter((id) => page.includes(`id="${id}"`) || /^set-/.test(id));
+  ok(ids.length > 15 && !taken.length && !/getElementById|\$\('#set-line'\)/.test(readFileSync(join(root, 'web', 'home.js'), 'utf8')),
+     'settings: no id of Config is used again: ' + taken);
+  ok(radios().map((r) => r.value).join() === 'olt,router,stick' && radios()[0].checked, 'settings: three VLAN choices, Automatic first');
+  ok(byId('simple-model-block').open === false, 'settings: the old router model is closed when nothing is stored');
+  ok(byId('simple-ploam').value === '' && byId('simple-loidpw').value === '' && byId('simple-sn').value === 'ODIA00112233', 'settings: stored values filled in, secrets not');
+  ok(walk(host(), (n) => n.tagName === 'button' && /^Save/.test(textOf(n))).length === 1, 'settings: one Save');
+
+  /* A save of what is shown changes nothing, whatever is stored. */
+  for (const [what, values] of [['defaults', HELD], ['leftovers', STALE], ['model stored, switch off', MODEL],
+    ['two VLANs', { ...HELD, VLAN_CFG_TYPE: '1', VLAN_MANU_MODE: '1', VLAN_MANU_OUTER_VID: '20' }],
+    ['router tags', { ...STALE, VLAN_CFG_TYPE: '1' }], ['stick tags', { ...STALE, VLAN_CFG_TYPE: '1', VLAN_MANU_MODE: '1' }]]) {
+    await show(values);
+    await press();
+    ok(sent.length === 0, `settings round trip, ${what}: nothing is written: ${JSON.stringify(sent)}`);
+  }
+
+  /* Only what was changed is written. */
+  await show(STALE);
+  type('simple-sn', 'ODIA99887766');
+  ok(/drops the internet/i.test(text()), 'settings: says before the save that the internet drops');
+  await press();
+  ok(configs().length === 1 && JSON.stringify(configs()[0]) === '{"GPON_SN":"ODIA99887766"}', 'settings: a new serial writes the serial alone: ' + JSON.stringify(sent));
+  ok(/Saved\./.test(text()) && !/GPON_SN/.test(text()), 'settings: the result of the save, without key names');
+  ok(!paths().includes('/api/switch') && paths().includes('/api/apply'), 'settings: no identity switch, and it is applied ' + paths());
+  await show(HELD);
+  type('simple-ploam', '0123456789');
+  type('simple-mac', '00AABBCCDDEE');
+  await press();
+  ok(configs()[0].GPON_PLOAM_PASSWD === '30313233343536373839' && configs()[0].ELAN_MAC_ADDR === '00AABBCCDDEE'
+     && Object.keys(configs()[0]).length === 2, 'settings: the password in the stored form, and the MAC: ' + JSON.stringify(sent));
+
+  /* The VLAN. */
+  await show(HELD);
+  pick('router');
+  await press();
+  ok(JSON.stringify(configs()[0]) === '{"VLAN_CFG_TYPE":"1"}', 'settings VLAN: the router adds it: ' + JSON.stringify(sent));
+  await show(HELD);
+  pick('stick');
+  type('simple-vid', '35');
+  await press();
+  ok(configs()[0].VLAN_CFG_TYPE === '1' && configs()[0].VLAN_MANU_MODE === '1' && configs()[0].VLAN_MANU_TAG_VID === '35'
+     && !('VLAN_MANU_TAG_PRI' in configs()[0]), 'settings VLAN: the stick adds it: ' + JSON.stringify(sent));
+  await show({ ...HELD, VLAN_CFG_TYPE: '1', VLAN_MANU_MODE: '1', VLAN_MANU_OUTER_VID: '20' });
+  ok(!radios().length && /Set in Advanced/.test(text()) && walk(host(), (n) => n.tagName === 'a' && n.href === '#config/vlan').length === 1,
+     'settings VLAN: another set-up reads Set in Advanced, with a link');
+  type('simple-sn', 'ODIA99887766');
+  await press();
+  ok(JSON.stringify(configs()[0]) === '{"GPON_SN":"ODIA99887766"}', 'settings VLAN: and a save leaves it alone');
+
+  await show(STALE);
+  pick('router');
+  await press();
+  ok(configs()[0] && configs()[0].VLAN_CFG_TYPE === '1' && configs()[0].VLAN_MANU_OUTER_VID === '' && configs()[0].SVLAN_TPID_8100 === '0',
+     'settings VLAN: what an old set-up left behind goes with the choice: ' + JSON.stringify(sent));
+
+  /* Problems: nothing is written. */
+  await show(HELD);
+  type('simple-sn', 'nonsense');
+  pick('stick');
+  type('simple-vid', '5000');
+  type('simple-pass', 'abcdef');
+  type('simple-pass2', 'abcdeg');
+  await press();
+  ok(sent.length === 0 && /Nothing was saved/.test(text()), 'settings: one bad field and nothing is written');
+  ok(textOf(byId('simple-sn-msg')) !== '' && textOf(byId('simple-vid-msg')) !== '' && textOf(byId('simple-pass2-msg')) !== '', 'settings: each bad field says why');
+
+  /* The identity switch. */
+  await show(MODEL);
+  ok(byId('simple-model-block').open === true && /NOT being sent/.test(text()), 'settings model: stored and not sent is said plainly');
+  await show(MODEL, { switches: { 'omci-identity.on': true } });
+  ok(!/NOT being sent/.test(text()), 'settings model: no warning while they are sent');
+  await show(HELD);
+  ok(!/NOT being sent/.test(text()), 'settings model: nor with nothing stored');
+  S.SETTINGS = keep.settings && Object.keys(keep.settings).length ? keep.settings
+    : { GPON_ONU_MODEL: { name: 'GPON_ONU_MODEL', action: 'omci', apply: 'internet', reader: 'omcid /etc/config/omci-identity.on' } };
+  await show(HELD);
+  type('simple-model', 'HG8010H');
+  ok(/turns on/i.test(text()), 'settings model: says that saving turns the switch on');
+  await press();
+  ok(paths().indexOf('/api/switch') >= 0 && paths().indexOf('/api/switch') < paths().indexOf('/api/config')
+     && sent.find(([p]) => p === '/api/switch')[1].on === '1', 'settings model: the switch goes on before the write: ' + paths());
+  await show(MODEL);
+  await button(/Send them/).onclick();
+  ok(paths().join().startsWith('/api/switch') && !paths().includes('/api/config'), 'settings model: Send them turns the switch on and writes no key');
+  S.SETTINGS = keep.settings;
+
+  /* The address is tried on its own. */
+  await show(HELD);
+  type('simple-ip', '192.168.5.1');
+  type('simple-loid', 'user2');
+  await press();
+  ok(configs().length === 1 && !('LAN_IP_ADDR' in configs()[0]) && /not changed yet/.test(text()), 'settings address: the rest is saved first: ' + JSON.stringify(sent));
+  ok(byId('simple-ip').value === '192.168.5.1', 'settings address: and the new one stays in the field');
+  sent = [];
+  await press();
+  ok(JSON.stringify(configs()[0]) === '{"LAN_IP_ADDR":"192.168.5.1"}', 'settings address: the next Save changes it: ' + JSON.stringify(sent));
+
+  /* The password, through the one credential write. */
+  await show(HELD);
+  asked = 0;
+  type('simple-pass', 'newpass1');
+  type('simple-pass2', 'newpass1');
+  type('simple-cur', 'old');
+  type('simple-sn', 'ODIA99887766');
+  await press();
+  ok(asked === 1 && paths()[0] === '/api/password' && sent[0][1].pass === 'newpass1' && sent[0][1].current === 'old' && configs().length === 1,
+     'settings password: changed first, then the rest: ' + paths());
+  ok(byId('simple-pass').value === '', 'settings password: and the fields are cleared');
+  await show(HELD);
+  passwordAnswer = { ok: false };
+  type('simple-pass', 'newpass1');
+  type('simple-pass2', 'newpass1');
+  type('simple-sn', 'ODIA99887766');
+  await press();
+  ok(configs().length === 0, 'settings password: refused, and nothing else is written');
+  passwordAnswer = { ok: true };
+
+  /* Without a password of its own the values are withheld: no form. */
+  await show({ ...HELD, GPON_SN: '', LOID: '' }, { defaultauth: true });
+  ok(!byId('simple-sn') && !byId('simple-save') && walk(host(), (n) => n.tagName === 'a' && n.href === '#system/access').length === 1,
+     'settings: no form under the default login, so a withheld value is never written back');
+
+  ok(!/Config\b/.test(textOf({ nodeType: 1, children: [], _text: readFileSync(join(root, 'web', 'wizard.js'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').match(/'[^'\n]*'/g).join(' ') })),
+     'settings: the wizard no longer sends people to Config');
+  const src = readFileSync(join(root, 'web', 'settings.js'), 'utf8');
+  ok(!/\/api\/config/.test(src) && !/'VLAN_CFG_TYPE'|'VLAN_MANU_MODE'/.test(src), 'settings: no write and no VLAN rule of its own');
+
+  globalThis.fetch = keep.fetch;
+  globalThis.confirm = keepConfirm;
+  S.FW = keep.fw; S.VALUES = keep.values; S.SETTINGS = keep.settings;
 }
 
 console.log(failed ? `\n${failed} failed` : '\nweb modules ok');

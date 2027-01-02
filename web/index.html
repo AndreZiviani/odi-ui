@@ -166,20 +166,13 @@
     </div>
   </section>
 
-  <!-- Settings and System of simple mode: their forms are to come. Until then
-       each leads to the views of Advanced that hold them. -->
+  <!-- ================================ Simple mode: Settings (settings.js) -->
   <section id="p-settings" class="panel" role="tabpanel" aria-labelledby="tab-settings" hidden>
-    <div id="simple-settings">
-      <p class="lede">These open in Advanced. <em>Simple</em> at the top brings you back.</p>
-      <ul class="helplinks">
-        <li><a href="#config/line">Serial number and passwords from your provider</a></li>
-        <li><a href="#config/vlan">Internet VLAN</a></li>
-        <li><a href="#config/identity">Details of your old router</a></li>
-        <li><a href="#config/network">Address of the stick</a></li>
-        <li><a href="#system/access">Password of this page</a></li>
-      </ul>
-    </div>
+    <div id="simple-settings"></div>
+    <p id="simple-line" class="callout" role="status" hidden></p>
   </section>
+  <!-- System of simple mode: its page is to come. Until then it leads to the
+       views of Advanced that hold it. -->
   <section id="p-maintenance" class="panel" role="tabpanel" aria-labelledby="tab-maintenance" hidden>
     <div id="simple-system">
       <p class="lede">These open in Advanced. <em>Simple</em> at the top brings you back.</p>
@@ -1076,7 +1069,7 @@ Does the stock firmware work on the same line:</pre>
   <div class="wiz-foot">
     <button id="wizard-back" type="button">Back</button>
     <button id="wizard-next" class="primary" type="button">Next</button>
-    <button id="wizard-skip" class="quiet" type="button">Skip, I'll use Config</button>
+    <button id="wizard-skip" class="quiet" type="button">Skip, I'll do it later</button>
   </div>
 </dialog>
 

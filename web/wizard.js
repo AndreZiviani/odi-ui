@@ -1,7 +1,8 @@
 /*
  * The setup wizard: the few settings a new stick needs, asked in order, on top
- * of the page. Simple mode only; everything else stays in Config, and "Skip,
- * I'll use Config" is on every step.
+ * of the page. A few settings only; the rest is on the Settings page and in
+ * Advanced, and "Skip, I'll do it later" is on every step. Its fields (FIELDS,
+ * VLAN_CHOICES) and what they write (planChanges) are shared with Settings.
  *
  * It writes through the same code as the Config save bar: withPairs (the LOID
  * pairs), POST /api/config with the identity confirmation, then the omci apply
@@ -69,6 +70,29 @@ const W = {
 };
 
 /* ------------------------------------------------------------ validation */
+
+/*
+ * The fields of the login, asked here and on the Settings page of simple mode:
+ * one name, label and hint each. `model` is what the old router reported, which
+ * the stick sends only while the identity switch is on.
+ */
+const FIELDS = [
+  { id: 'sn', key: 'GPON_SN', label: 'Serial number', hint: 'Four letters and eight hex digits, such as ABCD0123ABCD. The same '
+    + 'number as 16 hex digits, the modem ID on the label of an ISP modem, is converted. A wrong serial keeps the stick off the line.' },
+  { id: 'ploam', key: 'GPON_PLOAM_PASSWD', label: 'PLOAM password (optional)', secret: true, hint: 'Many ISPs do not use one. '
+    + '1 to 10 characters, or 20 hex digits, or 0x and up to 20 hex digits. Leave it empty to keep what is stored.' },
+  { id: 'loid', key: 'LOID', label: 'LOID', hint: 'Only some ISPs use a LOID and its password. Leave both empty if yours did not.' },
+  { id: 'loidpw', key: 'LOID_PASSWD', label: 'LOID password', secret: true, hint: 'Leave it empty to keep what is stored.' },
+  { id: 'mac', key: 'ELAN_MAC_ADDR', label: 'MAC address', hint: 'The MAC address of the stick, 12 hex digits. Most people leave it. '
+    + 'A new one takes effect after a restart.' },
+  { id: 'vendor', key: 'ONU_VENDOR_ID', model: true, label: 'Vendor id', hint: 'Four characters.' },
+  { id: 'model', key: 'GPON_ONU_MODEL', model: true, label: 'Model' },
+  { id: 'hwver', key: 'ONU_HW_VERSION', model: true, label: 'Hardware version' },
+  { id: 'sw1', key: 'OMCI_SW_VER1', model: true, label: 'Software version, first image' },
+  { id: 'sw2', key: 'OMCI_SW_VER2', model: true, label: 'Software version, second image' },
+  { id: 'product', key: 'OMCI_VENDOR_PRODUCT_CODE', model: true, label: 'Product code', hint: 'A number.' },
+];
+const fieldOf = (id) => FIELDS.find((x) => x.id === id);
 
 const rowOf = (name) => S.SCHEMA.find((r) => r.name === name);
 const check = (name, v) => { const r = rowOf(name); return r ? valueProblem(r, v) : null; };
@@ -164,12 +188,17 @@ function initForm(V = S.VALUES) {
  */
 function planChanges(f, V = S.VALUES) {
   const own = [];
-  if (f.sn !== (V.GPON_SN || '')) own.push(['GPON_SN', f.sn]);
-  const pl = ploamParse(f.ploam);
-  if (pl.hex && pl.hex !== String(V.GPON_PLOAM_PASSWD || '').toLowerCase()) own.push(['GPON_PLOAM_PASSWD', pl.hex]);
-  if (f.loid !== '' && f.loid !== (V.LOID || '')) own.push(['LOID', f.loid]);
-  if (f.loidpw !== '' && f.loidpw !== (V.LOID_PASSWD || '')) own.push(['LOID_PASSWD', f.loidpw]);
-  own.push(...vlanKeys(f, V));
+  /* A field left empty, or not asked for, is not written. */
+  for (const { id, key } of FIELDS) {
+    const typed = f[id] || '';
+    if (typed === '') continue;
+    const now = String(V[key] || '');
+    if (id === 'ploam') {
+      const pl = ploamParse(typed);
+      if (pl.hex && pl.hex !== now.toLowerCase()) own.push([key, pl.hex]);
+    } else if (typed !== now && !(id === 'mac' && typed.toLowerCase() === now.toLowerCase())) own.push([key, typed]);
+  }
+  if (f.vlan !== undefined) own.push(...vlanKeys(f, V));
   const pairs = withPairs(own);
   const rows = pairs.map(([key, neu]) => {
     const secret = SECRETS.includes(key);
@@ -187,9 +216,11 @@ function planChanges(f, V = S.VALUES) {
 }
 
 /* The body of the write: the pairs and, for an identity key, its confirmation. */
+const identityWrite = (pairs) => pairs.some(([k]) => (rowOf(k) || {}).writable === 'identity');
+
 function writeBody(pairs) {
   const body = [...pairs];
-  if (pairs.some(([k]) => (rowOf(k) || {}).writable === 'identity')) body.push(['_confirm', 'identity']);
+  if (identityWrite(pairs)) body.push(['_confirm', 'identity']);
   return encode(body);
 }
 
@@ -356,16 +387,20 @@ function field(id, label, input, hint) {
   return { wrap, input, msg };
 }
 
-function textInput(value, onInput, opts = {}) {
+const secretHint = (key) => (S.VALUES[key] ? 'Unchanged: a password is set' : 'None set');
+
+function makeInput(value, onInput, opts = {}) {
   const i = el('input');
   i.type = opts.secret ? 'password' : 'text';
   i.value = value;
   i.autocomplete = 'off';
   i.spellcheck = false;
   if (opts.placeholder) i.placeholder = opts.placeholder;
-  i.oninput = () => { onInput(i.value); paint(); };
+  i.oninput = () => onInput(i.value);
   return i;
 }
+
+const textInput = (value, onInput, opts) => makeInput(value, (v) => { onInput(v); paint(); }, opts);
 
 /* A "show what I type" tick for a password field. */
 function showTick(input) {
@@ -433,36 +468,29 @@ function stepIsp(body) {
     f.sn = conv || v.trim();
     if (conv) snIn.value = conv;
   });
-  const sn = field('wiz-sn', 'Serial number', snIn,
-    'Four letters and eight hex digits, such as ABCD0123ABCD. The same number as 16 hex digits, the modem ID '
-    + 'on the label of an ISP modem, is converted. A wrong serial keeps the stick off the line.');
-  const pl = field('wiz-ploam', 'PLOAM password (optional)',
-    textInput(f.ploam, (v) => { f.ploam = v; },
-      { secret: true, placeholder: S.VALUES.GPON_PLOAM_PASSWD ? 'Unchanged: a password is set' : 'None set' }),
-    'Many ISPs do not use one. 1 to 10 characters, or 20 hex digits, or 0x and up to 20 hex digits. '
-    + 'Leave it empty to keep what is stored.');
+  const sn = field('wiz-sn', fieldOf('sn').label, snIn, fieldOf('sn').hint);
+  const pl = field('wiz-ploam', fieldOf('ploam').label,
+    textInput(f.ploam, (v) => { f.ploam = v; }, { secret: true, placeholder: secretHint('GPON_PLOAM_PASSWD') }),
+    fieldOf('ploam').hint);
   const det = el('details', 'wiz-loid');
   det.open = Boolean(f.loid) || Boolean(f.loidpw);
   det.append(el('summary', null, 'My ISP gave me a LOID'));
-  det.append(el('p', 'help', 'Only some ISPs use a LOID and its password. Leave both empty if yours did not.'));
-  const li = field('wiz-loid', 'LOID', textInput(f.loid, (v) => { f.loid = v.trim(); }));
-  const lp = field('wiz-loidpw', 'LOID password',
-    textInput(f.loidpw, (v) => { f.loidpw = v; },
-      { secret: true, placeholder: S.VALUES.LOID_PASSWD ? 'Unchanged: a password is set' : 'None set' }));
+  det.append(el('p', 'help', fieldOf('loid').hint));
+  const li = field('wiz-loid', fieldOf('loid').label, textInput(f.loid, (v) => { f.loid = v.trim(); }));
+  const lp = field('wiz-loidpw', fieldOf('loidpw').label,
+    textInput(f.loidpw, (v) => { f.loidpw = v; }, { secret: true, placeholder: secretHint('LOID_PASSWD') }));
   det.append(li.wrap, lp.wrap, showTick(lp.input));
   W.msgs = { sn: sn.msg, ploam: pl.msg, loid: li.msg, loidpw: lp.msg };
   body.append(sn.wrap, pl.wrap, showTick(pl.input), det);
 }
 
 const KEEP_TWO = ['keep', 'Keep the two VLANs',
-  'The stick adds an outer VLAN, set on the Config page under VLAN. Change it there: it takes a restart of the stick.'];
+  'The stick adds an outer VLAN. That is set in Advanced, and it takes a restart of the stick.'];
 const VLAN_CHOICES = [
-  ['router', 'My router tags the VLAN',
+  ['olt', 'Automatic', 'The stick follows the rules your provider sends. With no rules, it changes no tag.'],
+  ['router', 'My router adds the VLAN',
     'The stick adds and removes no tag: the router sends its frames already tagged with the VLAN your ISP uses.'],
-  ['stick', 'The stick tags it',
-    'The stick tags untagged frames with a VLAN ID and priority, and your router sends them untagged.'],
-  ['olt', 'Let the OLT decide',
-    'The stick adds, removes or changes the VLAN by the rules the OLT sends. With no rules, it changes no tag.'],
+  ['stick', 'The stick adds the VLAN', 'The stick tags untagged frames, and your router sends them untagged.'],
 ];
 
 function stepVlan(body) {
@@ -531,7 +559,7 @@ function stepReview(body) {
       + 'about ten seconds, then however long the OLT takes (typically under a minute). With a wrong serial '
       + 'or PLOAM password it stays down until you correct it. '
       /* The wizard stores the login: a new stick has none to go back to. */
-      + (identityTrialActive() ? 'On a line that works, change the login in Config, Line: it goes back by itself there. ' : '')
+      + (identityTrialActive() ? 'On a line that works, change the login in Settings: there it goes back by itself. ' : '')
       + ALL_WAITING));
   }
   const after = { ...S.VALUES, ...Object.fromEntries(pairs) };
@@ -666,7 +694,7 @@ async function apply(pairs) {
       if (omci && W.waits !== 'full') W.waits = res.interrupts === false ? 'live' : 'full';
       await readBack(res, out);
       if (failed) {
-        out.append(el('div', 'bad', 'Some keys were not saved, so nothing was applied. Fix them, or use Config.'));
+        out.append(el('div', 'bad', 'Some keys were not saved, so nothing was applied. Fix them, or use Settings.'));
         W.phase = 'edit';
         paint();
         return;
@@ -837,5 +865,5 @@ function wireWizard() {
 export {
   wireWizard, wizardSeen, renderSetupEntry, openWizard, exitWizard, onCancel, isOpen, decide, planChanges, writeBody,
   ploamParse, vidProblem, priProblem, problems, vlanKeys, choiceOf, initForm, liveHint, markerOn, back, next,
-  MARKER, W,
+  MARKER, W, identityWrite, FIELDS, VLAN_CHOICES, field, makeInput, showTick, check, secretHint,
 };

@@ -119,7 +119,19 @@ by colour alone. A router line of several sentences shows its instruction and
 keeps the rest under *More*. A raised alarm (`gpon get alarm-status`) is said
 in plain words; lost light keeps its own note. The temperature, supply and bias
 of the module have no limits on this page, so nothing is said about them.
-*Settings* and *System* are, for now, links into the views of Advanced.
+*Settings* (`web/settings.js`) is one page with one Save: what a provider or an
+old router hands over, the model of the old router (closed unless one is
+stored), the internet VLAN, and the address and password of the stick. It holds
+no rule and no write of its own. The fields and what they write are the ones of
+the setup wizard, the save is the save bar of Config (so a new ISP login or
+address is tried first), and the password change is the one of System, Access.
+Only what was changed is written: an empty field keeps what is stored, and a
+VLAN set-up with two tags reads *Set in Advanced* and is left alone. Saving a
+model detail turns the ONU identity switch on; stored details with the switch
+off are said not to be sent, here and beside the fields in Advanced. The
+password is changed first, so a refused one writes nothing else. A new address
+is saved on its own, after the rest. Home links to Settings for what is set
+there. *System* is, for now, links into the views of Advanced.
 
 ## Tabs
 

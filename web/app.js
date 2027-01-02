@@ -11,6 +11,7 @@ import { S, EDITS, readValues, pwGate, identityReported, imageAware, vlanTag, wa
 import { liveFibreRates } from './overview.js';
 import { markFresh, markFailed, checkStale, renderStatus, renderLinkCheck, renderRouterSay, renderPon, renderErrors, sections, lineFacts } from './status.js';
 import { COUNTERPART, chooseMode, resolveHash, modeOf, showMode, homeFirmware } from './home.js';
+import { wireSettings, renderSettings } from './settings.js';
 import { wireLight, stopLight } from './light.js';
 import { parsePorts } from './flow.js';
 import { routerSay } from './lanes.js';
@@ -130,6 +131,7 @@ function route() {
   }
   VIEW = view;
   showMode(tab);
+  if (tab === 'settings') renderSettings();
   if (view !== 'status') stopLight('Stopped when you left this view.');
   showAuth();
   /* Asked for by toPassword(): the field can take the focus once its view shows. */
@@ -303,17 +305,24 @@ function savePassword() { return once('#pw-save', savePasswordOnce); }
 
 async function savePasswordOnce() {
   const out = $('#pw-out');
-  const user = $('#pw-user').value.trim();
-  const pass = $('#pw-pass').value;
-  const again = $('#pw-pass2').value;
-  const current = $('#pw-cur').value;
-
   out.textContent = '';
+  const done = await changePassword({ user: $('#pw-user').value.trim(), pass: $('#pw-pass').value,
+    again: $('#pw-pass2').value, current: $('#pw-cur').value }, out);
+  if (!done) return;
+  $('#pw-cur').value = '';
+  $('#pw-pass').value = '';
+  $('#pw-pass2').value = '';
+  await afterPassword();
+}
+
+/* One credential write, for this form and the one of Settings. True once saved;
+   afterPassword() reads again what the default login kept back. */
+async function changePassword({ user, pass, again, current }, out) {
   /* The daemon checks the same rules, but a typo in a password with no repeat
      field is the one mistake it cannot catch: the credential is saved as typed
      and the next request answers 401. */
   const bad = passwordProblem(user, pass, again);
-  if (bad) { out.append(el('div', 'bad', bad)); return; }
+  if (bad) { out.append(el('div', 'bad', bad)); return false; }
   try {
     const r = await send('/api/password', {
       method: 'POST',
@@ -321,13 +330,16 @@ async function savePasswordOnce() {
       body: new URLSearchParams({ user, password: pass, current }).toString(),
     });
     const j = await r.json();
-    if (!j.ok) { out.append(el('div', 'bad', j.error || 'refused')); return; }
+    if (!j.ok) { out.append(el('div', 'bad', j.error || 'refused')); return false; }
     /* This browser stays signed in; confd has signed out every other one. */
     const [said, others] = passwordSavedText(user, hostlinkNow());
     out.append(el('div', 'good', said), el('div', null, others));
-    $('#pw-cur').value = '';
-    $('#pw-pass').value = '';
-    $('#pw-pass2').value = '';
+    return true;
+  } catch (e) { out.append(el('div', 'bad', String(e.message || e))); return false; }
+}
+
+async function afterPassword() {
+  try {
     /* confd leaves the identity and secret keys empty until a password is
        set (emit_values_for_caller in routes.c): read them before the gate lifts. */
     try {
@@ -344,7 +356,7 @@ async function savePasswordOnce() {
        it is drawn again from the answer checkAuth just read. */
     await checkAuth();
     renderBanner();
-  } catch (e) { out.append(el('div', 'bad', String(e.message || e))); }
+  } catch (e) { fail(e); }
 }
 
 /*
@@ -857,6 +869,8 @@ let INIT_HOSTLINK = null;
   /* The host-link banner, from what /api/init already brought. */
   await renderHostlink(INIT_HOSTLINK);
   showAuth();
+  wireSettings({ changePassword, afterPassword });
+  renderSettings();
   /* The view opened before there was anything to draw in it. */
   if (keyIn(location.hash.slice(1))) route(); else if (VIEW.startsWith('config')) showConfig();
   /* Signed in on a safe-mode boot with the default login, most likely to

@@ -61,11 +61,12 @@ function homeHead(cls, head) {
   $('#home-answer').className = 'answer ' + cls;
   const h = $('#home-head');
   if (h.textContent !== head) h.textContent = head;
+  /* Settings says under its answer whether the line is back after a save. */
+  $('#simple-line').textContent = 'Connection now: ' + head;
 }
 
 const LINKS = {
-  'config/line': 'Line settings',
-  'config/vlan': 'VLAN setting',
+  settings: 'Settings',
   'config/identity': 'Old router details',
   'system/logs': 'Diagnostics file',
 };
@@ -75,8 +76,11 @@ function homeLine(text, links = []) {
   const p = $('#home-do');
   if (p.textContent !== text) p.textContent = text;
   const box = $('#home-links');
-  box.hidden = !links.length;
-  reconcile(box, ...links.map((k) => {
+  /* What the check finds in Config is on the Settings page, but for a setting
+     that the line itself says is in Advanced. */
+  const to = [...new Set(links.map((k) => (k.startsWith('config/') && !text.includes('Advanced') ? 'settings' : k)))];
+  box.hidden = !to.length;
+  reconcile(box, ...to.map((k) => {
     const a = el('a', null, LINKS[k]);
     a.setAttribute('href', '#' + k);
     a.dataset.k = k;   /* reconcile() keeps a node of the same data-k only */
