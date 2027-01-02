@@ -355,7 +355,7 @@ function linkCheck(f) {
     + 'your ISP first.' : '';
   const trying = !!(drops && drops.trying);
   /* The same two for Home, where `before` is said on its own. */
-  const idSaid = idOff && ' The stick does not use those details yet: turn them on in Advanced.';
+  const idSaid = idOff && ' The stick does not send details of your old router yet: Settings, Line does that.';
   if (f.noGrants) {
     done('registered', 'fail', (f.state || 'no state') + ', no upstream time from the OLT');
     return plain(verdict('registered', 'bad', 'Connected, but not allowed to send', 'The OLT registered this stick but gives it no time to send, so nothing goes out '

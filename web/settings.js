@@ -10,7 +10,7 @@
  * stored, and a set-up this page cannot show is left alone.
  */
 import { $, el, reconcile } from './dom.js';
-import { S, imageAware, identityReported, settingOf } from './state.js';
+import { S, EDITS, imageAware, identityReported, settingOf } from './state.js';
 import { LOGIN_KEYS } from './identitytrial.js';
 import { valueProblem, passwordProblem, snFromHex } from './validate.js';
 import { saveValues, setIdentitySwitch, applyOmci, omciCost } from './save.js';
@@ -90,7 +90,7 @@ function problems() {
   if (ploam) out.ploam = ploam;
   const changed = plan(T).pairs.some(([k]) => k.startsWith('VLAN_'));
   if (f.vlan === 'stick' && (changed || 'vid' in T) && vidProblem(f.vid)) out.vid = vidProblem(f.vid);
-  if (f.pass || f.pass2) {
+  if (passwordTyped()) {
     const why = passwordProblem(f.user, f.pass, f.pass2);
     if (why) out.pass2 = why;
   }
@@ -98,6 +98,8 @@ function problems() {
 }
 
 const switchOff = () => identityReported() === false;
+/* A new user name alone is a change too: it needs the password with it. */
+const passwordTyped = () => Boolean(T.pass || T.pass2 || (T.user !== undefined && T.user !== (S.FW.authuser || '')));
 const modelStored = () => MODEL.some(({ key }) => S.VALUES[key]);
 const writesModel = (pairs) => pairs.some(([k]) => MODEL.some((x) => x.key === k));
 
@@ -139,7 +141,7 @@ function changed() {
   const { pairs, net } = plan(T);
   const ids = [...pairs, ...net].map(([k]) => (k.startsWith('VLAN_') ? 'vlan' : idOf(k)));
   if (T.ploam) ids.push('ploam');
-  if (T.pass || T.pass2) ids.push('pass');
+  if (passwordTyped()) ids.push('pass');
   return [...new Set(ids.map(nameOf).filter(Boolean))];
 }
 
@@ -148,7 +150,7 @@ function markTabs() {
   const { pairs, net } = plan(T);
   const dirty = new Set([...pairs, ...net].map(([k]) => tabOf(k.startsWith('VLAN_') ? 'vlan' : idOf(k))));
   if (T.ploam) dirty.add('line');
-  if (T.pass || T.pass2) dirty.add('stick');
+  if (passwordTyped()) dirty.add('stick');
   const bad = new Set(Object.keys(WHY).map(tabOf));
   for (const t of Object.keys(TABS)) {
     const b = $('#st-settings-' + t);
@@ -161,7 +163,8 @@ const ONE_MORE = { login: ['now the new ISP login', 'Save the ISP login'], net: 
 function paint() {
   if (!UI) return;
   const what = changed();
-  const more = NEXT && steps().some((x) => x.name === NEXT) ? ONE_MORE[NEXT] : null;
+  /* Only while that step is what the next Save writes. */
+  const more = NEXT && (steps()[0] || {}).name === NEXT ? ONE_MORE[NEXT] : null;
   UI.words.textContent = more ? 'Saved so far. One more step: ' + more[0] + '.'
     : what.length ? 'Changed: ' + what.join(', ') + '.' : '';
   UI.effects.textContent = effects();
@@ -169,10 +172,15 @@ function paint() {
   UI.save.textContent = more ? more[1] : 'Save';
   UI.save.hidden = UI.discard.hidden = !what.length && !BUSY;
   UI.close.hidden = Boolean(what.length) || BUSY;
+  paintPending();
   $('#simple-bar').hidden = !what.length && !BUSY && !textOf(UI.out) && !textOf(UI.pwOut);
   markTabs();
 }
 const textOf = (n) => n.textContent.trim();
+/* Edits of Config are saved there, not by the bar of this page. */
+function paintPending() { $('#simple-pending').hidden = !EDITS.size; }
+/* Whether something typed here is not saved, for the question on leaving. */
+const settingsPending = () => changed().length > 0;
 
 function input(x, f, opts) {
   const i = makeInput(f[x.id], (v) => {
@@ -350,11 +358,15 @@ const PANES = ['#se-line', '#se-vlan', '#se-stick'];
 function render() {
   const noteBox = $('#simple-note');
   $('#simple-line').hidden = !SAVED;
-  const note = S.FW.defaultauth ? el('p', 'callout warn', 'The settings are kept back until this stick has a password of its own. ')
+  /* A password saved on a safe-mode boot: confd keeps the default until the reboot. */
+  const note = S.FW.defaultauth ? el('p', 'callout warn', S.FW.authsaved
+    ? 'This is a safe-mode boot: the settings are shown again after a restart.'
+    : 'The settings are kept back until this stick has a password of its own. ')
     : !Object.keys(S.VALUES).length ? el('p', 'lede', 'Reading the settings.') : null;
   $('#simple-tabs').hidden = Boolean(note);
+  paintPending();
   if (note) {
-    if (S.FW.defaultauth) note.append(link('#system/access', 'Set a password'));
+    if (S.FW.defaultauth && !S.FW.authsaved) note.append(link('#system/access', 'Set a password'));
     UI = null;
     $('#simple-bar').hidden = true;
     for (const p of PANES) $(p).textContent = '';
@@ -378,7 +390,11 @@ async function busy(run) {
   if (BUSY) return;
   BUSY = true;
   if (UI) { UI.save.disabled = UI.discard.disabled = true; paint(); }
-  try { await run(); } finally { BUSY = false; render(); }
+  try {
+    await run();
+  } catch (e) {
+    UI?.out.append(el('div', 'bad', String(e.message || e)));
+  } finally { BUSY = false; render(); }
   /* A refused field must not stay under the save bar. */
   const [refused] = Object.keys(WHY);
   if (refused) $('#simple-' + refused).scrollIntoView?.({ block: 'center' });
@@ -398,7 +414,7 @@ async function save() {
     return;
   }
   const f = { ...storedForm(S.VALUES), ...T };
-  const password = Boolean(f.pass || f.pass2);
+  const password = passwordTyped();
   if (!steps().length && !password) {
     out.append(el('div', 'hint', 'Nothing to save: this is what the stick holds.'));
     return;
@@ -415,19 +431,32 @@ async function save() {
   const [step] = steps();
   if (!step) return;
   const edits = new Map(step.pairs);
+  let turned = false;
   await saveValues(out, edits, {
     confirmed: identityWrite(step.pairs),
-    before: async (o) => !(writesModel(step.pairs) && switchOff()) || setIdentitySwitch(true, o),
+    before: async (o) => {
+      if (!(writesModel(step.pairs) && switchOff())) return true;
+      turned = await setIdentitySwitch(true, o);
+      return turned;
+    },
     applyNow: true,
     terse: true,
   });
   SAVED = true;
+  /* No detail of the old router was written: sending them goes back off. */
+  if (turned && !MODEL.some(({ key }) => step.pairs.some(([k]) => k === key) && !edits.has(key))) {
+    if (await setIdentitySwitch(false, out)) {
+      out.append(el('div', 'warn', 'No detail of the old router was saved, so sending them is off again.'));
+    }
+  }
   /* What was written is no longer typed, also where the stick stores a login
      only after trying it. */
   const done = step.pairs.filter(([k]) => !edits.has(k));
   for (const [k] of done) delete T[k.startsWith('VLAN_') ? 'vlan' : idOf(k)];
   if (done.some(([k]) => k.startsWith('VLAN_'))) delete T.vid;
   for (const id of Object.keys(T)) {
+    /* A VLAN ID means nothing without the choice it was typed under. */
+    if (id === 'vid' && T.vlan !== undefined) continue;
     const left = plan({ [id]: T[id] });
     if (!left.pairs.length && !left.net.length) delete T[id];
   }
@@ -436,4 +465,12 @@ async function save() {
   NEXT = !edits.size && next && next.name !== 'rest' ? next.name : null;
 }
 
-export { wireSettings, resetSettings, render as renderSettings };
+/* Values read again after this page was drawn (a trial that ended, another
+   save) are shown, unless a field here has the focus. */
+document.addEventListener('values-read', () => {
+  const at = document.activeElement || {};
+  if (!BUSY && !/^simple-/.test(at.id || '') && at.name !== 'simple-vlan') render();
+});
+document.addEventListener('edits-changed', paintPending);
+
+export { wireSettings, resetSettings, render as renderSettings, settingsPending };

@@ -136,7 +136,10 @@ off are said not to be sent, here and beside the fields in Advanced. The
 password is changed first, so a refused one writes nothing else. A new ISP
 login, which is tried, and then a new address, which moves the page, are each a
 step of their own: after the rest is saved the bar says what is left, with one
-button. Home links to the subtab where a thing is set. *System* (`web/system.js`) has the firmware, backup and restore, restart,
+button. Edits typed in Config are saved or discarded there: in simple mode its save bar shows only
+what a save or the setup answered, and Settings says that changes wait in Advanced.
+Where no model detail was written, the switch goes back off. Home links to the
+subtab where a thing is set. *System* (`web/system.js`) has the firmware, backup and restore, restart,
 reset and help, in that order, with no partition or bootloader words. It writes
 nothing of its own: the calls are those of Advanced, and the backup and restore
 blocks are the same elements, moved to the page that is up. It installs a

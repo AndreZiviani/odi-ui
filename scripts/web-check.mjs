@@ -3031,15 +3031,15 @@ Object.assign(OMCI, SAVED);
     same([pass(12, 700), { ...pass(12, 701), dir: 1 }], 'set VLAN 12.', 'one VLAN on two GEM ports is one answer');
     same(both({ inner_action: 'rewrite', wan_inner: 35, pon_inner: 1001 }), 'set VLAN 35.', 'a VLAN the stick replaces');
     same([{ rule_gen: 7, us_gem: 700, ds_gem: 700, wan_outer: 20, wan_inner: 10, pon_outer: 20, pon_inner: 10 }], 'set two VLAN tags (QinQ), VLAN 20 outside VLAN 10.', 'two tags');
-    same([pass(12, 700), pass(13, 701)], 'set the VLAN your provider gave you for the internet. This line has services on VLAN 12 and VLAN 13.', 'two services');
-    same([add, pass(12, 701), pass(13, 702)], 'set the VLAN your provider gave you for the internet. This line has services on VLAN 12 and VLAN 13. If your provider gave you VLAN 1001 or none, set no VLAN: the stick adds the tag.',
+    same([pass(12, 700), pass(13, 701)], 'set the VLAN your ISP gave you for the internet. This line has services on VLAN 12 and VLAN 13.', 'two services');
+    same([add, pass(12, 701), pass(13, 702)], 'set the VLAN your ISP gave you for the internet. This line has services on VLAN 12 and VLAN 13. If your ISP gave you VLAN 1001 or none, set no VLAN: the stick adds the tag.',
       'never the VLAN of the fibre for a service whose tag the stick adds', manual);
     const turned = (wan, pon, gem) => both({ us_gem: gem, ds_gem: gem, inner_action: 'rewrite', wan_inner: wan, pon_inner: pon });
-    same([...turned(35, 1001, 700), pass(12, 701)], 'set the VLAN your provider gave you for the internet. This line has services on VLAN 12. If your provider gave you VLAN 1001, set VLAN 35.', 'nor for one whose VLAN it replaces');
-    same([...turned(35, 1001, 700), ...turned(36, 1002, 701)], 'it depends on the VLAN your provider gave you for the internet. If your provider gave you VLAN 1001, set VLAN 35. If your provider gave you VLAN 1002, set VLAN 36.', 'all of them replaced');
-    same([{ rule_gen: 7, us_gem: 700, ds_gem: 700 }, pass(12, 701)], 'set the VLAN your provider gave you for the internet. This line has services on VLAN 12. If your provider gave you none, set none.', 'one untagged on both sides');
+    same([...turned(35, 1001, 700), pass(12, 701)], 'set the VLAN your ISP gave you for the internet. This line has services on VLAN 12. If your ISP gave you VLAN 1001, set VLAN 35.', 'nor for one whose VLAN it replaces');
+    same([...turned(35, 1001, 700), ...turned(36, 1002, 701)], 'it depends on the VLAN your ISP gave you for the internet. If your ISP gave you VLAN 1001, set VLAN 35. If your ISP gave you VLAN 1002, set VLAN 36.', 'all of them replaced');
+    same([{ rule_gen: 7, us_gem: 700, ds_gem: 700 }, pass(12, 701)], 'set the VLAN your ISP gave you for the internet. This line has services on VLAN 12. If your ISP gave you none, set none.', 'one untagged on both sides');
     same([1, 2, 3, 4].flatMap((n) => turned(30 + n, 100 + n, 700 + n)), '', 'too many to tell one by one');
-    same([10, 11, 12, 13, 14].map((v) => pass(v, 700 + v)), 'set the VLAN your provider gave you for the internet. This line has services on 5 VLANs.', 'many are counted');
+    same([10, 11, 12, 13, 14].map((v) => pass(v, 700 + v)), 'set the VLAN your ISP gave you for the internet. This line has services on 5 VLANs.', 'many are counted');
     same([pass(12, 700), { dir: 2, ds_gem: 701, wan_inner: 14, pon_inner: 14 }], 'set VLAN 12.', 'multicast beside it asks for nothing');
     same([{ dir: 2, ds_gem: 701, wan_inner: 14, pon_inner: 14 }], '', 'multicast alone');
     same([], '', 'no service');
@@ -3082,12 +3082,12 @@ Object.assign(OMCI, SAVED);
   const around = [{ dir: 1, us_gem: 657, outer_action: 'push', wan_inner: 'tagged', pon_outer: 4000, pon_inner: 'tagged' },
                   { dir: 2, ds_gem: 657, outer_action: 'pop', wan_inner: 'tagged', pon_outer: 4000, pon_inner: 'tagged' }];
   is(say([...around, { rule_gen: 1, us_gem: 657, ds_gem: 657 }], { values: { VLAN_CFG_TYPE: '1' } }),
-     [/^VLAN 4000 outside any VLAN on the fibre \| adds VLAN 4000 toward the operator; removes VLAN 4000 toward the router \| Set on the router the VLAN your provider expects, which the rule does not name; the stick adds VLAN 4000 around it\. \| $/,
+     [/^VLAN 4000 outside any VLAN on the fibre \| adds VLAN 4000 toward the operator; removes VLAN 4000 toward the router \| Set on the router the VLAN your ISP expects, which the rule does not name; the stick adds VLAN 4000 around it\. \| $/,
       /^Untagged on the fibre \| passes as is both ways/], 'VLAN_MANU_OUTER_VID around the tag of the router: its VLAN matters, though the rule takes any');
   ok(!/does not reach/.test(restWords(lanes(around))) && /has to tag/.test(restWords(lanes(around))), 'lanes: and no VLAN of the router is said to be left out');
   is([restWords(lanes([{ dir: 1, us_gem: 700, inner_action: 'push', pon_inner: 2 }]))],
-     [/^Leave the router without a VLAN: what it sends on a VLAN does not reach your provider\.$/], 'every lane takes untagged frames: the router is told to set no VLAN');
-  is([restWords(lanes([pass(1001, 700)]))], [/has to tag what it sends\. Any other VLAN set on the router does not reach your provider\.$/], 'a lane with a VLAN of the router: any other one is lost');
+     [/^Leave the router without a VLAN: what it sends on a VLAN does not reach your ISP\.$/], 'every lane takes untagged frames: the router is told to set no VLAN');
+  is([restWords(lanes([pass(1001, 700)]))], [/has to tag what it sends\. Any other VLAN set on the router does not reach your ISP\.$/], 'a lane with a VLAN of the router: any other one is lost');
   is(say(both({ wan_outer: 1001, wan_inner: 100, pon_outer: 1001, pon_inner: 100 })), [/Set two tags on the router \(QinQ\), VLAN 1001 outside VLAN 100/], 'two tags the router has to send');
   is(say([{ dir: 1, us_gem: 700, inner_action: 'push', pon_inner: 1001 }, { dir: 1, us_gem: 700, inner_action: 'rewrite', wan_inner: 0, pon_inner: 1001 }]),
      [/^VLAN 1001 .*Frames tagged VLAN 0 .* go the same way.*toward the operator only/], 'untagged and priority-tagged frames with one result are one lane');
@@ -11611,6 +11611,7 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
       cases++;
       const v = draw(f).join(' | ');
       if (INTERNAL.test(v) || !said('#home-do')) bad.add(v);
+      if ([...q('#home-links').children].some((a) => !textOf(a))) bad.add('a link with no name: ' + v);
       return;
     }
     const { [k]: values, ...tail } = axes;
@@ -11703,6 +11704,7 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
 /* --- simple mode: the Settings page ---------------------------------------- */
 {
   const T = await import(join(root, 'web', 'settings.js'));
+  const { EDITS } = await import(join(root, 'web', 'state.js'));
   const q = (sel) => doc.querySelector(sel);
   const panes = ['#simple-note', '#se-line', '#se-vlan', '#se-stick'];
   const host = () => ({ nodeType: 1, children: panes.map(q) });
@@ -11948,9 +11950,88 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
   passwordAnswer = { ok: true };
 
   /* Without a password of its own the values are withheld: no form. */
-  await show({ ...HELD, GPON_SN: '', LOID: '' }, { defaultauth: true });
+  await show({ ...HELD, GPON_SN: '', LOID: '' }, { defaultauth: true, authsaved: false });
   ok(!byId('simple-sn') && barNode().hidden === true && q('#simple-tabs').hidden === true && walk(host(), (n) => n.tagName === 'a' && n.href === '#system/access').length === 1,
      'settings: no form under the default login, so a withheld value is never written back');
+
+  /* What waits in Advanced is said here, and its Save never lies over this one. */
+  await show(HELD);
+  EDITS.set('LOID', 'other');
+  doc.dispatchEvent(new Event('edits-changed'));
+  ok(q('#simple-pending').hidden === false, 'settings: a change waiting in Advanced is said');
+  EDITS.delete('LOID');
+  doc.dispatchEvent(new Event('edits-changed'));
+  ok(q('#simple-pending').hidden === true, 'settings: and not once it is gone');
+  const css = readFileSync(join(root, 'web', 'style.css'), 'utf8');
+  ok(/:root\[data-mode="simple"\] #savebar-in \{ display: none; \}/.test(css), 'settings: the Save of Config never lies over the one of Settings');
+
+  /* Leaving the page asks while something is typed. */
+  await show(HELD);
+  ok(T.settingsPending() === false, 'settings: nothing pending at first');
+  type('simple-sn', 'ODIA99887766');
+  ok(T.settingsPending() === true, 'settings: a typed value is pending');
+  ok(/settingsPending\(\)/.test(readFileSync(join(root, 'web', 'app.js'), 'utf8')), 'settings: closing the tab asks');
+
+  /* Values read again are shown. */
+  await show(HELD);
+  S.VALUES = { ...HELD, GPON_SN: 'ODIA55555555' };
+  doc.dispatchEvent(new Event('values-read'));
+  ok(byId('simple-sn').value === 'ODIA55555555', 'settings: values read again are shown');
+
+  /* A changed user name alone is a change, and needs a new password. */
+  await show(HELD);
+  type('simple-user', 'someone');
+  ok(barNode().hidden === false && /Changed: password\./.test(text()), 'settings password: a new user name alone is a change: ' + textOf(barNode()));
+  await press();
+  ok(sent.length === 0 && textOf(byId('simple-pass2-msg')) !== '', 'settings password: and asks for the new password');
+
+  /* A save that is not made keeps what was typed. */
+  await show(HELD);
+  pick('stick');
+  type('simple-vid', '35');
+  globalThis.confirm = () => false;
+  await press();
+  globalThis.confirm = (t) => { questions.push(t); return true; };
+  ok(configs().length === 0 && byId('simple-vid').value === '35', 'settings VLAN: a cancelled save keeps the VLAN ID: ' + byId('simple-vid').value);
+
+  /* The button of the next step names what the next Save writes. */
+  await show(HELD);
+  type('simple-loid', 'user2');
+  type('simple-mac', '00AABBCCDDEE');
+  await press();
+  ok(textOf(byId('simple-save')) === 'Save the ISP login', 'settings steps: the next step is named');
+  type('simple-mac', '00AABBCCDD11');
+  ok(textOf(byId('simple-save')) === 'Save' && !/One more step/.test(text()), 'settings steps: not while another change comes first: ' + textOf(barNode()));
+
+  /* The switch goes back off where no detail of the old router was written. */
+  const fetched = globalThis.fetch;
+  globalThis.fetch = async (path, opts) => {
+    if (String(path) === '/api/config' && opts && opts.method === 'POST') {
+      sent.push(['/api/config', Object.fromEntries(new URLSearchParams(opts.body))]);
+      return { ok: true, status: 200, json: async () => ({ results: [{ name: 'GPON_ONU_MODEL', ok: false, error: 'no' }], needs: [] }), text: async () => '' };
+    }
+    return fetched(path, opts);
+  };
+  S.SETTINGS = Object.keys(keep.settings).length ? keep.settings
+    : { GPON_ONU_MODEL: { name: 'GPON_ONU_MODEL', action: 'omci', apply: 'internet', reader: 'omcid /etc/config/omci-identity.on' } };
+  await show(HELD);
+  type('simple-model', 'HG8010H');
+  await press();
+  ok(sent.filter(([p]) => p === '/api/switch').map(([, b]) => b.on).join() === '1,0', 'settings model: a refused write turns the switch back off: ' + paths());
+  globalThis.fetch = fetched;
+  S.SETTINGS = keep.settings;
+
+  /* A safe-mode boot after a password was saved. */
+  await show(HELD, { defaultauth: true, authsaved: true });
+  ok(/after (a|the) restart/i.test(text()) && !/Set a password/.test(text()), 'settings: on a safe-mode boot, after the restart: ' + text());
+
+  /* A request of a button that fails is said. */
+  await show(MODEL);
+  const answering = globalThis.fetch;
+  globalThis.fetch = async () => { throw new Error('no answer'); };
+  await button(/Send them/).onclick();
+  globalThis.fetch = answering;
+  ok(/no answer/.test(text()), 'settings model: a failed Send them is said: ' + textOf(barNode()));
 
   ok(!/Config\b/.test(textOf({ nodeType: 1, children: [], _text: readFileSync(join(root, 'web', 'wizard.js'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').match(/'[^'\n]*'/g).join(' ') })),
      'settings: the wizard no longer sends people to Config');

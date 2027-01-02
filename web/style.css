@@ -377,6 +377,13 @@ main { padding: 24px 24px 120px; }
 .reveal button { position: absolute; right: 3px; top: 50%; transform: translateY(-50%); min-height: 0; padding: 4px 8px; }
 #simple-model-block > summary h2 { display: inline; color: var(--ink); }
 #simple-pwfold > summary { font-size: 15px; font-weight: 600; color: var(--ink); }
+/* The edits of Config are saved or discarded in Advanced: their bar would lie
+   over the one of Settings and save something else. What a save or the setup
+   answered, an Apply now among it, still shows, but not over that bar. */
+:root[data-mode="simple"] #savebar-in { display: none; }
+:root[data-mode="simple"] #savebar .saveout-wrap { padding-top: 12px; }
+:root[data-mode="simple"] #savebar:has(#saveout-wrap[hidden]) { display: none; }
+body:has(#p-settings:not([hidden]) #simple-bar:not([hidden])) #savebar { display: none; }
 .simple-answers { padding: 0 24px 12px; max-height: 40vh; overflow: auto; }
 .wiz-draw { grid-column: 2; max-width: 340px; margin-top: 6px; }
 .wiz-loid { margin: 14px 0 4px; }
