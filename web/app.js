@@ -16,7 +16,7 @@ import { routerSay } from './lanes.js';
 import { linkCheck, trackLink, omciState, unanswered, heldNow, deadEnd } from './linkcheck.js';
 import { parseOmci, fetchMe, omciBusy } from './omci.js';
 import { renderAll, showConfig, viewOf, renderDeviceNameFallback } from './config.js';
-import { snapshotTaken, snapshotRows } from './snapshot.js';
+import { snapshotTaken, snapshotRows, snapshotState, snapshotOpen, writeFold } from './snapshot.js';
 import { showVlan, vlanPoll } from './delivery.js';
 import { save, refreshSaveBar, saveoutIdle, renderIdentitySwitch, offer, clearAnswers, applyOmci, omciCost, UNREAD } from './save.js';
 import { renderFirmware, wireFirmware, renderTrial } from './firmware.js';
@@ -54,6 +54,10 @@ const OLD = {
    view named by the address is shown before that. */
 let metaLoaded;
 const META_READY = new Promise((done) => { metaLoaded = done; });
+
+/* The differences from the first captured identity on screen, null while they
+   are not known. Here because route() below can draw that view. */
+let SNAP_DIFFERS = null;
 
 /* What a view needs the first time it is shown. The OMCI and firmware views
    read the device, so they load on sight rather than at boot: seven forks of
@@ -199,6 +203,7 @@ $('#identity-restore-confirm').onchange = () => { $('#identity-restore-go').disa
 $('#identity-restore-go').onclick = restoreIdentitySnapshot;
 $('#identity-keep-confirm').onchange = () => { $('#identity-keep-go').disabled = !$('#identity-keep-confirm').checked; };
 $('#identity-keep-go').onclick = keepIdentitySnapshot;
+$('#identity-snapshot-head').onclick = foldIdentitySnapshot;
 $('#login-pon-toggle').onclick = toggleLoginPonSwitch;
 $('#sshkey-add').onclick = addSshKey;
 wireHosts();
@@ -320,31 +325,56 @@ async function savePasswordOnce() {
    warning before the last one is removed. */
 let SSH_LINES = [];
 
-async function renderIdentitySnapshot() {
+/* The answer of a restore or keep, never left in a closed section. */
+function sayRestore(text) {
+  $('#identity-restore-result').textContent = text;
+  $('#identity-snapshot').open = true;
+}
+
+/* A click on the summary line, before the browser flips the fold. Closing it
+   puts the answer of a restore or keep away: it was in sight. */
+function foldIdentitySnapshot() {
+  const open = !$('#identity-snapshot').open;
+  if (!open) $('#identity-restore-result').textContent = '';
+  if (SNAP_DIFFERS) writeFold(open, SNAP_DIFFERS);
+}
+
+export async function renderIdentitySnapshot() {
   const box = $('#identity-snapshot');
   const rows = $('#identity-snapshot-rows');
-  box.hidden = true;
+  SNAP_DIFFERS = null;
   $('#identity-restore-confirm').checked = false;
   $('#identity-restore-go').disabled = true;
   $('#identity-keep-confirm').checked = false;
   $('#identity-keep-go').disabled = true;
+  let j = null;
   try {
-    const [j] = await Promise.all([get('/api/identity-snapshot', { timeout: 10000 }), META_READY]);
-    if (!j.available || !Array.isArray(j.keys)) return;
-    const meta = $('#identity-snapshot-meta');
-    meta.textContent = snapshotTaken(j);
-    meta.hidden = !meta.textContent;
-    rows.textContent = '';
-    rows.append(...snapshotRows(j.keys));
-    box.hidden = false;
+    [j] = await Promise.all([get('/api/identity-snapshot', { timeout: 10000 }), META_READY]);
   } catch (e) { /* no snapshot or older firmware */ }
+  const there = !!(j && j.available && Array.isArray(j.keys));
+  /* The answer of a restore or keep stays, also when the stick cannot be asked again. */
+  const answer = !!$('#identity-restore-result').textContent;
+  if (!there && !answer) { box.hidden = true; return; }
+  const state = there ? snapshotState(j.keys) : null;
+  const meta = $('#identity-snapshot-meta');
+  meta.textContent = there ? snapshotTaken(j) : '';
+  meta.hidden = !meta.textContent;
+  rows.textContent = '';
+  if (there) rows.append(...snapshotRows(j.keys));
+  SNAP_DIFFERS = state && state.differs;
+  const sum = $('#identity-snapshot-sum');
+  sum.textContent = state ? state.said : 'could not check';
+  sum.className = state && !state.differs.length ? 'snap-quiet' : 'warn';
+  /* A redraw never closes it: only the owner does. */
+  const wanted = !!state && snapshotOpen(state.differs);
+  box.open = !!(box.open || wanted || answer);
+  box.hidden = false;
 }
 
 async function restoreIdentitySnapshot() {
   const b = $('#identity-restore-go'), check = $('#identity-restore-confirm');
-  const out = $('#identity-restore-result');
   if (!check.checked) return;
-  if (EDITS.size) { out.textContent = 'Save or discard pending edits first.'; return; }
+  if (EDITS.size) { sayRestore('Save or discard pending edits first.'); return; }
   b.disabled = check.disabled = true;
   try {
     const r = await send('/api/identity-snapshot', {
@@ -357,15 +387,14 @@ async function restoreIdentitySnapshot() {
     if (j.omci) msg += ' OMCI keys changed: apply.sh omci interrupts internet.';
     if (j.reboot) msg += ' The Ethernet MAC changed: it takes effect only after a reboot.';
     msg += ' Reload this page before editing again; apply or reboot only when ready.';
-    out.textContent = msg;
+    sayRestore(msg);
     await renderIdentitySnapshot();
-  } catch (e) { out.textContent = 'Restore result unknown. Reload and check the stored settings.'; }
+  } catch (e) { sayRestore('Restore result unknown. Reload and check the stored settings.'); }
   finally { check.checked = false; check.disabled = false; b.disabled = true; }
 }
 
 async function keepIdentitySnapshot() {
   const b = $('#identity-keep-go'), check = $('#identity-keep-confirm');
-  const out = $('#identity-restore-result');
   if (!check.checked) return;
   b.disabled = check.disabled = true;
   try {
@@ -374,10 +403,10 @@ async function keepIdentitySnapshot() {
       body: '_confirm=identity&action=keep',
     });
     const j = await r.json();
-    out.textContent = j.ok ? 'The current values are now the snapshot. Nothing else changed.' :
-      'Could not keep the current values as the snapshot. Nothing was applied.';
+    sayRestore(j.ok ? 'The current values are now the snapshot. Nothing else changed.' :
+      'Could not keep the current values as the snapshot. Nothing was applied.');
     await renderIdentitySnapshot();
-  } catch (e) { out.textContent = 'Result unknown. Reload and check the snapshot.'; }
+  } catch (e) { sayRestore('Result unknown. Reload and check the snapshot.'); }
   finally { check.checked = false; check.disabled = false; b.disabled = true; }
 }
 
@@ -567,6 +596,8 @@ export const LINK = { T: null, omci: null, gem: undefined, refused: 0, dead: nul
 const LINK_OMCI_MS = 60000;
 /* An apply can change the rules with no change of the MIB, also one that failed or still runs. */
 document.addEventListener('omci-ran', () => { LINK.applies++; });
+/* What is stored changed: the snapshot on screen is compared again. */
+document.addEventListener('values-read', () => { if (!$('#identity-snapshot').hidden) renderIdentitySnapshot(); });
 /* What a read of the status poll may take before it is given up (see refresh). */
 const POLL_READ_MS = 60000;
 
