@@ -77,6 +77,11 @@ all)
 		hs) echo '<Value Name="GPON_SN" Value="ODIX00000001"/>' ;;
 		esac
 	fi
+	# /etc/config/xmlstore makes a store one <Config> element, as on a stick.
+	if [ -f /etc/config/xmlstore ]; then
+		printf '<Config Name="ROOT">\n<Value Name="GPON_SN" Value="ODIX00000001"/>\n</Config>\n'
+		exit 0
+	fi
 	# /etc/config/identkeys adds identity and secret keys, for the values test.
 	[ -f /etc/config/identkeys ] && cat <<'IDENT'
 <Value Name="GPON_SN" Value="ODIXSECRET01"/>
@@ -2040,6 +2045,196 @@ rm -f /etc/config/emptystore
 check "and with both dumps back the backup is served" 200 \
 	"$(code -u "$AUTH" "http://127.0.0.1:$PORT/api/backup")"
 
+echo "== the files of a backup, and writing one back"
+CF=/etc/config
+CT=/tmp/cfgfiles
+rm -rf $CT; mkdir -p $CT/x
+had_dir=$([ -d $CF/dropbear.d ] && echo yes || echo no)
+[ $had_dir = yes ] && cp -a $CF/dropbear.d $CT/dropbear.d.kept
+mkdir -p $CF/dropbear.d
+# A dropbear ed25519 key: two length-prefixed strings, 83 bytes.
+{ printf '\000\000\000\013ssh-ed25519\000\000\000\100'; head -c 64 /dev/urandom; } > $CF/dropbear.d/ed25519
+chmod 600 $CF/dropbear.d/ed25519
+echo 'ssh-ed25519 AAAAsmoke me@smoke' > $CF/dropbear.d/authorized_keys
+head -c 3000 /dev/urandom > $CF/europa.data
+head -c 40000 /dev/urandom > $CF/big.bin
+printf 'x\n' > "$CF/two words"
+# The marker the stock firmware leaves, with the name a stick has, and the seed.
+MARK="$CF/.cfgfs_ok_Linux_version_2.6.30.9_(root@host)_(gcc_version_4.4.6_(Realtek_RSDK-1.5.5p4)_)_#1_Mon_Jan_6_12:00:00_CST_2020"
+echo > "$MARK"
+had_seed=$([ -d $CF/seedrng ] && echo yes || echo no)
+mkdir -p $CF/seedrng; head -c 32 /dev/urandom > $CF/seedrng/seed.credit
+printf 'NTP_SERVER=192.168.0.2\n' > $CF/odi.conf
+: > $CF/lastgood.xml; : > $CF/boot-count; : > $CF/crash-log.gz; : > $CF/crash-log.saved; : > $CF/europa.data.new; : > $CF/identity.orig.tmp.12
+ln -sf /etc/passwd $CF/link.data
+BK=$CT/backup.xml
+curl -s -u "$AUTH" "$B/api/backup" > $BK
+names() { sed -n 's/^<!-- odi-file name=\([^ ]*\) .*/\1/p' $BK | sort | tr '\n' ' '; }
+has() { case " $(names)" in *" $1 "*) echo yes ;; *) echo no ;; esac; }
+check "the backup carries the files of the partition" "yes yes yes yes yes" \
+	"$(has europa.data) $(has dropbear.d/ed25519) $(has dropbear.d/authorized_keys) $(has confd.auth) $(has odi.conf)"
+check "  not the stores, the boot counters, temporary copies or links" "no no no no no" \
+	"$(has lastgood.xml) $(has boot-count) $(has europa.data.new) $(has identity.orig.tmp.12) $(has link.data)"
+check "  nor the saved log of a crash" "no no" "$(has crash-log.gz) $(has crash-log.saved)"
+check "  says a file too large for it" 1 "$(grep -c '^<!-- odi-file-skipped name=big.bin reason=size -->' $BK)"
+check "  the stock partition marker is left out without a word, the random seed too" "0 0" \
+	"$(grep -c 'cfgfs_ok' $BK) $(grep -c 'name=[^ ]*seed' $BK)"
+check "  and one whose name it cannot carry" 1 "$(grep -c '^<!-- odi-file-skipped name=? reason=name -->' $BK)"
+check "  announces the files and closes them with their count" "1 $(grep -c '^<!-- odi-file name=' $BK)" \
+	"$(grep -c '^<!-- odi-files format=1 -->' $BK) $(sed -n 's/^<!-- odi-end files=\([0-9]*\) -->$/\1/p' $BK)"
+# What tools/config-backup.sh of odi-oss takes for a whole backup.
+: > $CF/xmlstore
+curl -s -u "$AUTH" "$B/api/backup" > $CT/xml.xml
+rm -f $CF/xmlstore
+check "  and the download still ends on the last store" yes "$(awk '/^[ \t]*<Config[ >]/ { open++ }
+     /^[ \t]*<\/Config>/ { close_++ }
+     NF { last = $0 }
+     END { sub(/^[ \t]+/, "", last); sub(/[ \t\r]+$/, "", last)
+           exit !(open >= 2 && open == close_ && last == "</Config>") }' $CT/xml.xml && echo yes || echo no)"
+# The extraction of docs/API.md, as written there.
+( cd $CT/x && awk '/^<!-- odi-file name=/ { f = substr($3, 6); gsub("/", "_", f); next }
+     /^-->/ { f = "" }
+     f != "" { print > (f ".b64") }' $BK &&
+  for f in *.b64; do base64 -d "$f" > "${f%.b64}" && rm "$f"; done )
+for f in europa.data dropbear.d/ed25519 dropbear.d/authorized_keys odi.conf confd.auth; do
+	check "  $f comes out of it byte for byte" yes "$(cmp -s $CF/$f "$CT/x/$(echo $f | tr / _)" && echo yes || echo no)"
+done
+# More files than a backup takes: the ones it is for still go in.
+for i in $(seq 40); do : > $CF/stray$i; done
+curl -s -u "$AUTH" "$B/api/backup" > $CT/many.xml
+check "a backup takes 32 files and names the rest" "32 yes 1" \
+	"$(grep -c '^<!-- odi-file name=' $CT/many.xml) $(grep -q 'reason=count -->' $CT/many.xml && echo yes || echo no) $(grep -c '^<!-- odi-end files=32 -->' $CT/many.xml)"
+check "  and the keys, the calibration and the password are among them" 4 \
+	"$(grep -cE '^<!-- odi-file name=(europa.data|dropbear.d/ed25519|dropbear.d/authorized_keys|confd.auth) ' $CT/many.xml)"
+rm -f $CF/stray*
+sum() { sha256sum "$1" | cut -d' ' -f1; }
+put() {  # put <name> <file> [extra query] [curl args...]
+	local n=$1 f=$2 q=${3:-}
+	shift 2; [ $# -gt 0 ] && shift
+	curl -s -u "$AUTH" -H 'Content-Type: application/octet-stream' --data-binary @"$f" \
+		-w ' %{http_code}' "$@" "${CFU:-$B}/api/restore-file?name=$n&sha256=$(sum "$f")$q"
+}
+cp $CF/europa.data $CT/calib
+cp $CF/dropbear.d/ed25519 $CT/hostkey
+cp $CF/dropbear.d/authorized_keys $CT/keys
+# Round trip: delete, write back, compare.
+rm -rf $CF/europa.data $CF/dropbear.d
+check "a calibration file needs the confirmation" 400 "$(put europa.data $CT/calib | awk '{print $NF}')"
+check "  and is not written without it" no "$([ -e $CF/europa.data ] && echo yes || echo no)"
+check "  with it, it is written" '{"ok":true,"changed":true} 200' "$(put europa.data $CT/calib '&confirm=calibration')"
+check "  byte for byte, mode 600, no temporary file left" "yes 600 no" \
+	"$(cmp -s $CT/calib $CF/europa.data && echo yes || echo no) $(stat -c %a $CF/europa.data) $([ -e $CF/europa.data.new ] && echo yes || echo no)"
+check "  again, nothing to write" '{"ok":true,"changed":false} 200' "$(put europa.data $CT/calib '&confirm=calibration')"
+check "the host key goes back, into a folder that was gone" '{"ok":true,"changed":true} 200' "$(put dropbear.d/ed25519 $CT/hostkey)"
+check "  byte for byte, mode 600" "yes 600" "$(cmp -s $CT/hostkey $CF/dropbear.d/ed25519 && echo yes || echo no) $(stat -c %a $CF/dropbear.d/ed25519)"
+check "  an encoded name works as well" 200 "$(put dropbear.d%2Fauthorized_keys $CT/keys | awk '{print $NF}')"
+# Names: only the table, whatever is sent.
+passwd_sum=$(sum /etc/passwd)
+for n in confd.auth odi.conf lan-ip dropbear.off lastgood.xml unknown.bin ../passwd ..%2Fpasswd /etc/passwd %2Fetc%2Fpasswd \
+	dropbear.d/../confd.auth europa.data%00x europa.data.new EUROPA.DATA ''; do
+	check "name '$n' is refused" 400 "$(put "$n" $CT/keys '&confirm=calibration' | awk '{print $NF}')"
+done
+check "  and none of those wrote anything" "$passwd_sum $(sum /etc/config/confd.auth) no" \
+	"$(sum /etc/passwd) $(sum $CT/x/confd.auth) $([ -e $CF/unknown.bin ] && echo yes || echo no)"
+# Size, hash and content.
+head -c 33000 /dev/urandom > $CT/huge
+check "a file over the limit of its name is refused" 413 "$(put europa.data $CT/huge '&confirm=calibration' | awk '{print $NF}')"
+head -c 84 /dev/urandom > $CT/junk
+check "  a host key of the wrong size too" 413 "$(put dropbear.d/ed25519 $CT/junk | awk '{print $NF}')"
+head -c 83 /dev/urandom > $CT/junk
+check "  one of the right size and not a key" 400 "$(put dropbear.d/ed25519 $CT/junk | awk '{print $NF}')"
+printf 'hello\n' > $CT/junk
+check "  an identity snapshot that is none" 400 "$(put identity.orig $CT/junk | awk '{print $NF}')"
+printf '*\n' > $CT/junk
+check "  a host names file with a wildcard" 400 "$(put confd.hosts $CT/junk | awk '{print $NF}')"
+for i in $(seq 17); do echo "h$i.example.net"; done > $CT/junk
+check "  one with more names than the page takes" 400 "$(put confd.hosts $CT/junk | awk '{print $NF}')"
+for i in $(seq 65); do echo "# $i"; done > $CT/junk
+check "  one with more lines than the page reads" 400 "$(put confd.hosts $CT/junk | awk '{print $NF}')"
+: > $CT/junk
+check "  an empty calibration file" 400 "$(put europa.data $CT/junk '&confirm=calibration' | awk '{print $NF}')"
+check "a wrong sha256 is refused" 400 "$(code -u "$AUTH" -H 'Content-Type: application/octet-stream' --data-binary @$CT/keys \
+	"$B/api/restore-file?name=europa.data&confirm=calibration&sha256=$(sum $CT/calib)")"
+check "  and a missing one" 400 "$(code -u "$AUTH" -X POST --data-binary @$CT/keys "$B/api/restore-file?name=confd.setup")"
+check "  what was there stays" "yes yes" "$(cmp -s $CT/calib $CF/europa.data && echo yes || echo no) $(cmp -s $CT/hostkey $CF/dropbear.d/ed25519 && echo yes || echo no)"
+# The guard of the backup, and the CSRF rule.
+check "a restore needs the credential" 401 "$(code -X POST --data-binary @$CT/keys "$B/api/restore-file?name=confd.setup&sha256=$(sum $CT/keys)")"
+check "  another origin is refused" 403 "$(put confd.setup $CT/keys '' -H 'Origin: http://evil.example' | awk 'END {print $NF}')"
+check "  a GET writes nothing" 404 "$(code -u "$AUTH" "$B/api/restore-file?name=confd.setup")"
+mv $CF/confd.auth $CT/auth.kept
+check "  refused while the factory password is in force" 403 \
+	"$(code -u admin:admin --data-binary @$CT/keys "$B/api/restore-file?name=confd.setup&sha256=$(sum $CT/keys)")"
+mv $CT/auth.kept $CF/confd.auth
+check "  none of those wrote the file" no "$([ -e $CF/confd.setup ] && echo yes || echo no)"
+# A power cut. While the body is still coming nothing is on flash; one cut
+# between the temporary file and the rename leaves a .new beside the old file.
+head -c 3000 /dev/urandom > $CT/new
+python3 - "$PORT" "$AUTH" "$CT/new" <<'CUT'
+import base64, hashlib, socket, sys
+port, auth, path = int(sys.argv[1]), sys.argv[2], sys.argv[3]
+data = open(path, 'rb').read()
+s = socket.create_connection(('127.0.0.1', port))
+s.sendall(('POST /api/restore-file?name=europa.data&confirm=calibration&sha256=%s HTTP/1.1\r\n'
+           'Host: 127.0.0.1\r\nAuthorization: Basic %s\r\nContent-Length: %d\r\n\r\n'
+           % (hashlib.sha256(data).hexdigest(), base64.b64encode(auth.encode()).decode(), len(data))).encode())
+s.sendall(data[:1500])
+s.close()
+CUT
+check "a body cut half way leaves the old file and no temporary one" "200 yes no" \
+	"$(code -u "$AUTH" "$B/api/schema") $(cmp -s $CT/calib $CF/europa.data && echo yes || echo no) $([ -e $CF/europa.data.new ] && echo yes || echo no)"
+head -c 100 $CT/new > $CF/europa.data.new
+curl -s -u "$AUTH" "$B/api/backup" > $BK
+check "  a temporary file a cut left is not in the backup" no "$(has europa.data.new)"
+check "  and the next write takes its place" "200 yes no" \
+	"$(put europa.data $CT/new '&confirm=calibration' | awk '{print $NF}') $(cmp -s $CT/new $CF/europa.data && echo yes || echo no) $([ -e $CF/europa.data.new ] && echo yes || echo no)"
+head -c 100 $CT/new > $CF/europa.data.new
+check "  and goes away even when there is nothing to write" '{"ok":true,"changed":false} 200 no' \
+	"$(put europa.data $CT/new '&confirm=calibration') $([ -e $CF/europa.data.new ] && echo yes || echo no)"
+# The write fails: the temporary name cannot be made.
+rm -rf $CF/europa.data.new; mkdir $CF/europa.data.new
+check "a file that cannot be written answers 500" 500 "$(put europa.data $CT/calib '&confirm=calibration' | awk '{print $NF}')"
+check "  and keeps the old one" yes "$(cmp -s $CT/new $CF/europa.data && echo yes || echo no)"
+rmdir $CF/europa.data.new
+# An empty file, as confd.setup is on a stick, and a folder in its place.
+: > $CT/empty
+mkdir $CF/confd.setup; chmod 644 $CF/confd.setup
+check "a folder in the place of an empty file is not taken for it" 500 "$(put confd.setup $CT/empty | awk '{print $NF}')"
+rmdir $CF/confd.setup
+check "an empty switch file goes back" '{"ok":true,"changed":true} 200' "$(put confd.setup $CT/empty)"
+check "  empty, mode 644" "0 644" "$(stat -c '%s %a' $CF/confd.setup | tr '\n' ' ' | sed 's/ $//')"
+rm -f $CF/confd.setup
+# The write stops part way: a file size limit of 1024 bytes on a second daemon.
+( trap '' XFSZ; ulimit -f 1; exec qemu-mips-static "$BIN" $((PORT + 2)) "$HWMON" ) &
+SMALL=$!
+# And one that is told the partition has no room (the fourth argument).
+qemu-mips-static "$BIN" $((PORT + 3)) "$HWMON" 600 full &
+FULL=$!
+trap 'kill $DAEMON $SMALL $FULL 2>/dev/null || true' EXIT
+for p in 2 3; do
+	for _ in $(seq 40); do
+		[ "$(code "http://127.0.0.1:$((PORT + p))/login")" = 200 ] && break
+		sleep 0.25
+	done
+done
+CFU="http://127.0.0.1:$((PORT + 2))"
+check "a write that stops part way answers 500" 500 "$(put europa.data $CT/calib '&confirm=calibration' | awk '{print $NF}')"
+check "  keeps the old file and leaves no temporary one" "yes no" \
+	"$(cmp -s $CT/new $CF/europa.data && echo yes || echo no) $([ -e $CF/europa.data.new ] && echo yes || echo no)"
+CFU="http://127.0.0.1:$((PORT + 3))"
+check "with no free space the write is refused" 507 "$(put europa.data $CT/calib '&confirm=calibration' | awk '{print $NF}')"
+check "  and keeps the old file" "yes no" \
+	"$(cmp -s $CT/new $CF/europa.data && echo yes || echo no) $([ -e $CF/europa.data.new ] && echo yes || echo no)"
+unset CFU
+kill $SMALL $FULL 2>/dev/null || true
+trap 'kill $DAEMON 2>/dev/null || true' EXIT
+rm -f $CF/crash-log.gz $CF/crash-log.saved
+rm -f $CF/europa.data $CF/big.bin "$CF/two words" $CF/odi.conf $CF/lastgood.xml $CF/boot-count $CF/identity.orig.tmp.12 $CF/link.data
+rm -f "$MARK"
+[ $had_seed = yes ] || rm -rf $CF/seedrng
+rm -rf $CF/dropbear.d
+[ $had_dir = yes ] && cp -a $CT/dropbear.d.kept $CF/dropbear.d
+rm -rf $CT
+
 echo "== diagnostics bundle"
 # /api/diag runs the image /etc/scripts/diag-bundle.sh and streams the file it
 # names. The real script is odi-oss; this stub stands in for its contract:
@@ -2190,6 +2385,36 @@ check "so is one with another hash" yes \
 gate() { case "$1" in '{"ok":'*',"output":"'*) echo passed ;; *) echo "refused: $1" ;; esac; }
 check "the hash of the upload passes that check" passed \
 	"$(gate "$(wr "action=write&partition=1&sha256=$LOCAL_SHA")")"
+# A partition cut out of a whole-flash file (image=slot) goes to the starter
+# with --slot-image, under the same refusals; anything else is not an image kind.
+printf '#!/bin/sh\necho "$*" > /tmp/starter.args\n' > /etc/scripts/fwu_starter.sh
+chmod +x /etc/scripts/fwu_starter.sh
+wr "action=write&partition=1&sha256=$LOCAL_SHA" >/dev/null
+check "an ordinary write runs the starter without --slot-image" "1 /tmp/img.upload.tar" "$(cat /tmp/starter.args)"
+wr "action=write&partition=1&sha256=$LOCAL_SHA&image=slot" >/dev/null
+check "a slot restore runs it with --slot-image" "--slot-image 1 /tmp/img.upload.tar" "$(cat /tmp/starter.args)"
+rm -f /tmp/starter.args
+check "  never onto the running partition" yes \
+	"$(err "$(wr "action=write&partition=0&sha256=$LOCAL_SHA&image=slot")" 'that is the partition this stick is running')"
+check "  nor with a hash of nothing uploaded" yes \
+	"$(err "$(wr "action=write&partition=1&image=slot")" 'has changed since this page uploaded it')"
+echo 1 > /tmp/nv.tryactive
+check "  nor onto an armed partition" yes \
+	"$(err "$(wr "action=write&partition=1&sha256=$LOCAL_SHA&image=slot")" 'a trial of this partition is pending')"
+rm -f /tmp/nv.tryactive
+check "an unknown image kind is refused" 400 \
+	"$(code -u "$AUTH" -X POST -d "action=write&partition=1&sha256=$LOCAL_SHA&image=flash" "http://127.0.0.1:$PORT/api/firmware")"
+for bad in slot-and-more ""; do
+	check "  as is image=$bad" 400 \
+		"$(code -u "$AUTH" -X POST -d "action=write&partition=1&sha256=$LOCAL_SHA&image=$bad" "http://127.0.0.1:$PORT/api/firmware")"
+done
+check "  and none of these ran the starter" no "$([ -e /tmp/starter.args ] && echo yes || echo no)"
+fwfw() { curl -s -u "$AUTH" "http://127.0.0.1:$PORT/api/firmware"; }
+check "an image without the flasher offers no slot restore" yes "$(err "$(fwfw)" '"slot_restore":false')"
+: > /etc/scripts/fwu.sh
+check "one with it does" yes "$(err "$(fwfw)" '"slot_restore":true')"
+check "the slot file module is served" 200 "$(code -u "$AUTH" "http://127.0.0.1:$PORT/slotfile.js")"
+rm -f /etc/scripts/fwu.sh /etc/scripts/fwu_starter.sh
 echo 1 > /tmp/nv.tryactive
 check "a partition with a pending trial is not written" yes \
 	"$(err "$(wr "action=write&partition=1&sha256=$LOCAL_SHA")" 'a trial of this partition is pending')"
@@ -2660,7 +2885,7 @@ check "the backup records the identity switch as on" yes \
 check "  as a comment, not a Value element" 0 \
 	"$(curl -s -u "$AUTH" "http://127.0.0.1:$PORT/api/backup" | grep -c 'Value Name="omci-identity')"
 check "  and the header says what the file does not hold" yes \
-	"$(err "$(curl -s -u "$AUTH" "http://127.0.0.1:$PORT/api/backup")" 'Does not hold: the admin password')"
+	"$(err "$(curl -s -u "$AUTH" "http://127.0.0.1:$PORT/api/backup")" 'Does not hold: the bootloader, the firmware')"
 check "and off again" yes \
 	"$(err "$(curl -s -u "$AUTH" -X POST -d 'name=omci-identity.on&on=0' "http://127.0.0.1:$PORT/api/switch")" '"ok":true,"on":false')"
 check "which removes it" no "$([ -f /etc/config/omci-identity.on ] && echo yes || echo no)"
@@ -4336,6 +4561,126 @@ printf '%s\n' 'previous boot: boot=1 slot=0 build=x crumb=y/1 reason=panic' > "$
 check "and read once: a later change is not picked up" yes \
 	"$(err "$(curl -s -u "$AUTH" "http://127.0.0.1:$PPORT/api/status")" 'reason=wdt_client:omcid"')"
 kill $PDAEMON; wait $PDAEMON 2>/dev/null || true
+
+echo "== the last drop out of O5, from the odi-oss drop record"
+printf '%s\n' '1000.50 1.00' > "$PFX/proc/uptime"
+drop_status() { # exits, entries
+	printf '%s\n' 'state 5 (O5)' 'onu_state_ms O5 6752' 'onu_transitions O4 O5 1' \
+		"onu_transitions O5 O6 $1" "onu_transitions O6 O5 $2" > "$PFX/proc/odi_gpon/status"
+}
+# Two records; in the last one a second exit while it collected is the last.
+printf '%s\n' 'drops 3 kept 2 pre_ms 60000 post_ms 120000' \
+	'drop 1 at_ms 100000 age_s 900 to O6 cause lof side line events 2 lost 0 more 0 done' \
+	'  +0.000 state O5 O6 cause lof side line' \
+	'  +5.000 state O6 O5 cause popup side olt' \
+	'drop 2 at_ms 700000 age_s 300 to O6 cause deactivate_onu_id side olt events 6 lost 0 more 1 done' \
+	'  -20.000 state O4 O5 cause ranging_time side olt' \
+	'  +0.000 state O5 O6 cause deactivate_onu_id side olt' \
+	'  +2.000 state O6 O5 cause popup side olt' \
+	'  +40.000 state O5 O6 cause los side line' \
+	'  +41.000 ploam ds type 0x03 onu_id 0x0d count 1 over_ms 0' \
+	'  +52.040 state O6 O5 cause popup side olt' > "$PFX/proc/odi_gpon/drops"
+drop_status 0 0
+qemu-mips-static -L "$PFX" "$BIN" "$PPORT" "$HWMON" &
+PDAEMON=$!
+for _ in $(seq 40); do
+	curl -fsS -u "$AUTH" -o /dev/null "http://127.0.0.1:$PPORT/api/schema" && break
+	sleep 0.25
+done
+pstatus() { curl -s -u "$AUTH" "http://127.0.0.1:$PPORT/api/status"; }
+up_s() { printf '%s.50 1.00\n' "$1" > "$PFX/proc/uptime"; }
+no_member() { # no last_drop in an answer that does have the driver members
+	local r
+	r=$(pstatus)
+	case $r in *last_drop*) r="yes: $r" ;; *'"o5_ms"'*) r=no ;; esac
+	echo "$r"
+}
+check "no exit from O5 is no drop, whatever the record says" yes "$(err "$(pstatus)" '"last_drop":"none"')"
+drop_status 3 3
+check "the last exit of the last record, with the time until O5 again" yes \
+	"$(err "$(pstatus)" '"last_drop":{"at":"740","cause":"los","back_ms":"12040"}')"
+printf '%s\n' 'drops 4 kept 1 pre_ms 60000 post_ms 120000' \
+	'drop 4 at_ms 990000 age_s 10 to O6 cause los side line events 1 lost 0 more 0 collecting' \
+	'  +0.000 state O5 O6 cause los side line' > "$PFX/proc/odi_gpon/drops"
+check "the record is not read again while the totals stand" yes "$(err "$(pstatus)" '"at":"740"')"
+drop_status 4 3
+check "a new exit within 15 s is not read, and the older drop is not shown" no "$(no_member)"
+up_s 1014
+check "nor one second short of 15 s" no "$(no_member)"
+up_s 1015
+check "then it is read, with no further change; not back has no back_ms" yes \
+	"$(err "$(pstatus)" '"last_drop":{"at":"1005","cause":"los"}')"
+echo 'in_state_s 7' >> "$PFX/proc/odi_gpon/status"
+check "in O5 the time there comes from the same reading of the status" yes \
+	"$(err "$(pstatus)" '"last_drop":{"at":"1005","cause":"los","o5_s":"7"}')"
+printf '%s\n' 'state 6 (O6)' 'onu_state_ms O5 6752' 'onu_transitions O5 O6 4' \
+	'onu_transitions O6 O5 3' 'in_state_s 7' > "$PFX/proc/odi_gpon/status"
+check "and out of O5 it is not given" yes "$(err "$(pstatus)" '"last_drop":{"at":"1005","cause":"los"}')"
+printf '%s\n' '  +3.000 state O6 O5 cause popup side olt' >> "$PFX/proc/odi_gpon/drops"
+drop_status 4 4
+check "the line back too soon: the same drop is still the last one" yes \
+	"$(err "$(pstatus)" '"last_drop":{"at":"1005","cause":"los"}')"
+up_s 1030
+check "and later the record is read again for it, with no new exit" yes \
+	"$(err "$(pstatus)" '"last_drop":{"at":"1020","cause":"los","back_ms":"3000"}')"
+# A full record lost the lines of a later exit: the one read is not the last.
+printf '%s\n' 'drops 6 kept 1 pre_ms 60000 post_ms 120000' \
+	'drop 4 at_ms 990000 age_s 10 to O6 cause los side line events 384 lost 9 more 2 done' \
+	'  +0.000 state O5 O6 cause los side line' \
+	'  +1.000 state O6 O5 cause popup side olt' \
+	'  +2.000 state O5 O6 cause los side line' > "$PFX/proc/odi_gpon/drops"
+up_s 1045
+drop_status 6 6
+check "an exit the record lost gives again, and no back_ms" yes \
+	"$(err "$(pstatus)" '"last_drop":{"at":"1037","cause":"los","again":"1"}')"
+# A fibre pulled by hand, as recorded on a stick: the OLT gives up first.
+printf '%s\n' 'drops 7 kept 1 pre_ms 60000 post_ms 120000' \
+	'drop 7 at_ms 1040000 age_s 20 to O2 cause deactivate_onu_id side olt events 9 lost 0 more 0 done' \
+	'  +0.000 state O5 O2 cause deactivate_onu_id side olt' \
+	'  +2.596 los on state O2' \
+	'  +2.596 state O2 O1 cause los side line' \
+	'  +14.812 state O1 O2 cause los_cleared side line' \
+	'  +18.772 state O4 O5 cause ranging_time side olt' > "$PFX/proc/odi_gpon/drops"
+up_s 1060
+drop_status 7 7
+check "the light lost after the OLT gave up is named too" yes \
+	"$(err "$(pstatus)" '"last_drop":{"at":"1040","cause":"deactivate_onu_id","then":"los","back_ms":"18772"}')"
+# What a stick with no drop yet has: these 43 bytes.
+printf 'drops 0 kept 0 pre_ms 60000 post_ms 120000\n\n' > "$PFX/proc/odi_gpon/drops"
+up_s 1075
+drop_status 7 6
+check "an empty record with an exit counted gives no member" no "$(no_member)"
+rm "$PFX/proc/odi_gpon/drops"
+up_s 1090
+drop_status 8 7
+check "a record that cannot be read gives no member, not an old one" no "$(no_member)"
+# A return that cannot be read drops what was read before, also until 15 s pass.
+printf '%s\n' 'drops 8 kept 1 pre_ms 60000 post_ms 120000' \
+	'drop 8 at_ms 1095000 age_s 10 to O6 cause los side line events 1 lost 0 more 0 collecting' \
+	'  +0.000 state O5 O6 cause los side line' > "$PFX/proc/odi_gpon/drops"
+up_s 1105
+check "a readable record again" yes "$(err "$(pstatus)" '"last_drop":{"at":"1095","cause":"los"}')"
+rm "$PFX/proc/odi_gpon/drops"
+up_s 1120
+drop_status 8 8
+check "the read for a return fails: no member" no "$(no_member)"
+check "nor on the next poll, with nothing kept from before" no "$(no_member)"
+kill $PDAEMON; wait $PDAEMON 2>/dev/null || true
+# A confd just started reads at once, however short the uptime.
+printf '%s\n' 'drops 8 kept 1 pre_ms 60000 post_ms 120000' \
+	'drop 8 at_ms 3000 age_s 6 to O6 cause los side line events 1 lost 0 more 0 collecting' \
+	'  +0.000 state O5 O6 cause los side line' > "$PFX/proc/odi_gpon/drops"
+up_s 9
+qemu-mips-static -L "$PFX" "$BIN" "$PPORT" "$HWMON" &
+PDAEMON=$!
+for _ in $(seq 40); do
+	curl -fsS -u "$AUTH" -o /dev/null "http://127.0.0.1:$PPORT/api/schema" && break
+	sleep 0.25
+done
+check "the first read after a start does not wait" yes "$(err "$(pstatus)" '"last_drop":{"at":"3","cause":"los"}')"
+kill $PDAEMON; wait $PDAEMON 2>/dev/null || true
+rm "$PFX/proc/odi_gpon/drops"
+rm "$PFX/proc/uptime"
 printf 'previous boot: %0300d reason=x\n' 0 > "$PFX/proc/odi_ramlog_prev"
 qemu-mips-static -L "$PFX" "$BIN" "$PPORT" "$HWMON" &
 PDAEMON=$!
@@ -4351,6 +4696,130 @@ check "a longer line is cut to 200 bytes and the string stays closed" yes \
 		"\"prev_boot\":\"$(printf '%0200d' 0)\"")"
 kill $PDAEMON; wait $PDAEMON 2>/dev/null || true
 rm -rf "$PFX"
+
+echo "== the whole flash download"
+# /proc/mtd and the read-only nodes come from a -L prefix, as for the previous
+# boot above. The node numbers are out of flash order on purpose, the aliases
+# and a second k0 are there to be ignored, and the writable nodes hold other
+# bytes, so a read of one shows in the sum. The third argument cuts the bound on
+# the sending child to 8 s.
+FPFX=/tmp/flash-root
+FPORT=$((PORT + 2))
+F="http://127.0.0.1:$FPORT/api/flash-backup"
+rm -rf "$FPFX"; mkdir -p "$FPFX/proc" "$FPFX/dev"
+PARTS='3 boot 00040000
+5 env 00002000
+4 env2 00002000
+0 config 0003c000
+9 k0 0014c000
+10 r0 00274000
+1 k1 0014c000
+2 r1 00274000'
+{
+	echo 'dev:    size   erasesize  name'
+	echo "$PARTS" | while read -r n name size; do printf 'mtd%s: %s 00001000 "%s"\n' "$n" "$size" "$name"; done
+	printf 'mtd6: 0014c000 00001000 "linux"\nmtd7: 00274000 00001000 "rootfs"\n'
+	printf 'mtd8: 00001000 00001000 "Partition_008"\nmtd11: 00001000 00001000 "k0"\n'
+} > /tmp/flash.mtd
+cp /tmp/flash.mtd "$FPFX/proc/mtd"
+: > /tmp/flash.want
+while read -r n name size; do
+	head -c $((0x$size)) /dev/urandom > "$FPFX/dev/mtd${n}ro"
+	head -c $((0x$size)) /dev/urandom > "$FPFX/dev/mtd$n"
+	cat "$FPFX/dev/mtd${n}ro" >> /tmp/flash.want
+done <<P
+$PARTS
+P
+head -c 4096 /dev/urandom > "$FPFX/dev/mtd11ro"
+flashd() {
+	qemu-mips-static -L "$FPFX" "$BIN" "$FPORT" "$HWMON" 8 &
+	FDAEMON=$!
+	for _ in $(seq 40); do
+		curl -fsS -u "$AUTH" -o /dev/null "http://127.0.0.1:$FPORT/api/schema" && break
+		sleep 0.25
+	done
+}
+# The pid of the child of the daemon, empty when it has none.
+child() {
+	for st in /proc/[0-9]*/stat; do
+		awk -v p="$FDAEMON" '{ pid = $1; sub(/^.*\) /, "") } $2 == p && $1 != "Z" { print pid }' "$st" 2>/dev/null || true
+	done | head -n 1
+}
+# A client that asks for the download, takes a little and then nothing.
+stall() {
+	rm -f /tmp/flash.stalled
+	python3 - "$FPORT" "$AUTH" <<'PY' &
+import base64, socket, sys, time
+s = socket.socket()
+s.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 4096)
+s.connect(("127.0.0.1", int(sys.argv[1])))
+a = base64.b64encode(sys.argv[2].encode()).decode()
+s.sendall(("GET /api/flash-backup HTTP/1.1\r\nHost: 127.0.0.1\r\nAuthorization: Basic %s\r\n\r\n" % a).encode())
+s.recv(64)
+open("/tmp/flash.stalled", "w").close()
+time.sleep(40)
+PY
+	STALL=$!
+	for _ in $(seq 40); do [ -e /tmp/flash.stalled ] && break; sleep 0.25; done
+}
+flashd
+rm -f /tmp/flash.got
+hdr=$(curl -s -u "$AUTH" -D - -o /tmp/flash.got "$F" | tr -d '\r')
+check "flash backup: served" yes "$(err "$hdr" 'HTTP/1.1 200 OK')"
+check "  as a download" yes "$(err "$hdr" 'Content-Disposition: attachment; filename="odi-flash-backup.bin"')"
+check "  of the sum of the eight partitions" yes "$(err "$hdr" 'Content-Length: 8388608')"
+check "  in flash order, by name, from the read-only nodes" "$(md5sum < /tmp/flash.want)" "$(md5sum < /tmp/flash.got)"
+check "  and again, the first one being done" 200 "$(code -u "$AUTH" "$F")"
+check "  it needs the credential" 401 "$(code "$F")"
+check "  and is a GET only" 405 "$(code -u "$AUTH" -X POST "$F")"
+check "  nor from another site" 403 "$(code -u "$AUTH" -H 'Sec-Fetch-Site: cross-site' "$F")"
+mv /etc/config/confd.auth /etc/config/confd.auth.kept
+check "  refused under the built-in password" 403 "$(code -u admin:admin "$F")"
+printf 'login=default\n' > /var/run/safe-mode
+printf 'admin:admin' > /etc/config/confd.auth
+check "  and on a safe-mode boot that opens it" 403 "$(code -u admin:admin "$F")"
+rm -f /var/run/safe-mode
+mv /etc/config/confd.auth.kept /etc/config/confd.auth
+# A node shorter than /proc/mtd says stands for a read that fails midway: curl
+# exit 18 is a body short of its Content-Length.
+cp "$FPFX/dev/mtd1ro" /tmp/flash.node
+head -c 4096 /tmp/flash.node > "$FPFX/dev/mtd1ro"
+rc=0; curl -s -u "$AUTH" -o /tmp/flash.got "$F" || rc=$?
+check "a read that ends early cuts the answer short of its length" 18 "$rc"
+check "  after what was read" yes "$([ "$(wc -c < /tmp/flash.got)" -lt 8388608 ] && echo yes || echo no)"
+rm -f "$FPFX/dev/mtd1ro"
+check "a node that cannot be opened is a 500, before any 200" 500 "$(code -u "$AUTH" "$F")"
+check "  that names the partition" yes "$(err "$(curl -s -u "$AUTH" "$F")" 'read-only node of partition k1')"
+cp /tmp/flash.node "$FPFX/dev/mtd1ro"
+grep -v '"env2"' /tmp/flash.mtd > "$FPFX/proc/mtd"
+check "a partition missing from /proc/mtd is a 500" 500 "$(code -u "$AUTH" "$F")"
+check "  that names it" yes "$(err "$(curl -s -u "$AUTH" "$F")" 'no partition named env2')"
+cp /tmp/flash.mtd "$FPFX/proc/mtd"
+printf 'running %s 1\n' "$$" > /tmp/fwu.state
+check "refused while a firmware write runs" 409 "$(code -u "$AUTH" "$F")"
+rm -f /tmp/fwu.state
+stall
+C=$(child)
+check "a stalled download does not hold the server" 200 \
+	"$(code --max-time 3 -u "$AUTH" "http://127.0.0.1:$FPORT/api/schema")"
+check "  one download at a time" 409 "$(code --max-time 3 -u "$AUTH" "$F")"
+check "  no firmware write meanwhile" yes \
+	"$(err "$(curl -s --max-time 3 -u "$AUTH" -X POST -d 'action=write&partition=1' "http://127.0.0.1:$FPORT/api/firmware")" 'a flash backup is downloading')"
+check "  the sending child runs at nice 19" 19 "$(awk '{ sub(/^.*\) /, ""); print $17 }' "/proc/$C/stat")"
+# The send timeout of the socket is 15 s: gone before that is the alarm.
+sleep 10
+check "  and is ended by its own bound" gone "$([ -n "$(child)" ] && echo alive || echo gone)"
+check "  after which another is served" 200 "$(code -u "$AUTH" "$F")"
+kill $STALL 2>/dev/null || true; wait $STALL 2>/dev/null || true
+stall
+C=$(child)
+kill $FDAEMON; wait $FDAEMON 2>/dev/null || true
+flashd
+check "confd starts again while the child of the old one still sends" 200 \
+	"$(code --max-time 3 -u "$AUTH" "http://127.0.0.1:$FPORT/api/schema")"
+kill $STALL "$C" 2>/dev/null || true; wait $STALL 2>/dev/null || true
+kill $FDAEMON; wait $FDAEMON 2>/dev/null || true
+rm -rf "$FPFX" /tmp/flash.mtd /tmp/flash.want /tmp/flash.got /tmp/flash.node /tmp/flash.stalled
 
 echo "== an idle client must not take the server down"
 # Single-threaded and serial, so a peer that connects and never sends used to
