@@ -16,6 +16,12 @@ int nv_set(const char *key, const char *value);
 /* 1 when kernel partition k<p> ('0' or '1') holds a uImage whose header and
  * data CRCs verify, i.e. one U-Boot's bootm would accept. */
 int slot_kernel_ok(char p);
+/* GET /api/flash-backup: answers, or forks the child that answers. */
+void emit_flash_backup(int fd);
+/* 1 while the child of the last flash backup is alive. */
+int flash_backup_running(void);
+/* The bound on that child, in seconds; main() lets make smoke shorten it. */
+extern unsigned long flash_backup_max_s;
 /*
  * Commit the running slot the one safe way: `nv commit <slot>` (odi-oss nv),
  * which refuses a slot that is not the running one and writes BOTH copies of

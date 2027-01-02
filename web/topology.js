@@ -84,7 +84,7 @@ const isNull = (n, exists) => Number.isNaN(n) || n === 0xffff || (n === 0 && !ex
  *   dangling  [{ from, what, target }] pointers to an entity that is not there
  *   notes     sentences about how an ambiguous pointer was read
  */
-function buildGraph(dumps) {
+function buildGraph(dumps, unread = new Set()) {
   const nodes = new Map();
   const edges = [];
   const dangling = [];
@@ -111,11 +111,12 @@ function buildGraph(dumps) {
   const link = (fromCls, fromId, toCls, toId, label) =>
     edges.push({ from: key(fromCls, fromId), to: key(toCls, toId), label: label || '' });
   /* Follow one pointer: an edge when the target exists, a dangling record
-     when it names an entity that does not, nothing when it is null. */
+     when it names an entity that does not, nothing when it is null. A class in
+     `unread` could not be read, so a pointer into it is not judged. */
   const follow = (owner, what, ptr, cls, edge) => {
     if (isNull(ptr, has(cls, 0))) return false;
     if (has(cls, ptr)) { edge(); return true; }
-    dangling.push({ from: owner, what, target: 'ME ' + cls + ' ' + hex(ptr) });
+    if (!unread.has(cls)) dangling.push({ from: owner, what, target: 'ME ' + cls + ' ' + hex(ptr) });
     return false;
   };
 
@@ -146,12 +147,17 @@ function buildGraph(dumps) {
   for (const [id, inst] of rows['130']) {
     const n = add('130', id, 3, 'Mapper ' + hex(id), []);
     const by = new Map();      /* IW TP id -> the p-bits that reach it */
+    let named = false;         /* a p-bit pointer is set */
     for (let p = 0; p < 8; p++) {
       const ptr = val(inst, 'IwTpPtrPbit' + p);
       /* 0 is unset here whatever exists: omcid skips a p-bit pointer of 0
          or 0xffff (apply_bridge.c). */
       if (Number.isNaN(ptr) || ptr === 0 || ptr === 0xffff) continue;
-      if (!has('266', ptr)) { dangling.push({ from: n.key, what: 'p-bit ' + p, target: 'ME 266 ' + hex(ptr) }); continue; }
+      named = true;
+      if (!has('266', ptr)) {
+        if (!unread.has('266')) dangling.push({ from: n.key, what: 'p-bit ' + p, target: 'ME 266 ' + hex(ptr) });
+        continue;
+      }
       if (!by.has(ptr)) by.set(ptr, []);
       by.get(ptr).push(p);
     }
@@ -160,7 +166,7 @@ function buildGraph(dumps) {
       n.lines.push(label + ' → IW ' + hex(iw));
       link('266', iw, '130', id, label);
     }
-    if (!by.size) n.lines.push('no p-bit points anywhere');
+    if (!by.size) n.lines.push(named && unread.has('266') ? 'IW TPs not read' : 'no p-bit points anywhere');
   }
   for (const [id, inst] of rows['45'])
     add('45', id, 5, 'Bridge ' + hex(id), []);
@@ -204,7 +210,7 @@ function buildGraph(dumps) {
         const sp = val(rows['266'].get(ptr), 'ServProPtr');
         const via = has('130', sp) ? ', through mapper ' + hex(sp) : '';
         if (via) { target = '130'; to = sp; }
-        if (!(via && sp === ptr)) {
+        if (!(via && sp === ptr) && !unread.has('130')) {
           kind = 'TP type 3, names IW TP ' + hex(ptr);
           quirk.push(hex(id) + ' \u2192 IW TP ' + hex(ptr) + via);
         }
@@ -217,11 +223,13 @@ function buildGraph(dumps) {
        flow. Still drawn, since frames do take it, but said. */
     if (type === 5 && has('266', ptr) && val(rows['266'].get(ptr), 'IwOpt') === 6)
       n.lines.push('broadcast GEM: a flow, not a service');
+    /* TP type 3 may name an IW TP: with those unread, a pointer no mapper
+       has could be either. */
+    if (type === 3 && target === '130' && unread.has('266') && !has('130', to)) target = null;
+    else if (!target) n.lines.push('TP type ' + type + ' is not drawn');
     if (target) {
       if (side === 'uni') follow(n.key, 'TP pointer', to, target, () => link('47', id, target, to));
       else follow(n.key, 'TP pointer', to, target, () => link(target, to, '47', id));
-    } else {
-      n.lines.push('TP type ' + type + ' is not drawn');
     }
     const br = val(inst, 'BridgeIdPtr');
     if (side === 'uni') follow(n.key, 'bridge pointer', br, '45', () => link('45', br, '47', id));
@@ -570,7 +578,7 @@ async function renderTopology(force) {
     }
   }
 
-  GRAPH = buildGraph(dumps);
+  GRAPH = buildGraph(dumps, new Set(failed.map((x) => x.slice(3))));
   msg.textContent = '';
   if (!GRAPH.nodes.size) {
     msg.textContent = failed.length

@@ -106,7 +106,9 @@ link from a warning, a guide or another view.
   receive and transmit levels as instruments (see "The look"), the registration
   ladder, the transceiver, the drawing of the stick, forwarding rates, and the
   MAC addresses the switch has learned. A pill in the header repeats the ONU
-  state and the receive level on every view.
+  state and the receive level on every view, in the colour of the headline
+  of that answer, except that a good line with a receive level near an edge of
+  the window is yellow there.
 - **Config** &mdash; grouped by what someone changing the line thinks about,
   not by the schema section a key lives in:
   - *Line* &mdash; `GPON_SN`, the PLOAM password, the four LOID keys, and the odi-only
@@ -184,7 +186,8 @@ link from a warning, a guide or another view.
   `omcicli voip`, masked until *Show secrets* asks for the password again
   (`POST /api/voip/secrets`).
 - **System** &mdash; *Firmware* (both partitions, what each one holds, image
-  upload and write, the one-shot trial boot); *Access* (the device name, this page's
+  upload and write, the one-shot trial boot, and putting one partition back from
+  a whole-flash file); *Access* (the device name, this page's
   credential, *Locked out? The safe mode*, a closed-by-default
   help block with what the odi-oss recovery boot is, how to leave it and how to
   enter it, the fibre status on the sign-in page, the stock SSH login on a
@@ -228,6 +231,11 @@ range only: never a guess. A value withheld until the reboot says so.
 
 The search on *Stock keys* also finds the editable keys, as links to them.
 
+A save that fails names each setting by its label, as a link to `#config/KEY`
+(`failedLine()` in `web/save.js`): the subtab opens and the field takes the focus,
+through the same route as the search results. A key written with another one
+(`LOID_OLD`) links to that one; a name with no control on the page stays a key name.
+
 ### The cost of a change, drawn the same way everywhere
 
 The four apply classes are the core information of this UI, so they have one
@@ -257,6 +265,20 @@ running one and writes both environment copies, read back, followed by
 for a reboot. The stock `nv` has no `commit` verb, and there confd falls back
 to a plain `nv setenv sw_commit`, one copy. It cannot be dismissed. When only
 the fallback copy disagrees the band says so.
+
+**A partition back from a whole-flash file.** The file is 8 MiB, and neither
+`/tmp` nor the upload limit holds that, so the browser cuts the kernel and root
+filesystem of one partition out of it (`web/slotfile.js`), drops only the erased
+`ff` tail of each, and sends them as a tar of `uImage` and `rootfs`. The stick
+then runs an ordinary write: the same route, `fwu_starter.sh` and `fwu.sh`, so the
+refusals (running, committed, fallback and armed partitions), the board check,
+the read-back and the write order are the ones of any update. The archive
+carries no flasher and no checksums: `fwu.sh` is the copy in the image, and it
+checks the kernel and root filesystem headers with `nv imgcheck` before it
+erases. The page checks the same for what it shows, and offers only the
+partition not running as the target. Bootloader, environment and config
+partition of the file are never read by the page beyond choosing those two
+parts, and never sent.
 
 A **reboot** (System > Firmware *Reboot*, or *Reboot now* in the save bar)
 is followed in a modal dialog with a progress bar, since nothing on the page
@@ -406,7 +428,7 @@ in odi-oss is the prose version and the source of truth.
 |---|---|---|---|
 | **LIVE** | at once | `apply.sh network`, run straight after the save; `apply.sh omci-live` for the VLAN keys and `RTK_DEVINFO_SPECVER`, also run straight after the save (omcid rereads the store on SIGHUP and rebuilds the connections in place, the ONU stays in O5; with an identity change saved and not applied it applies nothing, and the page offers *Apply now* for both); `apply.sh sfp`, `pause`, `mcast`, `tz` and `mgmt-vlan`, each straight after the save; `none` where the daemon reads the key each time it uses it | `LAN_IP_ADDR`, `LAN_SUBNET`, `LAN_ENABLE_IP2`, `LAN_IP_ADDR2`, `LAN_SUBNET2`, `LAN_ROUTES`; the six `VLAN_*` keys; `RTK_DEVINFO_SPECVER`; `OMCI_MCAST_VID`; `SFP_HOST_DDM`; `HOST_PAUSE`; `GPON_MCAST_DROP`; `POSIX_TZ_STRING`; `MGMT_VLAN`, `MGMT_VLAN_ADDR`; and, with action `none`, `OLT_SW_DOWNLOAD`, `OMCI_ACCEPT_REBOOT`, `OMCI_UNI_LOCK`, `OMCI_TCONT_ALLOC_UNSET`, `OMCI_VOIP_LINE_REPORT`, `ODI_DEVICE_NAME` |
 | **SERVICE RESTART** | internet stays up | `apply.sh syslog` / `apply.sh ntp` / `apply.sh dns` / `apply.sh igmp`, run straight after the save (apply.sh kills the daemon, busybox init respawns it, bounded by `APPLY_TIMEOUT_MS`) | `SYSLOG_SERVER`, `NTP_SERVER`, `DNS_SERVERS`, `IGMP_SNOOPING`, `IGMP_PON_DROP`, `MLD_SNOOPING` |
-| **INTERRUPTS INTERNET** | drops while the line reconnects | `apply.sh omci`, offered as *Apply now* behind a confirmation (omcid deactivates the ONU, clears its MIB and ranges it again, in the same process) | `GPON_SN`, `GPON_PLOAM_PASSWD`, the four `LOID*`, `OMCI_SW_VER1/2`, `GPON_ONU_MODEL`, `OMCC_VER`, `OMCI_VENDOR_PRODUCT_CODE`, `ONU_HW_VERSION`, `ONU_VENDOR_ID`, `OMCI_UNKNOWN_ME_OK`, `OMCI_FIXED_ME`, `OMCI_VEIP`, `OMCI_VEIP_SLOT_ID`, `OMCI_PRIVATE_ME`, `OMCI_POTS_PORTS`, `OMCI_POTS_SLOT_ID` |
+| **INTERRUPTS INTERNET** | drops while the line reconnects | `apply.sh omci`, offered as *Apply now* behind a confirmation (omcid deactivates the ONU, clears its MIB and ranges it again, in the same process) | `GPON_SN`, `GPON_PLOAM_PASSWD`, the four `LOID*`, `OMCI_SW_VER1/2`, `GPON_ONU_MODEL`, `OMCC_VER`, `OMCI_VENDOR_PRODUCT_CODE`, `ONU_HW_VERSION`, `ONU_VENDOR_ID`, `OMCI_UNKNOWN_ME_OK`, `OMCI_FIXED_ME`, `OMCI_VEIP`, `OMCI_VEIP_SLOT_ID`, `OMCI_PRIVATE_ME`, `OMCI_POTS_PORTS`, `OMCI_POTS_SLOT_ID`; `ODI_OWN_LINE` when it goes off (see "Own line settings") |
 | **REBOOT** | from the next start | *Reboot now*, behind a confirmation that names the slot it comes back on | `ELAN_MAC_ADDR`, `GPON_KEEP_DISABLE`, `GPON_DYING_GASP`, `ODI_LASER_UNVERIFIED`, `OMCI_GEM_US_RATE`, `SVLAN_TPID_8100` |
 
 The lists are `schema/settings.tsv` as it stands, and `make check` holds each class to its action; a key added there belongs in this table too.
@@ -506,6 +528,31 @@ What the page does differently there:
   valid` the stock diag does, under the stock header words; its rows also say
   whether they are a learned address or a multicast group (`Type`, `Ports`),
   and the page shows a group with its member ports.
+
+## Own line settings
+
+Both firmware slots read one settings store. With `ODI_OWN_LINE=1` odi-oss keeps
+its own copy of `OMCC_VER` and the four manual VLAN keys (odi-oss
+`docs/SETTINGS.md`, "Own line settings"). The switch is a row on Config > VLAN,
+folded with the rarely needed ones while it is off, and shown only when
+`/api/firmware` says `own_line` (a key that was never set is in no dump).
+
+- Turning it on copies the values in force, so nothing is applied. With any of
+  the five in the same Save or restore, it is written first, in a request of its
+  own: refused or unanswered, the values after it are not sent, because they
+  would reach the stock firmware. The page names what was not written.
+- Turning it off brings back the shared values, which nothing on the stick
+  shows before the write. A Save that turns it off and changes one of the five
+  is refused: the page judged that change against the own values. A restore
+  that turns it off writes all five of the file, also those equal to the own
+  ones, so the stock firmware gets them, and the review says so.
+- Off is an omci apply. With the identity switch on it is *Apply now*, which
+  drops the line only if omcid has to register again. With the switch off omcid
+  compares no OMCC version, and `apply.sh omci-live` runs with the save.
+- The action of `settings.tsv` is `omci`; confd leaves it out of `needs` when the
+  value written is 1.
+- `flash all` prints the own values in place of the shared ones while it is on,
+  so a settings backup made then does not hold the values of the stock firmware.
 
 ## What does your router send
 
@@ -1163,6 +1210,17 @@ remember to copy out of is not a backup, and it carries the identity keys in
 clear — which is the point of it, and why it needs the same credential as
 everything else.
 
+### The whole flash
+
+`GET /api/flash-backup` is the last resort copy: the eight partitions in flash
+order, byte for byte what `dd` over ssh reads (odi-oss docs/FLASHING.md). It is
+not a settings backup and there is no restore from the page. It is the one
+answer a child sends: it lasts as long as the client takes, and a serial server
+would either hold every other request for that long or cut off a slow link. The
+child runs at nice 19, one at a time, with `alarm()` as its bound. The page
+reads the whole answer before it saves anything, so a refusal or a cut download
+never leaves a file that looks like a backup.
+
 ### Encrypted backups
 
 The backup holds the serial number, the line login and every credential in the
@@ -1192,7 +1250,7 @@ nothing is written. The reset's backup takes the same optional password.
 
 ### Restoring a backup
 
-**No daemon route, deliberately.** The browser reads the file, parses it, and
+**No daemon route for settings, deliberately.** The browser reads the file, parses it, and
 replays it through `/api/config` — the same path the Config tab writes through,
 which validates every value against the schema, refuses the SerDes keys, demands
 `_confirm=identity` for the nine the line authenticates on, and reads every
@@ -1230,8 +1288,38 @@ know `<Value/>` elements and skip it: an older page still parses a new file, and
 a new page reads a file without the line as "leave the switch alone". It counts as
 an identity item (it changes what the OLT is told), shown in the table when it
 differs from the stick and set through `/api/switch`, not `/api/config`, when
-ticked. The other switch files, the admin password, SSH keys and extra host names
-are not in the backup, and its header comment says so.
+ticked.
+
+### The files beside the stores
+
+The two stores are not all of the partition that cannot be made again: the SSH
+host key, the sign-in keys, the first captured identity and, on some boards, the
+laser calibration the stock firmware left there. `/api/backup` puts them before
+the stores, one comment each (API.md), and not as a second format such as a tar:
+the backup stays one text file that an older page restores as before, the daemon
+needs no archive writer and the browser no archive reader, and `awk` and `base64`
+take a file out. Each block has its size and SHA-256 and the file has an end line
+with the count, because CBC does not notice a cut or changed file.
+
+Writing back is the one restore route (`/api/restore-file`), one file a request.
+It does not take a path: a fixed table holds each name it writes, its mode, its
+size limit and a check of its content. A file the table does not have stays in
+the backup. The web password is left out of it (setting one on the page does the
+same, without the chance of a lock-out), as are the start-up switches and
+`lan-ip`, which can cut the stick off. Every write goes to a temporary name,
+is read back and renamed, with 32 KB of the partition left free.
+
+The page compares the files of the chosen backup with those of a backup it takes
+from the stick, and saves a backup of the stick before the first write, which is
+the way back. It ticks only files the stick lacks, and only when the serial
+number and MAC address of the backup are the ones the stick holds: calibration,
+keys and identity of another unit do not belong on this one. Calibration is
+always asked for in a dialog of its own, and a no there leaves out the
+calibration alone. A stick whose settings were erased has
+no serial number to compare, and its recreated store has a MAC address of its own,
+so nothing is ticked there; the owner ticks. The two values are settings that
+can be copied to another unit, so a match is not proof of the same hardware and
+the calibration question does not claim it.
 
 ### Writing
 
@@ -1824,7 +1912,9 @@ and *Skip, I'll use Config* is on every step):
    1 to 10 characters of text, `0x` and 2 to 20 hex digits) and is turned into
    the 20 hex digits the store accepts, text and short hex zero-padded the way
    `odi_gpon_parse_pw` pads them.
-3. **VLAN**, as one question. *My router tags the VLAN* is `VLAN_CFG_TYPE` 1 with
+3. **VLAN**, as one question, each answer with the drawing of Config > VLAN
+   (`drawing()` in `web/delivery.js`), which follows the VLAN ID as typed; the
+   VLAN ID and priority fields sit right under *The stick tags it*. *My router tags the VLAN* is `VLAN_CFG_TYPE` 1 with
    `VLAN_MANU_MODE` 0 (transparent: with type 1 kept, as the image documents);
    *The stick tags it* is type 1, mode 1, a VLAN ID 1 to 4094 and a priority 0 to
    7; *Let the OLT decide* is `VLAN_CFG_TYPE` 0 (any type but 1 leaves the OLT
@@ -1840,7 +1930,10 @@ and *Skip, I'll use Config* is on every step):
    for the VLAN ones. Apply writes through the Config path (`withPairs` for the
    LOID pairs, `POST /api/config` with the identity confirmation, then
    `applyOmci`), only the keys that changed. A live view follows: the O1 to O5
-   ladder from `/api/status`, the GEM ports the OLT provisioned (ME 268), and a
+   ladder from `/api/status`, the GEM ports the OLT provisioned (ME 268), the
+   *On your router* line of Status (`routerSay()`, read with `services` once
+   `omcicli state` and the GEM ports have not changed for three polls, since the
+   OLT can still be writing the rules; a run that failed is asked again, and nothing is said in a MIB reset loop), and a
    hint when it stalls: with light and not at O5 after about 36 s, *usually a
    wrong serial number or PLOAM password*; LOS says there is no light.
 
@@ -1964,6 +2057,20 @@ it what it means and what to do. Rules for its words:
   router can switch the port off together with the light.
 - The dot repeats the colour, the words carry the meaning.
 
+Under the ladder, one sentence says what the stick does in the state (`STATE_SAYS`
+in `web/status.js`, after the state descriptions of G.984.3 and what the driver
+does); O5 has none, as the headline speaks for it. It stays when the link checks
+show, which hide the older note there.
+
+Under the *Registered* check, while it fails, one row says whether the PLOAM password
+was in play (`pwSays()` in `web/linkcheck.js`, from `ploam_pw`). *Asked and sent* is
+said when a Password message was pushed, which the driver does only for a request
+directed to this ONU; it is not said to be accepted, as nothing on the stick knows
+that. *Not asked* is said only when no request at all was received; the advice then
+names the serial number and the identity, not the password. A request counted without
+an answer may have been for another ONU, so nothing is said. The counts are since the
+stick started, and the row says so.
+
 The line *On your router* (`routerSay()` in `web/lanes.js`) is right or absent. It is
 there only when every rule of `omcicli services` is readable and in force, none is
 pending, refused or about to be replaced, and each upstream rule names the VLAN the
@@ -1976,6 +2083,21 @@ stick may have restarted with other settings), or an apply on this page
 (`linkRouter()` in `web/app.js`); none while another view reads or the page is
 hidden, and a run made for a router without an answer is used for it. A rule changed
 from a shell or another browser with no change of the MIB shows after a reload.
+
+*Last drop*, under *Line up*, is one quiet row about the last exit from O5 since
+the stick restarted: time of day, cause in plain words and how long until O5
+again, or that there was none. It is never coloured: what is wrong now is the
+headline's to say. There is no list, and nothing is stored: confd picks the last
+drop out of `/proc/odi_gpon/drops` (RAM of the kernel). The kernel renders that
+whole file on each open, up to some 150 KB, so confd opens it only when the O5
+transition totals of the status file changed, and keeps the result in its
+own memory. It opens the file at most once in 15 s, as a flapping line moves
+the totals at every poll; while a newer drop waits for that, the row is absent
+rather than showing an older one as the last. A record that filled up in a
+burst of drops may miss the lines of the later ones; the row then says it
+dropped again and gives no duration. The stick gives the drop in seconds of uptime; the page turns it
+into a time of day with the clock of the browser, so a stick without NTP shows
+no wrong time. The first registration after a boot is not a drop.
 
 ## The look
 
