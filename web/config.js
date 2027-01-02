@@ -12,6 +12,7 @@ import { $, el, get, createHelpToggle } from './dom.js';
 import {
   S, EDITS, VLAN_SET, provenance, applyOf, dependsUnmet, gatesOthers, dropIgnoredEdits, decodeMask,
   CLASS_LABEL, CLASS_MEANS, costBadge, imageAware, settingOf, identitySwitchOn, reportedNow, twoTags, vlanPicked, outerKnown,
+  OWN_LINE, ownKnown, ownOn, costOf,
 } from './state.js';
 import { hexAscii, snFromHex, snToHex, validateInput, valueProblem, serverWarning, mgmtVlanWarning, mgmtVlanSuspended } from './validate.js';
 import { renderFixedMeEditor } from './expert.js';
@@ -29,7 +30,7 @@ const GROUPS = {
   line: ['GPON_SN', 'GPON_PLOAM_PASSWD', 'LOID', 'LOID_PASSWD', 'LOID_OLD', 'LOID_PASSWD_OLD',
     'GPON_KEEP_DISABLE', 'GPON_DYING_GASP', 'ODI_LASER_UNVERIFIED'],
   vlan: ['VLAN_CFG_TYPE', 'VLAN_MANU_MODE', 'VLAN_MANU_TAG_VID', 'VLAN_MANU_TAG_PRI', 'VLAN_MANU_OUTER_VID', 'VLAN_EAPOL_UNTAGGED',
-    'RTK_DEVINFO_SPECVER', 'OMCI_MCAST_VID', 'SVLAN_TPID_8100'],
+    'RTK_DEVINFO_SPECVER', 'OMCI_MCAST_VID', 'SVLAN_TPID_8100', 'ODI_OWN_LINE'],
   identity: ['OMCI_VENDOR_PRODUCT_CODE', 'GPON_ONU_MODEL', 'ONU_HW_VERSION', 'ONU_VENDOR_ID', 'OMCI_SW_VER1', 'OMCI_SW_VER2', 'OMCC_VER',
     'OLT_SW_DOWNLOAD', 'OMCI_ACCEPT_REBOOT', 'OMCI_UNI_LOCK', 'OMCI_TCONT_ALLOC_UNSET',
     'OMCI_GEM_US_RATE'],
@@ -52,10 +53,10 @@ const GROUPS = {
    refuses them too. Kept off the Stock keys subtab as well: this image reads them. */
 const OWN_CONTROL = ['HOST_AUTONEG', 'HOST_SERDES'];
 /* Keys offered only on an image that can act on them: the daemon says so in
-   the firmware answer (mgmt_vlan: the switch driver has the parameter; outer_vid: flash knows the key). Hidden
+   the firmware answer (mgmt_vlan: the switch driver has the parameter; outer_vid, own_line: flash knows the key). Hidden
    everywhere else, not shown as stock keys either: the image does not read them. */
 const GATED = { MGMT_VLAN: () => !!S.FW.mgmt_vlan, MGMT_VLAN_ADDR: () => !!S.FW.mgmt_vlan,
-  VLAN_MANU_OUTER_VID: outerKnown };
+  VLAN_MANU_OUTER_VID: outerKnown, ODI_OWN_LINE: ownKnown };
 const offered = (r) => !GATED[r.name] || GATED[r.name]();
 /* Where a group is drawn: expert settings sit on the ONU identity subtab. */
 const TAB_OF = { expert: 'identity', system: 'access' };
@@ -707,6 +708,20 @@ function renderRow(row, readonly) {
       + 'To see it in force: omcli vlan over ssh, or pon/omcli_vlan.txt in the diagnostics bundle '
       + '(System, Download diagnostics).'));
   }
+  /* Both slots share the store: said where it is chosen, and where the one
+     value that lives on another view is this firmware own. */
+  if (row.name === OWN_LINE) {
+    left.append(el('p', 's-help', ownOn()
+      ? 'Turning it off brings the shared values back. This page cannot show what they are.'
+      : 'While it is off, a change here to the VLAN tag or the OMCC version also reaches the stock firmware.'));
+  }
+  if (row.name === 'OMCC_VER' && ownOn()) {
+    const a = el('a', null, 'Keep separate from the stock firmware');
+    a.href = '#config/vlan/' + OWN_LINE;
+    const p = el('p', 's-help', 'This value is for this firmware only: ');
+    p.append(a, document.createTextNode(' is on.'));
+    left.append(p);
+  }
   if (unmet) {
     left.append(el('p', 's-help', 'Not editable now: the firmware ignores this key unless '
       + unmet.join(' and ') + '. Change that first.'));
@@ -770,7 +785,7 @@ function renderRow(row, readonly) {
   if (imageAware()) {
     /* The apply class this image gives the key: what saving it costs.
     None on a key written with its pair: it is not edited here, so it has no save of its own to cost. */
-    if (set && !set.pair) addCostIcon(set.apply);
+    if (set && !set.pair) addCostIcon(row.name === OWN_LINE ? costOf(OWN_LINE, ownOn() ? '0' : '1') : set.apply);
   } else {
     const ap = applyOf(row);
     if (ap === 'restart:omci') addCostIcon('internet', 'Restarts OMCI');
@@ -945,4 +960,4 @@ function renderAll() {
   markPending();
 }
 
-export { showConfig, viewOf, renderDeviceNameFallback, forgetFilterVids, ntpLine, parseTz, renderValue, renderConfig, renderAll, renderRow, splitHelp, groupOf, markPending, GROUPS, OWN_CONTROL };
+export { showConfig, viewOf, labelOf, renderDeviceNameFallback, forgetFilterVids, ntpLine, parseTz, renderValue, renderConfig, renderAll, renderRow, splitHelp, groupOf, markPending, GROUPS, OWN_CONTROL };

@@ -55,4 +55,45 @@ function snapshotRows(keys) {
   return [said, table];
 }
 
-export { snapshotTaken, snapshotRows };
+/*
+ * The section is a fold: closed while nothing differs. A choice of the owner
+ * is kept in this browser, with the differences that were there when they made
+ * it: one that was not among them opens the fold again.
+ */
+const FOLD_KEY = 'confd-identity-fold';
+
+/* The words of the summary line, and one mark for each setting that differs. */
+function snapshotState(keys) {
+  const differs = [];
+  let unknown = false;
+  for (const { key, captured, current } of keys) {
+    const state = STATES[`${captured}/${current}`];
+    if (!state) unknown = true;
+    if (!state || state[1]) differs.push(`${key}:${captured}/${current}`);
+  }
+  const n = differs.length;
+  const said = unknown ? 'cannot compare' : !n ? 'same as now' : n === 1 ? '1 setting differs' : `${n} settings differ`;
+  return { differs, said };
+}
+
+function readFold() {
+  try {
+    const v = JSON.parse(localStorage.getItem(FOLD_KEY));
+    return v && typeof v.open === 'boolean' && Array.isArray(v.seen) ? v : null;
+  } catch (e) { return null; }
+}
+
+function writeFold(open, seen) {
+  try { localStorage.setItem(FOLD_KEY, JSON.stringify({ open, seen })); } catch (e) { /* not kept */ }
+}
+
+function snapshotOpen(differs) {
+  const was = readFold();
+  if (!was) return differs.length > 0;
+  /* A difference that went away is forgotten, so it is new if it comes back. */
+  const seen = was.seen.filter((d) => differs.includes(d));
+  if (seen.length !== was.seen.length) writeFold(was.open, seen);
+  return was.open || differs.some((d) => !seen.includes(d));
+}
+
+export { snapshotTaken, snapshotRows, snapshotState, snapshotOpen, writeFold };

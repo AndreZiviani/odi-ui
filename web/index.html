@@ -159,6 +159,7 @@
         <section class="block">
           <h2>Registration</h2>
           <ol class="ladder" id="ladder" aria-label="ONU state"></ol>
+          <p class="statesay" id="statesay" hidden></p>
           <p class="state-note" id="statenote"></p>
           <!-- The link check, stage by stage (linkcheck.js). -->
           <div id="linkcheck" hidden>
@@ -284,8 +285,8 @@
       <p class="lede">What the OLT is told this ONU is.</p>
       <div id="identity-switch" class="switchrow" hidden></div>
       <div id="identity-out"></div>
-      <section class="block" id="identity-snapshot" hidden>
-        <h2>First captured identity</h2>
+      <details class="expert" id="identity-snapshot" hidden>
+        <summary id="identity-snapshot-head">First captured identity: <span id="identity-snapshot-sum"></span></summary>
         <p id="identity-snapshot-meta" class="help"></p>
         <p class="help">The snapshot is the identity this stick held at the first boot of this image.
            If the configuration was erased before that, it holds defaults. If you set the identity
@@ -305,7 +306,7 @@
           <button id="identity-keep-go" type="button" disabled>Keep the current values as the snapshot</button>
         </div>
         <p id="identity-restore-result" role="status"></p>
-      </section>
+      </details>
       <div class="settings" id="set-identity"></div>
       <details class="expert" id="expert" hidden>
         <summary>Expert settings</summary>
@@ -330,7 +331,7 @@
                 auto-negotiation off. A change is a trial: it reverts by itself after two minutes unless you
                 keep it, and keeping it only works if this page still answers in the new mode.</p>
               <p class="s-help" id="hostlink-an-fb" hidden></p>
-              <p class="s-help" id="hostlink-an-na" hidden>Not changeable while the host port runs 2.5G, HiSGMII or SGMII:
+              <p class="s-help" id="hostlink-an-na" hidden>Not changeable while the host port runs 2.5G, HiSGMII, SGMII or Automatic:
                 the link mode sets it and the port is forced. Go back to Fiber 1G below to change it.</p>
               <details class="s-more">
                 <summary>If the stick becomes unreachable</summary>
@@ -355,12 +356,15 @@
               <p class="s-help">How the host port talks to the router. Leave it on Fiber 1G (the default and
                 the most compatible) unless the router port needs another mode. 2.5G is for a router port
                 that runs 2.5G, with auto-negotiation off. SGMII (1G, no negotiation) is only for a router
-                port set to SGMII at 1 Gbit/s. A wrong mode makes the stick unreachable until the trial
+                port set to SGMII at 1 Gbit/s. Automatic (experimental) tries 2.5G and Fiber 1G, with and
+                without negotiation, and keeps what works (Link mode now shows what it is trying); it does not
+                find HiSGMII or SGMII, and with a router that sends nothing the link can drop now and then. It
+                has not been tried on a stick yet. A wrong mode makes the stick unreachable until the trial
                 reverts by itself, after 120 seconds; keeping it only works if this page still answers in
                 the new mode.</p>
               <details class="s-more">
                 <summary>If the stick becomes unreachable</summary>
-                <p>A boot in 2.5G, HiSGMII or SGMII that sees no link falls back to Fiber 1G for that boot, and
+                <p>Automatic has no fallback: it keeps searching. A boot in 2.5G, HiSGMII or SGMII that sees no link falls back to Fiber 1G for that boot, and
                    the banner says so; the setting is kept. In SGMII a router port in another mode can go
                    unnoticed, so there may be no fallback. If it still cannot be reached: plug it in, wait about
                    80 seconds, pull it, wait a few seconds; three times in a row; then plug it in and leave it
@@ -548,7 +552,20 @@
           <button id="fw-upload" type="button">Upload</button>
         </div>
         <p class="help">Uploading only stages it in RAM. Writing it to a partition is a separate step.</p>
+        <p class="help">Before the first write, you can save a last resort copy of the
+           <a href="#system/backup">whole flash</a>.</p>
         <div id="fw-upload-out"></div>
+        <details class="more" id="slot-restore" hidden>
+          <summary>Put a partition back from a whole-flash file</summary>
+          <p>Takes one firmware partition out of a file made by
+             <a href="#system/backup">Download whole flash</a> and writes it to the partition this stick is
+             <strong>not</strong> running. Nothing else in the file is written: not the bootloader, not its
+             settings, not the config partition. What the target holds now is lost.</p>
+          <div class="formrow">
+            <label>Whole-flash file <input id="fr-file" type="file" accept=".bin"></label>
+          </div>
+          <div id="fr-out"></div>
+        </details>
         <div id="fwout"></div>
         <details class="more">
           <summary>How a trial boot works</summary>
@@ -736,8 +753,9 @@
       <div class="block-row">
         <section class="block">
           <h2>Backup</h2>
-          <p class="help">Both config stores, identity included: the serial number, the line login and the keys.
-             Take one before anything you cannot undo, and protect it with a password.</p>
+          <p class="help">One file with the settings and the other files of the settings area: serial number, line login,
+             password, SSH keys, and the laser calibration where the stick has one. Take one before anything you
+             cannot undo, and protect it with a password.</p>
           <div class="grid2">
             <label>Password <input id="backup-pass" type="password" autocomplete="new-password"></label>
             <label>Again <input id="backup-pass2" type="password" autocomplete="new-password"></label>
@@ -748,8 +766,8 @@
             <button id="backup-plain" type="button">Download without encryption</button>
           </div>
           <p class="help">The password is not stored anywhere: without it the file cannot be read, here or
-             anywhere else.<span id="backup-plain-help"> The plain file keeps every secret readable by anyone
-             who gets it.</span></p>
+             anywhere else.<span id="backup-plain-help"> The plain file holds the SSH private key, the
+             password hash and every secret of the settings, for anyone who gets it.</span></p>
           <div id="backup-out"></div>
         </section>
 
@@ -762,7 +780,8 @@
             <label>Password <input id="restore-pass" type="password" autocomplete="off"></label>
             <button id="restore-decrypt" type="button">Decrypt</button>
           </div>
-          <p class="help">Nothing is written until you have seen what differs.</p>
+          <p class="help">Nothing is written until you have seen what differs. Before writing, your browser
+             saves what the stick holds now, encrypted only if the chosen file is.</p>
           <details class="more">
             <summary>What a restore is allowed to write</summary>
             <p>Every value goes through the same validation the Config fields use, so
@@ -772,11 +791,29 @@
                backup restored onto a <em>different</em> stick would otherwise
                overwrite the serial number and MAC key its line authenticates on. Tick
                only the rows to copy.</p>
+            <p>Files are written whole, and only the ticked ones: the laser calibration, the
+               SSH host key and sign-in keys, the first captured identity, the extra host names
+               and three page options. The password of this page and the start-up switches
+               are in the backup but are not written from here.</p>
           </details>
           <div id="restore-out"></div>
-          <p><button id="restore-go" type="button">Write the differences</button></p>
+          <p><button id="restore-go" type="button" disabled>Write to the stick</button></p>
         </section>
       </div>
+
+      <section class="block">
+        <h2>Whole flash</h2>
+        <p class="help">One file with everything on the flash: both firmware partitions, the bootloader and the
+           settings. It is a last resort copy. One firmware partition of it can be put back on
+           <a href="#system/firmware">System &gt; Firmware</a>; the rest is put back by hand over SSH. To keep or
+           move your settings, use the backup above.</p>
+        <p class="help">It holds your passwords and keys, and it is not encrypted: keep it private.</p>
+        <p id="flash-locked" class="callout warn" hidden>No download while this page answers to the built-in
+           <code>admin</code> / <code>admin</code>. On a safe-mode boot that is the whole boot: download it
+           after the reboot.</p>
+        <p><button id="flash-go" type="button">Download whole flash</button></p>
+        <div id="flash-out" role="status"></div>
+      </section>
 
       <section class="block">
         <h2>Reset the service config</h2>

@@ -21,9 +21,10 @@ import { $, el, createHelpToggle, ask, send } from './dom.js';
 import {
   S, EDITS, readValues, CLASS_LABEL, CLASS_RANK, costBadge, imageAware, settingOf,
   IDENTITY_SWITCH, identitySwitchOn, reportedNow, vlanRisk, waitingVlanRisk, leavesOltRules, dropIgnoredEdits,
+  OWN_LINE, OWN_KEYS, OWN_OFF_RISK, ownGoesOff, ownCost, costOf,
 } from './state.js';
 import { invalidEdits, onMgmtVlan, VLAN_KEYS } from './validate.js';
-import { renderAll, markPending } from './config.js';
+import { renderAll, markPending, showConfig, viewOf, labelOf } from './config.js';
 import { isNetKey, netaddrActive, servedOn, startTrial, originOf, followAddresses } from './netaddr.js';
 import { trySaved } from './identitytrial.js';
 import { followReboot } from './firmware.js';
@@ -100,7 +101,7 @@ function refreshSaveBar() {
   const byClass = {};
   for (const k of EDITS.keys()) {
     /* An identity key the switch keeps from the OLT costs nothing now. */
-    const c = reportedNow(k) ? (settingOf(k) || {}).apply : null;
+    const c = reportedNow(k) ? costOf(k, EDITS.get(k)) : null;
     if (c) byClass[c] = (byClass[c] || 0) + 1;
   }
   const host = $('#saveclasses');
@@ -121,6 +122,59 @@ const form = (body) => ({
   headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
   body: new URLSearchParams(body).toString(),
 });
+
+/* A setting that was not saved: its label, as a link that opens the subtab it
+   is on and focuses the field, and why. A key written with another one is
+   edited there. A name with no control on the page stays as it is. */
+function failedLine(name, why) {
+  const key = (settingOf(name) || {}).pair || name;
+  const row = S.SCHEMA.find((r) => r.name === key);
+  const line = el('div', 'bad');
+  if (!row || !viewOf(key)) {
+    line.textContent = `${name}: ${why}`;
+    return line;
+  }
+  const a = el('a', null, labelOf(row));
+  a.href = '#config/' + key;
+  /* The address already names it, so nothing would happen by itself. */
+  a.onclick = () => { if (location.hash === '#config/' + key) showConfig(key); };
+  line.append(a, ': ' + why);
+  return line;
+}
+
+/*
+ * POST /api/config with `pairs`, or null when the sign-in is gone. Turning the
+ * own line settings on goes first, in a request of its own: the values sent
+ * after it are kept for this firmware, and were it refused they would reach
+ * the stock firmware, so nothing else is sent then.
+ */
+async function postConfig(pairs) {
+  const post = async (list) => {
+    const r = await send('/api/config', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: encode(list),
+    });
+    if (r.status === 401) { location.href = '/login'; return null; }
+    return r.json();
+  };
+  const on = pairs.find(([k, v]) => k === OWN_LINE && v === '1');
+  const rest = pairs.filter((p) => p !== on);
+  if (!on || !pairs.some(([k]) => OWN_KEYS.includes(k))) return post(pairs);
+  const first = await post([on]);
+  if (!first) return first;
+  /* What was written stays reported, and the values left are named. */
+  const done = first.results || [];
+  const left = (why) => [...done, ...rest.filter(([k]) => k !== '_confirm')
+    .map(([name]) => ({ name, ok: false, error: why }))];
+  if (!done.some((x) => x.ok)) return { ...first, results: left('not written, as the setting before it was not') };
+  try {
+    const then = await post(rest);
+    return then && { ...then, results: [...done, ...(then.results || [])] };
+  } catch (e) {
+    return { ...first, results: left(`it may not be written: ${e.message || e}`) };
+  }
+}
 
 /* Every way out of a save, the early ones included, ends in refreshSaveBar():
    what it put into #saveout is only seen once the bar shows it. */
@@ -153,10 +207,20 @@ async function writeEdits(out) {
   const bad = invalidEdits();
   if (bad.length) {
     for (const [name, why] of bad) {
-      out.append(el('div', 'bad', `${name}: ${why}`));
+      out.append(failedLine(name, why));
     }
     return;
   }
+  /* Turning the own line settings off shows the shared values only after the
+     write: a change to one of the five typed beside it was made against the
+     own ones, and the rest would not be what the page showed. */
+  const off = ownGoesOff(pairs);
+  if (off && pairs.some(([k]) => OWN_KEYS.includes(k))) {
+    out.append(el('div', 'bad', 'Not saved. Save "Keep separate from the stock firmware" on its own first: '
+      + 'the VLAN tag settings and the OMCC version then show the shared values, and you can change those.'));
+    return;
+  }
+
   /* The ISP login is tried and not stored, where the image can do that. Held
      from here: it asks the stick, and typing would turn Save on again. */
   holdSave(true);
@@ -171,12 +235,15 @@ async function writeEdits(out) {
   if (imageAware()) {
     const after = { ...S.VALUES, ...Object.fromEntries(pairs) };
     const leaves = leavesOltRules(S.VALUES, after);
-    live = omciCost(pairs.map(([k]) => k)) === 'live';
+    live = omciCost(pairs.map(([k]) => k), S.VALUES, after) === 'live';
     /* One save at a time while the stick is asked; save() turns it on again. */
-    if (leaves || live) holdSave(true);
-    const own = vlanRisk(S.VALUES, after, leaves ? await installedRules() : null);
-    const risk = [own, live ? await waitingRisk(pairs, own) : null].filter(Boolean).join(' ');
-    if (risk && !(await confirmClass(pairs.some(([k]) => k === 'SVLAN_TPID_8100') ? 'reboot' : 'live', risk + ' Continue?', 'Save'))) {
+    if (leaves || live || off) holdSave(true);
+    const own = [off ? OWN_OFF_RISK : null, vlanRisk(S.VALUES, after, leaves ? await installedRules() : null)]
+      .filter(Boolean).join(' ');
+    /* Off, the shared values take the place of what waited. */
+    const risk = [own, live && !off ? await waitingRisk(pairs, own) : null].filter(Boolean).join(' ');
+    const cls = pairs.some(([k]) => k === 'SVLAN_TPID_8100') ? 'reboot' : off ? ownCost('0') : 'live';
+    if (risk && !(await confirmClass(cls, risk + ' Continue?', 'Save'))) {
       out.append(el('div', 'warn', 'Not saved.'));
       return;
     }
@@ -237,13 +304,8 @@ async function writeEdits(out) {
   try {
     let res = { results: [], needs: [], apply: 'none' };
     if (rest.some(([k]) => k !== '_confirm')) {
-      const r = await send('/api/config', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-        body: encode(rest),
-      });
-      if (r.status === 401) { location.href = '/login'; return; }
-      res = await r.json();
+      res = await postConfig(rest);
+      if (!res) return;
     }
     const written = [];
     /* Put back to the old value while the save ran, by hand or with Undo: no
@@ -251,11 +313,7 @@ async function writeEdits(out) {
     const undone = [];
 
     for (const item of res.results || []) {
-      const line = el('div', item.ok ? 'good' : 'bad');
-      line.textContent = item.ok
-        ? `${item.name} = ${item.value}`
-        : `${item.name}: ${item.error}`;
-      out.append(line);
+      out.append(item.ok ? el('div', 'good', `${item.name} = ${item.value}`) : failedLine(item.name, item.error));
       if (!item.ok) continue;
       if (typed.has(item.name) && !EDITS.has(item.name)) {
         undone.push([item.name, S.VALUES[item.name] || (settingOf(item.name) || {}).unset || '']);
@@ -366,8 +424,17 @@ async function followUp(res, written, out, asked = true) {
   if (needs.includes('pause')) await applyLive(out, 'pause', 'PAUSE toward the router is applied now.');
   if (needs.includes('mcast')) await applyLive(out, 'mcast', 'Applied. The multicast filter of the fibre side is set now.');
   if (needs.includes('omci')) {
-    const cost = omciCost(written);
-    if (cost === 'unreported') {
+    /* As written, not as read back: a failed read leaves the old values. */
+    const now = Object.fromEntries((res.results || []).filter((x) => x.ok).map((x) => [x.name, x.value]));
+    const cost = omciCost(written, {}, now);
+    /* The own line settings went off, and no other key re-registers for sure. */
+    const back = now[OWN_LINE] !== undefined && now[OWN_LINE] !== '1'
+      && omciCost(written.filter((k) => k !== OWN_LINE)) !== 'internet';
+    if (cost === 'internet' && back) {
+      out.append(el('div', 'warn', 'Saved. The shared values take effect with Apply now. The line drops if omcid '
+        + 'has to register again, as for another OMCC version.'));
+      offer(out, 'omci', 'internet', 'Apply now', () => applyOmci(out, true));
+    } else if (cost === 'unreported') {
       out.append(el('div', 'hint', 'Saved. Not reported to the OLT while the identity switch '
         + 'is off, so this save changes nothing on the line and offers no apply.'));
     } else if (cost === 'internet') {
@@ -412,6 +479,11 @@ function maskCost(name, before, after) {
    a save cannot change those. */
 function omciCost(names, before = {}, after = {}) {
   const costs = names.map((k) => {
+    /* Turning it on leaves nothing to apply. */
+    if (k === OWN_LINE) {
+      const to = after[k] !== undefined ? after[k] : S.VALUES[k];
+      return to === '1' ? null : ownCost(to);
+    }
     const set = settingOf(k);
     if (!set) return maskCost(k, before, after);
     if (set.action !== 'omci') return null;

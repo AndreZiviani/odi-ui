@@ -17,6 +17,74 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   seconds since boot. They are taken from the clock of the computer that shows the page, and the page says so. The
   search finds the times shown, and a copy of the lines carries them. The diagnostics bundle and syslog do not change.
 
+- Development: the buffer for the key help (`schema/meta.tsv`) grew from 40 KB to 45 KB, so that the help text of all the keys fits. Without it the daemon would cut the end of the file.
+
+- Config, Network, Host port: the link mode has a new choice, *Automatic
+  (experimental)*, for the odi-oss `HOST_SERDES=auto`, and *Link mode now*
+  says which mode the search runs. It needs an odi-oss image with that mode;
+  an older one answers the try with a message and changes nothing. Not yet run
+  on a stick.
+
+- Config > VLAN: new switch *Keep separate from the stock firmware* (`ODI_OWN_LINE`, folded with the rarely needed
+  settings while off). With it this firmware keeps its own VLAN tag settings and OMCC version, and the stock firmware
+  in the other slot keeps its values. Turning it on changes nothing on the line. Turning it off brings the shared
+  values back; the page cannot show them before. A Save refuses to turn it off together with a change to those
+  settings, and a settings restore writes it first. A Save that gets no further than the switch, refused or
+  unanswered, names what was not written. A restore of a file that turns it off says that the stock firmware gets
+  the VLAN tag settings and OMCC version of the file. Shown only on a firmware that has the key (`own_line` in
+  `/api/firmware`). A backup made while it is on does not hold the values of the stock firmware.
+  (Refs AndreZiviani/odi-oss#552)
+
+- Config > ONU identity: *First captured identity* is now a section that opens and closes. It is closed while every value is the same as the capture, and open when something differs. The summary line says which, for example *same as now* or *2 settings differ*. This browser remembers when you open or close it; a new difference opens it again. It is read again after a save, so the summary line follows what is stored. Reading the snapshot again on the same page never closes or hides it while you use it. The answer of a restore or keep is never left in a closed section. Refs AndreZiviani/odi-oss#552
+- A save that fails now names the setting by its label instead of the key name, and the name is a link that opens the right subtab and puts the cursor in the field.
+- Setup wizard, VLAN step: each answer now has the drawing of Config > VLAN, the frame on the fibre and at the router, and it follows the VLAN ID as you type it. The VLAN ID and priority fields sit under their own answer, no longer below all of them.
+- Status: under the O1 to O5 ladder, one plain sentence says what the stick is doing in O1 to O4, O6 and O7, also while the checks show. Before, a phone had only the state number.
+- Setup wizard, last step: once the line is up it says *On your router:* and what to set there, by the same rule as Status. It says nothing when the VLAN rules of the OLT do not settle it, or while the OLT keeps resetting the setup. The live view goes on asking for a few seconds longer, until the setup of the OLT stops changing, and asks again after a read that failed.
+- Status, while registration fails: a row under the checks says whether the OLT asked for the PLOAM password since the stick started, and whether the stick sent it. It is never shown, and sent does not mean accepted. There is no row when the counts do not settle it (a request that may have been for another ONU). When the OLT never asked, the advice points at the serial number and identity instead of the password. `/api/status` has the new member `ploam_pw`, two counts.
+- Setup wizard: when no VLAN priority is stored, the review says why it writes 0.
+- Development: `scripts/shot.mjs` gets past the sign-in page and the password step again.
+- The pill in the header now has the colour of the headline on Status. During a normal registration it was red while the headline was yellow. Its tooltip says the headline. It stays yellow for a receive level near an edge of the window, which the headline does not mention. After a poll without an answer it stays neutral until the new headline. The GPON dot in the drawing follows the same colour outside O5, where it was always red.
+- Status, the stick drawing: with loss of signal the fibre line is grey instead of yellow, and the Optics dot is no longer green.
+- Setup wizard: the step title no longer gets a blue box that makes it look like a text field when the dialog opens by itself or by keyboard. It still takes the focus.
+- On a phone the subtabs now wrap to a second row. Before, the last ones were cut off or off the screen, also the selected one, with no sign that the row scrolls. The selected one is thickened there without getting wider, so a tap does not move another tab to the other row.
+- OMCI > Topology: a pointer into a table that could not be read is no longer reported as naming an entity that does not exist. A mapper says "IW TPs not read" only when one of its p-bits points into that table.
+
+- Status: a *Last drop* row under *Line up* says when the line last dropped, why, and how long until it was back,
+  for example "14:02 today, light lost, back after 12 s", or that there was none since the stick restarted. Only the
+  last one is shown and nothing is stored. When the light was lost before the line was back and was not the cause, as
+  after a fibre pulled slowly, where the OLT deactivates the stick first, that is named too. The time comes from the clock of the browser, so it does not need NTP on
+  the stick. After a burst of drops too long for the record of the driver, it says that the line dropped again
+  instead of how long it was away. On a line that keeps dropping, the row can be missing for up to 15 s after a
+  new drop. It needs the odi-oss driver; `/api/status` has a new `last_drop` member.
+
+- System > Firmware: *Put a partition back from a whole-flash file* writes the kernel and root filesystem of one
+  partition of a file made by *Download whole flash* to the partition not running, on an image that has the flasher
+  (odi-oss after v1.25.0). The browser cuts the pair out, shows what each partition of the file holds (stock or
+  odi-oss, kernel and date, sizes, empty or damaged) and what the target holds now, and asks. The write is the
+  ordinary one, with its refusals; nothing is armed, and **Try** is separate. The bootloader, its environment and the
+  config partition are never written. Trying a stock partition now says that a good stock boot makes it the
+  committed one. New `image=slot` on `POST /api/firmware`, `slot_restore` in `GET /api/firmware`.
+  The question names the file, says the files of the root filesystem are not verified, and over a partition not
+  holding odi-oss that it may be the only copy of the stock firmware.
+  The state of the stick is read again before the question.
+  (odi-oss #743)
+- System > Backup & reset: the settings backup now carries the other files of the settings area too: the password hash,
+  the SSH host key and sign-in keys, the first captured identity, extra host names, switch files, and the stock laser
+  calibration where the stick has it. It stays one text file that ends on the last store, as `tools/config-backup.sh`
+  of odi-oss expects, encrypted as before, and older backups restore as before. The text by the button says what a
+  plain file gives away. Restore lists the files that differ or are missing, shows the sign-in keys and host names the
+  backup holds, and writes only the ticked ones: no file is ticked for a backup of another stick, and calibration asks
+  in a dialog of its own, where a no skips it alone. The web password, the start-up switches and the stock OMCI files
+  are not written from the page. The restore button says how much it writes and is off when nothing is chosen. Before
+  writing, the browser saves what the stick holds, as the way back (encrypted only if the chosen backup is), and asks
+  again when that copy cannot hold a file about to be overwritten. New route `POST /api/restore-file`;
+  `GET /api/backup` adds the file blocks. The saved log of a crash is not a setting and stays out. (odi-oss #743)
+- System > Backup & reset: *Download whole flash* saves everything on the flash (boot environment, settings area, both
+  firmware partitions) as one file, the same bytes as the ssh recipe of odi-oss. It is a last resort copy, put back by
+  hand over SSH, and it holds passwords and keys, so it is refused like the settings backup while the built-in password
+  is in force. New route `GET /api/flash-backup`. The page stays usable during the download, and refuses a firmware write
+  until it ends; a write started over SSH is not held back. (odi-oss #743)
+
 ## v1.30.0 (2026-12-31)
 
 - System > Logs & tools: the text about the diagnostics bundle no longer says that the last four characters of the serial number,

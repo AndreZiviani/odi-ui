@@ -156,7 +156,8 @@ const goTo = (hash) => () => { location.hash = hash; };
 
 /*
  * f: what renderStatus already worked out (rx and tx with their meter
- * verdicts, module temperature, ONU state, LOS) plus the raw /api/status
+ * verdicts, module temperature, ONU state, LOS, the colour of the GPON dot)
+ * plus the raw /api/status
  * members this view reads itself.
  */
 function renderOverview(f) {
@@ -188,7 +189,7 @@ function renderOverview(f) {
     [txv === null ? 'Laser —' : `Laser ${signed(txv, 2)} dBm`],
     [f.temp === null ? 'Module —' : `Module ${signed(f.temp, 1)} °C`],
     ['↓ 1490 nm  ↑ 1310 nm', 'ov-sub'],
-  ], f.tx.verdict, scrollTo('#tx'));
+  ], f.los && f.tx.verdict === 'ok' ? 'none' : f.tx.verdict, scrollTo('#tx'));
 
   const busy = cpuBusy(f.st.cpu);
   const cpu = part('ov-cpu', 'CPU', [[busy === null ? 'measuring' : busy.toFixed(0) + ' % busy']],
@@ -205,7 +206,7 @@ function renderOverview(f) {
   const gpon = part('ov-gpon', 'GPON', [
     [f.state ? `${f.state} ${STATE_NAMES[f.state] || ''}`.trim() : 'No state'],
     [onuId ? 'ONU-ID ' + onuId[1] : 'ONU-ID —', 'ov-sub'],
-  ], !f.state ? 'none' : f.state === 'O5' ? 'ok' : 'bad', scrollTo('#ladder'));
+  ], f.gpon, scrollTo('#ladder'));
 
   const r = pickRates(fibreRates(f.st.raw_counters));
   const rateText = (v) => (v === null || v === undefined ? 'measuring' : bitrate(v));
@@ -237,7 +238,7 @@ function renderOverview(f) {
      and up below, and the line moves while the ONU is in service. The same
      figures are in the Switch part, so the line stays out of the way of a
      screen reader. */
-  const fibreLine = el('div', 'ov-line ov-glass' + (f.state === 'O5' && !f.los ? ' flowing' : ''));
+  const fibreLine = el('div', 'ov-line ov-glass' + (f.los ? ' dark' : f.state === 'O5' ? ' flowing' : ''));
   fibreLine.setAttribute('aria-hidden', 'true');
   if (r && r.down !== null && r.up !== null) {
     fibreLine.append(el('span', 'ov-rate down', '\u2193 ' + bitrate(r.down)),
