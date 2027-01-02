@@ -11977,6 +11977,13 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
   doc.dispatchEvent(new Event('values-read'));
   ok(byId('simple-sn').value === 'ODIA55555555', 'settings: values read again are shown');
 
+  /* A changed user name alone is a change, and needs a new password. */
+  await show(HELD);
+  type('simple-user', 'someone');
+  ok(barNode().hidden === false && /Changed: password\./.test(text()), 'settings password: a new user name alone is a change: ' + textOf(barNode()));
+  await press();
+  ok(sent.length === 0 && textOf(byId('simple-pass2-msg')) !== '', 'settings password: and asks for the new password');
+
   ok(!/Config\b/.test(textOf({ nodeType: 1, children: [], _text: readFileSync(join(root, 'web', 'wizard.js'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').match(/'[^'\n]*'/g).join(' ') })),
      'settings: the wizard no longer sends people to Config');
   const src = readFileSync(join(root, 'web', 'settings.js'), 'utf8');

@@ -90,7 +90,7 @@ function problems() {
   if (ploam) out.ploam = ploam;
   const changed = plan(T).pairs.some(([k]) => k.startsWith('VLAN_'));
   if (f.vlan === 'stick' && (changed || 'vid' in T) && vidProblem(f.vid)) out.vid = vidProblem(f.vid);
-  if (f.pass || f.pass2) {
+  if (passwordTyped()) {
     const why = passwordProblem(f.user, f.pass, f.pass2);
     if (why) out.pass2 = why;
   }
@@ -98,6 +98,8 @@ function problems() {
 }
 
 const switchOff = () => identityReported() === false;
+/* A new user name alone is a change too: it needs the password with it. */
+const passwordTyped = () => Boolean(T.pass || T.pass2 || (T.user !== undefined && T.user !== (S.FW.authuser || '')));
 const modelStored = () => MODEL.some(({ key }) => S.VALUES[key]);
 const writesModel = (pairs) => pairs.some(([k]) => MODEL.some((x) => x.key === k));
 
@@ -139,7 +141,7 @@ function changed() {
   const { pairs, net } = plan(T);
   const ids = [...pairs, ...net].map(([k]) => (k.startsWith('VLAN_') ? 'vlan' : idOf(k)));
   if (T.ploam) ids.push('ploam');
-  if (T.pass || T.pass2) ids.push('pass');
+  if (passwordTyped()) ids.push('pass');
   return [...new Set(ids.map(nameOf).filter(Boolean))];
 }
 
@@ -148,7 +150,7 @@ function markTabs() {
   const { pairs, net } = plan(T);
   const dirty = new Set([...pairs, ...net].map(([k]) => tabOf(k.startsWith('VLAN_') ? 'vlan' : idOf(k))));
   if (T.ploam) dirty.add('line');
-  if (T.pass || T.pass2) dirty.add('stick');
+  if (passwordTyped()) dirty.add('stick');
   const bad = new Set(Object.keys(WHY).map(tabOf));
   for (const t of Object.keys(TABS)) {
     const b = $('#st-settings-' + t);
@@ -404,7 +406,7 @@ async function save() {
     return;
   }
   const f = { ...storedForm(S.VALUES), ...T };
-  const password = Boolean(f.pass || f.pass2);
+  const password = passwordTyped();
   if (!steps().length && !password) {
     out.append(el('div', 'hint', 'Nothing to save: this is what the stick holds.'));
     return;

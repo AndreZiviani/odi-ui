@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- A new user name typed alone in *Settings* was ignored without a word. It is now a change, and asks for the new password.
 - *Settings* shows the values again when the page reads them anew, as after a trial of the ISP login, not the ones
   from before until the page is left.
 - Closing the tab asks first when something typed in *Settings* is not saved, the ISP login that follows the rest among it.
