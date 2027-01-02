@@ -113,6 +113,25 @@ async function install() {
   }
 }
 
+/* What a restart brings up besides the version that is running, in the words
+   of this page: a trial goes back to the kept version, and a trial that is
+   waiting starts now. The original firmware stays once it has started. */
+function restartNote(fw) {
+  const env = fw.env || {};
+  const back = (p) => (slotKind(fw, p).kind === 'stock'
+    ? 'the original firmware. This page is not part of it' : 'the previous version');
+  const next = env.sw_tryactive;
+  if ((next === '0' || next === '1') && next !== env.sw_active) {
+    return slotKind(fw, next).kind === 'stock'
+      ? ' A trial of the original firmware is waiting, so it starts that. This page is not part of it.'
+      : ' A trial of another version is waiting, so it starts that one.';
+  }
+  if (env.sw_active === env.sw_commit) return '';
+  return ` The version on trial is not kept: the stick comes back with ${back(env.sw_commit)}.`;
+}
+
+const restartQuestion = (head, fw) => `${head}\n\nThe stick restarts and the internet drops for about two minutes.${restartNote(fw)}`;
+
 async function restart(text, action) {
   if (!(await ask(text, { action, danger: true, badge: costBadge('reboot') }))) return;
   $('#sys-out').textContent = '';
@@ -141,13 +160,8 @@ function wireSystem({ reset }) {
   };
   $('#sys-install-go').onclick = install;
   $('#sys-keep').onclick = async () => { await commitRunning($('#sys-out')); await renderSystem(); };
-  $('#sys-back').onclick = () => restart('Go back to the previous version?\n\nThe stick restarts and the internet drops for about two minutes.', 'Go back');
-  $('#sys-restart').onclick = () => {
-    const env = (S.FW || {}).env || {};
-    const trial = env.sw_active !== env.sw_commit;
-    return restart('Restart the stick?\n\nThe internet drops for about two minutes.'
-      + (trial ? ' The version on trial is not kept: it comes back with the previous one.' : ''), 'Restart');
-  };
+  $('#sys-back').onclick = () => restart(restartQuestion('Go back to the previous version?', S.FW || {}), 'Go back');
+  $('#sys-restart').onclick = () => restart(restartQuestion('Restart the stick?', S.FW || {}), 'Restart');
   $('#sys-reset').onclick = () => RESET({
     btn: $('#sys-reset'), out: $('#sys-reset-out'), pass: $('#sys-reset-pass'), pass2: $('#sys-reset-pass2'),
     question: RESET_QUESTION, plain: true,

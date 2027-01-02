@@ -12100,6 +12100,19 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
   await q('#sys-restart').onclick();
   ok(sent.length === 0 && asked.length === 2 && /on trial is not kept/.test(asked[1]) && !PLAIN.test(asked.join(' ')), 'system: nothing restarts without a yes');
 
+  /* What a restart brings up is said: the original firmware, or a trial. */
+  await show(firmware('1', '0', 'stock'));
+  answer = false;
+  await q('#sys-back').onclick();
+  await q('#sys-restart').onclick();
+  ok(asked.length === 2 && asked.every((t) => /original firmware/.test(t)), 'system: going back to the original firmware is said: ' + asked[1]);
+  const armed = firmware('0', '0', 'stock');
+  armed.env.sw_tryactive = '1';
+  await show(armed);
+  await q('#sys-restart').onclick();
+  ok(/trial of the original firmware is waiting/.test(asked[0]), 'system: a waiting trial is said: ' + asked[0]);
+  answer = true;
+
   /* Install: write, try, restart, in that order, and only onto odi-oss. */
   answer = true;
   await show(firmware('0', '0', 'odi'));
