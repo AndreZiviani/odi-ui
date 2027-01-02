@@ -165,9 +165,12 @@ function loaded() {
   $('#loading').hidden = true;
   $('main').inert = false;
 }
-/* The words and the Retry button are the business of the script in index.html. */
+/* The words and the Retry button are the business of the script in index.html.
+   Said only where nothing tries again by itself. LEAVING: a request was answered
+   401 and the sign-in page is on its way, which is not a failed load either. */
+let LEAVING = false;
 function loadFailed() {
-  document.dispatchEvent(new Event('odi-loadfail'));
+  if (!LEAVING) document.dispatchEvent(new Event('odi-loadfail'));
 }
 let FOCUS_PASSWORD = false;
 let GATED = false;
@@ -804,8 +807,11 @@ export const refresh = oneAtATime(async () => {
   } catch (e) {
     /* A poll that failed while the diagnostics bundle was being built is the
        stick being busy, not an error to put in the red box (tools.js). */
-    /* While the loading card is up it says this, and the red box does not. */
-    if (!S.BUNDLING) { if ($('#loading').hidden) fail(e, 'poll'); else loadFailed(); }
+    /* While the loading card is up the red box says nothing, and the card does
+       not say the load failed: the status is asked again by itself, in 3 s the
+       first time and then every 15 s, and the card has its own words for a
+       stick that stays silent. */
+    if (!S.BUNDLING) { if ($('#loading').hidden) fail(e, 'poll'); else console.warn(e); }
   }
 });
 
@@ -861,6 +867,7 @@ export function watchSession(g = globalThis) {
     const loc = g.location;
     if (r && r.status === 401 && loc && typeof r.url === 'string'
         && (r.url.startsWith(loc.origin + '/') || r.url.startsWith('/'))) {
+      LEAVING = true;
       loc.href = '/login' + (loc.hash || '');
     }
     return r;

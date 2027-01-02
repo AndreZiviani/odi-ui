@@ -51,8 +51,10 @@
   timer = setTimeout(function () { say("Still waiting for the stick. It may be busy."); }, 30000);
   /* Captured: the events of a script element do not bubble. A module that cannot
      be fetched fires error. One that arrives and does not run fires load, and
-     app.js has not marked that it started. Other script errors say nothing. */
-  function module(e) { return e.target.tagName === "SCRIPT"; }
+     app.js has not marked that it started. Only the script of the page: one that
+     an extension of the browser adds can load or fail while app.js is still on
+     its way. Other script errors say nothing. */
+  function module(e) { return e.target.id === "app-script"; }
   document.addEventListener("error", function (e) { if (module(e)) failed(); }, true);
   document.addEventListener("load", function (e) { if (module(e) && !$("loading").dataset.app) failed(); }, true);
   document.addEventListener("odi-loadfail", failed);
@@ -1233,6 +1235,6 @@ Does the stock firmware work on the same line:</pre>
   </div>
 </dialog>
 
-<script type="module" src="/app.js"></script>
+<script type="module" src="/app.js" id="app-script"></script>
 </body>
 </html>

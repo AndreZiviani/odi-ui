@@ -8281,7 +8281,7 @@ const githubCalls = [];
     new Function('document', 'addEventListener', 'setTimeout', 'clearTimeout', 'location', code ? code[1] : '')(
       d, (t) => onWindow.push(t), (f, n) => timers.push({ f, ms: n }), (id) => { if (id) timers[id - 1].f = () => {}; },
       { reload: () => { reloads++; } });
-    const fire = (t, tagName) => d.on[t]?.f({ target: { tagName } });
+    const fire = (t, tagName, id = tagName === 'SCRIPT' ? 'app-script' : '') => d.on[t]?.f({ target: { tagName, id } });
     const after = (ms) => timers.filter((t) => t.ms === ms).forEach((t) => t.f());
     const on = () => d.getElementById('loading').dataset.on === '1';
     return { ids, d, onWindow, fire, on, waits: timers.map((t) => t.ms).join(), soon: () => after(700),
@@ -8311,6 +8311,11 @@ const githubCalls = [];
   ok(failedNow(w), 'loading: and the slow text does not replace it');
   w = start(); w.fire('load', 'SCRIPT');
   ok(failedNow(w), 'loading: a module that arrives and does not run says so');
+  /* A script that is not ours, as an extension of the browser adds, says
+     nothing about the page: it can load or fail before app.js has arrived. */
+  w = start(); w.fire('load', 'SCRIPT', ''); w.fire('error', 'SCRIPT', '');
+  ok(quiet(w), 'loading: another script that loads or fails is not the page failing');
+  ok(/<script type="module" src="\/app\.js" id="app-script">/.test(html), 'loading: the watched script is the one of the page');
   w = start(); w.d.getElementById('loading').dataset.app = '1'; w.fire('load', 'SCRIPT');
   ok(quiet(w), 'loading: not one where app.js has started');
   w = start(); w.d.on['odi-loadfail']?.f();
@@ -12467,9 +12472,22 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
   S.FW = keep.fw;
   const clearBox = () => { errBox.textContent = ''; errBox.hidden = true; };
   clearBox();
-  await start('nostatus', '', (path) => (path === '/api/status' ? refused() : null));
-  ok(card.hidden === false && loadFails.length > 0 && errBox.hidden,
-     'loading: a first status that fails is said on the card, not in a red box too');
+  /* The status is asked again by itself, so a first one that fails is not the
+     page failing: right after a restart it did, and the next one answered. */
+  let statusReads = 0;
+  await start('nostatus', '', (path) => (path === '/api/status' && !statusReads++ ? refused() : null));
+  ok(card.hidden === false && !loadFails.length && errBox.hidden,
+     'loading: a first status that fails is not said as a failed load, nor in a red box: ' + loadFails.length);
+  await (await import(join(root, 'web', 'app.js') + '?nostatus')).refresh();
+  ok(card.hidden === true && !loadFails.length, 'loading: and the next one takes the card down');
+  /* A start request answered 401: the page is on its way to the sign-in page. */
+  const signedOut = globalThis.location.href;
+  delete globalThis.fetch.watched;
+  await start('signedout', '', (path) => (path === '/api/static'
+    ? Promise.resolve({ ok: false, status: 401, url: '/api/static', json: async () => ({}) }) : null));
+  ok(/^\/login/.test(location.href) && !loadFails.length,
+     'loading: on the way to the sign-in page no failed load is said: ' + location.href + ' ' + loadFails.length);
+  location.href = signedOut;
   clearBox();
   await start('nostatic', '', (path) => (path === '/api/static' ? refused() : null));
   ok(card.hidden === false && loadFails.length > 0 && errBox.hidden,

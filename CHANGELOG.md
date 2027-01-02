@@ -12,8 +12,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - The page script and stylesheet of a release image no longer carry their comment lines and indentation: about a third
   less to store and send. The code is not otherwise changed.
 - When the page is still not ready after 700 ms, a card says *Connecting to the stick* over the dimmed page, which takes
-  no click until then; a faster load shows nothing. If the page cannot be loaded from the stick, or after 30 s of
-  waiting, it says so and offers *Retry*; the red box does not repeat it.
+  no click until then; a faster load shows nothing. It says that the page could not be loaded, with *Retry*, only where
+  the load has stopped: the page script or a first read that is not asked again. A first status that fails is asked
+  again by itself, and after 30 s of waiting the card says so and offers *Retry*. The red box does not repeat it.
 - The page opens sooner: in the release assets `app.js` now holds all the modules, so the browser asks the stick for one
   script and not 34. The sources keep one file per module. On an image built this way, a single module copied to
   `/etc/config/confd/` has no effect: copy all of `web/*.js`, as `scripts/deploy.sh` does.
