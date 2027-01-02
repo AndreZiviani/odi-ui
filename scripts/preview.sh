@@ -15,6 +15,8 @@
 #   scripts/preview.sh                     -> http://127.0.0.1:18080
 #   PREVIEW_TRIAL=1 scripts/preview.sh     -> the same, mid trial boot
 #   PREVIEW_DEV=1 scripts/preview.sh       -> with confirm-arp (192.168.1.2) and breadcrumbs.on set
+#   PREVIEW_FILES=1 scripts/preview.sh     -> with admin:admin saved, so the backup is served, and the
+#                                             files a backup carries beside the settings
 #   PREVIEW_MIB=dir scripts/preview.sh     -> `omcicli mib get <class>` answers from dir/<class>.txt,
 #                                             a class with no file as an empty table. Read-only capture
 #                                             from a stick (omcid answers this safely):
@@ -30,9 +32,11 @@ docker rm -f odi-ui-preview >/dev/null 2>&1 || true
 # what a stick would say but is the right SHAPE -- priority prefixes and all.
 MIB_MOUNT=()
 if [ -n "${PREVIEW_MIB:-}" ]; then MIB_MOUNT=(-v "$(cd "$PREVIEW_MIB" && pwd)":/mib:ro); fi
-docker run -d --name odi-ui-preview -p 18080:18080 --cap-add SYSLOG -e PREVIEW_TRIAL -e PREVIEW_DEV \
+docker run -d --name odi-ui-preview -p 18080:18080 --cap-add SYSLOG -e PREVIEW_TRIAL -e PREVIEW_DEV -e PREVIEW_FILES \
   "${MIB_MOUNT[@]}" -v "$PWD":/src -w /src "$IMAGE" bash -c '
     mkdir -p /etc/confd /etc/config /etc/scripts
+    # The flasher of an odi-oss image: what offers the slot restore.
+    : > /etc/scripts/fwu.sh
     cp schema/*.tsv web/*.html web/*.css web/*.js /etc/confd/
     # No credential file on purpose: this is the state a freshly flashed or
     # factory-reset stick is in, and the fallback plus its banner is exactly
@@ -49,6 +53,7 @@ all) cat <<XML
   <Value Name="LAN_IP_ADDR" Value="192.168.0.3"/>
   <Value Name="GPON_SN" Value="4F44490012345678"/>
   <Value Name="PON_VENDOR_ID" Value="ODI0"/>
+  <Value Name="ELAN_MAC_ADDR" Value="00e04c123456"/>
   <Value Name="HW_HWVER" Value="HW-2.1"/>
   <Value Name="GPON_PLOAM_PASSWD" Value="31323334353637383930"/>
   <Value Name="OMCI_CUSTOM_BDP" Value="258"/>
@@ -180,6 +185,17 @@ NV
     chmod +x /bin/nv
     # PREVIEW_TRIAL=1 previews a trial boot: running slot 0, committed slot 1.
     if [ -n "$PREVIEW_TRIAL" ]; then sed -i "s/sw_commit=0/sw_commit=1/g" /bin/nv; fi
+    # PREVIEW_FILES=1: a saved password and made-up files for the backup.
+    if [ -n "$PREVIEW_FILES" ]; then
+      printf "admin:admin" > /etc/config/confd.auth
+      mkdir -p /etc/config/dropbear.d
+      { printf "\000\000\000\013ssh-ed25519\000\000\000\100"; head -c 64 /dev/urandom; } > /etc/config/dropbear.d/ed25519
+      echo "ssh-ed25519 AAAAC3preview you@laptop" > /etc/config/dropbear.d/authorized_keys
+      head -c 2048 /dev/urandom > /etc/config/europa.data
+      echo "stick.home.arpa" > /etc/config/confd.hosts
+      echo "NTP_SERVER=192.168.1.2" > /etc/config/odi.conf
+      : > /etc/config/confd.setup
+    fi
     # PREVIEW_DEV=1 previews the two development files on the Firmware tab.
     if [ -n "$PREVIEW_DEV" ]; then echo 192.168.1.2 > /etc/config/confirm-arp; : > /etc/config/breadcrumbs.on; fi
     # The slot probe reads /proc/mtd and the first 64 bytes of each kernel
@@ -191,7 +207,14 @@ NV
     mkdir -p $Q/proc $Q/dev $Q/etc
     # What the image is made of, as odi-oss writes it at a build.
     printf "image=ODI-260910-6861b53\nbuilt=2026-09-10T12:00Z\nkernel=6.18.71\nexporter=v1.13.1\nconfd=v1.28.0\n" > $Q/etc/odi-build
-    printf "dev:    size   erasesize  name\nmtd4: 00148000 00010000 \"k0\"\nmtd5: 00274000 00010000 \"r0\"\nmtd6: 00148000 00010000 \"k1\"\nmtd7: 00274000 00010000 \"r1\"\n" > $Q/proc/mtd
+    printf "dev:    size   erasesize  name\n" > $Q/proc/mtd
+    n=0
+    for p in boot:00040000 env:00002000 env2:00002000 config:0003c000 k0:0014c000 r0:00274000 k1:0014c000 r1:00274000; do
+      printf "mtd%s: %s 00001000 \"%s\"\n" $n ${p#*:} ${p%:*} >> $Q/proc/mtd
+      # Made-up bytes for the whole flash download.
+      head -c $((0x${p#*:})) /dev/urandom > $Q/dev/mtd${n}ro
+      n=$((n + 1))
+    done
     uimage() { # name, build time as 8 hex digits
       { printf "\047\005\031\126\000\000\000\000"; printf "$(printf %s "$2" | sed "s/../\\\\x&/g")"
         head -c 20 /dev/zero; printf "%s" "$1"; head -c $((32 - ${#1})) /dev/zero; }
