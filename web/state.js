@@ -195,6 +195,25 @@ const vlanPicked = () => S.VLAN_PICK || vlanChoice(vlanNow());
 const outerKnown = () => !!(S.FW.outer_vid || S.VALUES.VLAN_MANU_OUTER_VID);
 
 /*
+ * ODI_OWN_LINE gives this firmware its own copy of these keys of the store it
+ * shares with the stock firmware (odi-oss docs/SETTINGS.md, Own line settings).
+ */
+const OWN_LINE = 'ODI_OWN_LINE';
+const OWN_KEYS = ['OMCC_VER', 'VLAN_CFG_TYPE', 'VLAN_MANU_MODE', 'VLAN_MANU_TAG_VID', 'VLAN_MANU_TAG_PRI'];
+const ownKnown = () => !!(S.FW.own_line || S.VALUES[OWN_LINE]);
+const ownOn = () => S.VALUES[OWN_LINE] === '1';
+/* Whether writing `pairs` turns it off, which brings the shared values back. */
+const ownGoesOff = (pairs) => ownOn() && pairs.some(([k, v]) => k === OWN_LINE && v !== '1');
+/* What writing it costs. On, the values in force are copied. Off, omcid takes
+   the shared ones: it registers again only for another OMCC version, which it
+   reports only while the identity switch is on. */
+const ownCost = (to) => (to !== '1' && identitySwitchOn() ? 'internet' : 'live');
+/* The class of writing `value` to `name` now, as settings.tsv has it. */
+const costOf = (name, value) => (name === OWN_LINE ? ownCost(value) : (settingOf(name) || {}).apply);
+const OWN_OFF_RISK = 'The VLAN tag settings and the OMCC version shared with the stock firmware come back. This page cannot '
+  + 'show what they are: if they do not fit your line, the service stops. The ones kept for this firmware are forgotten.';
+
+/*
  * The VLAN the stick tags upstream with, or null when it adds no tag: omcid
  * builds the manual tag only with VLAN_CFG_TYPE=1, VLAN_MANU_MODE=1 and both a
  * VLAN ID and a priority, as omci_app does on the stock firmware.
@@ -423,11 +442,13 @@ function pwGate(fw = S.FW) {
    says they could not be read. */
 async function readValues(opts) {
   S.VALUES = await get('/api/values', opts);
+  document.dispatchEvent(new Event('values-read'));
   clearFail('values');
 }
 
 export {
   S, EDITS, readValues, pwGate, provenance, applyOf, dependsUnmet, gatesOthers, dropIgnoredEdits, decodeMask, vlanTag, vlanRisk, waitingVlanRisk, leavesOltRules,
+  OWN_LINE, OWN_KEYS, OWN_OFF_RISK, ownKnown, ownOn, ownGoesOff, ownCost, costOf,
   VLAN_SET, vlanChoice, vlanPicked, vlanNow, twoTags, outerKnown, cfgNum,
   CLASS_LABEL, CLASS_RANK, CLASS_MEANS, CLASS_CONFIRMS, costBadge, imageAware, settingOf, IDENTITY_SWITCH, identitySwitchOn, identityReported, reportedNow,
 };

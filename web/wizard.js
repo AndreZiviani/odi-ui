@@ -41,9 +41,10 @@ import { withPairs, encode, applyOmci, offerLater, readBack, omciCost, ALL_WAITI
 import { OPTICS, STATES, drawLadder, lineFacts } from './status.js';
 import { parseOmci } from './omci.js';
 import { identityTrialActive } from './identitytrial.js';
-import { installedRules } from './services.js';
-import { waitingRisk } from './delivery.js';
-import { linkCheck, onuIdOf } from './linkcheck.js';
+import { installedRules, parseServices } from './services.js';
+import { routerSay } from './lanes.js';
+import { waitingRisk, drawing } from './delivery.js';
+import { linkCheck, onuIdOf, pwOf, omciState, LOOP_RESETS } from './linkcheck.js';
 
 const MARKER = 'confd.setup';
 const SECRETS = ['GPON_PLOAM_PASSWD', 'LOID_PASSWD', 'LOID_PASSWD_OLD'];
@@ -52,6 +53,9 @@ const POLL_MS = 3000;
    the hint says what usually holds it back. */
 const STALL_POLLS = 12;
 const MAX_POLLS = 100;
+/* Polls in a row with the same MIB before the line for the router is read:
+   the OLT can still be writing the rules when the first GEM port shows. */
+const SETTLE_POLLS = 3;
 
 const W = {
   open: false, auto: false, steps: [], step: '', phase: 'edit', f: {},
@@ -175,6 +179,8 @@ function planChanges(f, V = S.VALUES) {
       old: secret ? (old ? 'set' : 'not set') : (old === undefined || old === '' ? 'not set' : old),
       neu: secret ? '•••••• (hidden)' : neu,
       cls: (settingOf(key) || {}).apply || null,
+      /* Why a priority nobody typed is among the changes. */
+      note: key === 'VLAN_MANU_TAG_PRI' && !old ? 'The stick tags only with a priority set. 0 is the ordinary one.' : '',
     };
   });
   return { pairs, rows };
@@ -467,6 +473,15 @@ function stepVlan(body) {
   set.append(el('legend', null, 'Who tags the VLAN'));
   const sub = el('div', 'wiz-stick');
   const keep = f.vlan === 'keep';
+  /* The drawing of Config for each answer, with the VLAN typed here. */
+  const drawn = [];
+  const draw = () => {
+    for (const [id, box] of drawn) {
+      box.textContent = '';
+      box.append(drawing(id === 'keep' ? vlanChoice(S.VALUES) : id,
+        (k) => (id === 'stick' && k === 'VLAN_MANU_TAG_VID' ? f.vid : S.VALUES[k]) || ''));
+    }
+  };
   for (const [id, label, help] of keep ? [KEEP_TWO, ...VLAN_CHOICES] : VLAN_CHOICES) {
     const row = el('label', 'wiz-choice');
     const r = el('input');
@@ -476,16 +491,22 @@ function stepVlan(body) {
     r.checked = f.vlan === id;
     r.disabled = keep && id !== 'keep';
     r.onchange = () => { f.vlan = id; sub.hidden = id !== 'stick'; paint(); };
-    row.append(r, el('strong', null, ' ' + label), el('span', 'help', help));
+    const picture = el('div', 'wiz-draw');
+    drawn.push([id, picture]);
+    row.append(r, el('strong', null, ' ' + label), el('span', 'help', help), picture);
     set.append(row);
+    /* The fields of a choice sit under it, outside its label: on a phone its
+       drawing stays in view while the number is typed. */
+    if (id === 'stick') set.append(sub);
   }
-  const vid = field('wiz-vid', 'VLAN ID', textInput(f.vid, (v) => { f.vid = v.trim(); }), '1 to 4094.');
+  draw();
+  const vid = field('wiz-vid', 'VLAN ID', textInput(f.vid, (v) => { f.vid = v.trim(); draw(); }), '1 to 4094.');
   const pri = field('wiz-pri', 'Priority', textInput(f.pri, (v) => { f.pri = v.trim(); }),
     '0 to 7; 0 unless your ISP says otherwise.');
   sub.hidden = f.vlan !== 'stick';
   sub.append(vid.wrap, pri.wrap);
   W.msgs = { vid: vid.msg, pri: pri.msg };
-  body.append(set, sub);
+  body.append(set);
 }
 
 function stepReview(body) {
@@ -501,6 +522,7 @@ function stepReview(body) {
     const dd = el('dd');
     dd.append(el('span', 'wiz-old', r.old), document.createTextNode(' → '), el('strong', null, r.neu));
     if (r.cls) dd.append(document.createTextNode(' '), costBadge(r.cls));
+    if (r.note) dd.append(el('p', 'help', r.note));
     list.append(dt, dd);
   }
   body.append(list);
@@ -543,8 +565,10 @@ function stepLive(body) {
   const hint = el('p', 'state-note');
   hint.setAttribute('role', 'status');
   const svc = el('p', 'hint');
-  W.live = { ol, hint, svc, facts: null, gem: null };
-  body.append(ol, hint, svc);
+  const say = el('p', 'wiz-router');
+  say.hidden = true;
+  W.live = { ol, hint, svc, say, router: '', same: 0, mib: '', facts: null, gem: null };
+  body.append(ol, hint, svc, say);
   const change = el('button', null, 'Change the login');
   change.type = 'button';
   change.onclick = () => {
@@ -721,7 +745,7 @@ function liveHint(facts, polls, more) {
   const m = more || {};
   /* In O5 the stall counts from reaching it: the provisioning starts there. */
   const stall = facts.state === 'O5' && m.o5Polls !== undefined ? m.o5Polls : polls;
-  const r = linkCheck({ ...facts, stalled: stall >= STALL_POLLS, onuId: m.onuId, gem: m.gem, identity: identityReported() });
+  const r = linkCheck({ ...facts, stalled: stall >= STALL_POLLS, onuId: m.onuId, pw: m.pw, gem: m.gem, identity: identityReported() });
   if (r.finding.stage === 'registered' && r.finding.cls === 'warn') {
     return { cls: 'warn', text: (facts.state ? (STATES[facts.state] || facts.state) + '. ' : '') + r.finding.text };
   }
@@ -732,31 +756,66 @@ function paintLive() {
   const L = W.live;
   if (!L) return;
   drawLadder(L.ol, L.facts && L.facts.state);
-  const h = liveHint(L.facts, W.polls, { onuId: L.onuId, gem: L.gem === null ? undefined : L.gem, o5Polls: L.o5Polls || 0 });
+  const h = liveHint(L.facts, W.polls, { onuId: L.onuId, pw: L.pw, gem: L.gem === null ? undefined : L.gem, o5Polls: L.o5Polls || 0 });
   L.hint.className = 'state-note ' + h.cls;
   L.hint.textContent = h.text;
   L.svc.textContent = L.gem === null ? '' : L.gem
     ? `Services: the OLT provisioned ${L.gem} GEM port${L.gem === 1 ? '' : 's'}.`
     : 'Services: the OLT has not provisioned any yet.';
+  const said = L.facts && L.facts.state === 'O5' && L.gem ? L.router : '';
+  L.say.hidden = !said;
+  L.say.textContent = '';
+  if (said) L.say.append(el('b', null, 'On your router: '), document.createTextNode(said));
+}
+
+/*
+ * What to set on the router, by the rule of the Status view (routerSay), once
+ * the MIB has stayed the same for SETTLE_POLLS polls. True when nothing more is
+ * to be read: the line is said, or this image cannot give one.
+ */
+async function readRouter(L) {
+  const j = await (await wfetch('/api/omci?cmd=state')).json();
+  /* A run that failed is asked again. An image without the verb answers with
+     no ok at all. */
+  if (j.ok === false) return false;
+  const state = omciState(j.raw);
+  if (!state) return true;
+  const mib = JSON.stringify([state.mibSync, state.resets && [state.resets.olt, state.resets.local], L.gem]);
+  L.same = mib === L.mib ? L.same + 1 : 1;
+  L.mib = mib;
+  if (L.same < SETTLE_POLLS) return false;
+  /* Status says nothing in a MIB reset loop either: the rules are about to go. */
+  const r = state.resets;
+  if (r && r.loop && r.recent >= LOOP_RESETS) return false;
+  const v = await (await wfetch('/api/omci?cmd=services')).json();
+  if (v.ok === false) return false;
+  const s = parseServices(v.raw);
+  if (s && (s.summary.rebuild_pending !== '0' || s.summary.pending !== '0')) return false;
+  L.router = s ? routerSay(s, S.VALUES) : '';
+  return true;
 }
 
 async function pollLive() {
   const L = W.live;
   if (!L || !W.open) { clearInterval(W.timer); return; }
   W.polls++;
+  let done = false;
   try {
     const j = await (await wfetch('/api/status')).json();
     L.facts = j.error ? null : lineFacts(j.raw);
     L.onuId = j.error ? undefined : onuIdOf(j.onu_id);
+    L.pw = j.error ? null : pwOf(j.ploam_pw);
     L.o5Polls = L.facts && L.facts.state === 'O5' ? (L.o5Polls || 0) + 1 : 0;
     if (L.facts && L.facts.state === 'O5') {
       const m = await (await wfetch('/api/omci?cmd=me&me=268')).json();
       L.gem = m.ok === false ? null : parseOmci(m.raw || '').instances.length;
-    }
+      /* A failed read here leaves the state and the ports read above. */
+      if (L.gem) done = await readRouter(L).catch(() => false);
+    } else { L.mib = ''; L.same = 0; }
   } catch (e) { L.facts = null; }
   if (W.live !== L) return;
   paintLive();
-  if ((L.facts && L.facts.state === 'O5' && L.gem) || W.polls >= MAX_POLLS) clearInterval(W.timer);
+  if (done || W.polls >= MAX_POLLS) clearInterval(W.timer);
 }
 
 /* ---------------------------------------------------------------- wiring */

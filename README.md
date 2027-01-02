@@ -20,7 +20,8 @@ project for this stick.
 - **OMCI** — what the OLT actually provisioned, in sentences, and the raw MIB
   underneath it.
 - **System** — both firmware partitions and what each one holds, image upload
-  and write, one-shot trial boot; credentials and SSH keys; backup, restore,
+  and write, one-shot trial boot; credentials and SSH keys; backup and restore
+  of the settings and the other files of the settings area, a download of the whole flash,
   reset; kernel log and ping; links to the guides and for reporting a problem.
 
 On the **stock/OEM firmware**, `confd` runs alongside the vendor's `boa`, on

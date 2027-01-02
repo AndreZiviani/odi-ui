@@ -294,6 +294,17 @@ const STATES = {
   O4: 'Ranging', O5: 'Operational', O6: 'Intermittent', O7: 'Emergency stop',
 };
 
+/* What the stick does in each state, under the ladder. Nothing in O5, where the
+   headline says how the line is. */
+const STATE_SAYS = {
+  O1: 'The stick is not yet reading a signal from the OLT.',
+  O2: 'The stick reads the signal of the OLT and waits for it to say how to send.',
+  O3: 'The stick answers when the OLT looks for serial numbers, and waits for the OLT to give it an ID.',
+  O4: 'The OLT gave the stick an ID and is timing its answers (ranging).',
+  O6: 'The signal dropped. The stick sends nothing and waits a short time for the OLT to take it back, then starts over.',
+  O7: 'The OLT told this stick to stop sending, so its laser is off.',
+};
+
 /* The five steps in `host`: also those of the live view of the setup wizard. */
 function drawLadder(host, state) {
   host.textContent = '';
@@ -311,6 +322,9 @@ function drawLadder(host, state) {
 
 function ladder(state) {
   drawLadder($('#ladder'), state);
+  const say = $('#statesay');
+  say.textContent = STATE_SAYS[state] || '';
+  say.hidden = !say.textContent;
   const note = $('#statenote');
   note.classList.toggle('bad', state !== 'O5');
   note.textContent = !state ? 'No state reported.'
@@ -325,17 +339,77 @@ function ladder(state) {
  * that one state, not since the line went down, so it is named by state.
  * Hidden without the member (an older image or the stock firmware).
  */
-function lineUp(state, sec) {
+function lineUp(state, st) {
   const host = $('#lineup');
   host.textContent = '';
-  const t = state ? upFor(sec) : null;
-  host.hidden = t === null;
-  if (t === null) return;
-  const dt = el('dt', null, state === 'O5' ? 'Line up' : 'In ' + state);
-  dt.title = state === 'O5'
-    ? 'Since the ONU last reached O5. Any drop, a pulled fibre included, starts it over; a reboot of the stick does too.'
-    : 'Time in this state alone, not since the line went down.';
-  host.append(dt, el('dd', 'num', t));
+  const t = state ? upFor(st && st.in_state_s) : null;
+  if (t !== null) {
+    const dt = el('dt', null, state === 'O5' ? 'Line up' : 'In ' + state);
+    dt.title = state === 'O5'
+      ? 'Since the ONU last reached O5. Any drop, a pulled fibre included, starts it over; a reboot of the stick does too.'
+      : 'Time in this state alone, not since the line went down.';
+    host.append(dt, el('dd', 'num', t));
+  }
+  const drop = lastDrop(state, st);
+  if (drop !== null) {
+    const dt = el('dt', null, 'Last drop');
+    dt.title = 'The last time the line left O5 since the stick restarted. Only that one is shown.';
+    host.append(dt, el('dd', null, drop));
+  }
+  host.hidden = t === null && drop === null;
+}
+
+/*
+ * The last drop out of O5 in words, from /api/status last_drop (confd reads it
+ * from the drop record of the odi-oss driver), or null without the member.
+ * The stick gives the drop as seconds of its uptime, so the time of day is
+ * worked out from the clock of this browser and does not need NTP on the
+ * stick. It is a plain row, never an alarm: what is wrong now is said above.
+ */
+const DROP_CAUSES = {
+  los: 'light lost',
+  lof: 'signal lost',
+  deactivate_onu_id: 'the OLT deactivated the stick',
+  disable_serial_number: 'the OLT disabled the serial number',
+  no_grants: 'the OLT gave no upload time',
+  deactivate: 'stopped on the stick',
+  gpondeact: 'stopped on the stick',
+  gponact: 'restarted on the stick',
+  gponhold: 'stopped on the stick',
+};
+
+function took(ms) {
+  const s = Math.round(ms / 1000);
+  if (s < 1) return 'under a second';
+  if (s < 60) return s + ' s';
+  if (s < 3600) return Math.floor(s / 60) + ' min' + (s % 60 ? ' ' + (s % 60) + ' s' : '');
+  return upFor(String(s));
+}
+
+function lastDrop(state, st, now = Date.now()) {
+  const d = st && st.last_drop;
+  if (d === 'none') return 'None since the stick restarted';
+  const whole = (v) => (/^\d+$/.test(v ?? '') ? Number(v) : null);
+  const up = whole(st && st.uptime);
+  const at = d ? whole(d.at) : null;
+  if (up === null || at === null) return null;
+  const when = new Date(now - Math.max(0, up - at) * 1000);
+  const days = Math.round((new Date(now).setHours(0, 0, 0, 0) - new Date(when).setHours(0, 0, 0, 0)) / 86400000);
+  const day = days === 0 ? 'today' : days === 1 ? 'yesterday'
+    : 'on ' + when.toLocaleDateString([], { day: 'numeric', month: 'short' });
+  const parts = [when.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) + ' ' + day,
+    Object.prototype.hasOwnProperty.call(DROP_CAUSES, d.cause) ? DROP_CAUSES[d.cause] : 'cause not known'];
+  /* A fibre pulled slowly: the OLT gave up a moment before the light went. */
+  if (d.then === 'los') parts.push('then the light was lost');
+  /* The record lost the later drops: how long this one lasted is not known. */
+  if (d.again === '1') return parts.join(', ') + ', and it dropped again after that';
+  let back = whole(d.back_ms);
+  /* Back after the record closed: the O5 under way began then. */
+  const inO5 = whole(d.o5_s);
+  if (back === null && inO5 !== null && up - inO5 >= at) back = (up - inO5 - at) * 1000;
+  if (back !== null) parts.push('back after ' + took(back));
+  else if (state && state !== 'O5') parts.push('not back yet');
+  return parts.join(', ');
 }
 
 /*
@@ -716,7 +790,7 @@ function renderStatus(raw, chip, st) {
 
   const state = num(s['gpon get onu-state'], /State\((O\d)\)/);
   ladder(state);
-  lineUp(state, st && st.in_state_s);
+  lineUp(state, st);
 
   const alarms = (s['gpon get alarm-status'] || '').split('\n').filter((l) => /Alarm /.test(l));
   const asserted = alarms.filter((l) => !/clear/i.test(l));
@@ -779,18 +853,17 @@ function renderStatus(raw, chip, st) {
   /* The header pill: the two facts that say the line is up, on every view. */
   const pill = $('#linepill');
   pill.hidden = false;
-  const ok = state === 'O5' && rx.verdict !== 'none';
-  /* A registered line with light outside the window works: yellow, as the headline. */
-  pill.className = 'linepill ' + (ok ? (/warn|bad/.test(rx.verdict) ? 'warn' : 'ok') : 'bad');
   reconcile(pill, el('i', 'dot'), el('span', null, state || 'No state'),
     ...(rx.value !== null ? [el('span', 'num', signed(rx.value, 1) + ' dBm')] : []));
-  pill.title = !ok ? 'Not healthy: see Status' : 'Registered, receive level ' + (rx.verdict === 'bad' ? 'outside the window' : 'in window');
+  RX_MARK = rx.verdict;
+  ONU_STATE = state;
+  paintPill();
 
   renderFlow(s['mib dump counter port all'] || '');
   renderPon(st, state);
 
   renderOverview({
-    rx, tx, state, los: lost, chip,
+    rx, tx, state, los: lost, chip, gpon: gponVerdict(state),
     temp: temp === null ? null : Number(temp),
     st: { ...(st || {}), raw_counters: s['mib dump counter port all'] || '' },
   });
@@ -865,6 +938,8 @@ function paintStale(old, now) {
   /* What to do about a fault stays: a router can drop this port with the light. */
   if (/good/.test($('#answer').className)) $('#lc-finding').textContent = '';
   paintHead('warn', 'No answer from the stick');
+  /* Said of the silence, not of the line: the next answer is drawn without it. */
+  HEADLINE = null;
   renderRouterSay('');
   pill.className = 'linepill stale';
   reconcile(pill, el('i', 'dot'), el('span', null, 'No answer'));
@@ -911,7 +986,10 @@ function markFailed(now) {
   if (HELD_AT !== null) return;
   if (LAST_OK !== null) paintStale(true, now);
   /* No answer since the page was opened: no old figures, but no line being read either. */
-  else paintHead('warn', 'No answer from the stick');
+  else {
+    paintHead('warn', 'No answer from the stick');
+    HEADLINE = null;
+  }
 }
 /* Cheap, no request: true while the figures are old. */
 function checkStale(now) {
@@ -973,6 +1051,11 @@ function renderLinkCheck(r) {
     li.append(el('span', 'mark', MARKS[s.status] || ''), el('span', null, s.name), el('span', 'ev', s.evidence));
     li.title = s.status === 'unknown' ? 'This image does not report what this stage needs.' : '';
     ol.append(li);
+    if (s.pw) {
+      const sub = el('li', 'sub');
+      sub.append(el('span', 'mark'), el('span', null, 'PLOAM password'), el('span', 'ev', s.pw));
+      ol.append(sub);
+    }
   }
   /* Said again from here on, after a time without an answer. */
   $('#lc-head').setAttribute('aria-live', 'polite');
@@ -985,9 +1068,44 @@ function renderLinkCheck(r) {
  * changes, so a screen reader says it once for each state, not with each poll.
  */
 function paintHead(cls, head) {
+  HEADLINE = { cls, head };
   $('#answer').className = 'answer ' + cls;
   const h = $('#lc-head');
   if (h.textContent !== head) h.textContent = head;
+  paintPill();
+}
+
+/*
+ * The colour and the tooltip of the header pill, decided here only: those of
+ * the headline, and neutral until the first one. One thing it adds: the
+ * headline speaks of the light only outside the window, so a good line with a
+ * receive level the meter marks (RX_MARK) is yellow here, on every view.
+ */
+const PILL = { good: 'ok', warn: 'warn', bad: 'bad' };
+let HEADLINE = null;
+let RX_MARK = 'none';    /* the verdict of the receive meter at the last poll */
+const RX_SAID = { warn: 'near the edge of the window', bad: 'outside the window' };
+function paintPill() {
+  const pill = $('#linepill');
+  let cls = HEADLINE ? PILL[HEADLINE.cls] : '';
+  let also = '';
+  if (cls === 'ok' && RX_SAID[RX_MARK]) {
+    cls = 'warn';
+    also = ', receive level ' + RX_SAID[RX_MARK];
+  }
+  pill.className = 'linepill' + (cls ? ' ' + cls : '');
+  pill.title = HEADLINE ? HEADLINE.head + also + '. See Status.' : '';
+  const dot = $('#overview .ov-gpon .dot');
+  if (dot) dot.className = 'dot ' + gponVerdict(ONU_STATE);
+}
+
+/* The GPON dot of the drawing: green in O5. Outside O5 it has the colour of
+   the headline, as the pill, so a normal registration is not red. */
+let ONU_STATE = null;
+function gponVerdict(state) {
+  if (!state) return 'none';
+  if (state === 'O5') return 'ok';
+  return HEADLINE ? PILL[HEADLINE.cls] : 'none';
 }
 function paintAnswer({ cls, head, what, todo, links, seen }) {
   paintHead(cls, head);
@@ -1021,4 +1139,4 @@ function renderRouterSay(text) {
   reconcile(p, el('b', null, 'On your router: '), document.createTextNode(text + ' '), a);
 }
 
-export { renderRouterSay, PAGES, lastCheck, markFresh, markFailed, checkStale, holdLive, setTitle, STALE_MS, renderStatus, renderLinkCheck, renderPon, sections, upFor, prevBoot, lineFacts, ponLoad, pathLoss, eqd, renderErrors, errForget, errCountFromNow, errShowRate, errShowAll, OPTICS, STATES, drawLadder, tight, signed, liveRx };
+export { lastDrop, renderRouterSay, PAGES, lastCheck, markFresh, markFailed, checkStale, holdLive, setTitle, STALE_MS, renderStatus, renderLinkCheck, renderPon, sections, upFor, prevBoot, lineFacts, ponLoad, pathLoss, eqd, renderErrors, errForget, errCountFromNow, errShowRate, errShowAll, OPTICS, STATES, drawLadder, tight, signed, liveRx };
