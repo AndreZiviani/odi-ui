@@ -436,6 +436,8 @@ async function save() {
   for (const [k] of done) delete T[k.startsWith('VLAN_') ? 'vlan' : idOf(k)];
   if (done.some(([k]) => k.startsWith('VLAN_'))) delete T.vid;
   for (const id of Object.keys(T)) {
+    /* A VLAN ID means nothing without the choice it was typed under. */
+    if (id === 'vid' && T.vlan !== undefined) continue;
     const left = plan({ [id]: T[id] });
     if (!left.pairs.length && !left.net.length) delete T[id];
   }

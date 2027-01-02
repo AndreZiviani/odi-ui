@@ -11984,6 +11984,15 @@ ok(githubCalls.length === 0, 'updates: a stick running a non-release image never
   await press();
   ok(sent.length === 0 && textOf(byId('simple-pass2-msg')) !== '', 'settings password: and asks for the new password');
 
+  /* A save that is not made keeps what was typed. */
+  await show(HELD);
+  pick('stick');
+  type('simple-vid', '35');
+  globalThis.confirm = () => false;
+  await press();
+  globalThis.confirm = (t) => { questions.push(t); return true; };
+  ok(configs().length === 0 && byId('simple-vid').value === '35', 'settings VLAN: a cancelled save keeps the VLAN ID: ' + byId('simple-vid').value);
+
   ok(!/Config\b/.test(textOf({ nodeType: 1, children: [], _text: readFileSync(join(root, 'web', 'wizard.js'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').match(/'[^'\n]*'/g).join(' ') })),
      'settings: the wizard no longer sends people to Config');
   const src = readFileSync(join(root, 'web', 'settings.js'), 'utf8');
