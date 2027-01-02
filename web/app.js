@@ -27,7 +27,7 @@ import { renderPhone, wirePhone, hideSecrets } from './phone.js';
 import { wireRestore, saveBackup } from './restore.js';
 import { renderL2 } from './l2.js';
 import { renderHosts, wireHosts, lockHosts } from './hosts.js';
-import { renderTools } from './tools.js';
+import { renderTools, renderHelp } from './tools.js';
 import { renderHostlink, renderBanner, wireHostlink, safeModeDefaultLogin, passwordSavedText, hostlinkNow, safeModeNow } from './hostlink.js';
 import { renderNetaddr, wireNetaddr } from './netaddr.js';
 import { renderIdentityTrial, identityTrialPhase, wireIdentityTrial } from './identitytrial.js';
@@ -72,6 +72,7 @@ const ON_SHOW = {
   'config/vlan': () => showVlan(),
   'system/access': () => { renderSshKeys(); renderHosts(); },
   'system/logs': () => renderTools(),
+  'system/help': () => renderHelp(),
 };
 
 function subsOf(tab) {
@@ -86,6 +87,16 @@ function select(list, on) {
     const panel = document.getElementById(b.getAttribute('aria-controls'));
     if (panel) panel.hidden = !me;
   }
+}
+
+/* On a phone the row of subtabs scrolls sideways: bring the chosen one in,
+   as a link can open one that is out of sight. */
+function showSub(b) {
+  const r = b.getBoundingClientRect?.();
+  if (!r) return;
+  const row = b.parentNode;
+  const box = row.getBoundingClientRect();
+  row.scrollLeft += r.left < box.left ? r.left - box.left : Math.max(0, r.right - box.right);
 }
 
 /* The setting an address names: #config/line/LOID, or #config/LOID. */
@@ -112,6 +123,7 @@ function route() {
     const on = subs.find((b) => b.dataset.sub === sub) || subs[0];
     select(subs, on);
     view = tab + '/' + on.dataset.sub;
+    showSub(on);
   }
   VIEW = view;
   if (view !== 'status') stopLight('Stopped when you left this view.');
@@ -229,6 +241,11 @@ function toPassword() {
   go('system/access');
 }
 $('#safe-password').onclick = toPassword;
+/* Help is a view like any other, so it would open as far down as the page left
+   was read: start it at the top. Not for a click that opens a new tab. */
+for (const a of [$('#help-open'), $('.help-link')]) {
+  a.onclick = (e) => { if (!(e.ctrlKey || e.metaKey || e.shiftKey)) scrollTo(0, 0); };
+}
 /* Closing or reloading the tab with edits not saved asks first: they live in
    this page only. Not during a reboot, which reloads the page on purpose. */
 window.addEventListener('beforeunload', (e) => {

@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+- System > Help, new, reached from *Help* in the header and at the foot of the page: links to the guides of odi-oss, each
+  with the question it answers, and how to report a problem, with a button for the diagnostics bundle and links to the bug
+  form, filled in as from the bundle window, and to the questions and ideas on GitHub. Help only links: opening it asks
+  GitHub for nothing. What the bundle button answers stays on this view. *Help* opens at its top, from however far down a page. The words of the header sit closer together below
+  1080px. (odi-oss #738)
+
 - A link to the project, *odi-oss on GitHub*, at the foot of every page, the sign-in page included. It opens in a new tab. (odi-oss #738)
 
 - System > Firmware: after an upload the page says whether the file is a published one: *This is the published vX.Y.Z

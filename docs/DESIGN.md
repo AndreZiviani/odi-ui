@@ -102,6 +102,13 @@ finds the subtab this firmware has it on, opens every fold around it, shows it
 also when it has no effect now, and puts the focus in it. Use this form for a
 link from a warning, a guide or another view.
 
+*Help* in the header and at the foot of the page leads to `#system/help`. It is a
+subtab, not a dialog or a fifth section: it has an address to give someone, it
+needs no new modal, and it adds one short word to a header with little room. It
+is links only, from one table in `web/tools.js`. To check the guide paths
+against a checkout of odi-oss, run
+`ODI_OSS=<checkout> node scripts/web-check.mjs`.
+
 - **Status** &mdash; the answer first (see "The answer on Status"), then the
   receive and transmit levels as instruments (see "The look"), the registration
   ladder, the transceiver, the drawing of the stick, forwarding rates, and the

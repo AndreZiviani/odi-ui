@@ -153,6 +153,7 @@ p { margin: 0 0 10px; }
 /* No password set yet (app.js showAuth): the page is the password block of
    System, Access and nothing else, so no tab, no setup and no save bar. */
 body.pwgate .tabs, body.pwgate .subtabs, body.pwgate #s-access > .block:not(#pw-block),
+body.pwgate #help-open, body.pwgate .help-link,
 body.pwgate #setup-open, body.pwgate #safe-details, body.pwgate #safe-password,
 body.pwgate .savebar { display: none !important; }
 .top-end form { margin: 0; }
@@ -188,6 +189,13 @@ main { padding: 24px 24px 120px; }
 .pagefoot { margin-top: 32px; font-size: 13px; text-align: center; }
 .pagefoot a { color: var(--ink-3); display: inline-block; padding: 8px; }
 .pagefoot a:hover { color: var(--ink); }
+/* System, Help. */
+.helplinks { list-style: none; margin: 0; padding: 0; }
+.helplinks li { margin: 0 0 12px; }
+.helplinks .help { display: block; }
+.helpsteps { max-width: 72ch; padding-left: 20px; margin: 0 0 20px; }
+.helpsteps li { margin-bottom: 8px; }
+.helpsteps button { margin-top: 6px; }
 .block-row, #errblock[hidden] + .traffic { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 0 48px; align-items: start; }
 /* First in a subtab, the subtab bar already rules the row off. */
 .sub > .block-row:first-child > .block { border-top: 0; }
@@ -421,8 +429,8 @@ button.primary { background: var(--blue-fill); border-color: var(--blue-fill); c
 button.primary:hover { background: color-mix(in srgb, var(--blue-fill) 88%, #000); }
 button.danger { color: var(--red-ink); border-color: color-mix(in srgb, var(--red) 70%, transparent); }
 button.danger:hover { background: color-mix(in srgb, var(--red) 12%, transparent); border-color: var(--red); }
-button.quiet { background: none; border-color: transparent; color: var(--ink-2); }
-button.quiet:hover { color: var(--ink); border-color: var(--line-2); }
+button.quiet, .button.quiet { background: none; border-color: transparent; color: var(--ink-2); }
+button.quiet:hover, .button.quiet:hover { color: var(--ink); border-color: var(--line-2); }
 button.danger-quiet { background: none; color: var(--red-ink); border-color: var(--line-2); padding: 4px 10px; font-size: 13px; }
 button.chip { border-radius: 999px; padding: 4px 12px; font-size: 13px; }
 .chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
@@ -1165,10 +1173,16 @@ button.mib-row:focus-visible { outline-offset: -2px; }
 .logline.bad .lvl, .logline.bad .msg { color: var(--red-ink); }
 
 /* --- narrow --- */
+/* The words of the header closer together, so that Help adds no row. The
+   whole header, Setup and Full help included, needs 1080px at full spacing. */
+@media (max-width: 1079px) {
+  .top-end { gap: 2px; }
+  .top-end .quiet { padding-inline: 6px; }
+}
 /* One row for the header: the name of the stick is in the title of the tab too,
    and the help button keeps its icon and its tooltip. */
 @media (min-width: 721px) and (max-width: 900px) {
-  .top, .top-end { gap: 8px; }
+  .top { gap: 8px; }
   .device, .helptoggle span { display: none; }
 }
 @media (max-width: 900px) {
@@ -1248,7 +1262,6 @@ button.mib-row:focus-visible { outline-offset: -2px; }
   .logline.timed .msg { grid-column: 1 / -1; }
   .logline .lvl, .logline .ts { font-size: 11px; }
   .logline .ts { text-align: left; min-width: 0; }
-  .top-end { gap: 8px; }
   .helptoggle span, .linepill .num { display: none; }
 }
 /* A finger needs more than the drawn size: the ? is reached around it, and a
